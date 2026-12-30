@@ -1,10 +1,11 @@
 import { wireMoney } from "@repo/definition/wire";
-import { Refusal } from "@repo/module/runtime";
+import { ask, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Zip from "effect/encoding/Zip";
 import * as Stream from "effect/Stream";
 import { assert, expect, it } from "vitest";
 
+import { invoices } from "../../src/contract/index.ts";
 import { documentLine } from "../../src/rules/index.ts";
 import {
   businessOrder,
@@ -633,6 +634,190 @@ it("corrects just the selected parcel without changing its seller or rounding", 
   });
 });
 
+it("corrects billing without moving an individual's supply to the billing region", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  const original = await site.issue(orderOf("class", { lines: [lesson] }));
+  assert.isNotNull(original);
+  const buyer = {
+    kind: "individual" as const,
+    name: "Meera Kapoor",
+    place: {
+      ...rangrez.place,
+      line1: "18 MG Road",
+      city: "Pune",
+      region: "MH",
+      postcode: "411001",
+    },
+  };
+  const { invoice } = await site.during(
+    ask(invoices, "correct", {
+      source: "shop",
+      sourceId: "class",
+      once: "shop:class:billing",
+      number: original.number,
+      reason: "Billing address",
+      billingOnly: true,
+      buyer,
+    }),
+  );
+  const { document } = await site.ask("invoices.get", { id: invoice.id }, site.asStaff);
+  expect(document).toMatchObject({
+    buyer,
+    place: { country: "IN", region: "RJ" },
+    taxes: [
+      { name: "CGST", amount: 9000 },
+      { name: "SGST", amount: 9000 },
+    ],
+  });
+});
+
+it("leaves the item discount on the invoice when a goodwill credit returns no units", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  await site.issue({ ...businessOrder(id), lines: [{ ...kurta, grossDiscount: 14_990 }] });
+  const credit = await site.issue({ ...creditOf("company"), lines: { back: 500 } });
+  assert.isNotNull(credit);
+  const { document } = await site.ask("invoices.get", { id: credit.id }, site.asStaff);
+  expect(document.lines).toMatchObject([{ quantity: 0, grossDiscount: 0 }]);
+  expect(await site.remaining("company")).toMatchObject([{ quantity: 1, grossDiscount: 14_990 }]);
+});
+
+it("credits later returns to the corrected business after restore", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const order = businessOrder(id);
+  const original = await site.issue({
+    ...order,
+    lines: [
+      {
+        ...kurta,
+        quantity: 3,
+        discount: 42_828,
+        grossDiscount: 44_970,
+        net: 385_458,
+        taxes: kurta.taxes.map((tax) => ({ ...tax, taxable: 385_458, amount: 9636 })),
+        gross: 404_730,
+      },
+    ],
+  });
+  assert.isNotNull(original);
+  await site.issue({
+    ...order,
+    once: "shop:company:extra",
+    sale: { ...order.sale, calculation: "review-43" },
+    lines: [{ ...kurta, source: "extra" }],
+  });
+  const returned = { ...kurta, grossDiscount: 14_990 };
+  await site.issue({ ...creditOf("company"), lines: [returned] });
+  await site.settle();
+  const restore = await site.backUp();
+  site.clock.now = Date.parse("2026-12-29T09:00:00Z");
+  const buyer = {
+    kind: "business" as const,
+    name: "Lagoon Trading Ltd",
+    place: {
+      line1: "27 Queen Street",
+      line2: "",
+      city: "Port Louis",
+      postcode: "11328",
+      region: "",
+      country: "MU",
+    },
+    taxNumber: { name: "VAT", number: "20456790" },
+    otherNumbers: [{ name: "BRN", number: "C07012346" }],
+  };
+  const correct = () =>
+    site.during(
+      ask(invoices, "correct", {
+        once: "shop:company:billing",
+        source: "shop",
+        sourceId: "company",
+        number: original.number,
+        reason: "Company registration",
+        billingOnly: true,
+        buyer,
+      }),
+    );
+  const pair = await correct();
+  expect(await correct()).toEqual(pair);
+  await site.settle();
+  await restore();
+  await site.attach("company");
+  expect(await correct()).toEqual(pair);
+
+  const later = { ...creditOf("company"), once: "shop:company:return", lines: [returned] as const };
+  const note = await site.issue(later);
+  assert.isNotNull(note);
+  await site.settle();
+  expect(await site.issue(later)).toEqual(note);
+  const get = (id: string) => site.ask("invoices.get", { id }, site.asStaff);
+  const shared = {
+    issuedOn: "2026-12-29",
+    suppliedOn: "2026-12-26",
+    place: { country: "IN", region: "RJ" },
+    taxOn: "2026-12-26",
+    calculation: "review-42",
+    payment: "deposit",
+    reason: "Company registration",
+    gross: 269_820,
+    taxes: [
+      { name: "CGST", amount: 6424 },
+      { name: "SGST", amount: 6424 },
+    ],
+  };
+  expect(await get(original.id)).toMatchObject({
+    isReplaced: true,
+    document: { buyer: order.buyer, gross: 404_730, lines: [{ quantity: 3 }] },
+  });
+  expect(await get(pair.credit_note.id)).toMatchObject({
+    sourceAttempt: "winning-attempt",
+    document: {
+      ...shared,
+      buyer: order.buyer,
+      replacedBy: "RJ/26-27/I00003",
+      corrects: [{ number: original.number }],
+      lines: [
+        { invoice: original.number, calculation: "review-42", quantity: 2, grossDiscount: 29_980 },
+      ],
+    },
+  });
+  expect(await get(pair.invoice.id)).toMatchObject({
+    sourceAttempt: "winning-attempt",
+    document: {
+      ...shared,
+      buyer,
+      corrects: [{ number: original.number }, { number: "RJ/26-27/C00002" }],
+      lines: [
+        { source: "kurta", quantity: 2, net: 256_972, discount: 28_552, grossDiscount: 29_980 },
+      ],
+    },
+  });
+  expect((await get(note.id)).document).toMatchObject({
+    buyer,
+    calculation: "review-42",
+    corrects: [{ number: pair.invoice.number }],
+    lines: [{ ...returned, invoice: pair.invoice.number, calculation: "review-42" }],
+  });
+  expect(await site.remaining("company")).toMatchObject([
+    { source: "extra", invoice: "RJ/26-27/I00002", gross: 134_910 },
+    {
+      source: "kurta",
+      invoice: pair.invoice.number,
+      quantity: 1,
+      gross: 134_910,
+      grossDiscount: 14_990,
+    },
+  ]);
+  await expect(
+    site.issue({
+      ...later,
+      once: "too-much",
+      lines: { invoice: pair.invoice.number, back: 134_911 },
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+});
+
 it("refuses a credit that substitutes a different tax with the same amount", async () => {
   const site = await openSite();
   await site.saveIssuer();
@@ -669,28 +854,50 @@ it("reserves a credit before the invoice has a number and carries the same remai
   expect(await site.remaining("one")).toEqual([]);
 });
 
-it("does not print one calculation for a document covering different calculations", async () => {
+it("keeps each calculation on a shared credit through numbering, replay and restore", async () => {
   const site = await openSite();
   const { id } = await site.saveIssuer();
   const order = businessOrder(id);
   await site.request(order);
+  await site.settle();
   await site.request({
     ...order,
     once: "shop:company:revision",
-    sale: { ...order.sale, calculation: "review-43" },
+    sale: { ...order.sale, calculation: "review-43", payment: "balance" },
     lines: [{ ...kurta, source: "second" }],
   });
+  const remaining = await site.remaining("company");
+  expect(remaining[0]?.invoice).toBe("RJ/26-27/I00001");
+  expect(remaining[1]?.invoice).toBeUndefined();
+  const groups = await site.creditGroups("company", remaining);
+  expect(groups).toMatchObject([[{ source: "kurta" }, { source: "second" }]]);
+  const [group] = groups;
+  assert.isDefined(group);
+  const [first, ...rest] = group;
+  assert.isDefined(first);
+  const request = { ...creditOf("company"), lines: [first, ...rest] as const };
+  expect(await site.issue(request)).toBeNull();
+  expect(await site.remaining("company")).toEqual([]);
+  const restore = await site.backUp();
   await site.settle();
-  const credit = await site.issue({ ...creditOf("company"), lines: { back: 269_820 } });
+  const credit = await site.issue(request);
   assert.isNotNull(credit);
-  await site.settle();
+  await restore();
+  await site.attach("company");
+  expect(await site.issue(request)).toEqual(credit);
+  expect(await site.remaining("company")).toEqual([]);
   const { document, html } = await site.ask("invoices.get", { id: credit.id }, site.asStaff);
+  expect(document.taxOn).toBe("2026-12-26");
+  expect(document.registration).toMatchObject({ place: "IN" });
+  expect(document.payment).toBeUndefined();
   expect(document.calculation).toBeUndefined();
   expect(html).not.toContain("Tax calculation");
   expect(document.lines).toMatchObject([
-    { invoice: "RJ/26-27/I00001", source: "kurta" },
-    { invoice: "RJ/26-27/I00002", source: "second" },
+    { invoice: "RJ/26-27/I00001", source: "kurta", calculation: "review-42" },
+    { invoice: "RJ/26-27/I00002", source: "second", calculation: "review-43" },
   ]);
+  expect(html).toContain("RJ/26-27/I00001 · review-42");
+  expect(html).toContain("RJ/26-27/I00002 · review-43");
 });
 
 it("groups queued and issued credits by the original buyer and seller registration", async () => {

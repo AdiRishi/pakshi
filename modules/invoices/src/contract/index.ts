@@ -198,6 +198,8 @@ export const invoices = contract("invoices", {
         number: Schema.String,
         reason: Schema.String,
         buyer: Buyer,
+        /** Keep the original supply place and taxes even if an individual's address changes. */
+        billingOnly: Schema.optionalKey(Schema.Boolean),
       },
       output: Schema.Struct({ credit_note: Named, invoice: Named }),
       who: byModules,

@@ -160,6 +160,30 @@ export const remaining = Effect.fn("invoices.remaining")(function* (source: Sour
   );
 });
 
+export function creditHeader(original: Kept, others: readonly Kept[] = []) {
+  const common = <K extends keyof Document>(key: K) => {
+    const value = original.document[key];
+    return others.every(({ document }) => Equal.equals(document[key], value)) ? value : undefined;
+  };
+  return {
+    original,
+    calculation: common("calculation"),
+    payment: common("payment"),
+    taxOn: common("taxOn"),
+    registration: common("registration"),
+    corrects: [original, ...others].map(({ document: { number, issuedOn } }) => ({
+      number,
+      issuedOn,
+    })),
+  };
+}
+
+export const creditLine = (line: DocumentLine, { number, calculation }: Document) => ({
+  ...line,
+  invoice: number,
+  ...(calculation !== undefined && { calculation }),
+});
+
 export const creditFor = Effect.fnUntraced(function* ({
   source,
   sourceId,
@@ -167,21 +191,15 @@ export const creditFor = Effect.fnUntraced(function* ({
   currency,
 }: Asked) {
   const parts = yield* creditParts(yield* issued({ source, sourceId }), lines);
-  const originals = [...new Set(parts.map(({ match }) => match.invoice))];
-  const [first] = originals;
+  const [first, ...others] = new Set(parts.map(({ match }) => match.invoice));
   if (
     !first ||
     first.document.currency !== currency ||
-    originals.some((invoice) => !Equal.equals(originalParties(first), originalParties(invoice)))
+    others.some((invoice) => !Equal.equals(originalParties(first), originalParties(invoice)))
   )
     return yield* refused("Credit each buyer, seller, place and currency separately.");
-  const { calculation } = first.document;
   return {
-    original: first,
-    calculation: originals.every(({ document }) => document.calculation === calculation)
-      ? calculation
-      : undefined,
-    corrects: originals.map(({ document: { number, issuedOn } }) => ({ number, issuedOn })),
-    lines: parts.map(({ match, line }) => ({ ...line, invoice: match.invoice.document.number })),
+    ...creditHeader(first, others),
+    lines: parts.map(({ match, line }) => creditLine(line, match.invoice.document)),
   };
 });

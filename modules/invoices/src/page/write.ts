@@ -1,7 +1,7 @@
 import { addressLines, placeInWords } from "@repo/addresses/world";
 import { directionOf, readerOf } from "@repo/definition/texts";
 
-import type { Document, DocumentLine, WhyNoTax } from "../contract/index.ts";
+import type { Document, WhyNoTax } from "../contract/index.ts";
 import { rulesOf } from "../rules/countries.ts";
 import { buyerNumbers, withName } from "../rules/numbers.ts";
 import { taxTotal } from "../rules/taxes.ts";
@@ -13,7 +13,8 @@ type Writing = ReturnType<typeof writing>;
 const only = (value: string) => ({ value, more: [] });
 
 const row = (
-  line: DocumentLine,
+  line: Document["lines"][number],
+  calculation: Document["calculation"],
   hasDiscount: boolean,
   { say, amount, percent, count }: Writing,
 ): Written["rows"][number] => {
@@ -21,7 +22,11 @@ const row = (
   const pieces = [count(quantity), unit].filter(Boolean).join(" ");
   return {
     title,
-    details: [detail, code === null ? "" : say("code", { code })].filter(Boolean),
+    details: [
+      detail,
+      code === null ? "" : say("code", { code }),
+      !calculation && line.calculation ? `${line.invoice} · ${line.calculation}` : "",
+    ].filter(Boolean),
     cells: [
       ...(quantity > 0 ? [only(pieces), only(amount(unitNet))] : [null, null]),
       ...(hasDiscount ? [only(amount(discount))] : []),
@@ -108,7 +113,7 @@ export function writeDocument(document: Document): Written {
       say("tax"),
       say("gross"),
     ],
-    rows: document.lines.map((line) => row(line, hasDiscount, write)),
+    rows: document.lines.map((line) => row(line, document.calculation, hasDiscount, write)),
     totals: [
       [say("allNet"), amount(document.net)],
       ...document.taxes.map(
