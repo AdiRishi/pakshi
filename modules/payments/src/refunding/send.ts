@@ -2,7 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { manualRefundName } from "../books/names.ts";
+import { markedByHand } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
 import { traceProvider } from "../providers.ts";
 import { wayOf } from "../rules/by-hand.ts";
@@ -41,10 +41,7 @@ const send = Effect.fnUntraced(function* (row: Refund, mode: "check" | "send") {
   const attempt = yield* attempts.one(row.attemptId);
   if (!attempt)
     return yield* Effect.die(new Error(`Nobody paid what refund ${row.id} gives back.`));
-  if (
-    wayOf(attempt) ||
-    (row.state === "done" && row.name === (yield* manualRefundName(attempt.id, row.id)))
-  )
+  if (wayOf(attempt) || (yield* markedByHand(row)))
     return yield* writeAnswer(row, byHand(row, attempt.provider));
   yield* traceProvider(attempt.provider, attempt.account);
   const restored = row.state !== "done" && (yield* refunds.restored(row));

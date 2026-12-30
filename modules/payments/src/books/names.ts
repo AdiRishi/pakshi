@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { mostTries } from "../rules/attempts.ts";
+import type { Refund } from "./rows.ts";
 
 const abouts = ["checkout", "charge"] as const;
 
@@ -54,3 +55,7 @@ export const nameOfOnce = (attempt: string, payment: string, target: string, onc
 
 export const manualRefundName = (attempt: string, refund: string) =>
   nameFor("refund", attempt, refund, "by_hand");
+
+export const markedByHand = Effect.fnUntraced(function* ({ state, name, attemptId, id }: Refund) {
+  return state === "done" && name === (yield* manualRefundName(attemptId, id));
+});

@@ -126,11 +126,45 @@ it("waits for a consistent provider report before sending the rest of a refund",
   await buyer.refund(id);
   await site.settleDown();
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 300 }]);
+  expect((await site.staff("money.payment", { id })).transfers).toEqual([]);
 
   await report(null);
   await site.advance(day);
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 300 }, { minorUnits: 900 }]);
+  expect((await site.staff("money.payment", { id })).transfers).toMatchObject([
+    { amount: money(900) },
+  ]);
   expect(await buyer.payment(id)).toMatchObject({ status: "refunded", refunded: money(1200) });
+});
+
+it("waits for bank history to confirm a refund when the reply names the wrong currency", async () => {
+  const site = await openSite({
+    bankIs: (bank) => ({
+      refund: (asked) =>
+        Effect.map(bank.refund(asked), (reply) =>
+          reply.state === "done"
+            ? { ...reply, amount: { ...reply.amount, currency: "INR" } }
+            : reply,
+        ),
+    }),
+  });
+  const id = await browserOf(site, "asha").buy({ amount: 1200 });
+  await site.call("payments.refund", {
+    payment: id,
+    record: null,
+    amount: money(300),
+    keep: true,
+    once: "late",
+  });
+  await site.settleDown();
+  const [sent] = await site.bank.refunds();
+  assert(sent);
+  expect((await site.staff("money.payment", { id })).transfers).toEqual([]);
+
+  await site.staff("money.prepare_refund", { payment: id, left: null });
+  expect((await site.staff("money.payment", { id })).transfers).toMatchObject([
+    { reference: sent.id, amount: money(300), at: sent.at },
+  ]);
 });
 
 it("does not count a dashboard refund twice when a lookup reports the wrong currency", async () => {

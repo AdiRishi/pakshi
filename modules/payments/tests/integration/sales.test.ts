@@ -227,9 +227,25 @@ it("refunds a late payment once when other students hold both places", async () 
     { minorUnits: 2500, currency: "GBP", fails: false },
   ]);
 
-  const { approvals, refunds } = await site.staff("money.payment", { id: ann.id });
+  const [sent] = await site.bank.refunds();
+  assert(sent);
+  const { approvals, refunds, transfers, attempts } = await site.staff("money.payment", {
+    id: ann.id,
+  });
   expect(approvals).toMatchObject([{ id: expect.any(String), amount: money(2500) }]);
   expect(refunds).toMatchObject([{ approval: approvals[0]?.id }]);
+  expect(transfers).toEqual([
+    {
+      reference: sent.id,
+      approval: approvals[0]?.id,
+      refund: refunds[0]?.id,
+      payment: ann.id,
+      source: ann.id,
+      attempt: attempts[0]?.id,
+      amount: money(2500),
+      at: sent.at,
+    },
+  ]);
 
   await ben.buyer.payAt(ben.url);
   await cam.buyer.payAt(cam.url);
