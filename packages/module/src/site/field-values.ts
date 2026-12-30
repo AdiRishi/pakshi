@@ -1,5 +1,6 @@
 import type { Problem } from "./advice.ts";
 import type { BlocksField, Field, Fields, GroupField, ListField } from "./fields.ts";
+import type { Money } from "./money.ts";
 
 export type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
@@ -59,7 +60,15 @@ type Values<
 /** A list without items is an empty list, so only other fields can be `null`. */
 type Empty<X> = X extends { kind: "list" | "blocks" } ? never : null;
 
-type Use = "write" | "test" | "report";
+type Use = "write" | "test" | "report" | "edit";
+type EditInput<Kind, Input> = Kind extends "amount"
+  ? Money
+  : Kind extends "select"
+    ? Input extends readonly (infer T)[]
+      ? readonly Choice<T, true>[]
+      : Choice<Input, true>
+    : Input;
+
 type InputOf<X, For extends Use = "write"> =
   X extends ListField<infer F>
     ? readonly Simplify<{ readonly id?: string } & Inputs<F, For>>[]
@@ -70,7 +79,8 @@ type InputOf<X, For extends Use = "write"> =
         : X extends Field<infer Kind, infer V, infer Input>
           ? [For, Kind] extends ["report", "select"]
             ? V
-            : Input | (For extends "test" ? TextInTest<X> : NotAString<X>)
+            : | (For extends "edit" ? EditInput<Kind, Input> : Input)
+              | (For extends "test" ? TextInTest<X> : NotAString<X>)
           : never;
 /** Nothing has this type. It is what the compiler says about a text in the place of a formatted one. */
 type NotAString<X> = X extends { kind: "richText" }
@@ -116,9 +126,9 @@ export type DraftValues<F extends Fields> = {
 };
 
 /** `{ add: -2 }` changes the stored number in one step, so people who save at once all count. */
-export type Changes<F extends Fields> = {
+export type Changes<F extends Fields, For extends "write" | "edit" = "write"> = {
   readonly [K in keyof F]?:
-    | InputOf<F[K]>
+    | InputOf<F[K], For>
     | (F[K]["kind"] extends "number" ? { readonly add: number } : never)
     | (F[K] extends { optional: true } ? null : never);
 };

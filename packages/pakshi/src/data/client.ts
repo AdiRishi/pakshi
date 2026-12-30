@@ -3,7 +3,7 @@ import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/mod
 
 import { isInQuery, noteHeadOf } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
-import { changesOf, type Condition, type GivenId } from "./changes.ts";
+import { changesOf, type Condition, type GivenId, type UpdateTarget } from "./changes.ts";
 import { draftOf, draftsOf } from "./drafts.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
 import { addressAsked, leaveOldAddress, onlyChosen, withPage } from "./old-address.ts";
@@ -236,8 +236,8 @@ function writesOf(scope: Scope, name: string) {
   return {
     create: (values: ValueObject, options?: GivenId & AlsoPrivate) =>
       saveOne((files) => changes.create(values, options, files), options),
-    update: (id: string, values: ValueObject, options?: Condition & AlsoPrivate) =>
-      saveOne((files) => changes.update(id, values, options, files), options),
+    update: (target: UpdateTarget, values: ValueObject, options?: Condition & AlsoPrivate) =>
+      saveOne((files) => changes.update(target, values, options, files), options),
     upsert: (key: ValueObject, values: ValueObject, options?: AlsoPrivate) =>
       saveOne((files) => changes.upsert(key, values, files), options),
     async delete(id: string, options?: Parameters<typeof changes.delete>[1]) {

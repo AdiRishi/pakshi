@@ -145,6 +145,50 @@ test("rolls back a short parcel and takes stock once when two volunteers retry",
   });
 });
 
+test("refuses a stale guest list and rolls back the rest of its batch", async ({ local }) => {
+  const site = defineSite({
+    name: "School",
+    timeZone: "Europe/London",
+    languages: ["en"],
+    data: {
+      bookings: records({
+        fields: {
+          guests: field.list({
+            fields: { name: field.text(), meal: field.select({ options: ["Fish", "Soup"] }) },
+          }),
+        },
+      }),
+    },
+  });
+  const { visit } = await local.site(site);
+  await visit(async () => {
+    const { bookings } = site.system.data;
+    const first = await bookings.create({ guests: [{ name: "Sue", meal: "Fish" }] });
+    const guests = first.guests.map((guest) => ({ ...guest, name: "Susan" }));
+    const saved = await bookings.update(first, { guests });
+    expect(saved.guests).toEqual([{ id: first.guests[0]?.id, name: "Susan", meal: "Fish" }]);
+
+    await expect(bookings.update(first, { guests: first.guests })).rejects.toMatchObject({
+      code: "condition",
+    });
+    await expect(
+      site.system.batch(({ bookings }) => {
+        bookings.create({ guests: [{ name: "Jo", meal: "Soup" }] });
+        bookings.update(first, { guests: first.guests });
+      }),
+    ).rejects.toMatchObject({ code: "condition" });
+    expect(await bookings.count()).toBe(1);
+    const { id, version } = saved;
+    await site.system.batch(({ bookings }) =>
+      bookings.update({ id, version }, { guests: [...saved.guests, { name: "Jo", meal: "Soup" }] }),
+    );
+    expect((await bookings.get({ id }))?.guests).toMatchObject([
+      { name: "Susan", meal: "Fish" },
+      { name: "Jo", meal: "Soup" },
+    ]);
+  });
+});
+
 test("keeps the original record when an import repeats its external ID", async ({ local }) => {
   const { visit } = await local.site(food);
   await visit(async () => {

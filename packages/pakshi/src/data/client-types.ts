@@ -15,6 +15,7 @@ import type {
   Included,
   Others,
   ReadOne,
+  Revision,
   Rule,
   UpsertKey,
   WhereOf,
@@ -203,6 +204,15 @@ interface Writes<C, F extends Fields, O, A, L> {
   create<P extends boolean = false>(
     values: NewOf<F, O, A>,
     options?: GivenId & AlsoPrivate<P>,
+  ): Promise<ReadOne<C, P, L>>;
+  /**
+   * Pass the record or its `{ id, version }` to keep saved choices and amounts in a replacement.
+   * New values must still be available. On a "condition" refusal, reload and reconcile the changes.
+   */
+  update<P extends boolean = false>(
+    record: Revision,
+    changes: Changes<F, "edit">,
+    options?: AlsoPrivate<P> & { if?: never },
   ): Promise<ReadOne<C, P, L>>;
   /** Fields that you leave out stay as they are. Refusals: those of `create`, "not_found" and "condition". */
   update<const W extends WhereOf<C>, P extends boolean = false>(
@@ -407,6 +417,8 @@ type ClientOf<
 interface BatchWrites<C, F extends Fields, O, A> {
   /** Returns the ID it will have, so that later writes can point at it. */
   create(values: NewOf<F, O, A>, options?: GivenId): string;
+  /** Refuses the whole batch with "condition" if the record has changed. */
+  update(record: Revision, changes: Changes<F, "edit">): void;
   update<const W extends WhereOf<C>>(
     id: string,
     changes: Changes<F>,
@@ -472,7 +484,7 @@ export type BatchOf<Site> = Site extends {
   : never;
 
 /**
- * The type of what `update` takes, as in `ChangesOf<typeof site.data.bookings>`. For a function that
+ * The changes for `update(id, changes)`, as in `ChangesOf<typeof site.data.bookings>`. For a function that
  * gets the changes from somewhere else.
  */
 export type ChangesOf<Client> = Client extends { readonly [reads]?: { readonly of: infer C } }

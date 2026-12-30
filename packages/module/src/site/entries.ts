@@ -12,6 +12,7 @@ type Saved = {
   readonly createdAt: Date;
   readonly updatedAt: Date;
 };
+export type Revision = Pick<Saved, "id" | "version">;
 type Paid = {
   /** The payment that created it, or `null`. Pakshi fills it in. */
   readonly paymentId: string | null;

@@ -30,6 +30,7 @@ export type {
   OnPage,
   Seo,
   ReadOne,
+  Revision,
   WhereOf,
   Actor,
   Filters,
