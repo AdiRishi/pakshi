@@ -47,6 +47,14 @@ class RuntimeUnreachable extends Error {
   override readonly name = "RuntimeUnreachable";
 }
 
+const dataReads = new Set<Tag<SiteCall>>([
+  "data.get",
+  "data.list",
+  "data.count",
+  "data.tally",
+  "data.left_many",
+]);
+
 export function callerOf({ extension, actor, signInPath }: Caller) {
   function ask(added: AddedOperation, input: JsonObject): Promise<Value>;
   // SAFETY: The Runtime encodes each built-in reply with that call's success schema.
@@ -70,7 +78,7 @@ export function callerOf({ extension, actor, signInPath }: Caller) {
         ),
       );
     // A write must not overtake a pending read or land between places in the same batch.
-    if (name !== "data.left_many") sendAvailability(context);
+    if (typeof name !== "string" || !dataReads.has(name)) sendAvailability(context);
     const answer = await send(
       context,
       {

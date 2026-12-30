@@ -70,6 +70,27 @@ test("reads a fortnight in calendar order in one Runtime request", async ({ loca
   expect(requests[0]).toMatchObject({ actor: "visitor", inQuery: true });
 });
 
+test("shares the availability request when the calendar also counts arrivals", async ({
+  local,
+}) => {
+  const { visit: seed, runtime } = await local.site(station);
+  await seed(() => station.system.data.stays.create(night(10)));
+  const { visit, requests } = watchRequests(runtime.ask);
+  const stays = station.system.data.stays;
+  const calendar = query(() =>
+    Promise.all(
+      [night(10), night(11)].map((place) =>
+        Promise.all([stays.left(place), stays.count({ where: { arrival: place.arrival } })]),
+      ),
+    ),
+  );
+  expect((await visit(calendar)).result).toEqual([
+    [1, 1],
+    [2, 0],
+  ]);
+  expect(await Promise.all(requests)).toHaveLength(3);
+});
+
 test("keeps each rule's answer and refuses only the invalid night", async ({ local }) => {
   const { visit } = await local.site(station);
   const { left } = station.data.stays;
