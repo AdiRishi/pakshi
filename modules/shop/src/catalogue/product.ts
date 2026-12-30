@@ -5,6 +5,7 @@ import { wireMoney } from "@repo/definition/wire";
 import { ask, Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import type { Product } from "../contract/index.ts";
 import type { Market } from "../contract/pricing.ts";
@@ -80,6 +81,7 @@ export const presentProducts = Effect.fnUntraced(function* (
     language,
   });
 
+  const own = [...Object.keys(fields), ...(path === undefined ? [] : ["url", "seo"])];
   const shown = yield* Effect.forEach(products, (product, index) =>
     Effect.gen(function* () {
       const { id, slug, title, description, images, categoryIds, tags, variants } = product;
@@ -88,14 +90,13 @@ export const presentProducts = Effect.fnUntraced(function* (
         const now = prices.get(variant.id);
         return now ? [{ ...variant, ...now }] : [];
       });
-      const own = [...Object.keys(fields), ...(path === undefined ? [] : ["url", "seo"])];
       if (!sold.length) return [];
       // One that isn't published in this language has no name to show.
       const theirs = (categoryIds ?? [])
         .map((one) => categories[one])
         .filter((one) => one !== undefined);
       const seen = {
-        ...Object.fromEntries(own.map((name) => [name, row[name] ?? null])),
+        ...Struct.pick(row, own),
         id,
         slug,
         title,

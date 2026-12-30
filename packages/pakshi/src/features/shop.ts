@@ -402,8 +402,8 @@ export interface OpenedCheckout {
     readonly [Name in Exclude<keyof CheckoutTyped, "delivery" | "payBy">]-?: string;
   };
 }
-export type ProductOf<S extends SiteDefinition> = Simplify<
-  ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>
+export type ProductOf<S extends SiteDefinition, Whole extends boolean> = Simplify<
+  ProductBase & OnShopPage<S> & Read<ProductFields<S>, false, Whole>
 >;
 export type PublishedProduct<S extends SiteDefinition> = Simplify<
   ProductBase & OnShopPage<S> & Snapshot<ProductFields<S>, false>
@@ -431,13 +431,13 @@ interface Goods<S extends SiteDefinition> {
     get(
       which: { readonly slug: string } | { readonly id: string },
       options?: InLanguage<Language<S>>,
-    ): Promise<ProductOf<S> | null>;
+    ): Promise<ProductOf<S, true> | null>;
     /** One page of them, at most `limit`, the newest first. */
     list<const O>(
       options: ListOptions<O, Paged<O> & Among & InLanguage<Language<S>>>,
-    ): Promise<Page<ProductOf<S>, Flag<O, "total">>>;
+    ): Promise<Page<ProductOf<S, false>, Flag<O, "total">>>;
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
-    all(options?: InLanguage<Language<S>> & Among): Everything<ProductOf<S>>;
+    all(options?: InLanguage<Language<S>> & Among): Everything<ProductOf<S, false>>;
   };
   /** All of them for a menu. Each is followed by those that are inside of it, whose `parent` is its slug. */
   categories(options?: InLanguage<Language<S>>): Promise<readonly Category[]>;

@@ -6,12 +6,11 @@ import type { RichTextValue } from "./values.ts";
 export type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
 type InputKinds = {
-  saved: never;
   input: "price" | "select";
   workflow: "price" | "select" | "address";
 };
 
-type Source = keyof InputKinds | "draft" | "event" | "snapshot";
+type Source = keyof InputKinds | "saved" | "draft" | "event" | "snapshot";
 
 type Historical<X, V, From extends Source> = X extends { kind: "price" }
   ? From extends "event"
@@ -19,20 +18,20 @@ type Historical<X, V, From extends Source> = X extends { kind: "price" }
     : Money
   : X extends { kind: "amount" }
     ? Money
-    : X extends { kind: "transcript"; from: infer Name }
-      ? [Name] extends [never]
-        ? V
-        : V | null
-      : V;
+    : V;
 
 type SavedValue<X, V, From extends Source> = X extends {
   kind: "richText";
   blocks: infer B extends Record<string, Fields>;
 }
   ? RichTextValue<BlockValues<B, From>>
-  : From extends "draft"
-    ? V
-    : Historical<X, V, From>;
+  : X extends { kind: "transcript"; from: infer Name }
+    ? [Name] extends [never]
+      ? V
+      : V | null
+    : From extends "event" | "snapshot"
+      ? Historical<X, V, From>
+      : V;
 
 type ValueOf<X, P extends boolean, From extends Source> =
   X extends ListField<infer F>
@@ -60,7 +59,7 @@ export type BlockValues<B extends Record<string, Fields>, From extends Source = 
   readonly [K in keyof B]: RenderedBlock<Values<B[K], false, From>>;
 };
 
-/** A transcript is long, so only `get` brings it. */
+/** Lists omit top-level transcripts. Nested values stay whole. */
 type Long<X, Whole, K> = Whole extends true ? K : X extends { kind: "transcript" } ? never : K;
 
 /** What your code reads. `P` is true after `withPrivate: true`. */
@@ -71,7 +70,12 @@ export type Read<F extends Fields, P extends boolean, Whole extends boolean = tr
   Whole
 >;
 /** A draft can be unfinished inside a group, a list item or a block. */
-export type DraftRead<F extends Fields, P extends boolean> = Values<F, P, "draft">;
+export type DraftRead<F extends Fields, P extends boolean, Whole extends boolean = true> = Values<
+  F,
+  P,
+  "draft",
+  Whole
+>;
 /** Custom events keep the entire price map. A record in a built-in event has one amount. */
 export type EventFields<F extends Fields> = Values<F, true, "event">;
 export type Snapshot<F extends Fields, P extends boolean> = Values<F, P, "snapshot">;

@@ -61,7 +61,7 @@ interface Parts<S extends SiteDefinition, A extends Actor> {
   readonly data: DataClient<
     S["data"],
     A,
-    { account: PersonOf<S>; product: ProductOf<S> },
+    { account: PersonOf<S>; product: ProductOf<S, false> },
     Language<S>
   >;
   /**

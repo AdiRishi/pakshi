@@ -48,8 +48,8 @@ import type {
 type LeftOf<C> = C extends Collection ? Left<C["fields"], C["capacity"], C["owned"]> : never;
 
 /** What somebody has written so far. Unfinished fields are `null`. Lists and blocks can be empty. */
-type Draft<F extends Fields, P extends boolean> = Simplify<
-  { readonly id: string } & DraftRead<F, P>
+type Draft<F extends Fields, P extends boolean, Whole extends boolean = true> = Simplify<
+  { readonly id: string } & DraftRead<F, P, Whole>
 >;
 
 /**
@@ -89,7 +89,7 @@ interface DraftsClient<D extends Collections, N extends keyof D, F extends Field
         Paged<Options> &
         AlsoPrivate
     >,
-  ): Promise<Page<Draft<F, Flag<Options, "withPrivate">>, Flag<Options, "total">>>;
+  ): Promise<Page<Draft<F, Flag<Options, "withPrivate">, false>, Flag<Options, "total">>>;
   /** All of them: `await` it for a list, or loop over it with `for await`. */
   all<
     const W extends Filters<D, D[N], "business">,
@@ -99,7 +99,7 @@ interface DraftsClient<D extends Collections, N extends keyof D, F extends Field
       Options,
       InLanguage<L> & Find<D[N], Filters<D, D[N], "business">, W, Options> & AlsoPrivate
     >
-  ): Everything<Draft<F, Flag<Options, "withPrivate">>>;
+  ): Everything<Draft<F, Flag<Options, "withPrivate">, false>>;
   /**
    * Deletes a draft that isn't online or planned. Staff can bring it back for 30 days. Refusals:
    * "not_found", and "condition" if visitors see it.
