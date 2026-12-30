@@ -65,7 +65,7 @@ it("tells somebody who only has the settings whether buyers of any market can ch
   expect(await offered()).toEqual([{ market: "ie", id: "collect" }]);
 });
 
-it("requires settings access to try a tax provider through the staff API", async () => {
+it("requires settings access to check, select or try a tax provider through the staff API", async () => {
   await openSite(
     siteOf({
       payments: { currencies: { GBP: "stripe" } },
@@ -93,6 +93,14 @@ it("requires settings access to try a tax provider through the staff API", async
       country: "GB",
     },
   } as const;
+  await expect(clerk.call("taxes.providers", {})).rejects.toMatchObject({ code: "not_allowed" });
+  await expect(
+    clerk.call("taxes.set_provider", {
+      country: "GB",
+      provider: "postcode",
+      expected: null,
+    }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
   await expect(clerk.call("shop.try_delivery", sample)).rejects.toMatchObject({
     code: "not_allowed",
   });

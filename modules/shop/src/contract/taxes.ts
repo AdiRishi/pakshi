@@ -63,6 +63,42 @@ const settings = { business: true, staff: { can: "settings.edit" } } as const;
 /** How much tax is in what the shop sells. Where it collects any stands on the issuer of the invoices. */
 export const taxes = contract("taxes", {
   operations: {
+    providers: operation({
+      says: "Check installed tax calculators and show the saved choice for each destination country.",
+      input: {},
+      output: Schema.Struct({
+        providers: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            title: Schema.String,
+            state: Schema.Literals(["ready", "test", "refused", "unclear", "missing"]),
+            missing: Schema.Array(Schema.Struct({ name: Schema.String, help: Schema.String })),
+          }),
+        ),
+        countries: Schema.Array(
+          Schema.Struct({
+            country: Schema.String,
+            /** null for Pakshi. A saved ID can outlive its installation. */
+            provider: Text,
+            registered: Schema.Boolean,
+          }),
+        ),
+      }),
+      who: settings,
+      reads: true,
+      waits: true,
+    }),
+    set_provider: operation({
+      says: "Choose an installed tax calculator for a destination country. Pass null to use Pakshi.",
+      input: {
+        country: Schema.String,
+        provider: Text,
+        /** The choice shown when staff opened the settings. */
+        expected: Text,
+      },
+      output: Schema.Void,
+      who: settings,
+    }),
     of_order: operation({
       says: "Read the accepted tax calculation by line in the smallest currency unit. Defaults to the original sale.",
       input: {

@@ -1,6 +1,12 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "home.noCalculator": "The tax calculator for {place} is unavailable",
+  "home.noCalculatorWhy":
+    "Check that the calculator is installed and has its keys, or choose another one.",
+  "did.taxes.set_provider": "Changed the tax calculator",
+  "tax.changed": "The calculator changed. Check the current choice and try again.",
+  "tax.provider": "Choose a calculator installed on this site.",
   "did.taxes.delete_rate": "Took away the tax rate {thing}",
   "did.taxes.save_rate": "Wrote the tax rate {thing}",
   "home.noRate": "The shop has no tax rate for {place}",
@@ -30,6 +36,12 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "home.noCalculator": "Le calculateur de taxes pour {place} est indisponible",
+  "home.noCalculatorWhy":
+    "Vérifiez que le calculateur est installé et dispose de ses clés, ou choisissez-en un autre.",
+  "did.taxes.set_provider": "A changé le calculateur de taxes",
+  "tax.changed": "Le calculateur a changé. Vérifiez le choix actuel et réessayez.",
+  "tax.provider": "Choisissez un calculateur installé sur ce site.",
   "did.taxes.delete_rate": "A retiré le taux de taxe {thing}",
   "did.taxes.save_rate": "A écrit le taux de taxe {thing}",
   "home.noRate": "La boutique n'a pas de taux de taxe pour ce lieu : {place}",

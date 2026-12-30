@@ -16,16 +16,19 @@ const IncludedTax = Schema.NullOr(
   Schema.Array(Schema.Struct({ name: Schema.String, percent: Schema.Finite })),
 );
 
+const included = {
+  /** A provider calculates the amount at checkout. An empty list then means no fixed rate. */
+  provider: Schema.optionalKey(Schema.Struct({ id: Schema.String, title: Schema.String })),
+  /** Null when tax cannot be calculated, empty when no tax applies or a provider quotes it. */
+  tax: IncludedTax,
+};
+
 /** Whether buyers in one country of a market can order. */
 const Reach = Schema.Struct({
   country: Schema.String,
   /** `part` if a delivery only goes to some of it, and `collect` if buyers can only come for the order. */
   delivery: Schema.Literals(["all", "part", "collect", "none"]),
-  /**
-   * What a price there includes, without any where the shop collects none. `null` if the shop collects
-   * tax there and nobody has said how much, so that nobody can order.
-   */
-  tax: IncludedTax,
+  ...included,
   /** Where the shop collects a tax of its own in the country, such as Washington. */
   regions: Schema.Array(
     Schema.Struct({
@@ -33,7 +36,7 @@ const Reach = Schema.Struct({
       place: Schema.String,
       /** In words, such as "Washington, United States". */
       name: Schema.String,
-      tax: IncludedTax,
+      ...included,
     }),
   ),
   /** Whether buyers somewhere in it can order. */
@@ -129,6 +132,7 @@ export const pricing = contract("pricing", {
       says: "Whether buyers in each country of every market can order, and what is still missing: prices, a delivery, a tax rate or a way to pay.",
       input: {},
       output: Schema.Array(Readiness),
+      waits: true,
       who: editing,
       reads: true,
     }),

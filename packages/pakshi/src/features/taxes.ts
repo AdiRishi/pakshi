@@ -4,6 +4,10 @@ import type { Scope } from "../scope.ts";
 import type { Calls, Method } from "./commerce-calls.ts";
 
 export interface Taxes {
+  /** Installed calculators and the current choice for each destination country. */
+  providers(): Promise<Calls["taxes.providers"]["output"]>;
+  /** Pass the previous choice as expected. A null provider selects Pakshi. */
+  readonly setProvider: Method<"taxes.set_provider">;
   /** Effective and scheduled rates where the seller collects tax. */
   places(): Promise<Calls["taxes.places"]["output"]>;
   country(country: string): Promise<Calls["taxes.country"]["output"]>;
@@ -16,6 +20,8 @@ export interface Taxes {
 }
 
 export const taxClient = ({ ask }: Scope): Taxes => ({
+  providers: () => ask("taxes.providers", {}),
+  setProvider: (input) => ask("taxes.set_provider", input),
   places: () => ask("taxes.places", {}),
   country: (country) => ask("taxes.country", { country }),
   kinds: () => ask("taxes.kinds", {}),

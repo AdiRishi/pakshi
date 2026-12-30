@@ -7,6 +7,7 @@ import {
   type FindWaiting,
   mayDo,
   type Modules,
+  type Settings,
   mostCounted,
   rowsOf,
   type Waiting,
@@ -21,7 +22,7 @@ import { findOrders } from "../orders/rows.ts";
 import { today } from "../stock/free.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { countUndecided, findQueues, needsBuyer, readCount } from "./list.ts";
-import { untaxedPlaces } from "./taxes.ts";
+import { taxProblems } from "./taxes.ts";
 
 /** Orders to send and to collect, and what nobody can buy yet because staff haven't counted it. */
 export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
@@ -123,7 +124,7 @@ const readProblems = rowsOf(
 );
 const readOrderNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
 
-export const findAttention: FindAttention<Database | Modules> = Effect.gen(function* () {
+export const findAttention: FindAttention<Database | Modules | Settings> = Effect.gen(function* () {
   if (!(yield* Call).release.definition.shop) return [];
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
@@ -140,7 +141,7 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
     sql`SELECT number FROM shop_orders WHERE person_id IS NULL AND ${needsBuyer(sql)} ORDER BY number`,
   );
   const silent = yield* findSilent(now - hour);
-  const untaxed = yield* untaxedPlaces.pipe(Effect.catchTag("Refusal", Effect.die));
+  const { untaxed, unavailable } = yield* taxProblems.pipe(Effect.catchTag("Refusal", Effect.die));
   const problem = { section: "problem", count: null, at: null, by: null } as const;
   return [
     ...(found?.noDelivery
@@ -154,6 +155,16 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
           } as const,
         ]
       : []),
+    ...unavailable.map(
+      (place) =>
+        ({
+          ...problem,
+          needs: "settings.edit",
+          title: forStaff.said("home.noCalculator", { place }),
+          detail: forStaff.said("home.noCalculatorWhy"),
+          opens: { place: "taxes" },
+        }) as const,
+    ),
     ...untaxed.map(
       (place) =>
         ({

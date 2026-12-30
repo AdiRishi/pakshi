@@ -17,11 +17,11 @@ export interface NewTaxProvider<Secret extends string> {
   ) => Promise<TaxQuote | Refused>;
 }
 
-/** A calculator for the delivery preview in a shop. */
+/** A tax calculator installed in a shop. */
 export interface TaxProvider {
   readonly id: string;
   readonly about: SiteTaxProvider;
-  readonly answer: (input: never) => Promise<TaxQuote | Refused>;
+  readonly answer: (input: never) => Promise<TaxQuote | Refused | "ready" | "test" | "refused">;
 }
 
 /** Runs a tax calculator in the site Worker with the owner's keys. */
@@ -36,9 +36,17 @@ export function defineTaxProvider(provider: NewTaxProvider<string>): TaxProvider
   return {
     id,
     about: { title, secrets },
-    async answer({ request, secrets: keys }: { request: TaxRequest; secrets: Keys<string> }) {
+    async answer({
+      request,
+      secrets: keys,
+    }: {
+      request: TaxRequest | null;
+      secrets: Keys<string>;
+    }) {
       try {
-        if ((await provider.check?.(keys)) === "refused") return { refused: "Connection refused." };
+        const state = (await provider.check?.(keys)) ?? "ready";
+        if (request === null) return state;
+        if (state === "refused") return { refused: "Connection refused." };
         return await provider.calculate(request, keys);
       } catch {
         // An SDK error can include credentials. Keep it out of the site Worker's error log.

@@ -1,5 +1,10 @@
 import { strictly } from "@repo/definition/schema";
-import { handlerName, type TaxQuote, type TaxRequest } from "@repo/definition/wire";
+import {
+  handlerName,
+  type SiteTaxProvider,
+  type TaxQuote,
+  type TaxRequest,
+} from "@repo/definition/wire";
 import { taxTotal } from "@repo/invoices/rules";
 import { Call, Settings, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -50,22 +55,53 @@ function fits(value: number, { taxes, noTax }: TaxQuote["lines"][number]) {
   return left === 0;
 }
 
+const askProvider = Effect.fnUntraced(function* (
+  id: string,
+  provider: SiteTaxProvider,
+  request: TaxRequest | null,
+) {
+  const { get } = yield* Settings;
+  const secrets = yield* Effect.all(
+    Object.fromEntries(
+      Object.keys(provider.secrets).map(
+        (name) => [name, Effect.map(get(name), Redacted.value)] as const,
+      ),
+    ),
+  );
+  const site = yield* Site;
+  const reply = yield* site
+    .run(handlerName("provider", `tax.${id}`), { request, secrets })
+    .pipe(Effect.timeout("5 seconds"));
+  return { reply, secrets };
+});
+
+const readStatus = Schema.decodeUnknownEffect(Schema.Literals(["ready", "test", "refused"]));
+
+export const missingKeys = Effect.fnUntraced(function* ({ secrets }: SiteTaxProvider) {
+  const { get } = yield* Settings;
+  const names = yield* Effect.filter(Object.keys(secrets), (key) => Effect.isFailure(get(key)));
+  return names.map((name) => ({ name, help: secrets[name]! }));
+});
+
+export const providerStatus = Effect.fnUntraced(function* ([id, provider]: [
+  string,
+  SiteTaxProvider,
+]) {
+  const missing = yield* missingKeys(provider);
+  const state = missing.length
+    ? ("missing" as const)
+    : yield* askProvider(id, provider, null).pipe(
+        Effect.flatMap(({ reply }) => readStatus(reply)),
+        Effect.orElseSucceed(() => "unclear" as const),
+      );
+  return { id, title: provider.title, missing, state };
+});
+
 export const quoteThroughSite = Effect.fnUntraced(
   function* (id: string, request: TaxRequest) {
     const providers = (yield* Call).release.definition.shop?.taxProviders;
     if (!providers || !Object.hasOwn(providers, id)) return null;
-    const { get } = yield* Settings;
-    const secrets = yield* Effect.all(
-      Object.fromEntries(
-        Object.keys(providers[id]!.secrets).map(
-          (name) => [name, Effect.map(get(name), Redacted.value)] as const,
-        ),
-      ),
-    );
-    const site = yield* Site;
-    const reply = yield* site
-      .run(handlerName("provider", `tax.${id}`), { request, secrets })
-      .pipe(Effect.timeout("5 seconds"));
+    const { reply, secrets } = yield* askProvider(id, providers[id]!, request);
     const quote = yield* readQuote(reply);
     if (quote.currency !== request.currency || quote.lines.length !== request.lines.length)
       return null;

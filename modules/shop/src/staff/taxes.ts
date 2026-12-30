@@ -4,6 +4,7 @@ import { dayOf, isDay } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import {
+  Call,
   checkPerson,
   Database,
   type ReadThing,
@@ -22,6 +23,7 @@ import { placeKey, placeOfKey, taxPlaceOf } from "../rules/tax-area.ts";
 import { deliveryKind, type Rate, rowFor, type TaxPart } from "../rules/tax.ts";
 import { checkUnused, kindNamed, titleOf } from "../tax/kinds.ts";
 import { always, knownKinds, knownOf } from "../tax/known.ts";
+import { providerCountries } from "../tax/providers.ts";
 import {
   type FoundRate,
   knownIn,
@@ -32,12 +34,43 @@ import {
   writeParts,
 } from "../tax/rates.ts";
 import { registrationNow } from "../tax/registration.ts";
+import { missingKeys, providerStatus } from "../tax/through-site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { orderNamed } from "./refuse.ts";
 import { idIn } from "./thing.ts";
 
 type Input<Name extends keyof (typeof taxes)["operations"]> = InputOf<typeof taxes, Name>;
 type Place = Pick<Input<"save_rate">, "country" | "region">;
+
+export const showProviders = Effect.gen(function* () {
+  const installed = (yield* Call).release.definition.shop?.taxProviders ?? {};
+  return {
+    countries: yield* providerCountries,
+    providers: yield* Effect.forEach(Object.entries(installed), providerStatus, { concurrency: 3 }),
+  };
+});
+
+export const setProvider = Effect.fn("taxes.setProvider")(function* ({
+  country,
+  provider,
+  expected,
+}: Input<"set_provider">) {
+  const current = (yield* providerCountries).find((one) => one.country === country);
+  if (!current || (!current.registered && provider !== null))
+    return yield* staffRefusal("invalid", forStaff.said("tax.place"), { fields: ["country"] });
+  if (current.provider !== expected)
+    return yield* staffRefusal("condition", forStaff.said("tax.changed"));
+  const { sql } = yield* Database;
+  if (provider === null) {
+    yield* sql`DELETE FROM shop_tax_providers WHERE country = ${country}`;
+    return;
+  }
+  const installed = (yield* Call).release.definition.shop?.taxProviders ?? {};
+  if (!Object.hasOwn(installed, provider))
+    return yield* staffRefusal("invalid", forStaff.said("tax.provider"), { fields: ["provider"] });
+  yield* sql`INSERT INTO shop_tax_providers (country, provider) VALUES (${country}, ${provider})
+    ON CONFLICT (country) DO UPDATE SET provider = excluded.provider`;
+});
 
 export const orderTax = Effect.fn("taxes.ofOrder")(function* ({
   order,
@@ -219,10 +252,36 @@ export const showPlaces = Effect.gen(function* () {
 export const aboutCountry = ({ country }: Input<"country">) =>
   Effect.succeed({ isKnown: knownOf(taxPlaceOf({ country, region: "" }).country) !== undefined });
 
-/** Where the shop collects tax and can't sell, because nobody has said how much. */
-export const untaxedPlaces = Effect.map(ratesByPlace, (places) =>
-  places.filter(({ kinds: [usual] }) => !usual?.now).map(({ name }) => name),
-);
+export const taxProblems = Effect.gen(function* () {
+  const installed = (yield* Call).release.definition.shop?.taxProviders ?? {};
+  const countries = yield* providerCountries;
+  const from = yield* registrationNow;
+  const reader = yield* staffReader;
+  const unavailable = [];
+  const local = new Set<string>();
+  for (const { country, provider, registered } of countries) {
+    if (!registered || !from) continue;
+    const place = { country, region: "" };
+    if (provider) {
+      const found = installed[provider];
+      if (!found || (yield* missingKeys(found)).length)
+        unavailable.push(placeInWords(place, reader));
+    } else {
+      const row = rowFor(from, taxPlaceOf(place));
+      if (row) local.add(placeKey(row.ratesOf));
+      for (const one of from.collects)
+        if (placeOfKey(one.place).country === country) local.add(placeKey(one.ratesOf));
+    }
+  }
+  const places = yield* ratesByPlace;
+  const untaxed = places
+    .filter(
+      ({ country, region, kinds: [usual] }) =>
+        !usual?.now && (local.has(country) || local.has(placeKey({ country, region }))),
+    )
+    .map(({ name }) => name);
+  return { untaxed, unavailable };
+});
 
 /** Those that matter somewhere where the shop collects, and all of its own. */
 export const listKinds = Effect.gen(function* () {
