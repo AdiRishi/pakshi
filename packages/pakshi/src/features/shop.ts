@@ -274,6 +274,14 @@ export interface OpenedOrder extends SharedOrderDetails {
 }
 /** What a buyer types or chooses at the checkout. What is missing stays as it is known. */
 export interface CheckoutTyped {
+  /** The name for the parcel if somebody else receives it. */
+  readonly recipient?: string | null;
+  /**
+   * Use kind "business", the legal name and the billing address in place. Use the number names
+   * from checkout.open for that country. Set taxNumber to null and otherNumbers to [] when absent.
+   * Pass billing: null to switch back to personal billing.
+   */
+  readonly billing?: CheckoutData["typed"]["billing"];
   readonly email?: string | null;
   readonly name?: string | null;
   readonly phone?: string | null;
@@ -293,13 +301,22 @@ interface Choice {
   readonly value: string;
   readonly label: string;
 }
-type DeliveryQuote = Extract<
+type CheckoutData = Extract<
   Calls["shop.open_checkout"]["output"],
   { readonly deliveries: unknown }
->["deliveries"][number];
+>;
+type DeliveryQuote = CheckoutData["deliveries"][number];
+
+type CheckoutChoice = CheckoutTyped & {
+  readonly previousSeen?: string;
+  /** Ask for the address fields and identifier names for this billing country, independent of delivery. */
+  readonly billingCountry?: string;
+};
 
 /** What a checkout shows for what the buyer has chosen so far. */
 export interface OpenedCheckout {
+  /** Fields for the chosen billing country. The tax number is optional. */
+  readonly billing: CheckoutData["billing"];
   /** What can be bought now. Empty if everything is sold out or gone. */
   readonly lines: readonly {
     readonly title: string;
@@ -397,10 +414,8 @@ export interface OpenedCheckout {
   readonly notTaken: readonly string[];
   /** Pakshi's page for the same order. Link to it for browsers without JavaScript. */
   readonly pakshiPage: string;
-  /** What is known of the buyer. What isn't is an empty text. */
-  readonly typed: {
-    readonly [Name in Exclude<keyof CheckoutTyped, "delivery" | "payBy">]-?: string;
-  };
+  /** Saved contact, delivery and business details. Personal purchases have null billing. */
+  readonly typed: CheckoutData["typed"];
 }
 export type ProductOf<S extends SiteDefinition, Whole extends boolean> = Simplify<
   ProductBase & OnShopPage<S> & Read<ProductFields<S>, false, Whole>
@@ -675,9 +690,7 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
      * On a stale quote, pass the submitted mark as `previousSeen` and show the new terms.
      * Returns `null` for an unknown checkout. Redirects to payment status while the bank confirms, then to the order.
      */
-    open(
-      chosen?: CheckoutTyped & { readonly previousSeen?: string },
-    ): Promise<OpenedCheckout | null>;
+    open(chosen?: CheckoutChoice): Promise<OpenedCheckout | null>;
     /**
      * Places the order of your own checkout page, for an action. Return what it gives, and the buyer goes
      * to pay. What is wrong stands beside the inputs with the names of `CheckoutTyped`. If the total isn't
@@ -798,17 +811,18 @@ export function shopClient(scope: Scope) {
             cameFrom: currentContext().page,
           }),
         ),
-      open: async ({
-        previousSeen,
-        ...chosen
-      }: CheckoutTyped & { readonly previousSeen?: string } = {}) => {
+      open: async ({ previousSeen, billingCountry, billing, ...chosen }: CheckoutChoice = {}) => {
         const context = currentContext();
         context.hasPrivateLink = true;
         const opened = await ask("shop.open_checkout", {
           ...speaking(),
           checkout: checkoutOf(context),
           ...(previousSeen !== undefined && { previousSeen }),
-          chosen: Object.fromEntries(Object.entries(chosen).filter(([, value]) => value != null)),
+          ...(billingCountry !== undefined && { billingCountry }),
+          chosen: {
+            ...Object.fromEntries(Object.entries(chosen).filter(([, value]) => value != null)),
+            ...(billing !== undefined && { billing }),
+          },
           from: context.country,
         });
         if (opened && "ended" in opened) throw leadOn(context, opened.ended);
@@ -817,6 +831,7 @@ export function shopClient(scope: Scope) {
       place: async ({
         seen,
         acceptedChanges = false,
+        billing,
         ...typed
       }: CheckoutTyped & { readonly seen: string; readonly acceptedChanges?: boolean }) =>
         leadTo(
@@ -825,9 +840,12 @@ export function shopClient(scope: Scope) {
             checkout: checkoutOf(currentContext()),
             seen,
             acceptedChanges,
-            typed: Object.fromEntries(
-              Object.entries(typed).map(([name, value]) => [name, value ?? ""]),
-            ),
+            typed: {
+              ...Object.fromEntries(
+                Object.entries(typed).map(([name, value]) => [name, value ?? ""]),
+              ),
+              ...(billing !== undefined && { billing }),
+            },
           }),
         ),
     },

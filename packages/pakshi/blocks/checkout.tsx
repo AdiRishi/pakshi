@@ -216,7 +216,9 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
       >
         {(form) => {
           const phoneRequired = now.phoneRequired && !way?.collects;
-          const input = (name: Exclude<keyof OpenedCheckout["typed"], "country">) => {
+          const input = (
+            name: "email" | "name" | "phone" | OpenedCheckout["address"][number]["name"],
+          ) => {
             const { defaultValue = now.typed[name], ...attributes } = form.field(name);
             return { ...attributes, defaultValue, error: form.errors[name] };
           };
