@@ -33,17 +33,24 @@ jobs:
     needs: select
     if: needs.select.outputs.mode == 'version'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
+    environment: changesets
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: Create a repository token so CI starts on the version PR
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.CHANGESETS_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.CHANGESETS_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - uses: changesets/action/version@v2.2.0
         with:
+          github-token: ${{ steps.app.outputs.token }}
           pr-title: "chore(release): version Pakshi packages"
           commit-message: "chore(release): version Pakshi packages"
 
