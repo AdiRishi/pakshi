@@ -26,6 +26,8 @@ const lookup: Parameters<typeof stays.get> = [key, { select: { name: true } }];
 await stays.get(...lookup);
 // @ts-expect-error Only a field on the stay can be used for sorting.
 await stays.list({ limit: 5, orderBy: { peopel: "asc" } });
+declare const column: "name" | "people";
+await stays.list({ limit: 5, orderBy: { [column]: "asc" } });
 const list = (options: Parameters<typeof stays.list>[0]) => stays.list(options);
 const selected = await list({ limit: 5, select: { name: true } });
 for (const row of selected.items) expectTypeOf(row.people).toEqualTypeOf<number | undefined>();

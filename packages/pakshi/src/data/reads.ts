@@ -262,11 +262,16 @@ type KeysOf<T> = T extends unknown ? keyof T & string : never;
 type Extra<Given, Allowed> = {
   [K in Exclude<KeysOf<Given>, keyof Allowed>]: Problem<`There is no "${K}" here.`>;
 };
+// TypeScript widens a computed sort column to a string index when the column is a union.
+type CheckedKeys<O> =
+  | "select"
+  | "include"
+  | (string extends KeysOf<Option<O, "orderBy">> ? never : "orderBy");
 type OptionsOf<O, Allowed> = Allowed &
   (unknown extends O
     ? unknown
     : Extra<O, Allowed> & {
-        [K in ("select" | "include" | "orderBy") & keyof Allowed]?:
+        [K in CheckedKeys<O> & keyof Allowed]?:
           | Extra<Option<O, K>, NonNullable<Option<Allowed, K>>>
           | undefined;
       });
