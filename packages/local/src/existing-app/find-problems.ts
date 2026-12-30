@@ -6,7 +6,7 @@ import { type Alias, type ESTree, parseSync, Visitor } from "vite";
 
 import { readOwnSite } from "../own-site.ts";
 import { appWrapper, generatedFile } from "../register.ts";
-import { valuesOf } from "../statements.ts";
+import { exportsThatUse, valuesOf } from "../statements.ts";
 import { appSettings } from "../with-wrangler.ts";
 import { checkBuild } from "./check-build.ts";
 import { appResolver, handlersOfApp, sayLeftOut } from "./find-files.ts";
@@ -187,34 +187,33 @@ async function* problemsWithEntry(
     appResolver(alias).resolveFileSync(join(root, entry), importedWrapper.from).path ===
       join(root, generatedFile);
   const addImport = fromGenerated ? "" : `${imported}\n\n`;
-  let called = false;
+  const calls = new Set<number>();
   new Visitor({
     CallExpression({ callee }) {
-      if (callee.type === "Identifier" && callee.name === wrapper) called = true;
+      if (callee.type === "Identifier" && callee.name === wrapper) calls.add(callee.start);
     },
   }).visit(program);
-  const exports = valuesOf(program);
   if (exported?.declaration.type === "ClassDeclaration")
     yield {
       file: entry,
       says: "The Worker is a class, and Pakshi can only stand around an object with handlers. Export an object with the same fetch.",
       change: `${addImport}export default ${wrapper}({ fetch: (request, env, ctx) => ... });`,
     };
-  else if (called && joined && !fromGenerated)
-    yield {
-      file: entry,
-      says: "Import withPakshi from the generated app wrapper.",
-      change: imported,
-    };
-  else if (called && !exports.includes("default"))
-    yield { file: entry, says: "Export the wrapped Worker as the default export.", change: null };
-  else if (!called)
+  else if (!calls.size)
     yield {
       file: entry,
       says: "Wrap the default export in withPakshi to keep your handlers.",
       change: addImport + wrapped(exported, code, wrapper),
     };
-  if (hasWorkflows && !exports.includes("Workflows"))
+  else if (joined && !fromGenerated)
+    yield {
+      file: entry,
+      says: "Import withPakshi from the generated app wrapper.",
+      change: imported,
+    };
+  else if (!exportsThatUse(program, ({ start }) => calls.has(start)).includes("default"))
+    yield { file: entry, says: "Export the wrapped Worker as the default export.", change: null };
+  if (hasWorkflows && !valuesOf(program).includes("Workflows"))
     yield {
       file: entry,
       says: "The Worker has to export the class that runs the workflows of the site.",

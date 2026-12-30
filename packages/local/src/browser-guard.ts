@@ -1,46 +1,13 @@
 import { relative } from "node:path";
 
-import { Visitor, type ESTree, type Plugin } from "vite";
+import type { Plugin } from "vite";
 
 import { isCode, pathOf } from "./page-files.ts";
 import { siteFile } from "./site-files.ts";
-import { type Code, declaredBy, nameOf } from "./statements.ts";
+import { exportsThatUse, nameOf } from "./statements.ts";
 
 /** Their code needs the server. A browser that gets it stops, and the page looks right but is dead. */
 const serverPackages = new Set(["pakshi", "@pakshi/module"]);
-
-/** The exports of a file that need one of these imports, directly or through other code in the file. */
-function exportsThatUse(imported: ReadonlySet<string>, program: ESTree.Program) {
-  const mentioned: (Code & { readonly name: string })[] = [];
-  new Visitor({ Identifier: (identifier) => void mentioned.push(identifier) }).visit(program);
-  const namesIn = ({ start, end }: Code) =>
-    mentioned.filter((one) => one.start >= start && one.end <= end).map(({ name }) => name);
-  const named = (statement: ESTree.Program["body"][number]) =>
-    declaredBy(statement).flatMap(({ id, code }) => namesIn(id).map((name) => ({ name, code })));
-
-  const declared = new Map(program.body.flatMap(named).map(({ name, code }) => [name, code]));
-  const uses = (code: Code, seen: Set<string>): boolean =>
-    namesIn(code).some((name) => {
-      if (imported.has(name)) return true;
-      const inside = declared.get(name);
-      if (!inside || seen.has(name)) return false;
-      seen.add(name);
-      return uses(inside, seen);
-    });
-  return program.body
-    .flatMap((statement) => {
-      if (statement.type === "ExportDefaultDeclaration")
-        return [{ name: "default", code: statement.declaration }];
-      if (statement.type !== "ExportNamedDeclaration") return [];
-      const listed = statement.specifiers.map(({ local, exported }) => ({
-        name: nameOf(exported),
-        code: local,
-      }));
-      return [...named(statement), ...listed];
-    })
-    .filter(({ code }) => uses(code, new Set()))
-    .map(({ name }) => name);
-}
 
 const adviceFor = (names: readonly string[], file: string, from: string) =>
   `${names.length ? names.map((name) => `"${name}"`).join(" and ") : "Code"} in ${file} uses "${from}", which only works on the server, and a page takes this file to the browser. Move it to another file, which only queries, actions and src/handlers use. In a loader or a component, call a query or an action instead.`;
@@ -82,15 +49,13 @@ export function guardBrowser(): Plugin {
             rest = rest.slice(0, start) + " ".repeat(end - start) + rest.slice(end);
             continue;
           }
-          const names =
-            statement.type === "ImportDeclaration"
-              ? exportsThatUse(
-                  new Set(statement.specifiers.map(({ local }) => local.name)),
-                  program,
-                )
-              : "specifiers" in statement
-                ? statement.specifiers.map(({ exported }) => nameOf(exported))
-                : [];
+          let names: string[] = [];
+          if (statement.type === "ImportDeclaration") {
+            const imported = new Set(statement.specifiers.map(({ local }) => local.name));
+            names = exportsThatUse(program, ({ name }) => imported.has(name));
+          } else if ("specifiers" in statement) {
+            names = statement.specifiers.map(({ exported }) => nameOf(exported));
+          }
           this.error(adviceFor(names, relative(root, pathOf(id)), from));
         }
         return rest === code ? undefined : { code: rest, map: null };
