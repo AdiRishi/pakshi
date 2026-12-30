@@ -1,5 +1,19 @@
 # @pakshi/module
 
+## 0.1.0-alpha.4
+
+### Patch Changes
+
+- Pass `buyer.billing` to `site.payments.start` to put a business's legal name, billing address and registration numbers on its invoices and credits. Renewals keep the same billing details. The person who buys still receives the receipt and access. ([#874](https://github.com/AdiRishi/pakshi/pull/874))
+
+  Update the SDK and Runtime together. This alpha requires fresh Payments data.
+
+- Event handlers can receive languages and currencies that the site no longer offers. Check a published language before using it to choose a template. A published price is one amount. In a custom event from a site or extension, check each currency in the original price map before reading its amount. ([#832](https://github.com/AdiRishi/pakshi/pull/832))
+
+  Check `needsDetails` for earlier invitations. Invitations and access events can omit fields added since the event. Validate saved JSON before using it as a specific application type.
+
+- `testPaymentProvider` now checks the settled amount after a refund retry. If your provider implements `takenBack`, the test also checks that it lists the refund once with the original ID and amount. Your test company can report a pending refund first. Have it settle the refund by the lookup after the retries. ([#791](https://github.com/AdiRishi/pakshi/pull/791))
+
 ## 0.1.0-alpha.3
 
 ### Patch Changes
