@@ -1,5 +1,4 @@
-import { Refused } from "@repo/cloud-contract";
-import { refuseProjectName } from "@repo/cloud-contract/project-name";
+import { ConsoleOrigin, OnCloud, ProjectName, Refused } from "@repo/cloud-contract";
 import { type Place, placeNames, places } from "@repo/definition/hosting";
 import { AccountId, listAccounts, Services, SiteName } from "@repo/deploy";
 import { WorkerName } from "@repo/deploy/shared";
@@ -12,8 +11,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 
-import { consoleAddress, ConsoleOrigin, loginFile } from "./cloud/login-file.ts";
-import { type CloudProject, deployKey, openWithLogin, talkingToCloud } from "./cloud/site.ts";
+import { consoleAddress, loginFile } from "./cloud/login-file.ts";
+import { deployKey, openWithLogin, talkingToCloud } from "./cloud/site.ts";
 import { AsJson } from "./output.ts";
 
 const file = "pakshi.json";
@@ -59,39 +58,12 @@ const OwnSite = Schema.Struct({
 /** A site in its owner's Cloudflare account. */
 export type OwnSite = typeof OwnSite.Type;
 
-const ProjectName = Schema.String.check(
-  Schema.makeFilter((name) => refuseProjectName(name) ?? true),
-);
-const OnCloud = Schema.Struct({
-  origin: ConsoleOrigin,
-  cloud: ProjectName,
-  account: Schema.optionalKey(Schema.Never),
-  name: Schema.optionalKey(Schema.Never),
-  ownTool: Schema.optionalKey(Schema.Never),
-  // Otherwise nobody would hear that the site can't call it.
-  services: Schema.optionalKey(
-    Schema.Never.annotate({
-      message:
-        "A site on Pakshi Cloud can't be bound to other Workers, because its account isn't yours. Call the other Worker at its address, with a secret that both know",
-    }),
-  ),
-});
 const CloudSettings = Schema.Struct({
   ...OnCloud.fields,
   origin: Schema.optionalKey(ConsoleOrigin),
   cloud: Schema.optionalKey(ProjectName),
 });
 type Project = OwnSite | typeof OnCloud.Type;
-
-const readDestination = Schema.decodeOption(Schema.fromJsonString(OnCloud));
-
-export function matchesDestination(
-  text: string,
-  { site, name }: Pick<CloudProject, "site" | "name">,
-) {
-  const target = Option.getOrNull(readDestination(text));
-  return target?.origin === site && target.cloud === name;
-}
 
 export const ManifestFile = Schema.Struct({
   name: Schema.optionalKey(Schema.String),

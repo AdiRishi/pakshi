@@ -225,7 +225,9 @@ it("doesn't go on with a deployment that was stopped while a colleague set its s
   await owner.deploy("one");
   const ann = await join(owner, "ann.s@example.com", "member", ["releases.deploy"]);
   const build = await owner.upload("shop");
-  await ann.ask((cloud) => cloud.project.deploy({ params: owner.params, payload: { build } }));
+  await ann.ask((cloud) =>
+    cloud.project.deploy({ params: owner.params, payload: owner.saved(build) }),
+  );
   await local.advance("0 minutes");
   const project = await owner.opened();
   before("/secrets", () => remove(ann.id));

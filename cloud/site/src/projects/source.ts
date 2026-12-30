@@ -16,6 +16,25 @@ export async function openSource(project: Project) {
   return { newest };
 }
 
+export async function sourceProblem(
+  project: Project,
+  build: { readonly hash: string; readonly source: string },
+) {
+  const commit = commitOf(build);
+  const retry = "Rebuild with the correct pakshi.json and try the deployment or preview again.";
+  if (!commit) return `This build has no saved source. ${retry}`;
+  const result = await openPlatform()
+    .checkSource(project, {
+      build: build.hash,
+      commit,
+      origin: new URL(site.url("/")).origin,
+    })
+    .catch(() => null);
+  if (result?.status === "done") return null;
+  if (result?.status === "refused") return `${result.reason} ${retry}`;
+  return "Pakshi Cloud couldn't confirm the saved source. Try again in a minute.";
+}
+
 /** What a release was built from, or for `null` the live one. */
 export async function findSource({ id, name }: Project, release: number | null) {
   const project = await site.system.data.projects.get({ id });

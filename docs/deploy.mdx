@@ -26,14 +26,14 @@ To add a required field, start collecting it while it is optional, fill existing
 
 For `https://pakshi.acme-sites.com/sites/tea-shop`, the file contains `{ "origin": "https://pakshi.acme-sites.com", "cloud": "tea-shop" }`. If the file has only the console origin, sign in and run `npx pakshi link tea-shop`. If only the name is present, confirm the console with the owner before adding `origin`.
 
-Install Git so Pakshi can save the build's source for [handover](./move.mdx). Keep secrets and private files out of the project. The snapshot can include uncommitted files. Have the operator [approve any Runtime additions](./host.mdx) before preview.
+Install Git. Pakshi Cloud requires a saved copy of the build's source for [handover](./move.mdx) before it can go live. Include `pakshi.json` and your lockfile in the project and make sure Git includes both. Keep secrets and private files out of the project. The snapshot can include uncommitted files. Have the operator [approve any Runtime additions](./host.mdx) before preview.
 
 ```sh
 npx pakshi preview
 npx pakshi preview --list
 ```
 
-Each preview has its own build, data, Studio and test inbox, even before the first launch. A later upload leaves earlier reviews in place. A site can have up to ten active previews. They expire after a week. Save the preview ID, build ID and expiry. Resolve any source warning before relying on a future pull. If creation times out, check the list before creating another.
+Each preview has its own build, data, Studio and test inbox, even before the first launch. A later upload leaves earlier reviews in place. A site can have up to ten active previews. They expire after a week. Save the preview ID, build ID and expiry. A source warning lets you review the preview but blocks publication. Fix the reported problem and run `npx pakshi preview` again. Review the new link. If creation times out, check the list before creating another.
 
 **Anyone with the site link can open it.** Share it privately and use test data only. The preview runs without production secrets. Pakshi simulates payments and captures email. Check custom integrations separately.
 
@@ -48,7 +48,7 @@ With the owner's approval, open **Previews** and choose **Publish this build** o
 
 The console promotes the reviewed files. Orders, staff, products and emails stay in the preview. A first release starts empty. Later releases use the live data. [Verify the release](#verify-the-release-and-give-staff-access) before opening sales.
 
-For a separate direct deployment with production access, `npx pakshi deploy --dry-run` checks a local build. After review, `npx pakshi deploy --prebuilt` uses local output. If you change consoles or projects, rebuild before uploading. Pakshi refuses a source snapshot that names another destination. This path doesn't select a hosted preview. Use the console for that.
+For a separate direct deployment with production access, `npx pakshi deploy --dry-run` checks a local build. After review, `npx pakshi deploy --prebuilt` uses local output. If you change consoles or projects, rebuild before uploading. Pakshi checks that the saved commit matches the build and that its `pakshi.json` names this project and console. If Pakshi cannot confirm the save, the current release stays live. Retry with the same output. If the snapshot is missing or mismatched, rebuild and review the new output first. This path doesn't select a hosted preview. Use the console for that.
 
 ## Deploy standalone
 
@@ -81,7 +81,7 @@ Review the target, resources and [production settings](#check-production-setting
 
 ## Verify the release and give staff access
 
-1. Run `npx pakshi status` with production access. Check the live release, site and Studio addresses. On Pakshi Cloud, match the reviewed build ID under **Releases** or against `live.build` in `npx pakshi status --json`. Check `live.hasSource` before relying on a pull. A switch can take time to reach visitors. Check a visible change in a fresh browser.
+1. Run `npx pakshi status` with production access. Check the live release, site and Studio addresses. On Pakshi Cloud, match the reviewed build ID under **Releases** or against `live.build` in `npx pakshi status --json`. Two revisions can produce the same build. Match `live.commit` with the reviewed commit. For older releases, check `live.hasSource` before relying on a pull. A switch can take time to reach visitors. Check a visible change in a fresh browser.
 2. For a new standalone Studio, verify the intended owner's address and run `npx pakshi owner owner@example.org` with that address. Studio emails a seven-day invitation. If the site has no email configured, give the one-time link privately to that person. Anyone holding it can become the first owner. Repeating the command shows the pending invitation ID. To withdraw that invitation and issue another, use `npx pakshi owner owner@example.org --replace ID`. After acceptance, setup stays closed even if the last owner leaves. Use **Forgot password** for your own account or ask a Studio owner to invite you. The owner command is unavailable on Pakshi Cloud.
 3. Confirm that the owner can sign in and that no test orders appear. [Import live content](./import.mdx) with member access or standalone credentials. Start with `--dry-run`. Omit `--local` and `--publish`. Staff publish drafts and approve moderated records in Studio. Ordinary records, prices and stock can change immediately.
 4. Check a published item as a visitor. Confirm delivery settings, real sign-in mail and payment callbacks. [Investigate failures](./faults.mdx) before accepting orders. End a finished review with `npx pakshi preview --end ID` using its preview ID. Cleanup can take time.

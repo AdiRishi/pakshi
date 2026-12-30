@@ -32,7 +32,7 @@ it("promotes the reviewed preview and rolls back to the previous live page", asy
   expect(first.answer).toContain("https://walks--studio.sites.example");
   expect(first.answer).not.toContain("https://walks--studio.sites.example/studio/");
   expect(first.steps).toContain("Uploading");
-  expect(first.answer).toContain("Its source isn't saved.");
+  expect(first.answer).toContain("Its source is saved.");
   await writeDefinition(definition);
   await expect(pakshi("deploy", "--prebuilt")).rejects.toThrow(
     /notes, in 1 entry[\s\S]+`npx pakshi deploy --prebuilt --confirm walks`/u,
@@ -66,13 +66,14 @@ it("promotes the reviewed preview and rolls back to the previous live page", asy
   const { answer: back } = await pakshi("rollback");
   expect(back).toContain("What was release 1 is live again");
   expect(await pageOf()).toBe("Up the hill");
-  expect(back).toContain("Pakshi Cloud has none");
+  expect(back).toContain("pull walks");
   expect((await pakshi("status")).answer).toMatch(
     /Release 3 of walks is live[\s\S]+near visitors in Africa[\s\S]+ 2 {2}went live/u,
   );
   await comeBack();
   await expect(productionOn(page)).toContainText(/Release\s*3/u);
-  await expect(pakshi("pull", "walks", join(computer, "walks-3"))).rejects.toThrow("wasn't saved");
+  const pulled = await pakshi("pull", "walks", join(computer, "walks-3"), "--json");
+  expect(JSON.parse(pulled.answer)).toMatchObject({ release: 3, isLive: true });
 
   // The releases say what changed and who did it, and somebody can go back to each.
   await openPage(page, "Releases");

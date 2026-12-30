@@ -1,24 +1,12 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { LoginNeeded, ProjectGrant, Refused } from "@repo/cloud-contract";
+import { ConsoleOrigin, LoginNeeded, ProjectGrant, Refused } from "@repo/cloud-contract";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
-export const ConsoleOrigin = Schema.String.check(
-  Schema.makeFilter((address) => {
-    const url = URL.parse(address);
-    return (
-      (url?.origin === address &&
-        (url.protocol === "https:" ||
-          (url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname)))) ||
-      "Use the HTTPS origin of your Pakshi Cloud console without a path, such as https://console.example"
-    );
-  }),
-);
 
 const environment = Config.option(Config.schema(ConsoleOrigin, "PAKSHI_CLOUD")).pipe(
   Effect.map(Option.getOrUndefined),

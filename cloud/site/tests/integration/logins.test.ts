@@ -91,7 +91,7 @@ it("lets a member publish the approved project and disconnect just that computer
   const { visitor } = colleague;
   const { ask } = await connect(visitor, params.project, "production");
   const build = await upload(ask, params, "one");
-  await ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  await ask((cloud) => cloud.project.deploy({ params, payload: tea.saved(build) }));
   await local.advance("0 minutes");
   expect(await tea.page()).toBe("one");
   expect(await ask((cloud) => cloud.project.status({ params }))).toMatchObject({ live: { build } });
@@ -119,7 +119,7 @@ it("keeps the rest of an owner's work out of a production login", async () => {
   const build = await tea.deploy("one");
   const second = await tea.upload("two");
   const commit = "b".repeat(40);
-  await tea.ask((cloud) => cloud.project.deploy({ params, payload: { build: second, commit } }));
+  await tea.ask((cloud) => cloud.project.deploy({ params, payload: tea.saved(second, commit) }));
   await local.advance("0 minutes");
   const source = { params, payload: { release: null } };
   expect((await tea.ask((cloud) => cloud.source.find(source))).commit).toBe(commit);
@@ -219,7 +219,9 @@ it("keeps an operator's pending restore in place when a project login asks to de
   const login = await connect(tea.visitor, params.project, "production");
   const build = await tea.upload("one");
   const backup = crypto.randomUUID();
-  await tea.ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
+  await tea.ask((cloud) =>
+    cloud.data.startRestore({ params, payload: { ...tea.saved(build), backup } }),
+  );
   await local.advance("0 minutes");
   await expect(
     login.ask((cloud) => cloud.project.deploy({ params, payload: { build } })),

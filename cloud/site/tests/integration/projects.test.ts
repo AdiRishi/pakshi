@@ -17,7 +17,7 @@ it("puts a project online, goes back, and says why a build was refused", async (
 
   const broken = await tara.deploy("broken");
   const refused = await tara.status();
-  expect(refused.refused).toEqual({ build: broken, reason: expect.stringContaining("page") });
+  expect(refused.refused).toMatchObject({ build: broken, reason: expect.stringContaining("page") });
   expect(refused.working).toBeNull();
   expect(await tara.page()).toBe("two");
 

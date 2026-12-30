@@ -14,7 +14,7 @@ it("lets a deploy key deploy its own project and read the status, and nothing el
   const ci = commandOf(await local.visitor(), key);
 
   const build = await upload(ci, params, "one");
-  await ci((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  await ci((cloud) => cloud.project.deploy({ params, payload: kim.saved(build) }));
   await local.advance("0 minutes");
   expect(await kim.page()).toBe("one");
   await kim.deploy("two");

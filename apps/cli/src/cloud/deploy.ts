@@ -74,6 +74,18 @@ export const upload = Effect.fnUntraced(function* (
   return { build, source: yield* saveSource(project, build, snapshot.success) };
 }, Effect.scoped);
 
+export const uploadRelease = Effect.fnUntraced(function* (
+  project: CloudProject,
+  site: Effect.Success<ReturnType<typeof pack>>,
+) {
+  const { build, source } = yield* upload(project, site);
+  if (source.commit === null)
+    return yield* new Refused({
+      reason: `Pakshi Cloud couldn't confirm the source. ${source.problem} No release was requested. Rebuild if the snapshot is missing or out of date, then run the command again.`,
+    });
+  return { build, commit: source.commit };
+});
+
 export function describeLive(
   before: ProjectStatus,
   { address, studio, missingKeys }: ProjectStatus,
@@ -96,24 +108,6 @@ export function describeLive(
   };
 }
 
-/** What somebody reads about the source, once in every detail and later in a few words. */
-function describeSource(
-  { commit, problem }: Effect.Success<ReturnType<typeof saveSource>>,
-  { name, isFirst }: { readonly name: string; readonly isFirst: boolean },
-) {
-  if (commit === null)
-    return {
-      short: "Its source isn't saved.",
-      texts: [
-        `Pakshi Cloud has no copy of the source of this release. ${problem} The site is online all the same, and the next deployment tries again.`,
-      ],
-    };
-  const texts = [
-    `Pakshi Cloud saved the source. Anyone with permission to read the source of ${name} can run \`npx @pakshi/cli pull ${name}\` on another computer. These stay on this computer: ${whatStaysHere}, and what \`.gitignore\` names.`,
-  ];
-  return { short: "Its source is saved.", texts: isFirst ? texts : [] };
-}
-
 export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   project: CloudProject,
   buildSite: Effect.Effect<SiteBuild, E, R>,
@@ -129,23 +123,25 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   });
   yield* confirmLeftBehind(given, name, describeLeftBehind(leftBehind));
   const started = yield* Clock.currentTimeMillis;
-  const { build, source } = yield* upload(project, site);
-  const { commit } = source;
-  yield* cloud.project.deploy({ params, payload: { build, ...(commit !== null && { commit }) } });
-  const { release, ...after } = yield* waitUntilLive(project, build);
+  const payload = yield* uploadRelease(project, site);
+  yield* cloud.project.deploy({ params, payload });
+  const { release, ...after } = yield* waitUntilLive(project, payload);
   const seconds = ((yield* Clock.currentTimeMillis) - started) / 1000;
   const { texts, data } = describeLive(before, after, release);
-  const { short, texts: about } = describeSource(source, { name, isFirst: before.live === null });
   const { address, changed } = data;
   const text = describeDeployed({ name, release, address, changed, seconds });
   return {
     text: [
       // Before the first release, Pakshi Cloud waits until the site is there everywhere.
-      `${text} ${changed && before.live !== null ? `${isSpreading} ` : ""}${short}`,
+      `${text} ${changed && before.live !== null ? `${isSpreading} ` : ""}Its source is saved.`,
       ...texts,
-      ...about,
+      ...(before.live
+        ? []
+        : [
+            `Anyone with permission to read the source of ${name} can run \`npx @pakshi/cli pull ${name}\` on another computer. These stay on this computer: ${whatStaysHere}, and what \`.gitignore\` names.`,
+          ]),
     ].join("\n\n"),
-    data: { ...data, seconds, commit, sourceProblem: source.problem },
+    data: { ...data, seconds, commit: payload.commit, sourceProblem: null },
   } satisfies Answer;
 });
 

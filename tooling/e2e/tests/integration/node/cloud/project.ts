@@ -1,9 +1,14 @@
+import { execFile } from "node:child_process";
+import { join } from "node:path";
+import { promisify } from "node:util";
+
 import type { Page } from "@playwright/test";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
 import { type FakeAccount, noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 
+import { workspace } from "../dev-server";
 import { createProject } from "../hosted";
 
 export const definition: SiteDefinition = {
@@ -30,13 +35,28 @@ export async function prebuiltProject(permissions: readonly string[]) {
   const worker = { compatibilityDate: "2026-12-01", manifest: { mainModule: "index.js" } };
   await write(`${build}/workers/default/worker.config.json`, JSON.stringify(worker));
   await write(`${build}/workers/default/assets/walks.txt`, "Up the hill");
-  const writePage = (page: string) => write(`${build}/workers/default/bundle/index.js`, page);
+  const snapshot = () =>
+    promisify(execFile)(
+      process.execPath,
+      [join(workspace, "apps/cli/tests/snapshot.ts"), "walks"],
+      {
+        cwd: site.folder,
+      },
+    );
+  const writePage = async (page: string) => {
+    await write("src/site.ts", `export default ${JSON.stringify(page)}`);
+    await write(`${build}/workers/default/bundle/index.js`, page);
+    await snapshot();
+  };
   await writePage("Up the hill");
   return {
     ...site,
     writePage,
-    writeDefinition: (site: SiteDefinition) =>
-      write(`${build}/definition.json`, JSON.stringify(site)),
+    writeDefinition: async (site: SiteDefinition) => {
+      await write("src/definition.json", JSON.stringify(site));
+      await write(`${build}/definition.json`, JSON.stringify(site));
+      await snapshot();
+    },
   };
 }
 

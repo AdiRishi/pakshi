@@ -8,7 +8,7 @@ import { it } from "vitest";
 
 import { installStarter } from "../../../../scripts/copy-site.ts";
 import { siteEnv, workspace } from "../dev-server";
-import { createProject, openPage } from "../hosted";
+import { createProject, openPage, projectFolder } from "../hosted";
 import { releaseOn } from "./project";
 
 const run = promisify(execFile);
@@ -93,6 +93,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
     sourceProblem: expect.any(String),
   });
   await write(".cloudflare/output/v1/workers/default/assets/change.txt", "after compilation");
+  await expect(pakshi("deploy", "--prebuilt")).rejects.toThrow("different project or build");
   const changed = await pakshi("preview", "--prebuilt", "--json");
   expect(JSON.parse(changed.answer)).toMatchObject({
     commit: null,
@@ -146,24 +147,31 @@ it("saves the source of each release without secrets, and gets an earlier one ba
     expect.arrayContaining([".env.example", "in", "out", "package.json", "vite.config.ts"]),
   );
   for (const path of [...staying, "credentials.json"]) expect(files).not.toContain(path);
-  const latest = join(computer, "latest");
-  const source = await pakshi("pull", "hills", latest, "--json");
+  const fresh = await projectFolder(cloud, "hills", page.context());
+  const latest = join(fresh.computer, "latest");
+  const source = await fresh.pakshi("pull", "hills", latest, "--release", "3", "--json");
   expect(JSON.parse(source.answer)).toMatchObject({
     origin: cloud.address,
     cloud: "hills",
+    release: 3,
+    isLive: true,
     commit: deployed.commit,
   });
   expect(JSON.parse(await readFile(join(latest, "pakshi.json"), "utf8"))).toEqual({
     origin: cloud.address,
     cloud: "hills",
   });
+  expect(await readFile(join(latest, "pnpm-lock.yaml"), "utf8")).toBe(lockfile + "# later\n");
+  expect(await readFile(join(latest, siteFile), "utf8")).toBe(
+    original.replace("My site", "Next weekend"),
+  );
   expect((await git("-C", latest, "rev-parse", "HEAD")).trim()).toBe(deployed.commit);
   expect(await git("-C", latest, "status", "--porcelain")).toBe("");
   expect((await git("-C", latest, "log", "--format=%s")).trim().split("\n")).toHaveLength(3);
   expect((await git("-C", latest, "rev-parse", "--is-shallow-repository")).trim()).toBe("false");
 }, 120_000);
 
-it("still launches a site when its source cannot be saved", async () => {
+it("allows previews but keeps the project offline until its source can be saved", async () => {
   const { computer, folder, write, pakshi, original } = await starterInWorkspace("cliffs", []);
   await write("../shared/name.ts", 'export const name = "Weekend walks";');
   await write(
@@ -191,23 +199,18 @@ it("still launches a site when its source cannot be saved", async () => {
   await write("pnpm-lock.yaml", lockfile);
   await write("film.mp4", "");
   await truncate(join(folder, "film.mp4"), 40 * 1024 * 1024);
-  expect((await pakshi("deploy")).answer).toMatch(
-    /Release 1 is live[\s\S]+Its source isn't saved[\s\S]+film\.mp4 has 40 MB/u,
-  );
+  await expect(pakshi("deploy")).rejects.toThrow(/film\.mp4 has 40 MB.*again/u);
+  expect(JSON.parse((await pakshi("status", "--json")).answer).live).toBeNull();
+  await rm(join(folder, "film.mp4"));
+  expect((await pakshi("deploy")).answer).toContain("Release 1 is live");
 }, 120_000);
 
-it("keeps the downloaded commit but stops when it has no hosted destination", async () => {
-  const { computer, folder, write, pakshi } = await starterInWorkspace("ridge", [
-    "Download the source code",
-  ]);
+it("refuses prebuilt output without a saved destination even when the folder is linked", async () => {
+  const { folder, write, pakshi } = await starterInWorkspace("ridge", []);
   await write(".gitignore", "pakshi.json\nnode_modules/\n.cloudflare/\n");
-  const deployed = JSON.parse((await pakshi("deploy", "--json")).answer);
-  expect(deployed.commit).toMatch(/^[a-f0-9]{40}$/u);
-  await rm(join(folder, "pakshi.json"));
-  const copy = join(computer, "copy");
-  await expect(pakshi("pull", "ridge", copy)).rejects.toThrow("Confirm the origin and project");
-  expect((await git("-C", copy, "rev-parse", "HEAD")).trim()).toBe(deployed.commit);
-  expect(await git("-C", copy, "status", "--porcelain")).toBe("");
+  await run(process.execPath, ["--run", "build"], { cwd: folder, env: siteEnv });
+  await expect(pakshi("deploy", "--prebuilt")).rejects.toThrow(/no pakshi\.json.*rebuild/iu);
+  expect(JSON.parse((await pakshi("status", "--json")).answer).live).toBeNull();
 }, 120_000);
 
 it("refuses a prebuilt snapshot of the same project name on another console", async () => {
@@ -218,6 +221,7 @@ it("refuses a prebuilt snapshot of the same project name on another console", as
   );
   await run(process.execPath, ["--run", "build"], { cwd: folder, env: siteEnv });
   await write("pakshi.json", JSON.stringify({ origin: cloud.address, cloud: "cliffs" }));
+  await expect(pakshi("deploy", "--prebuilt")).rejects.toThrow("Rebuild for cliffs");
   await expect(pakshi("preview", "--prebuilt")).rejects.toThrow("Rebuild for cliffs");
   const previews = await pakshi("preview", "--list", "--json");
   expect(JSON.parse(previews.answer)).toEqual({ previews: [] });

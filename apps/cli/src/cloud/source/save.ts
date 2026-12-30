@@ -1,12 +1,17 @@
 import { join, resolve } from "node:path";
 
-import { commitMessageOf, Refused, sourceAddress, textOfCommit } from "@repo/cloud-contract";
+import {
+  commitMessageOf,
+  matchesDestination,
+  Refused,
+  sourceAddress,
+  textOfCommit,
+} from "@repo/cloud-contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { buildDirectory } from "../../build.ts";
-import { matchesDestination } from "../../project.ts";
 import { type CloudProject, explained } from "../site.ts";
 import { git, gitWithLogin, theirGit } from "./git.ts";
 import { branch, bundle, openRepository, problem, SourceRefused } from "./snapshot.ts";
@@ -46,13 +51,15 @@ export const readSnapshot = Effect.fnUntraced(function* (
   const paths = (yield* repo.run(["ls-tree", "--name-only", "-r", "-z", tree]))
     .split("\0")
     .filter(Boolean);
-  if (paths.includes("pakshi.json")) {
-    const destination = yield* repo.run(["show", `${tree}:pakshi.json`]);
-    if (!matchesDestination(destination, { site, name }))
-      return yield* new Refused({
-        reason: `The build's pakshi.json doesn't match this destination. Rebuild for ${name} on ${site} before uploading.`,
-      });
-  }
+  if (!paths.includes("pakshi.json"))
+    return yield* new SourceRefused({
+      reason: "The source snapshot has no pakshi.json. Include it in Git and rebuild.",
+    });
+  const destination = yield* repo.run(["show", `${tree}:pakshi.json`]);
+  if (!matchesDestination(destination, { site, name }))
+    return yield* new Refused({
+      reason: `The build's pakshi.json doesn't match this destination. Rebuild for ${name} on ${site} before uploading.`,
+    });
   if ((yield* repo.snapshot(tree, name, build)) !== commit)
     return yield* new SourceRefused({
       reason: "The source snapshot belongs to a different project or build.",
@@ -113,7 +120,7 @@ const save = Effect.fnUntraced(function* (
   }
 });
 
-/** Saves what a build was made from. The site goes online whatever happens here. */
+/** A preview can still open when the source save fails. */
 export const saveSource = (
   project: CloudProject,
   build: string,

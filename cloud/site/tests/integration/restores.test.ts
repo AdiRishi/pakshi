@@ -81,7 +81,7 @@ it("follows no run of an old record, and lets people deploy once it is up to dat
 
   const build = await freya.deploy("one");
   expect(await freya.page()).toBe("two");
-  expect((await freya.status()).refused).toEqual({
+  expect((await freya.status()).refused).toMatchObject({
     build,
     reason: expect.stringContaining("brought back from a backup"),
   });

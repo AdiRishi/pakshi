@@ -56,7 +56,7 @@ import {
   type SecretReader,
   setSecret,
 } from "./secrets.ts";
-import { askGit, type ChangedFile, findChanges, openSource } from "./source.ts";
+import { askGit, type ChangedFile, checkSource, findChanges, openSource } from "./source.ts";
 
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export { Wanted, type Wish } from "./deploy/step.ts";
@@ -259,6 +259,8 @@ const callsWith = (runtime: OwnRuntime) => ({
       ),
     ),
   /** See `source.ts`. */
+  checkSource: (project: Project, source: Parameters<typeof checkSource>[1]) =>
+    outcomeOf(checkSource(project, source)),
   openSource: (project: Project) => outcomeOf(openSource(project)),
   findChanges: (project: Project, commits: Parameters<typeof findChanges>[1]) =>
     outcomeOf(findChanges(project, commits)),

@@ -7,6 +7,7 @@ import { decisionOf, handOut, type Asked } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { openToChange, type Project } from "../projects/projects";
+import { sourceProblem } from "../projects/source";
 import { restore, start } from "../projects/wanted";
 import { site } from "../site";
 import { failWith } from "./refusals";
@@ -99,6 +100,8 @@ export async function finishRestore(asked: Asked, { backup, build, commit }: Res
       reason:
         "A different restore is in progress. Check the project and run the correct restore again.",
     });
+  const reason = await sourceProblem(asked, target);
+  if (reason) throw new Refused({ reason });
   // The backup can have somebody on the staff who was removed since.
   await start(
     asked,

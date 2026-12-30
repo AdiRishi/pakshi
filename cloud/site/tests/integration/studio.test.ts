@@ -96,7 +96,7 @@ it("lets the receiving organization launch and nominate after a refused first de
 
   await give(visitor, offer.name, ["releases.deploy"]);
   const build = await upload(ask, params, "mail");
-  await ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  await ask((cloud) => cloud.project.deploy({ params, payload: sender.saved(build) }));
   await local.advance("0 minutes");
   expect(await nominate(sender.visitor, original, first)).toMatchObject({ ok: false });
   const received = await visitor.run(() => openStudioSetup({ name: offer.name }));

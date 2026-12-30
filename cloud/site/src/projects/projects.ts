@@ -22,7 +22,7 @@ import { site } from "../site";
 import { beginOwnership } from "./ownership";
 import { listPreviews } from "./previews";
 import { isOffline } from "./record";
-import { findKept, listNeededBuilds, listReleases } from "./releases";
+import { commitOf, findKept, listNeededBuilds, listReleases } from "./releases";
 
 export type Project = Pick<
   RecordOf<typeof site.system.data.projects>,
@@ -152,11 +152,17 @@ export async function readState({ id, name }: Pick<Project, "id" | "name">, show
     takenOffline: project.takenOffline ? { by: project.offlineBy, why: project.offlineWhy } : null,
     dataGoesAt: project.dataGoesAt,
     live: live
-      ? { release: live.number, build: live.build, since: live.at, hasSource: live.hasSource }
+      ? {
+          release: live.number,
+          build: live.build,
+          since: live.at,
+          hasSource: live.hasSource,
+          commit: live.commit,
+        }
       : null,
     working: project.run === null ? null : (project.step ?? "Waiting to start"),
     refused: refusedBuild?.problem
-      ? { build: refusedBuild.hash, reason: refusedBuild.problem }
+      ? { build: refusedBuild.hash, commit: commitOf(refusedBuild), reason: refusedBuild.problem }
       : null,
     restoring: project.restoring !== null,
     rewind,

@@ -28,6 +28,7 @@ import {
   listReleases,
   previousRelease,
 } from "./releases";
+import { sourceProblem } from "./source";
 import { noOffer } from "./transfer";
 
 /**
@@ -469,6 +470,8 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
   const { build, runtime: reviewedRuntime } = reviewing
     ? await reviewedBuild(asked, taken.preview)
     : { build: await findBuild(project, taken), runtime: null };
+  const reason = await sourceProblem(project, build);
+  if (reason) throw new Refused({ reason });
   const { alsoSave, ...from } = wantedFrom(asked, backup ? "data.restored" : "site.deployed");
   const { accountId, deployKey } = asked.actor;
   const allowed: AsLooked = reviewing
@@ -652,6 +655,7 @@ export async function rollBack(
     release: target.number,
     from: last.number,
     hasSource: commitOf(target.build) !== null,
+    commit: commitOf(target.build),
   };
 }
 

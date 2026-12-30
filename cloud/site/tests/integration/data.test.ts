@@ -50,11 +50,11 @@ it("keeps import and sign-in links separate from backup and recovery", async () 
 it("keeps a project offline until all data of a backup is there", async () => {
   const xenia = await invite("xenia");
   const { params, ask } = xenia;
-  const build = await xenia.upload("one");
+  const source = xenia.saved(await xenia.upload("one"));
   await expect(fill(xenia, "SELECT 1")).rejects.toThrow("Run the restore again");
 
   const start = () =>
-    ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
+    ask((cloud) => cloud.data.startRestore({ params, payload: { ...source, backup } }));
   await start();
   await local.advance("0 minutes");
   expect(await xenia.status()).toMatchObject({ restoring: true, working: null, live: null });
@@ -66,7 +66,16 @@ it("keeps a project offline until all data of a backup is there", async () => {
   expect(await fill(xenia, "SELECT 1")).toEqual([[[1]]]);
   expect(await xenia.page()).toBeNull();
 
-  await ask((cloud) => cloud.data.finishRestore({ params, payload: { build, backup } }));
+  const finish = () =>
+    ask((cloud) => cloud.data.finishRestore({ params, payload: { ...source, backup } }));
+  const recover = intercept(({ url }) =>
+    url.includes("/commit/") ? new Response("No answer") : undefined,
+  );
+  await expect(finish()).rejects.toThrow(/confirm.*source.*again/iu);
+  await local.advance("0 minutes");
+  expect(await xenia.status()).toMatchObject({ restoring: true, live: null });
+  recover();
+  await finish();
   await local.advance("0 minutes");
   expect(await xenia.status()).toMatchObject({ restoring: false, live: { release: 1 } });
   expect(await xenia.page()).toBe("one");
@@ -78,9 +87,9 @@ it("keeps a project offline until all data of a backup is there", async () => {
 it("never puts a site online with half of a backup", async () => {
   const willa = await invite("willa");
   const { params, ask } = willa;
-  const build = await willa.upload("one");
+  const source = willa.saved(await willa.upload("one"));
   const start = async (backup: string) => {
-    await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
+    await ask((cloud) => cloud.data.startRestore({ params, payload: { ...source, backup } }));
     await local.advance("0 minutes");
   };
   await start(backup);
@@ -105,7 +114,7 @@ it("never puts a site online with half of a backup", async () => {
 
   await start(backup);
   await fill(willa, "DROP TABLE pakshi_restoring");
-  await ask((cloud) => cloud.data.finishRestore({ params, payload: { build, backup } }));
+  await ask((cloud) => cloud.data.finishRestore({ params, payload: { ...source, backup } }));
   await local.advance("0 minutes");
   expect(await willa.page()).toBe("one");
 });
@@ -113,9 +122,9 @@ it("never puts a site online with half of a backup", async () => {
 it("keeps a filled project private if the restore stopped before authorizing launch", async () => {
   const owner = await invite("teashop");
   const { params, ask } = owner;
-  const build = await owner.upload("one");
+  const source = owner.saved(await owner.upload("one"));
   const start = () =>
-    ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
+    ask((cloud) => cloud.data.startRestore({ params, payload: { ...source, backup } }));
   await start();
   await local.advance("0 minutes");
   await fill(
@@ -128,7 +137,7 @@ it("keeps a filled project private if the restore stopped before authorizing lau
   );
 
   const finish = () =>
-    ask((cloud) => cloud.data.finishRestore({ params, payload: { build, backup } }));
+    ask((cloud) => cloud.data.finishRestore({ params, payload: { ...source, backup } }));
   await owner.deploy("two");
   expect(await owner.page()).toBeNull();
 
@@ -149,8 +158,8 @@ it("keeps a filled project private if the restore stopped before authorizing lau
 it("does not let an earlier finish request launch another restore or build", async () => {
   const owner = await invite("bakery");
   const { params, ask } = owner;
-  const first = { build: await owner.upload("one"), backup };
-  const next = { build: await owner.upload("two"), backup: crypto.randomUUID() };
+  const first = { ...owner.saved(await owner.upload("one")), backup };
+  const next = { ...owner.saved(await owner.upload("two")), backup: crypto.randomUUID() };
   const start = (payload: typeof first) =>
     ask((cloud) => cloud.data.startRestore({ params, payload }));
   const finish = (payload: typeof first) =>
@@ -162,6 +171,7 @@ it("does not let an earlier finish request launch another restore or build", asy
 
   await expect(finish({ ...next, backup: first.backup })).rejects.toThrow(Refused);
   await expect(finish({ ...next, build: first.build })).rejects.toThrow(Refused);
+  await expect(finish({ ...next, commit: first.commit })).rejects.toThrow(Refused);
   await local.advance("0 minutes");
   expect(await owner.page()).toBeNull();
   expect(await owner.status()).toMatchObject({ restoring: true });
@@ -177,8 +187,8 @@ it("does not let an earlier finish request launch another restore or build", asy
 it("lets a deployment take the place of a restore of which no data came", async () => {
   const yara = await invite("yara");
   const { params, ask } = yara;
-  const build = await yara.upload("one");
-  await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
+  const source = yara.saved(await yara.upload("one"));
+  await ask((cloud) => cloud.data.startRestore({ params, payload: { ...source, backup } }));
   await local.advance("0 minutes");
   expect((await yara.status()).notices).toMatchObject([{ command: "npx pakshi restore <folder>" }]);
   await yara.deploy("two");
@@ -189,9 +199,9 @@ it("lets a deployment take the place of a restore of which no data came", async 
 it("asks for a missing secret before a restore, and never deploys without the data", async () => {
   const tessa = await invite("tessa");
   const { params, ask } = tessa;
-  const build = await tessa.upload("shop");
+  const source = tessa.saved(await tessa.upload("shop"));
   const start = () =>
-    ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
+    ask((cloud) => cloud.data.startRestore({ params, payload: { ...source, backup } }));
   await expect(start()).rejects.toThrow("needs WEATHER_KEY");
   await ask((cloud) =>
     cloud.secrets.set({

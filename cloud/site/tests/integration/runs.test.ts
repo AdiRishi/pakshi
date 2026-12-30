@@ -48,7 +48,7 @@ it("goes back to the release that visitors have, also if nobody had written it d
   const build = await kate.upload("two");
   const commit = "b".repeat(40);
   await kate.ask((cloud) =>
-    cloud.project.deploy({ params: kate.params, payload: { build, commit } }),
+    cloud.project.deploy({ params: kate.params, payload: kate.saved(build, commit) }),
   );
   await local.advance("3 minutes");
 
