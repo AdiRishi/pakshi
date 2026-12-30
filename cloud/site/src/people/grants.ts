@@ -6,6 +6,7 @@ import { noteIn } from "../deeds/note";
 import { changesPerBatch, site } from "../site";
 import { onlyWhileOwner } from "./ownership";
 import type { Asked } from "./people";
+import { hasCurrentPermission } from "./roles";
 import { hasChanged, save } from "./save";
 
 type Caller = Pick<Account, "id" | "email">;
@@ -20,12 +21,12 @@ export async function listSiteGrants(accountId: string, name: string) {
   if (!project || !(await ownerOf(accountId, project.organizationId)))
     throw new NoProject({ project: name });
   const { id: projectId, ownership, organizationId } = project;
-  const grants = site.system.data.siteGrants.all({ where: { projectId, ownership } });
+  const grants = await site.system.data.siteGrants.all({ where: { projectId, ownership } });
   return {
     projectId,
     ownership,
     organizationId,
-    grants: await Array.fromAsync(grants, ({ id, membershipId, permission }) => ({
+    grants: grants.filter(hasCurrentPermission).map(({ id, membershipId, permission }) => ({
       id,
       membershipId,
       permission,
@@ -69,7 +70,7 @@ export async function changeSiteGrant(account: Caller, change: Change) {
         noteIn(data, actor, { what: "permission.revoked", project, about });
       } else {
         data.memberships.update(membershipId, { organizationId }, { if: { organizationId } });
-        data.siteGrants.create({ membershipId, permission, projectId, ownership });
+        data.siteGrants.create(change);
         noteIn(data, actor, { what: "permission.granted", project, about });
       }
     },
