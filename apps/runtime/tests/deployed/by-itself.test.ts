@@ -1,7 +1,7 @@
 import { payloadVersion, runHandler } from "@repo/module/host";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
 import { rows } from "../support/database.ts";
@@ -21,6 +21,12 @@ async function wake() {
   if (at === null) throw new Error("The site has no alarm.");
   vi.setSystemTime(Math.max(Date.now(), at));
   expect(await runDurableObjectAlarm(object())).toBe(true);
+}
+
+async function wakeBefore(until: number) {
+  for (let at = await alarm(); at !== null && at < until; at = await alarm()) {
+    await wake();
+  }
 }
 
 const siteJobVersion = payloadVersion(runHandler.payloadSchema);
@@ -57,12 +63,27 @@ it("runs a scheduled job when no one visits the site", async () => {
   await vi.waitFor(async () => expect(await handlersSeen()).toEqual(["job:often"]));
 });
 
-it("wakes an idle site only once for nightly housekeeping", async () => {
+it("keeps an idle site's housekeeping within one minute each night", async () => {
+  let backupAt: number | undefined;
+  Object.assign(env, {
+    BACKUPS: {
+      async create() {
+        backupAt = Date.now();
+      },
+    },
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(env, "BACKUPS");
+  });
   await goLive(siteOf({ accounts: { join: "anyone", signInWith: ["email"], fields: {} } }));
-  const planned = await rows("SELECT DISTINCT next_at FROM pakshi_schedules");
-  expect(planned).toHaveLength(1);
-  await visit();
-  expect(await alarm()).toBe(planned[0]?.["next_at"]);
+
+  await wake();
+  const night = Date.now();
+  expect(night).toBeGreaterThanOrEqual(Date.parse("2040-01-04T00:00:00Z"));
+  expect(night).toBeLessThan(Date.parse("2040-01-04T06:00:00Z"));
+  await vi.waitFor(() => expect(backupAt).toBe(night));
+  await wakeBefore(night + 60_000);
+  expect(await alarm()).toBe(night + 86_400_000);
 });
 
 it("delivers a restored job due at the epoch on the next alarm", async () => {
@@ -101,9 +122,9 @@ it("delivers every overdue job once even while visitors keep arriving", async ()
   });
 });
 
-it("recovers an interrupted job after its lease expires", async () => {
+it("retries an interrupted job after its lease and retry delay", async () => {
   await goLive();
-  const expires = Date.now() + 40_000;
+  const expires = Date.now() + 60_000;
   await rows(
     `INSERT INTO pakshi_jobs (id, name, payload_version, payload, lease_until, attempts, revision, state)
       VALUES ('cut off', 'site.run', '${siteJobVersion}', '{"handler":"job:often","input":{}}', ?, 1, 'r', 'running')`,
@@ -112,13 +133,10 @@ it("recovers an interrupted job after its lease expires", async () => {
   await makeDue(Date.now() + 3_600_000);
   await startAgain();
   await visit();
-  expect(await alarm()).toBeLessThan(expires);
-  await wake();
+
+  await wakeBefore(expires + 20_000);
   expect(await jobAttempts()).toEqual([]);
-  await wake();
-  expect(Date.now()).toBeGreaterThanOrEqual(expires);
-  // An interrupted job waits for the retry delay after its lease expires.
-  await wake();
+  await wakeBefore(expires + 60_000);
   await vi.waitFor(async () =>
     expect(await jobAttempts()).toEqual([{ handler: "job:often", run: "cut off" }]),
   );
