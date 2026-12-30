@@ -189,9 +189,7 @@ export const readableTo = Effect.fnUntraced(function* (
   if (
     isStaffWork(call) &&
     (from?.staffScope?.directory === collection.name ||
-      (call.initiator &&
-        !call.pressedBy?.record &&
-        directoriesOf(call.release.definition).has(collection.name))) &&
+      (call.pressedBy?.forReport && directoriesOf(call.release.definition).has(collection.name))) &&
     !mayDo(call.staff ?? call.initiator ?? null, permissionOn(collection.name, "read"))
   )
     return none;

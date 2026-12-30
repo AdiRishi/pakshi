@@ -43,9 +43,26 @@ async function school() {
         { ...business, pressedBy },
       );
     const options = { collection, language: null, withPrivate: false };
-    if (handler === "tile:directories") {
+    if (handler === "check:requests") {
+      const branches = await read("data.count", {
+        collection: "branches",
+        language: null,
+        where: { name: "Perth" },
+      });
+      const requests = await read("data.count", { collection, language: null, where: {} });
+      const verdict =
+        branches !== 1
+          ? { refused: "The Perth branch is unavailable." }
+          : requests !== 2
+            ? { refused: "Unexpected request access." }
+            : null;
+      return Response.json({ ok: [verdict] });
+    }
+    if (handler === "tile:directories" || handler === "report:directories") {
       const value = await read("data.count", { collection: "branches", language: null, where: {} });
-      return Response.json({ ok: { value, to: null } });
+      return Response.json({
+        ok: handler === "tile:directories" ? { value, to: null } : [{ count: value }],
+      });
     }
     if (handler === "tile:places") {
       const [total] = readTotals(
@@ -79,7 +96,16 @@ async function school() {
     ...definition,
     handlers: {
       ...definition.handlers,
-      reports: [{ ...report, label: "Classes", needs: "any staff", columns: { subject: text } }],
+      checks: [collection],
+      reports: [
+        { ...report, label: "Classes", needs: "any staff", columns: { subject: text } },
+        {
+          name: "directories",
+          label: "Branches",
+          needs: "any staff",
+          columns: { count: { kind: "number" } },
+        },
+      ],
       tiles: [
         { ...tile, label: "Places", needs: "any staff" },
         { name: "directories", label: "Branches", needs: "any staff" },
@@ -249,12 +275,30 @@ it("refuses report rows and downloads that depend on a hidden reference or file"
     expect(await ask(call, report)).toMatchObject(denied);
 });
 
-it("does not give the tile handler directory access through a request assignment", async () => {
+it("lets the save check read Perth while limiting requests to the editor's assignments", async () => {
+  const { ask, desk, signInAs } = await school();
+  const ben = await signInAs("ben");
+  const target = { collection, id: "dance" };
+  const { record } = await desk.staff("records.open", target, ben);
+  expect(
+    await ask("records.change", { ...target, version: record.version, values: { seats: 7 } }),
+  ).toMatchObject({ ok: { values: { seats: 7 } } });
+});
+
+it("keeps directory counts out of reports, downloads and tiles without directory access", async () => {
   const { ask, signInAs } = await school();
-  const directories = () => ask("tiles.run", { name: "directories" });
-  expect(await directories()).toMatchObject({ ok: { value: 0 } });
+  const directories = { name: "directories" };
+  expect(await ask("tiles.run", directories)).toMatchObject({ ok: { value: 0 } });
+  expect(await ask("reports.run", directories)).toMatchObject({ ok: { rows: [{ count: 0 }] } });
+  expect(await ask("reports.export", directories)).toMatchObject({
+    ok: { csv: "\uFEFFCount\r\n0\r\n" },
+  });
   await signInAs("asha");
-  expect(await directories()).toMatchObject({ ok: { value: 3 } });
+  expect(await ask("tiles.run", directories)).toMatchObject({ ok: { value: 3 } });
+  expect(await ask("reports.run", directories)).toMatchObject({ ok: { rows: [{ count: 3 }] } });
+  expect(await ask("reports.export", directories)).toMatchObject({
+    ok: { csv: "\uFEFFCount\r\n3\r\n" },
+  });
 });
 
 it("cancels the result when another member takes over the session", async () => {
