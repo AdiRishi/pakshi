@@ -54,7 +54,7 @@ export {
   emailPlaces,
   type ShownEmail,
 } from "./emails/kind.ts";
-export { Events, type EventPayload } from "./events.ts";
+export { deliveryIdentity, Events, type EventPayload } from "./events.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
 export { CantRunAgain } from "./jobs/cant-run-again.ts";
 export { Jobs } from "./jobs/jobs.ts";

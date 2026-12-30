@@ -209,6 +209,48 @@ it("counts `once` only for a message that it has somewhere to send", async () =>
   expect(await deliveries()).toHaveLength(1);
 });
 
+it("retries each event and direct message with its original ID after losing the reply", async () => {
+  const events = { "seat.taken": { fields: {} }, "seat.released": { fields: {} } };
+  await openSite(siteOf({ ...school, events, webhooks: { crm: { events: Object.keys(events) } } }));
+  const owner = await openAsOwner();
+  await owner.call("receivers.set_address", { name, address: `${at(200)}&loseFirstReply` });
+  const messages = async () =>
+    (await owner.call("receivers.messages", { name, cursor: null })).items;
+  const emit = (event: string, once: string) =>
+    askAsSite("events.emit", { event, values: {}, once }, null);
+  for (const once of ["A", "B", "B"]) {
+    await emit("seat.taken", once);
+    await send({}, once);
+  }
+  await emit("seat.released", "B");
+  await settle();
+
+  const waiting = await messages();
+  expect(waiting.map(({ event }) => event ?? "direct").toSorted()).toEqual([
+    "direct",
+    "direct",
+    "seat.released",
+    "seat.taken",
+    "seat.taken",
+  ]);
+  expect(new Set(waiting.map(({ id }) => id)).size).toBe(5);
+  for (const message of waiting)
+    expect(message).toMatchObject({ state: "waiting", tries: 1, status: null });
+  const first = await deliveries();
+  expect(first).toHaveLength(5);
+  expect(first).toEqual(
+    expect.arrayContaining(waiting.map(({ id, event, madeAt }) => ({ id, event, at: madeAt }))),
+  );
+
+  await advanceTo(Date.now() + hour);
+  const retried = (await deliveries()).slice(first.length);
+  expect(retried).toHaveLength(5);
+  expect(retried).toEqual(expect.arrayContaining(first));
+  expect(await messages()).toMatchObject(
+    waiting.map(({ id }) => ({ id, state: "taken", tries: 2 })),
+  );
+});
+
 it("keeps sending to a new address when the previous service replies 410 late", async () => {
   const owner = await openSchool();
   await owner.call("receivers.set_address", { name, address: at(410) });
@@ -242,7 +284,7 @@ it("stops when the app refuses further messages until an owner resumes delivery"
   await expect(olga.call("receivers.send_again", failed)).rejects.toMatchObject({
     code: "condition",
   });
-  await send({ hello: "Ravi" });
+  await send({ hello: "Ravi" }, "welcome");
   await settle();
   expect((await deliveries()).length).toBe(before);
   expect(await olga.call("receivers.list", {})).toMatchObject([{ isOff: true, failed: 1 }]);
@@ -253,7 +295,7 @@ it("stops when the app refuses further messages until an owner resumes delivery"
     code: "not_allowed",
   });
   await olga.call("receivers.resume", resume);
-  await send({ hello: "Mira" });
+  await send({ hello: "Ravi" }, "welcome");
   await settle();
   expect((await deliveries()).length).toBe(before + 1);
   await expect(olga.call("receivers.resume", resume)).rejects.toMatchObject({ code: "condition" });
