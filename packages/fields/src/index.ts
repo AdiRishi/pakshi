@@ -42,6 +42,7 @@ export {
   type Filtered,
   type Test,
   type TestWriter,
+  projectedReference,
   boundFilter,
   conditionsOf,
   isComparable,

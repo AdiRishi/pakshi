@@ -9,6 +9,7 @@ import { isAsked } from "../../publishing/review.ts";
 import { stateColumns, stateIn } from "../../publishing/state.ts";
 import { draftsOf, isOffline, isOnline } from "../../publishing/summary.ts";
 import { readPageOf, rowsOf } from "../../reading/page.ts";
+import { visibleLinks } from "../../reading/references.ts";
 import { parseMore } from "../../reading/rows.ts";
 import { chooseLanguage } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
@@ -78,9 +79,13 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   const collections = yield* Collections.forStaff;
   const readTitle = titleReader(collections, collection, yield* readersClock);
   const drafts = draftsOf(collection, language);
+  const column = yield* titleColumn(collections, drafts, "e", language);
   const { rows, nextCursor, total, seen } = yield* readPageOf({
     ...(yield* inPieces(yield* findDrafts(drafts, language, input))),
-    columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(collections, drafts, "e", language)} AS title`,
+    columns: {
+      text: `e.id, e.more, ${stateColumns(collection, "e")}, ${column.text} AS title`,
+      values: column.values,
+    },
     limit: yield* checkLimit(input.limit),
     cursor: input.cursor,
     total: input.total,
@@ -94,15 +99,21 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   );
   const summaries = rows.map((row) => parseMore(row.more ?? "{}"));
   const fileOf = yield* findFiles(summaries.flatMap((stored) => filesIn(fields, stored)));
+  const references = summaries.flatMap((stored) => namedBy(fields, stored));
+  const titles = yield* titlesAndNames(collections, references, language);
+  const canReference = visibleLinks(collections, titles);
   const items = yield* Effect.forEach(rows, (row, index) =>
     Effect.map(stateIn(collection, row), (state) => ({
       id: String(row.id),
       title: readTitle(row.title),
-      values: decode(fields, summaries[index] ?? {}, { withPrivate: true, whole: false, fileOf }),
+      values: decode(fields, summaries[index] ?? {}, {
+        withPrivate: true,
+        whole: false,
+        fileOf,
+        canReference,
+      }),
       ...state,
     })),
   );
-  const references = summaries.flatMap((stored) => namedBy(fields, stored));
-  const titles = yield* titlesAndNames(collections, references, language);
   return { items, nextCursor, total, seen, titles };
 });

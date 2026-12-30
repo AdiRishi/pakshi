@@ -4,11 +4,10 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { filterOf } from "../conditions/sql.ts";
-import { readWhere } from "../conditions/tests.ts";
 import type { Change as Asked, Row } from "../contract/index.ts";
+import { filterFor } from "../reading/filter.ts";
 import { keyCondition } from "../reading/get.ts";
-import { isStaffWork, namesOnlyOf, ownerToWrite, type Condition } from "../reading/scope.ts";
+import { isStaffWork, namesOnlyOf, ownerToWrite } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Change, Edit, Target } from "./changes.ts";
@@ -51,8 +50,7 @@ const ownerIn = Effect.fnUntraced(function* (
 
 const readCondition = Effect.fnUntraced(function* (collection: Collection, asked: Row | null) {
   if (!asked) return null;
-  const tests = yield* Effect.fromResult(readWhere(collection, asked));
-  return filterOf(collection, tests, "e") satisfies Condition;
+  return yield* filterFor(collection, asked, "e");
 });
 
 export type WriteSource = "site" | "studio" | "import";

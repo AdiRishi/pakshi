@@ -1,7 +1,7 @@
 import type { FieldDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { holdsMany } from "@repo/fields";
-import { type HowMuch, type Order, readPage, Refusal } from "@repo/module/runtime";
+import { Call, type HowMuch, type Order, readPage, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
@@ -10,7 +10,7 @@ import type { DataInput } from "../contract/index.ts";
 import { priceOrder, columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
 import { firstCurrency } from "./currencies.ts";
 import { checkSaved } from "./rows.ts";
-import { sourceFor, type Condition } from "./scope.ts";
+import { isStaffWork, sourceFor, type Condition } from "./scope.ts";
 
 type OrderBy = DataInput<"data.list">["orderBy"];
 
@@ -45,6 +45,7 @@ const orderOf = Effect.fnUntraced(function* (
   orderBy: OrderBy,
   { newest, withPrivate, ...asked }: Pick<ListAsked, "newest" | "withPrivate" | "currencies">,
 ) {
+  const call = yield* Call;
   const chosen = orderBy.length ? orderBy : ([[newest, "desc"]] as const);
   const order: Order[] = [];
   for (const [name, direction] of chosen) {
@@ -66,7 +67,13 @@ const orderOf = Effect.fnUntraced(function* (
       continue;
     }
     const field = comparable(collection, name);
-    if (!field || holdsMany(field))
+    if (
+      !field ||
+      holdsMany(field) ||
+      (field.kind === "reference" &&
+        isStaffWork(call) &&
+        call.release.definition.collections[field.to]?.staffScope)
+    )
       return yield* new Refusal({
         code: "invalid",
         message: `${collection.name} can't be sorted by ${name}.`,

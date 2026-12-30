@@ -22,10 +22,11 @@ import { notifyAbout } from "../forms/notify.ts";
 import { currenciesFor } from "../reading/currencies.ts";
 import { rightsTo } from "../reading/opened.ts";
 import { present } from "../reading/present.ts";
+import { checkLinks } from "../reading/references.ts";
 import { columnsOf, readSaved, type SavedRow } from "../reading/rows.ts";
 import { seenIn, staffSelection } from "../reading/scope.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Change, NewRecord, Target } from "./changes.ts";
@@ -85,10 +86,18 @@ export const write = Effect.fnUntraced(function* (
     ),
   );
 
-  const destinations =
-    source === "studio"
-      ? Effect.forEach(ready, ({ change }) => checkDestination(change), { discard: true })
-      : Effect.void;
+  const destinations = Effect.forEach(
+    ready,
+    Effect.fnUntraced(function* ({ change, collection }) {
+      if (source === "studio") yield* checkDestination(change);
+      if (source === "import") return;
+      const fields = fieldsOf(collection.definition);
+      if (change.change === "create" || change.change === "upsert")
+        yield* checkLinks(fields, change.record.values);
+      if (change.change === "update") yield* checkLinks(fields, change.edit.values);
+    }),
+    { discard: true },
+  );
   yield* destinations;
   if (checkIn !== undefined)
     for (const { change, collection } of ready) yield* checkRecord(collection, change, checkIn);

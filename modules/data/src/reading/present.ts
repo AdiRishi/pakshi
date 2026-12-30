@@ -11,6 +11,7 @@ import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { firstCurrency } from "./currencies.ts";
 import { readLinks } from "./links.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
+import { readableLinks } from "./references.ts";
 import { moderationOf, parseAddresses, slugsInPath, storedIn, type SavedRow } from "./rows.ts";
 import type { Selected } from "./select.ts";
 
@@ -79,6 +80,10 @@ export const present = Effect.fnUntraced(function* (
     stored: storedIn(collection, row),
     seo: parseSeo(row.seo ?? "{}"),
   }));
+  const canReference = yield* readableLinks(
+    looked,
+    entries.map(({ stored }) => stored),
+  );
   const isTheirs = (row: SavedRow) => shown.byRight?.(textOf(row.id)) ?? false;
   const findFor = (byRight: boolean) =>
     findFiles(
@@ -122,6 +127,7 @@ export const present = Effect.fnUntraced(function* (
         languages: heard,
         fileOf,
         leadsTo,
+        canReference,
         currencies,
         locale,
         needs,
@@ -172,6 +178,7 @@ export const present = Effect.fnUntraced(function* (
       languages: heard,
       fileOf,
       leadsTo,
+      canReference,
       currencies,
       locale,
     });

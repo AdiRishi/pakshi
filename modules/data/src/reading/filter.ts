@@ -1,16 +1,17 @@
 import { isOfShop, type Where } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { holdsMany, type Scalar } from "@repo/fields";
-import { Refusal } from "@repo/module/runtime";
+import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { filterOf, valueOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
-import type { SiteCollections } from "../schema/collections.ts";
+import { Collections, type SiteCollections } from "../schema/collections.ts";
 import type { Collection, StoredField } from "../schema/layout.ts";
 import { inState } from "./approved.ts";
+import { referenceValue } from "./references.ts";
 import { visible } from "./rows.ts";
 import {
   asksForThemselves,
@@ -92,6 +93,19 @@ const checkFields = Effect.fnUntraced(function* (collection: Collection, names: 
   }
 });
 
+export const filterFor = Effect.fnUntraced(function* (
+  collection: Collection,
+  where: Where,
+  alias: string,
+) {
+  const tests = yield* Effect.fromResult(readWhere(collection, where));
+  const call = yield* Call;
+  const collections = yield* Collections.all;
+  return filterOf(collection, tests, alias, (name, value, bind) =>
+    referenceValue(collections, call, collection.fields.get(name)?.field, value, bind),
+  );
+});
+
 /** Every part of a line must match. */
 const lineOf = Effect.fnUntraced(function* (collection: Collection, line: Where, reader: Reader) {
   const references = new Map(
@@ -117,10 +131,7 @@ const lineOf = Effect.fnUntraced(function* (collection: Collection, line: Where,
     }
     const reference = references.get(name);
     if (reference) return through(collection, reference, name, wanted, reader);
-    return Effect.map(
-      Effect.fromResult(readWhere(collection, { [name]: wanted })),
-      (tests): Condition => filterOf(collection, tests, "e"),
-    );
+    return filterFor(collection, { [name]: wanted }, "e");
   });
   const all: Condition = { text: "1", values: [] };
   return parts.length ? joined(parts, "AND") : all;
@@ -152,8 +163,8 @@ const through = Effect.fnUntraced(function* (
       `Write ${followed}: { ... }, or filter by ${name}.`,
     );
   yield* checkFields(target, Object.keys(line));
-  const reachable = yield* readableTo(target, "t");
-  const filter = filterOf(target, yield* Effect.fromResult(readWhere(target, line)), "t");
+  const reachable = yield* readableTo(target, "t", false, collection);
+  const filter = yield* filterFor(target, line, "t");
   const found = `SELECT t.id FROM ${sourceFor(target, filter)} t
     WHERE ${visible(target, "t")} AND ${reachable.text} AND ${filter.text}`;
   const value = valueOf(collection, name, "e");

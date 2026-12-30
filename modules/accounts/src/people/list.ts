@@ -41,6 +41,7 @@ import { changedAt, comparable, createdAt, filterAccounts } from "./filter.ts";
 import { groupsOfPeople } from "./groups.ts";
 import { findSameMailbox } from "./mailbox.ts";
 import { isAccount } from "./may-sign-in.ts";
+import { accountLinks, checkNamedLinks } from "./references.ts";
 import {
   describeRows,
   findPerson,
@@ -230,7 +231,14 @@ export const listAccounts = Effect.fn("accounts.list")(function* (asked: Input<"
   );
   const fields = accountFields((yield* Call).release.definition);
   const groupsOf = yield* groupsOfPeople(rows.map(({ id }) => id));
-  const items = rows.map((row) => ({ ...showListed(fields, row), groups: groupsOf(row.id) }));
+  const canReference = yield* accountLinks(
+    fields,
+    rows.map((row) => row.fields),
+  );
+  const items = rows.map((row) => ({
+    ...showListed(fields, row, canReference),
+    groups: groupsOf(row.id),
+  }));
   return { items, nextCursor, total, seen };
 });
 
@@ -248,6 +256,7 @@ const showListed = (
     blocked_at,
     created_at,
   }: PersonRow,
+  canReference: Effect.Success<ReturnType<typeof accountLinks>>,
 ) => ({
   id,
   ...(user_id !== null && { userId: user_id }),
@@ -263,6 +272,7 @@ const showListed = (
     withPrivate: true,
     whole: false,
     fileOf: () => undefined,
+    canReference,
   }),
 });
 
@@ -271,13 +281,16 @@ const showListed = (
  * may only see people gets no saved list that names one of these.
  */
 const namedIn = Effect.fnUntraced(function* (where: Where) {
-  const own = accountFields((yield* Call).release.definition);
+  const { definition } = (yield* Call).release;
+  const own = accountFields(definition);
   const { sets, fields } = yield* splitSets(where);
+  yield* checkNamedLinks(own, fields);
   return [
     ...sets.map(({ needs }) => needs),
     ...Object.keys(fields).flatMap((name): readonly Permission[] => {
       const field = own[name];
-      if (field?.kind === "reference") return [permissionOn(field.to, "read")];
+      if (field?.kind === "reference" && !definition.collections[field.to]?.staffScope)
+        return [permissionOn(field.to, "read")];
       return field && holdsMoney(field) ? ["payments.read"] : [];
     }),
   ];
@@ -304,15 +317,21 @@ const digitsOf = (sql: Database["Service"]["sql"], value: string) =>
 /** One person with everything that the site keeps about them, also what is private. */
 export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
   const fields = accountFields((yield* Call).release.definition);
+  const canReference = yield* accountLinks(fields, [row.fields]);
   const fileOf = yield* findFiles(filesIn(fields, row.fields, true));
   return {
-    ...showListed(fields, row),
+    ...showListed(fields, row, canReference),
     groups: (yield* groupsOfPeople([row.id]))(row.id),
     joinedAt: row.joined_at,
     invitedAt: row.invited_at,
     hasSignedIn: hasSignedIn(row),
     version: String(row.version),
-    values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),
+    values: decode(
+      fields,
+      row.fields,
+      { withPrivate: true, whole: true, fileOf, canReference },
+      true,
+    ),
     sameMailbox: yield* findSameMailbox(row),
   };
 });

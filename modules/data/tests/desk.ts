@@ -1,7 +1,10 @@
+import { accessModule } from "@repo/access/runtime";
+import { accountsModule } from "@repo/accounts/runtime";
 import type { Json } from "@repo/definition/wire";
 import { attentionModule, findModule } from "@repo/kernel";
 import type { InputOf, ManyAsked, OperationsOf } from "@repo/module/contract";
 import type { Answer } from "@repo/module/host";
+import type { ServicesOf } from "@repo/module/runtime";
 import { team } from "@repo/staff/contract";
 import { answerStaff, readStaff, signInDeveloper, staffModule } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
@@ -104,6 +107,8 @@ export async function openDesk(
     },
   );
   const modules = [
+    accountsModule,
+    accessModule,
     dataModule,
     staffModule,
     findModule([dataModule]),
@@ -112,7 +117,11 @@ export async function openDesk(
   const web = HttpRouter.toWebHandler(
     Layer.merge(
       HttpRouter.add("GET", "/developer", signInDeveloper),
-      HttpRouter.add("POST", "/call", answerStaff(modules, Effect.succeed("test"))),
+      HttpRouter.add(
+        "POST",
+        "/call",
+        answerStaff<ServicesOf<(typeof modules)[number]>, never>(modules, Effect.succeed("test")),
+      ),
     ).pipe(Layer.provideMerge(Layer.succeedContext(desk.context))),
     { disableLogger: true },
   );

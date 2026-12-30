@@ -9,6 +9,7 @@ import { publish } from "../../publishing/publish.ts";
 import { saveDraft } from "../../publishing/save-draft.ts";
 import { readState, stateAfter } from "../../publishing/state.ts";
 import { valuesIn } from "../../publishing/values-in.ts";
+import { checkLinks } from "../../reading/references.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import { findForContent } from "../find.ts";
 
@@ -22,6 +23,7 @@ export const putInto = Effect.fnUntraced(function* (input: StaffInput<"content.p
       collection: name,
       fields: ["field"],
     });
+  yield* checkLinks({ [field]: reference.field }, { [reference.key]: [target] });
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
   const { draft } = yield* findRevision(input);

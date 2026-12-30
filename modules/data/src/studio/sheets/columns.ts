@@ -35,11 +35,18 @@ export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonl
   const titles = yield* titlesAndNames(yield* Collections.forStaff, references, languages[0]);
   const fileIds = all.flatMap((stored) => filesIn(fields, stored, true).map(({ id }) => id));
   const files = yield* (yield* Files).describe([...new Set(fileIds)], { private: true });
+  const referencesById = new Map(
+    titles.map(({ collection, id, title }) => [`${collection}/${id}`, title]),
+  );
   const names = new Map([
     ...titles.map(({ id, title }) => [id, title] as const),
     ...[...files].map(([id, { name }]) => [id, name] as const),
   ]);
-  return { timeZone, nameOf: (id: string) => names.get(id) } satisfies Words;
+  return {
+    timeZone,
+    nameOf: (id, collection) =>
+      collection ? referencesById.get(`${collection}/${id}`) : names.get(id),
+  } satisfies Words;
 });
 
 /** Without the amounts, also those inside a list, for whoever may not see them. */

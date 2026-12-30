@@ -1,15 +1,7 @@
-import { accountGone, Accounts, CurrentAccount } from "@repo/accounts";
-import { labelOf, permissionToSee, type SiteDefinition } from "@repo/definition";
+import { accountGone, Accounts, CurrentAccount, visibleRecords } from "@repo/accounts";
+import { labelOf, permissionToSee } from "@repo/definition";
 import type { InputOf } from "@repo/module/contract";
-import {
-  Call,
-  Database,
-  mayDo,
-  Refusal,
-  rowsOf,
-  type Staff,
-  staffRefusal,
-} from "@repo/module/runtime";
+import { Call, Database, mayDo, Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -49,6 +41,8 @@ const whose = Effect.fnUntraced(function* (accountId: string | undefined) {
 export const has = Effect.fnUntraced(function* ({ collection, id, accountId, to }: Input<"has">) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
+  const links = [{ collection, id }, ...(to ? [to] : [])];
+  if (!links.every(yield* visibleRecords(links))) return false;
   if (to && (yield* Call).actor === "business") {
     const [held] = yield* sql`SELECT 1 FROM access_shared
       WHERE through = ${to.collection} AND holder = ${to.id} AND collection = ${collection}
@@ -85,13 +79,18 @@ const checkAccount = Effect.fnUntraced(function* (id: string, seen: string | und
 });
 
 /** Somebody could open it with an account of their own, so it takes what Studio asks of them. */
-const checkSees = Effect.fnUntraced(function* (
-  staff: Staff,
-  definition: SiteDefinition,
-  items: readonly Item[],
-) {
+const checkSees = Effect.fnUntraced(function* (items: readonly Item[], action: "give" | "end") {
+  const {
+    staff,
+    release: { definition },
+  } = yield* Call;
+  const visible = yield* visibleRecords(
+    items.map(({ collection, entry }) => ({ collection, id: entry })),
+  );
   const hidden = items.find(
-    ({ collection }) => !mayDo(staff, permissionToSee(definition, collection)),
+    ({ collection, entry }) =>
+      (action === "give" && staff && !mayDo(staff, permissionToSee(definition, collection))) ||
+      !visible({ collection, id: entry }),
   );
   if (!hidden) return;
   const { collection } = hidden;
@@ -104,8 +103,8 @@ export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
   const items = yield* itemsOf(opens);
   const until = yield* checkTime(gift.until);
   yield* checkAccount(accountId, version);
-  const { staff, release } = yield* Call;
-  if (staff) yield* checkSees(staff, release.definition, items);
+  const { staff } = yield* Call;
+  yield* checkSees(items, "give");
   const source = { accountId, kind: "gift", id: staff ? "staff" : "site" } as const;
   const change = yield* insertGrants(source, items, { until }, "replace");
   yield* Effect.all(yield* withNews(accountId, change));
@@ -139,6 +138,7 @@ const checkGiven = Effect.fnUntraced(function* (
 export const end = Effect.fnUntraced(function* ({ accountId, version, opens }: Input<"end">) {
   const items = yield* itemsOf(opens);
   yield* checkAccount(accountId, version);
+  yield* checkSees(items, "end");
   const { sql } = yield* Database;
   const isNamed = sql`EXISTS (SELECT 1 FROM json_each(${JSON.stringify(items)})
     WHERE value ->> 'collection' = collection AND value ->> 'entry' IN (entry, ${all}))`;
@@ -164,8 +164,20 @@ export const list = Effect.fnUntraced(function* ({ accountId }: Input<"list">) {
       through, holder
     FROM ${yield* everyGrant} WHERE account_id = ${accountId} AND ${openAt(sql, now)}
     ORDER BY since DESC, collection, entry`);
-  return rows.map(({ through, holder, ...grant }) => ({
-    ...grant,
-    through: through === null || holder === null ? null : { collection: through, id: holder },
-  }));
+  const visible = yield* visibleRecords(
+    rows.flatMap(({ collection, opens, through, holder }) => [
+      { collection, id: opens },
+      ...(through && holder ? [{ collection: through, id: holder }] : []),
+    ]),
+  );
+  return rows
+    .filter(
+      ({ collection, opens, through, holder }) =>
+        visible({ collection, id: opens }) &&
+        (!through || !holder || visible({ collection: through, id: holder })),
+    )
+    .map(({ through, holder, ...grant }) => ({
+      ...grant,
+      through: through === null || holder === null ? null : { collection: through, id: holder },
+    }));
 });

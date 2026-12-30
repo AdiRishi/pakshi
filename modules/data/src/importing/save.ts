@@ -163,7 +163,7 @@ const saveDrafts = Effect.fnUntraced(function* (collection: Collection, toSave: 
   );
   yield* transaction(
     Effect.gen(function* () {
-      yield* storeDrafts(collection, drafts, also);
+      yield* storeDrafts(collection, drafts, also, "import");
       if (prices.length) yield* tell(goods, "priced", { prices });
     }),
   );

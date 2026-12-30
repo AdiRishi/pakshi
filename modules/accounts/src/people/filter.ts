@@ -1,5 +1,6 @@
 import { foldText, type FieldDefinition, type Where, isOptional } from "@repo/definition";
 import {
+  projectedReference,
   boundFilter,
   fallbackOf,
   foldedIn,
@@ -15,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
+import { recordSelection } from "./references.ts";
 
 /** What every person has, in a column of its own. */
 const columns = new Map<string, FieldDefinition>([
@@ -64,11 +66,19 @@ export const filterAccounts = Effect.fnUntraced(function* (where: Where, asks: "
   const tests = yield* Effect.fromResult(
     readTests({ name: "accounts", language: definition.languages[0], names, fieldOf }, where),
   );
+  const targets = new Map<string, Effect.Success<ReturnType<typeof recordSelection>>>();
+  for (const name of Object.keys(where)) {
+    const field = own.get(name);
+    if (field?.kind === "reference") targets.set(name, yield* recordSelection(field.to));
+  }
   const { text, values } = boundFilter(
     tests,
     (name, bind) => {
       const field = own.get(name);
-      return field ? valueOf(name, field, bind) : (sqlNames.get(name) ?? name);
+      if (!field) return sqlNames.get(name) ?? name;
+      const value = valueOf(name, field, bind);
+      const selection = targets.get(name);
+      return selection ? projectedReference(field, value, selection, bind) : value;
     },
     (name, text, starts, bind) => {
       const word = foldText(text);

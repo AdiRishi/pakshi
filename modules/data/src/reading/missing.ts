@@ -1,15 +1,19 @@
-import { Database, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent } from "../schema/layout.ts";
 import type { Reference } from "../titles/references.ts";
+import { linkedSelection } from "./scope.ts";
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
 /** Says which of these point at nothing, also in a collection that staff don't see. */
-export const findMissing = Effect.fnUntraced(function* (references: readonly Reference[]) {
+export const findMissing = Effect.fnUntraced(function* (
+  references: readonly Reference[],
+  caller?: Call["Service"],
+) {
   const { sql } = yield* Database;
   const collections = yield* Collections.all;
   const there = new Set<string>();
@@ -21,11 +25,13 @@ export const findMissing = Effect.fnUntraced(function* (references: readonly Ref
       "id",
       some.map(({ id }) => id),
     );
+    const access = caller ? linkedSelection(collection, "e", caller) : undefined;
+    const allowed = access ? sql.unsafe(access.text, access.values) : sql`1`;
     const found = yield* readIds(
       isContent(collection.definition)
         ? sql`SELECT id FROM pakshi_entries
             WHERE collection = ${to} AND deleted_at IS NULL AND ${isAsked}`
-        : sql`SELECT id FROM ${sql(collection.table)} WHERE deleted_at IS NULL AND ${isAsked}`,
+        : sql`SELECT id FROM ${sql(collection.table)} e WHERE deleted_at IS NULL AND ${isAsked} AND ${allowed}`,
     );
     for (const { id } of found) there.add(`${to}/${id}`);
   }
@@ -41,7 +47,7 @@ export const refuseMissing = Effect.fnUntraced(function* ({
   readonly id: string;
 }) {
   const reference = { to: collection, id };
-  const isMissing = yield* findMissing([reference]);
+  const isMissing = yield* findMissing([reference], yield* Call);
   if (!isMissing(reference)) return;
   return yield* new Refusal({
     code: "not_found",

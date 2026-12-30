@@ -169,13 +169,13 @@ export const addPerson = Effect.fnUntraced(function* (
   ]);
   const { about, fields } = splitAbout(stored);
   yield* checkLocked(own, {}, fields, { mayBring: true });
-  yield* checkJoins({}, fields);
   const person = { email, name: null, phone: null, language: null, ...about };
   yield* checkFindable(person);
 
   const { sql, batch, transaction } = yield* Database;
   return yield* transaction(
     Effect.gen(function* () {
+      yield* checkJoins({}, fields);
       const known = email === null ? null : yield* findPersonByEmail(email);
       if (known && known.unfinished_since === null) return { row: known, isNew: false };
       // Somebody proved the address and hasn't told the site about themselves yet. They sign in again.

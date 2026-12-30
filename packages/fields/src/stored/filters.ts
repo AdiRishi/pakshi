@@ -156,6 +156,22 @@ export const conditionsOf = (
     return has(value, test.has);
   });
 
+/** Resolve the IDs that a staff reader can see before applying any comparison. */
+export function projectedReference(
+  field: FieldDefinition,
+  value: string,
+  selection: { readonly text: string; readonly values: readonly Scalar[] },
+  bind: (value: Scalar) => string,
+) {
+  for (const one of selection.values) bind(one);
+  if (!holdsMany(field))
+    return `(SELECT ref.value FROM json_each(json_array(${value})) ref WHERE ref.value IN (${selection.text}))`;
+  return `(WITH links(ids) AS (SELECT ${value})
+    SELECT CASE WHEN ids IS NOT NULL THEN (
+      SELECT json_group_array(ref.value) FROM json_each(ids) ref WHERE ref.value IN (${selection.text})
+    ) END FROM links)`;
+}
+
 /** A filter that somebody asks for. `values` belong to the question marks in `text`. */
 export function boundFilter(
   tests: readonly Test[],

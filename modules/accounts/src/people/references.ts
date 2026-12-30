@@ -1,0 +1,82 @@
+import type { Fields, Where } from "@repo/definition";
+import { storedOr, type Stored } from "@repo/fields";
+import { Call, Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { SqlError } from "effect/sql/SqlError";
+
+import { forStaff } from "../texts/staff/index.ts";
+
+const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+
+/** The data module knows where this release stores the directory field. */
+export const RecordSelection = Context.Reference<
+  (
+    collection: string,
+  ) => Effect.Effect<
+    { readonly text: string; readonly values: readonly (string | number)[] },
+    SqlError,
+    Call
+  >
+>("@repo/accounts/RecordSelection", {
+  defaultValue: () => () =>
+    Effect.die(new Error("Reading a protected reference requires the site's collections.")),
+});
+
+export const recordSelection = Effect.fnUntraced(function* (collection: string) {
+  const { staff, pressedBy, actor, release } = yield* Call;
+  if (
+    (!staff && !pressedBy && actor !== "staff") ||
+    !release.definition.collections[collection]?.staffScope
+  )
+    return;
+  return yield* (yield* RecordSelection)(collection);
+});
+
+export interface LinkedRecord {
+  readonly collection: string;
+  readonly id: string;
+}
+
+/** Test the links on a page together, keeping IDs local to their collection. */
+export const visibleRecords = Effect.fnUntraced(function* (links: readonly LinkedRecord[]) {
+  const { sql } = yield* Database;
+  const visible = new Map<string, Set<string>>();
+  for (const [collection, group] of Map.groupBy(links, (link) => link.collection)) {
+    const selection = yield* recordSelection(collection);
+    if (!selection) continue;
+    const ids = [...new Set(group.map(({ id }) => id))];
+    const rows = yield* readIds(sql`SELECT id FROM (${sql.unsafe(selection.text, selection.values)})
+      WHERE ${isOneOf(sql, "id", ids)}`);
+    visible.set(collection, new Set(rows.map(({ id }) => id)));
+  }
+  return ({ collection, id }: LinkedRecord) => visible.get(collection)?.has(id) ?? true;
+});
+
+/** A saved filter can disclose a record ID even when the list has no matches. */
+export const checkNamedLinks = Effect.fnUntraced(function* (fields: Fields, where: Where) {
+  const { collections } = (yield* Call).release.definition;
+  const links = Object.entries(where).flatMap(([name, asked]) => {
+    const field = fields[name];
+    if (field?.kind !== "reference" || !collections[field.to]?.staffScope) return [];
+    const values =
+      typeof asked === "object" && asked !== null ? Object.values(asked).flat() : [asked];
+    return values.flatMap((id) => (typeof id === "string" ? [{ collection: field.to, id }] : []));
+  });
+  if (links.length && !links.every(yield* visibleRecords(links)))
+    return yield* staffRefusal("not_allowed", forStaff.said("person.noSet"));
+});
+
+export const accountLinks = Effect.fnUntraced(function* (fields: Fields, rows: readonly Stored[]) {
+  const links = Object.entries(fields).flatMap(([name, field]) => {
+    if (field.kind !== "reference") return [];
+    return rows.flatMap((row) =>
+      [storedOr(name, field, row)]
+        .flat()
+        .flatMap((id) => (typeof id === "string" ? [{ collection: field.to, id }] : [])),
+    );
+  });
+  const visible = yield* visibleRecords(links);
+  return (collection: string, id: string) => visible({ collection, id });
+});

@@ -9,6 +9,7 @@ import * as Predicate from "effect/Predicate";
 import { accounts } from "../contract/index.ts";
 import { accountFields } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { visibleRecords } from "./references.ts";
 import { ownerOf, type PersonRow } from "./rows.ts";
 
 /** The site's own fields that only some staff may set, because they open something on its pages. */
@@ -59,16 +60,23 @@ export const checkOpens = Effect.fnUntraced(function* (person: PersonRow) {
  */
 export const checkJoins = Effect.fnUntraced(function* (before: Stored, next: Stored) {
   const { staff, release } = yield* Call;
-  if (!staff) return;
   const own = accountFields(release.definition);
-  const opened = yield* Effect.forEach(Object.entries(own), ([name, field]) => {
-    if (field.kind !== "reference") return Effect.succeed([]);
-    const idsIn = (stored: Stored) =>
-      [storedOr(name, field, stored)].flat().filter(Predicate.isString);
-    const known = new Set(idsIn(before));
-    const ids = idsIn(next).filter((id) => !known.has(id));
-    return ids.length ? tell(accounts, "joins", { collection: field.to, ids }) : Effect.succeed([]);
-  });
+  const opened = yield* Effect.forEach(
+    Object.entries(own),
+    Effect.fnUntraced(function* ([name, field]) {
+      if (field.kind !== "reference") return [];
+      const idsIn = (stored: Stored) =>
+        [storedOr(name, field, stored)].flat().filter(Predicate.isString);
+      const known = new Set(idsIn(before));
+      const ids = idsIn(next).filter((id) => !known.has(id));
+      if (!ids.length) return [];
+      const links = ids.map((id) => ({ collection: field.to, id }));
+      if (!links.every(yield* visibleRecords(links)))
+        return yield* staffRefusal("invalid", forStaff.said("person.gone"), { fields: [name] });
+      return staff ? yield* tell(accounts, "joins", { collection: field.to, ids }) : [];
+    }),
+  );
+  if (!staff) return;
   yield* refuseHidden(staff, "person.joinsMore", opened.flat(2));
 });
 

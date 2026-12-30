@@ -3,7 +3,8 @@ import { holdsMoney, type Stored } from "@repo/fields";
 import { Call, fieldIsLocked, mayDo } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import type { Collection } from "../schema/layout.ts";
+import { checkLinks } from "../reading/references.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
 
 /**
  * What a member of staff needs to see all of a record in Studio. Whoever gives it to an account gives
@@ -33,11 +34,12 @@ export const checkReaders = Effect.fnUntraced(function* (
   const { staff, release } = yield* Call;
   if (!staff) return;
   const needed = neededToSeeAll(release.definition, collection);
-  if (needed.every((one) => mayDo(staff, one))) return;
+  const seesAll = needed.every((one) => mayDo(staff, one));
   for (const name of collection.definition.readers ?? []) {
     const stored = collection.fields.get(name);
     const now = stored && (after[stored.key] ?? null);
-    if (stored && now !== null && now !== (before[stored.key] ?? null))
-      return yield* fieldIsLocked(name, labelOf(name, stored.field));
+    if (!stored || now === null || now === (before[stored.key] ?? null)) continue;
+    if (!seesAll) return yield* fieldIsLocked(name, labelOf(name, stored.field));
+    yield* checkLinks(fieldsOf(collection.definition), after);
   }
 });

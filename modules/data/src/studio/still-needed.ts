@@ -1,10 +1,11 @@
 import { type FieldDefinition, permissionOn } from "@repo/definition";
-import { Call, Database, mayDo, type Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, mayWork, type Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { filterOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
+import { staffSelection } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { isContent } from "../schema/layout.ts";
 import { literal } from "../schema/text.ts";
@@ -32,7 +33,7 @@ export const namingWhatNeeds = (id: string) =>
     const collections = yield* Collections.forStaff;
     const seen = collections.get(name);
     const pointer = seen?.fields.get(field)?.field;
-    const isTheirs = seen && mayDo(staff, permissionOn(name, "read"));
+    const isTheirs = seen && mayWork(staff, permissionOn(name, "read"), seen.staffScope?.directory);
     if (code !== "in_use" || others.length || pointer?.kind !== "reference" || !isTheirs)
       return yield* error;
     const [language] = release.definition.languages;
@@ -41,13 +42,15 @@ export const namingWhatNeeds = (id: string) =>
     // Only what visitors see keeps something, and not a draft.
     const isThere = isContent(seen.definition)
       ? `e.language = ${literal(language)}`
-      : "e.deleted_at IS NULL";
+      : "e.deleted_at IS NULL AND e.held_until IS NULL";
     const { sql } = yield* Database;
+    const column = yield* titleColumn(collections, seen, "e", language);
+    const access = staffSelection(seen, "e", staff);
     const [first] = yield* readFirst(
       sql.unsafe(
-        `SELECT ${titleColumn(collections, seen, "e", language)} AS title, count(*) OVER () AS total
-          FROM ${seen.source} e WHERE ${isThere} AND ${text} ORDER BY e.rowid DESC LIMIT 1`,
-        values,
+        `SELECT ${column.text} AS title, count(*) OVER () AS total
+          FROM ${seen.source} e WHERE ${isThere} AND ${access.text} AND ${text} ORDER BY e.rowid DESC LIMIT 1`,
+        [...column.values, ...access.values, ...values],
       ),
     );
     const title = first && titleReader(collections, seen, yield* readersClock)(first.title);

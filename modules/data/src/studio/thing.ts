@@ -11,6 +11,7 @@ import { idOf } from "../publishing/from-code.ts";
 import { readState } from "../publishing/state.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { readSaved, storedIn } from "../reading/rows.ts";
+import { selectionFor } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent, type ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -47,11 +48,13 @@ const readRecords = Effect.fnUntraced(function* (
   ids: readonly string[],
 ) {
   const { sql } = yield* Database;
-  const { definition } = (yield* Call).release;
+  const call = yield* Call;
+  const { definition } = call.release;
+  const access = selectionFor(collection, "e", call);
   const columns = yield* recordColumns(collection, true);
   const rows = yield* readSaved(
     sql`SELECT ${sql.unsafe(columns.text, columns.values)} FROM ${sql(collection.table)} e
-      WHERE ${isOneOf(sql, "e.id", ids)} AND e.held_until IS NULL`,
+      WHERE ${isOneOf(sql, "e.id", ids)} AND e.held_until IS NULL AND ${sql.unsafe(access.text, access.values)}`,
   );
   const fields = fieldsOf(collection.definition);
   const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));

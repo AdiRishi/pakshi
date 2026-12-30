@@ -1,5 +1,5 @@
 import { foldText, type FieldDefinition, type Where } from "@repo/definition";
-import { holdsMoney, isSearchText, searchableIn, partsOfAddress } from "@repo/fields";
+import { type Scalar, holdsMoney, isSearchText, searchableIn, partsOfAddress } from "@repo/fields";
 import {
   Call,
   Database,
@@ -11,8 +11,8 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { candidates, defaultMatches, filterOf, valueOf } from "../conditions/sql.ts";
-import { readWhere } from "../conditions/tests.ts";
+import { candidates, defaultMatches, valueOf } from "../conditions/sql.ts";
+import { filterFor } from "../reading/filter.ts";
 import type { ListAsked } from "../reading/page.ts";
 import { staffSelection, type Condition } from "../reading/scope.ts";
 import { Collections, type ShownCollections } from "../schema/collections.ts";
@@ -39,13 +39,15 @@ function textsInside(field: FieldDefinition, path = "$"): readonly string[] {
 }
 
 /** Every word has to be somewhere in the texts of an entry, or in the name that it has from another. */
-export function searchFor(
+export const searchFor = Effect.fnUntraced(function* (
   collections: ShownCollections,
   collection: ShownCollection,
   language: string,
   search: string | null,
-): Condition & { readonly scan: boolean } {
+  titleOnly = false,
+): Effect.fn.Return<Condition & { readonly scan: boolean }, never, Call> {
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
+  if (!words.length) return { text: "1", values: [], scan: false };
   const fields = [...collection.fields.values()];
   const own = fields.flatMap(({ name, field }) =>
     isSearchText(field)
@@ -55,32 +57,37 @@ export function searchFor(
         ),
   );
   const inherited = titleOf(collections, collection)?.of;
-  const texts = inherited
-    ? [...own, titleColumn(collections, collection, "e", language, true)]
-    : own;
-  if (!words.length) return { text: "1", values: [], scan: false };
+  const title =
+    inherited || titleOnly
+      ? yield* titleColumn(collections, collection, "e", language, true)
+      : undefined;
+  const texts: Condition[] = titleOnly ? [] : own.map((text) => ({ text, values: [] }));
+  if (title) texts.push(title);
   const parts = Array.from({ length: Math.ceil(texts.length / atOnce) }, (_, index) =>
     texts.slice(index * atOnce, (index + 1) * atOnce),
   );
   if (!parts.length) return { text: "0", values: [], scan: false };
   const hasWord = parts
-    .map((part) => `instr(concat_ws(char(10), ${part.join(", ")}), ?) > 0`)
+    .map((part) => `instr(concat_ws(char(10), ${part.map((one) => one.text).join(", ")}), ?) > 0`)
     .join(" OR ");
-  const values: string[] = [];
+  const values: Scalar[] = [];
   const bind = (value: string) => {
     values.push(value);
     return "?";
   };
   let scan = true;
   const tests = words.map(foldText).map((word) => {
-    const outside = inherited || fields.some(({ field }) => defaultMatches(field, word));
+    const outside = title || fields.some(({ field }) => defaultMatches(field, word));
     const narrow = outside ? undefined : candidates(collection, "e", word, bind);
     if (narrow) scan = false;
-    values.push(...parts.map(() => word));
+    for (const part of parts) {
+      for (const column of part) values.push(...column.values);
+      values.push(word);
+    }
     return `(${narrow ?? "1"} AND (${hasWord}))`;
   });
   return { text: tests.join(" AND "), values, scan, byRow: !scan };
-}
+});
 
 export interface Asked {
   readonly search: string | null;
@@ -112,10 +119,10 @@ export const narrow = Effect.fnUntraced(function* (
 ) {
   yield* checkAmounts(collection, asked);
   const { search, where } = asked;
-  const found = searchFor(yield* Collections.forStaff, collection, language, search);
+  const found = yield* searchFor(yield* Collections.forStaff, collection, language, search);
   const filters = Object.entries(where);
   const own = Object.fromEntries(filters.filter(([name]) => !isOfOthers(name)));
-  const filter = filterOf(collection, yield* Effect.fromResult(readWhere(collection, own)), "e");
+  const filter = yield* filterFor(collection, own, "e");
   const ofOthers = yield* Effect.forEach(
     filters.filter(([name]) => isOfOthers(name)),
     ([name, wanted]) =>

@@ -1,6 +1,6 @@
 import type { FieldDefinition } from "@repo/definition";
 import { wireMoney, type Json } from "@repo/definition/wire";
-import { fromScalar, holdsMany } from "@repo/fields";
+import { type Scalar, fromScalar, holdsMany } from "@repo/fields";
 import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -9,10 +9,11 @@ import * as Schema from "effect/Schema";
 import { valueOf } from "../conditions/sql.ts";
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
-import { findCollection } from "../schema/collections.ts";
+import { Collections, findCollection } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { conditionsOf } from "./list.ts";
 import { offsetIn } from "./local-time.ts";
+import { referenceValue } from "./references.ts";
 import type { Condition } from "./scope.ts";
 import { isForEverybody, asksForThemselves, seenIn, sourceFor } from "./scope.ts";
 
@@ -77,11 +78,23 @@ export const tally = Effect.fnUntraced(function* (input: DataInput<"data.tally">
     );
   });
 
+  const call = yield* Call;
+  const collections = yield* Collections.all;
+  const groupValues: Scalar[] = [];
   const groupOf = Effect.fnUntraced(function* (by: By) {
     const name = Predicate.isString(by) ? by : by.of;
     const field = comparable(collection, name);
     yield* fieldFor(name, field);
-    const value = valueOf(collection, field ? name : "id", "e");
+    const value = referenceValue(
+      collections,
+      call,
+      field,
+      valueOf(collection, field ? name : "id", "e"),
+      (one) => {
+        groupValues.push(one);
+        return "?";
+      },
+    );
     if (Predicate.isString(by)) {
       if (!field || holdsMany(field) || ["money", "datetime"].includes(field.kind))
         return yield* refuse(
@@ -144,7 +157,7 @@ export const tally = Effect.fnUntraced(function* (input: DataInput<"data.tally">
       `SELECT ${columns.join(", ")} FROM ${sourceFor(collection, wanted)} e WHERE ${wanted.text}
         ${keys.length ? `GROUP BY ${keys.join(", ")} ORDER BY ${keys.join(", ")}` : ""}
         LIMIT ${mostRows + 1}`,
-      wanted.values,
+      [...groupValues, ...wanted.values],
     ),
   );
   const found = Map.groupBy(rows, (row) =>

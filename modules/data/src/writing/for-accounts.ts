@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { addressField } from "../forms/reply-values.ts";
+import { readableLinks } from "../reading/references.ts";
 import { readSaved, valuesIn } from "../reading/rows.ts";
 import { readersOf } from "../reading/scope.ts";
 import { Collections, leftApproved, openCollections, readPlaces } from "../schema/collections.ts";
@@ -84,10 +85,13 @@ export const copyRecords = Effect.fnUntraced(function* (who: Subject) {
         ),
       );
       if (!rows.length) return [];
+      const fields = fieldsOf(collection.definition);
+      const stored = rows.map((row) => valuesIn(collection, row));
       const { files, values } = yield* copyValues(
-        fieldsOf(collection.definition),
-        rows.map((row) => valuesIn(collection, row)),
+        fields,
+        stored,
         who.addresses,
+        yield* readableLinks(fields, stored),
       );
       const records = rows.map((row, index) => ({
         id: textOf(row.id),
