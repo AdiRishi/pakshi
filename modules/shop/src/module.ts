@@ -6,10 +6,11 @@ import { productsCollection } from "@repo/definition";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { invoices } from "@repo/invoices/contract";
-import { calls } from "@repo/module/contract";
+import { calls, type CallsOf } from "@repo/module/contract";
 import {
   Database,
   doing,
+  type ExplainJob,
   type Studio,
   nightly,
   answerTo,
@@ -95,6 +96,26 @@ const ShopJobs = calls(
   tidyJob,
 );
 
+const explainParcel: ExplainJob = () => ({
+  needs: "orders.fulfil",
+  title: forStaff.said("job.lookAtBooking"),
+});
+const explanations: Record<CallsOf<typeof ShopJobs>["_tag"], ExplainJob> = {
+  "shop.write_terms": () => ({ needs: "products.publish", title: forStaff.said("job.follow") }),
+  "shop.tell_buyer": () => ({ needs: "orders.read", title: forStaff.said("job.tellBuyer") }),
+  "shop.close_unpaid": () => ({ needs: "orders.read", title: forStaff.said("job.closeUnpaid") }),
+  "shop.look_at_booking": explainParcel,
+  "shop.follow_parcel": explainParcel,
+  "shop.tidy": () => ({ needs: "settings.edit", title: forStaff.said("job.tidy") }),
+};
+
+const work = [
+  {
+    ...doing(lowStockJob, () => tellLowStock),
+    explain: () => ({ needs: "stock.edit", title: forStaff.said("stock.job") }) as const,
+  },
+];
+
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
 export const shopModule: Module<
   PaymentsServices | Collections | Couriers | Files | Email | Studio
@@ -128,7 +149,13 @@ export const shopModule: Module<
     ...taxes.things,
   },
   jobs: ShopJobs,
-  work: [doing(lowStockJob, () => tellLowStock)],
+  work,
+  explainJob: (name, payload) => {
+    const job = ShopJobs.requests.get(name);
+    const explain = job ? explanations[job._tag] : work.find((task) => task.name === name)?.explain;
+    if (!explain) throw new Error(`Unknown shop job ${name}`);
+    return explain(name, payload);
+  },
   answers: [
     answerTo(accounts, "visiting", moveCart),
     answerTo(accounts, "moved", moveCart),
@@ -189,17 +216,6 @@ export const shopModule: Module<
   remarks: withoutPrices,
   whenLive: (site) =>
     renewTerms(site).pipe(Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die })),
-  explainJob: (name) => {
-    if (name === lowStockJob._tag)
-      return { needs: "stock.edit", title: forStaff.said("stock.job") };
-    if (name === tellBuyerJob._tag)
-      return { needs: "orders.read", title: forStaff.said("job.tellBuyer") };
-    if (name === closeUnpaidJob._tag)
-      return { needs: "orders.read", title: forStaff.said("job.closeUnpaid") };
-    if (name === lookAtBookingJob._tag || name === followParcelJob._tag)
-      return { needs: "orders.fulfil", title: forStaff.said("job.lookAtBooking") };
-    return { needs: "products.publish", title: forStaff.said("job.follow") };
-  },
   // Also without a shop, because an earlier release may have left carts behind.
   schedules: (site) => [
     nightly(tidyJob, site),
