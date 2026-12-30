@@ -18,8 +18,8 @@ import {
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf, Edit, NewRecord, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
-import { refuseLostPrivate } from "./lost-private.ts";
 import { carryOut, toPart } from "./parts.ts";
+import { checkReplacement } from "./replacement.ts";
 import { deleted, mustExist, targeted, touchedKeys, type Bound, type Step } from "./steps.ts";
 
 const toColumn = (value: Json | undefined): Bound =>
@@ -66,7 +66,12 @@ const touch = (
   values: [JSON.stringify(changed && touchedKeys(collection, changed)), mine, ...values],
 });
 
-function update(collection: Collection, target: Target, edit: Edit, now: number): readonly Step[] {
+export function updateRecord(
+  collection: Collection,
+  target: Target,
+  edit: Edit,
+  now: number,
+): readonly Step[] {
   if (!edit.fields.length) return [];
   const { text, values } = targeted(target);
   const { columns, more, folded } = divide(collection.fields.values(), edit.values);
@@ -230,14 +235,6 @@ function numberSlug(collection: Collection, slug: StoredField, record: NewRecord
 export const createRecord = ({ collection, record, mine }: ChangeOf<"create">, now: number) =>
   insert(collection, record, mine, now);
 
-export const updateRecord = (
-  { collection, target, condition, edit }: ChangeOf<"update">,
-  now: number,
-): readonly Step[] => [
-  ...mustExist(collection, targeted(target), condition),
-  ...update(collection, target, edit, now),
-];
-
 const readId = rowsOf(Schema.Struct({ id: Schema.String }));
 
 export const upsertRecord = Effect.fnUntraced(function* (
@@ -258,8 +255,8 @@ export const upsertRecord = Effect.fnUntraced(function* (
   }
   const existing = { where: { text: "e.id = ?", values: [found.id] }, account: target.account };
   saved.where = existing.where;
-  yield* refuseLostPrivate(collection, existing, given);
-  const steps = update(collection, existing, edit, now);
+  yield* checkReplacement(collection, existing, given);
+  const steps = updateRecord(collection, existing, edit, now);
   const files = yield* useFiles(collection, found.id, edit.values);
   yield* carryOut([...steps.map(run), ...files]);
 });

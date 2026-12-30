@@ -1,4 +1,4 @@
-import type { Stored } from "@repo/fields";
+import type { Problem, Stored } from "@repo/fields";
 import type { Statement } from "effect/sql/Statement";
 
 import type { Row } from "../contract/index.ts";
@@ -48,9 +48,10 @@ export type Change = { readonly collection: Collection } & (
   | {
       readonly change: "update";
       readonly files: readonly Statement<object>[];
-      readonly target: Target;
+      readonly target: Target & { readonly id: string };
       readonly condition: Condition | null;
       readonly edit: Edit;
+      readonly recheck: ((before: Stored) => readonly Problem[]) | undefined;
       /** The values as somebody sent them, which can leave out a private one. */
       readonly given: Row;
     }

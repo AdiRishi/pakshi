@@ -89,16 +89,21 @@ export const readEdit = Effect.fnUntraced(function* (
       add.set(field, addition.add);
     }
   }
-  const { stored, uploads, problems } = yield* readGiven(fields, Object.fromEntries(set));
-  yield* refuseProblems(name, problems);
+  const { stored, uploads, problems, recheck } = yield* readGiven(
+    fields,
+    Object.fromEntries(set),
+    "edit",
+  );
+  if (!recheck) yield* refuseProblems(name, problems);
   if (mine !== null) yield* refuseForeignFiles(collection, mine, stored, uploads);
   const lead = yield* readTyped([stored]);
-  return {
+  const edit = {
     version: crypto.randomUUID(),
     values: lead(stored),
     add,
     fields: Object.keys(asked),
   } satisfies Edit;
+  return { edit, recheck };
 });
 
 /** The same values for a record that is there already. Reading them again would save files twice. */

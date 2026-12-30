@@ -21,6 +21,7 @@ import { pointable } from "../schema/pointable.ts";
 import { allOf, identifier, literal } from "../schema/text.ts";
 import { forVisitors } from "../texts/index.ts";
 import { pointsInto } from "../titles/references.ts";
+import type { Change } from "./changes.ts";
 import type { cascade } from "./deleting.ts";
 import { deletedOf, isThere, targeted, touchedKeys, type Step } from "./steps.ts";
 
@@ -43,15 +44,25 @@ const called = ({ name, definition }: Collection) => labelOf(name, definition);
 
 const saying = (says: Said) => ({ message: inEnglish(says), says });
 
-export const savingRules = (collection: Collection, added: ReadonlySet<string>) => [
-  ...rangeRules(collection, added),
+export const savingRules = (collection: Collection, changes: readonly Change[]) => [
+  ...rangeRules(collection, changes),
   ...uniqueRules(collection),
 ];
 
-function rangeRules(collection: Collection, added: ReadonlySet<string>): Step[] {
+/** Only additions need a final range check. A different row may keep an earlier value. */
+function rangeRules(collection: Collection, changes: readonly Change[]): Step[] {
   const { name, fields } = collection;
-  return [...fields.values()].flatMap(({ name: field, field: options }) => {
-    if (options.kind !== "number" || !added.has(field)) return [];
+  const added = Map.groupBy(
+    changes.flatMap((change) =>
+      change.change === "update" && change.collection === collection
+        ? [...change.edit.add.keys()].map((field) => ({ field, id: change.target.id }))
+        : [],
+    ),
+    ({ field }) => field,
+  );
+  return [...added].flatMap(([field, rows]) => {
+    const options = fields.get(field)?.field;
+    if (options?.kind !== "number") return [];
     const value = valueOf(collection, field, "me");
     const label = labelIn(collection, field);
     const { min, max } = options;
@@ -81,7 +92,9 @@ function rangeRules(collection: Collection, added: ReadonlySet<string>): Step[] 
         collection: name,
         fields: [field],
       }),
-      text: `SELECT 1 FROM ${saved(collection, [field])} WHERE ${test}`,
+      text: `SELECT 1 FROM ${identifier(collection.table)} me
+        WHERE me.id IN (SELECT value FROM json_each(?)) AND me.deleted_at IS NULL AND ${test}`,
+      values: [JSON.stringify(rows.map(({ id }) => id))],
     }));
   });
 }
