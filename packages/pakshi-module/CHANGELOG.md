@@ -1,5 +1,11 @@
 # @pakshi/module
 
+## 0.1.0-alpha.2
+
+### Patch Changes
+
+- pakshi@0.1.0-alpha.2
+
 ## 0.1.0-alpha.1
 
 ### Patch Changes

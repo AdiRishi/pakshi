@@ -1,5 +1,15 @@
 # pakshi
 
+## 0.1.0-alpha.2
+
+### Patch Changes
+
+- Updated dependencies [051f4b1]
+- Updated dependencies [1af977c]
+- Updated dependencies [a3dc8e0]
+- Updated dependencies [0d5ed07]
+  - @pakshi/cli@0.1.0-alpha.2
+
 ## 0.1.0-alpha.1
 
 ### Patch Changes
