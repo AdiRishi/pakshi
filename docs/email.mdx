@@ -121,4 +121,6 @@ Pakshi saves the subject, HTML and plain text it submitted for each eligible del
 
 Copies expire after 31 days by default. Set `email.archiveDays` in `defineSite` to a whole number of days. A shorter period also shortens existing copies. A longer period applies to new messages. Set it to `0` to remove the references and disable new copies. Nightly cleanup removes the objects. Delivery history has its own 31-day window.
 
-Pakshi skips copies of account and staff security messages, including invitations. It also skips messages with codes or links it cannot identify as safe. Use `secret: true` for your own codes and private access messages. Backups omit the copies and their private references.
+For messages such as payment requests and receipts, Pakshi keeps the wording and marks where it removed a link or picture. Button labels and picture descriptions stay in the copy. The button that opens a form entry in Studio stays intact because it requires sign-in.
+
+Pakshi skips copies of account and staff security messages, including invitations. It also skips messages with codes or links it cannot safely remove, such as a URL in the subject. Use `secret: true` for your own codes and private access messages. Backups omit the copies and their private references.

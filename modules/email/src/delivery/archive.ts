@@ -1,11 +1,13 @@
 import type { SiteDefinition } from "@repo/definition";
 import { day } from "@repo/definition/values";
+import type { EmailPart } from "@repo/definition/wire";
 import { Bucket, Call, Database, releaseIdentity, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import type { composeEmail } from "../writing/compose.tsx";
+import type { Brand } from "../changing/brand.ts";
+import { composeEmail } from "../writing/compose.tsx";
 import { plainText } from "../writing/plain-text.ts";
 import type { deliverJob } from "./jobs.ts";
 
@@ -29,6 +31,15 @@ export const shortenRetention = Effect.fnUntraced(function* (
 
 type Letter = typeof deliverJob.payloadSchema.Type;
 
+function withoutLinks(part: EmailPart): EmailPart {
+  if ("button" in part) return { text: `${part.button.label} [link omitted]` };
+  if ("link" in part) return { text: `${part.link.label} [link omitted]` };
+  if ("picture" in part) return { text: `${part.picture.alt} [picture omitted]` };
+  if (!("text" in part) || typeof part.text === "string") return part;
+  if (part.text.every((piece) => typeof piece === "string")) return part;
+  return { text: part.text.map((piece) => (typeof piece === "string" ? piece : "[link omitted]")) };
+}
+
 function omissionOf({ purpose, subject, parts }: Letter, template: string | undefined) {
   if (
     purpose === "code" ||
@@ -37,13 +48,7 @@ function omissionOf({ purpose, subject, parts }: Letter, template: string | unde
     parts.some((part) => "code" in part)
   )
     return "sensitive";
-  // Studio requires a signed-in reader. Other links can grant access by themselves.
-  const content = template === "data.form" ? parts.filter((part) => !("button" in part)) : parts;
-  if (
-    content.some((part) => "button" in part || "link" in part || "picture" in part) ||
-    /https?:|\/\//iu.test(subject + "\n" + plainText(content))
-  )
-    return "links";
+  if (/https?:|\/\//iu.test(subject + "\n" + plainText(parts.map(withoutLinks)))) return "links";
   return null;
 }
 
@@ -69,10 +74,11 @@ async function compress({ subject, html, text }: Rendered) {
 const readKey = rowsOf(Schema.Struct({ key: Schema.NullOr(Schema.String) }));
 
 export const archive = Effect.fnUntraced(function* (
-  delivery: string,
+  letter: Letter,
   attempt: number,
   at: number,
   rendered: Rendered,
+  { brand, template }: { brand: Brand; template: string | null },
 ) {
   const { sql } = yield* Database;
   const { release } = yield* Call;
@@ -83,11 +89,17 @@ export const archive = Effect.fnUntraced(function* (
     SELECT delivery, ${attempt}, ${at}, ${at} + min(days, ${days}) * ${day},
       iif(omission IS NULL AND ${days} > 0, 'writing', 'omitted'),
       iif(${days} = 0, 'disabled', omission), iif(omission IS NULL AND ${days} > 0, ${key}, NULL)
-    FROM email_recipients WHERE delivery = ${delivery} RETURNING key`);
+    FROM email_recipients WHERE delivery = ${letter.id} RETURNING key`);
   if (!copy?.key) return;
+  // The form button opens Studio, which still requires sign-in.
+  const parts = letter.parts.map((part) =>
+    template === "data.form" && "button" in part ? part : withoutLinks(part),
+  );
+  const changed = parts.some((part, index) => part !== letter.parts[index]);
   const bucket = yield* Bucket;
   const upload = Effect.promise(async () => {
-    const bytes = await compress(rendered);
+    const wording = changed ? await composeEmail({ ...letter, parts }, brand) : rendered;
+    const bytes = await compress(wording);
     await bucket.put(key, bytes);
     return bytes.byteLength;
   });
@@ -96,7 +108,8 @@ export const archive = Effect.fnUntraced(function* (
     Effect.catchCause(() => Effect.succeed(null)),
   );
   if (size !== null && (yield* releaseIdentity("live"))?.number === release.number) {
-    const published = yield* sql`UPDATE email_copies SET state = 'available', bytes = ${size}
+    const published = yield* sql`UPDATE email_copies SET state = 'available', bytes = ${size},
+      omission = ${changed ? "links" : null}
       WHERE key = ${key} AND state = 'writing' AND expires_at > ${yield* Clock.currentTimeMillis}
       RETURNING key`;
     if (published.length) return;

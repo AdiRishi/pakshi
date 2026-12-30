@@ -1,3 +1,4 @@
+import { readerOf } from "@repo/definition/texts";
 import { Database } from "@repo/module/runtime";
 import { isolatedBucket } from "@repo/testing/bucket";
 import { env } from "cloudflare:workers";
@@ -5,10 +6,17 @@ import * as Effect from "effect/Effect";
 import { assert, expect, it } from "vitest";
 
 import { Email } from "../../src/index.ts";
-import { asEditor, openSite } from "../site.ts";
+import { asEditor, openSite, parcel } from "../site.ts";
 
 const to = "asha@home.example";
 const day = 86_400_000;
+
+async function readCopy(bucket: R2Bucket, key: string) {
+  const stored = await bucket.get(key);
+  assert.isNotNull(stored);
+  const body = stored.body.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(body).json<{ subject: string; html: string; text: string }>();
+}
 
 it("keeps exactly the wording submitted to the provider without copying the attachment", async () => {
   const bucket = isolatedBucket(env.FILES);
@@ -43,10 +51,7 @@ it("keeps exactly the wording submitted to the provider without copying the atta
   expect(message.attachments).toHaveLength(1);
   const [object] = (await bucket.list({ prefix: "email/" })).objects;
   assert.isDefined(object);
-  const stored = await bucket.get(object.key);
-  assert.isNotNull(stored);
-  const body = stored.body.pipeThrough(new DecompressionStream("gzip"));
-  expect(await new Response(body).json()).toEqual({
+  expect(await readCopy(bucket, object.key)).toEqual({
     subject: message.subject,
     html: message.html,
     text: message.text,
@@ -101,29 +106,72 @@ it("never repeats an accepted delivery when the bucket loses the upload response
   expect((await files.list()).objects).toEqual([]);
 });
 
-it("records omissions without storing codes, invitations or links that can grant access", async () => {
+it("keeps the original custom wording and brand without links in the preview, HTML or text", async () => {
+  const bucket = isolatedBucket(env.FILES);
+  const site = await openSite({ bucket });
+  const template = {
+    ...parcel,
+    id: "delivery.parcel" as const,
+    write: ({ number }: { number: string }) => ({
+      values: { number },
+      instead: { opening: "Collect at https://site.example/private-map?x=1&y=2 after noon." },
+      url: "https://track.example/private-tracking",
+      parts: [{ picture: { alt: "North entrance", url: "https://images.example/private-photo" } }],
+    }),
+  };
+  await site.during(
+    Email.use(({ tell }) =>
+      tell(template, { number: "17" }, { to, reader: readerOf("en", {}), secret: false }),
+    ),
+  );
+  await site.publishMessages({}, "New school");
+  const [message] = await site.emails();
+  assert.isDefined(message);
+  expect(message.text).toContain("private-map?x=1&y=2");
+  expect(message.html).toContain("private-tracking");
+  expect(message.html).toContain("private-photo");
+
+  const [object] = (await bucket.list()).objects;
+  assert.isDefined(object);
+  const copy = await readCopy(bucket, object.key);
+  expect(copy.subject).toBe("Order 17 is on its way");
+  expect(copy.html).toContain("Tom &amp; Asha");
+  expect(copy.text).toContain("Tom & Asha");
+  for (const version of [copy.html, copy.text]) {
+    expect(version).toContain("Collect at [link omitted] after noon.");
+    expect(version).toContain("See where it is [link omitted]");
+    expect(version).toContain("North entrance [picture omitted]");
+  }
+  expect(JSON.stringify(copy)).not.toContain("private-");
+  expect(await site.rows("SELECT state, omission FROM email_copies")).toEqual([
+    { state: "available", omission: "links" },
+  ]);
+});
+
+it("keeps only metadata for secrets, codes, invitations and ambiguous links", async () => {
   const bucket = isolatedBucket(env.FILES);
   const site = await openSite({ bucket });
   await site.send({ to, secret: true, text: "Code 123456" });
   await site.send({ to, subject: "Open https://shop.example/orders/private" });
   await site.send({
     to,
-    parts: [{ button: { label: "Pay", url: "https://pay.example/private" } }],
+    parts: [
+      { button: { label: "https://pay.example/private", url: "https://pay.example/private" } },
+    ],
   });
   await site.send({ to, text: "Visit HTTPS://site.example/letters/private" });
-  await site.during(
-    Email.use(({ send }) =>
-      send({
-        to,
-        template: "accounts.invited",
-        subject: "Join",
-        parts: [{ text: "Welcome" }],
-        secret: false,
-        language: "en",
-      }),
-    ),
-  );
-  expect(await site.emails()).toHaveLength(5);
+  for (const letter of [
+    { template: "accounts.invited", parts: [{ text: "Welcome" }] },
+    { template: "staff.invited", parts: [{ text: "Welcome" }] },
+    { parts: [{ code: "123456" }] },
+  ]) {
+    await site.during(
+      Email.use(({ send }) =>
+        send({ to, subject: "Join", secret: false, language: "en", ...letter }),
+      ),
+    );
+  }
+  expect(await site.emails()).toHaveLength(7);
   expect((await bucket.list()).objects).toEqual([]);
   expect(
     await site.rows(
@@ -131,7 +179,7 @@ it("records omissions without storing codes, invitations or links that can grant
     ),
   ).toEqual([
     { omission: "links", n: 3 },
-    { omission: "sensitive", n: 2 },
+    { omission: "sensitive", n: 4 },
   ]);
   expect(JSON.stringify(await site.rows("SELECT * FROM email_recipients"))).not.toContain(to);
 });

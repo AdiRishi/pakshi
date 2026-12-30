@@ -61,6 +61,7 @@ export const ShownEmail = Schema.Struct({
 const readBrand = rowsOf(
   Schema.Struct({
     brand: Schema.fromJsonString(Brand),
+    template: Schema.NullOr(Schema.String),
     uncertain: Schema.BooleanFromBit,
   }),
 );
@@ -124,7 +125,7 @@ export const deliver = Effect.fn("email.deliver")(
     } = asked;
     const { sql } = yield* Database;
     const { definition: site } = (yield* Call).release;
-    const [queued] = yield* readBrand(sql`SELECT brand,
+    const [queued] = yield* readBrand(sql`SELECT brand, template,
       EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id} AND state IN ('sending', 'uncertain')) AS uncertain
       FROM email_deliveries WHERE id = ${id} AND skipped_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
@@ -164,7 +165,7 @@ export const deliver = Effect.fn("email.deliver")(
         AND state IN ('accepted', 'captured', 'sending', 'uncertain')) RETURNING number`);
     if (!attempt) return;
     const sending = { id, purpose, from, to, replyTo, unsubscribe, ...composed, attachments };
-    const copy = archive(id, attempt.number, at, composed);
+    const copy = archive(asked, attempt.number, at, composed, queued);
     const reference = yield* delivery.deliver(sending).pipe(
       Effect.withSpan("email.send"),
       Effect.timeoutOrElse({

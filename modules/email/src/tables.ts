@@ -36,7 +36,8 @@ export const migrations: Migrations = [
       attempt INTEGER NOT NULL, captured_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
       state TEXT NOT NULL CHECK (state IN ('writing', 'available', 'failed', 'omitted')),
       omission TEXT, key TEXT UNIQUE, bytes INTEGER, PRIMARY KEY (delivery, attempt),
-      CHECK ((state = 'omitted') = (omission IS NOT NULL)),
+      CHECK ((state = 'omitted') = (omission IS NOT NULL)
+        OR (state = 'available' AND omission IS 'links')),
       CHECK ((state IN ('writing', 'available')) = (key IS NOT NULL)),
       CHECK ((state = 'available') = (bytes IS NOT NULL))
     ) STRICT, WITHOUT ROWID`,
