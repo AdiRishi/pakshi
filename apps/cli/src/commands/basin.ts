@@ -47,7 +47,7 @@ export const basin = Effect.fnUntraced(function* (
   }
   if (state === "upgrade")
     return yield* new BasinError({
-      message: `Run pakshi infra upgrade ${target} to review the state upgrade for ${worker}.`,
+      message: `Run npx @pakshi/cli infra upgrade ${target} to review the state upgrade for ${worker}.`,
     });
 
   let result: typeof BasinChanges.Type;

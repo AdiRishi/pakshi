@@ -60,7 +60,7 @@ export const upgrade = Effect.fnUntraced(function* (flags: TargetFlags) {
   const { account, kind, name, worker, confirmed, state, target } = yield* installation(flags);
   if (state === "create")
     return yield* new InstallationError({ message: `There is no state Worker ${worker}.` });
-  const command = `pakshi infra upgrade ${target} --confirm ${worker}`;
+  const command = `npx @pakshi/cli infra upgrade ${target} --confirm ${worker}`;
   if (state === "upgrade" && confirmed) {
     const result = yield* runStack({ stack: "upgrade", account, kind, name }, Applied);
     if ("error" in result)

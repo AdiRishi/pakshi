@@ -223,7 +223,7 @@ const command = async (args: string[], input = "", program = cli, interrupt = fa
   child.stderr.on("data", (chunk) => {
     progress += chunk;
     if (interrupt && child.pid && progress.includes("Publishing the edge")) {
-      // Stop cf too if the command has already started it.
+      // Stop the installer along with the CLI.
       process.kill(-child.pid, "SIGKILL");
     }
   });

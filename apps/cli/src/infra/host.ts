@@ -13,7 +13,7 @@ export const installStorage = Effect.fnUntraced(function* (
   const state = yield* inspectState(worker);
   if (state === "upgrade")
     return yield* new HostError({
-      message: `Review the state upgrade for ${worker} with pakshi infra upgrade --account ${account} --host ${name}.`,
+      message: `Review the state upgrade for ${worker} with npx @pakshi/cli infra upgrade --account ${account} --host ${name}.`,
     });
   const result = yield* runStack(
     {

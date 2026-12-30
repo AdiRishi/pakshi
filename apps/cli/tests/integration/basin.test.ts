@@ -67,7 +67,7 @@ it("asks for a readable installation name when a state Worker would exceed Cloud
 });
 
 it.for([
-  ["older", "apply", "pakshi infra upgrade"],
+  ["older", "apply", "npx @pakshi/cli infra upgrade"],
   ["newer", "upgrade", "Update @pakshi/cli"],
   ["unrelated", "upgrade", "already in use"],
   ["missing", "destroy", "no state Worker"],

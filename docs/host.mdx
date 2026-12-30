@@ -12,8 +12,9 @@ Use Node 26 and an empty folder. Check charges and confirm the account ID with t
 1. Choose an active zone such as `acme-sites.com`. Dedicate it to Pakshi. The installer adds wildcard routing. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2 and Email Service.
 2. Decide whether teams need their own customer domains. The default requires Cloudflare for SaaS on the dedicated zone. For addresses only under `acme-sites.com`, use `--without-customer-domains`. You can't change this choice on upgrade. A subdomain installation always excludes customer domains and needs wildcard certificate coverage below that subdomain.
 3. Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every host command. Use 1 to 17 lowercase letters or digits. Record the name, account ID, zone and installed package version.
+4. Choose the first administrator and allowed email domains. While there is only one team, new arrivals join it as developers and can deploy to its sites.
 
-The name determines which resources Pakshi manages. For example, `--name acme` creates `acme-engine`, `acme-edge`, `acme-directory` and `acme-builds`. Pakshi records the installation in `pakshi-host-acme-state`, a Worker with a Durable Object and two named secrets. Its state is shared with this host's optional reporting resources. Other installations have separate state Workers. 4. Choose the first administrator and allowed email domains. While there is only one team, new arrivals join it as developers and can deploy to its sites.
+The name determines which resources Pakshi manages. For example, `--name acme` creates `acme-engine`, `acme-edge`, `acme-directory` and `acme-builds`. Pakshi records the installation in `pakshi-host-acme-state`, a Worker with a Durable Object and two named secrets. Its state is shared with this host's optional reporting resources. Other installations have separate state Workers.
 
 ## Install with browser approval
 
@@ -54,10 +55,10 @@ In the same account, run `npx @pakshi/cli@VERSION host` with the approved releas
 If Pakshi requests a state upgrade, preview it with the same account and installation name.
 
 ```sh
-npx pakshi infra upgrade --account "$CLOUDFLARE_ACCOUNT_ID" --host acme
+npx @pakshi/cli infra upgrade --account "$CLOUDFLARE_ACCOUNT_ID" --host acme
 ```
 
-Check the Worker name, run the printed confirmation command with `npx`, then repeat the host command. This updates the state Worker without releasing site code.
+Check the Worker name, run the printed confirmation command, then repeat the host command. This updates the state Worker without releasing site code.
 
 For older installations, check these two changes.
 
