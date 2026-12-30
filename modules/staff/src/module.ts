@@ -11,12 +11,13 @@ import { linkForColleague } from "./sign-in/new-password.ts";
 import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
 import { requireApp } from "./team/app-required.ts";
+import { listAssignments, saveAssignments } from "./team/assignments.ts";
 import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
 import { findColleagues } from "./team/finds.ts";
 import { cancelInvitation, invite } from "./team/invitations.ts";
 import { findRoleProblems, forgetPermissions } from "./team/lost.ts";
 import { changeRole, list, remove } from "./team/team.ts";
-import { memberThing, roleThing } from "./team/things.ts";
+import { assignmentThing, memberThing, roleThing } from "./team/things.ts";
 
 const cleanUpJob = job("staff.clean_up", {});
 
@@ -49,6 +50,8 @@ export const staffModule = defineModule(team, {
     invite,
     require_app: requireApp,
     cancel_invitation: cancelInvitation,
+    assignments: listAssignments,
+    save_assignments: saveAssignments,
     change_role: changeRole,
     remove,
     make_password_link: linkForColleague,
@@ -56,7 +59,7 @@ export const staffModule = defineModule(team, {
     save_role: saveRole,
     delete_role: deleteRole,
   },
-  things: { member: memberThing, role: roleThing },
+  things: { assignments: assignmentThing, member: memberThing, role: roleThing },
   jobs: [doing(cleanUpJob, () => cleanUp)],
   schedules: (site) => [nightly(cleanUpJob, site)],
 });

@@ -8,7 +8,13 @@ import * as Effect from "effect/Effect";
 import type { team } from "../contract/index.ts";
 import { ownerRole } from "../contract/role.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { countPeople, describePermission, permissionsOfRole, readRoles } from "./roles.ts";
+import {
+  accessChanged,
+  countPeople,
+  describePermission,
+  permissionsOfRole,
+  readRoles,
+} from "./roles.ts";
 
 export const listRoles = Effect.gen(function* () {
   const { definition } = (yield* Call).release;
@@ -58,6 +64,7 @@ export const saveRole = Effect.fnUntraced(function* ({
   const can = JSON.stringify(withWhatComes(definition, role.can));
   yield* sql`INSERT INTO staff_roles (id, label, can) VALUES (${id}, ${label}, ${can})
     ON CONFLICT (id) DO UPDATE SET label = excluded.label, can = excluded.can, lost = NULL`;
+  yield* accessChanged(sql);
 });
 
 export const deleteRole = Effect.fnUntraced(function* ({
@@ -67,9 +74,11 @@ export const deleteRole = Effect.fnUntraced(function* ({
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const [used] = yield* sql`SELECT 1 FROM staff_users WHERE role = ${id}
+    UNION ALL SELECT 1 FROM staff_assignments WHERE role = ${id}
     UNION ALL SELECT 1 FROM staff_invitations WHERE role = ${id} AND expires_at > ${now} LIMIT 1`;
   if (used) return yield* staffRefusal("in_use", forStaff.said("role.inUse"));
   // The row stays, because the site may bring a role with this ID each time.
   yield* sql`INSERT INTO staff_roles (id, label, can) VALUES (${id}, '', NULL)
     ON CONFLICT (id) DO UPDATE SET can = NULL`;
+  yield* accessChanged(sql);
 });

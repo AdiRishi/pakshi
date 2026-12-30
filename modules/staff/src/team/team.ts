@@ -9,7 +9,7 @@ import { team } from "../contract/index.ts";
 import { ownerRole } from "../contract/role.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { isAppRequired } from "./app-required.ts";
-import { nameRole, readRoles } from "./roles.ts";
+import { accessChanged, nameRole, readRoles } from "./roles.ts";
 
 const StoredMember = Schema.Struct({
   id: Schema.String,
@@ -74,6 +74,7 @@ const checkChange = Effect.fnUntraced(function* (isThere: boolean) {
   const { sql } = yield* Database;
   const [owner] = yield* sql`SELECT 1 FROM staff_users WHERE role = ${ownerRole} LIMIT 1`;
   if (!owner) return yield* staffRefusal("condition", forStaff.said("member.lastOwner"));
+  yield* accessChanged(sql);
 });
 
 export const changeRole = Effect.fnUntraced(function* ({

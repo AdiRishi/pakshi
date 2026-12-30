@@ -1,4 +1,11 @@
 export const en = {
+  "assignments.all": "All {directory}",
+  "assignments.changed": "Staff access changed. Review the assignments again.",
+  "assignments.duplicate": "Choose one role per record.",
+  "assignments.exclusive": "Choose All or individual records.",
+  "assignments.missing": "One of these records is no longer available.",
+  "assignments.inUse": "Remove the staff assignments for this record first.",
+  "did.staff.save_assignments": "Changed the assignments of {thing}",
   "action.changed":
     "This confirmation is no longer valid. Open the action again and check the details.",
   "authenticator.there": "An authenticator app is already connected. Disconnect it first.",

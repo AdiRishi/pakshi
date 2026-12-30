@@ -53,7 +53,7 @@ import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { unpublishDue, unpublishJob } from "./publishing/take-offline-at.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
-import { refuseMissing } from "./reading/missing.ts";
+import { liveTargets, refuseMissing } from "./reading/missing.ts";
 import { findMoved } from "./reading/moved.ts";
 import { opensFile } from "./reading/opened.ts";
 import { publishedModule } from "./reading/published.ts";
@@ -210,6 +210,7 @@ export const dataModule: Module<Services> = {
     answerTo(accounts, "readdressed", renewLinks),
     answerTo(accounts, "opens", recordsOpened),
     answerTo(team, "left", forgetAddress),
+    answerTo(team, "targets", liveTargets),
     answerTo(files, "opens", opensFile),
     answerTo(access, "shares", refuseMissing),
   ],

@@ -2,7 +2,7 @@ import { Database, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Collections } from "../schema/collections.ts";
+import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent } from "../schema/layout.ts";
 import type { Reference } from "../titles/references.ts";
 
@@ -48,4 +48,19 @@ export const refuseMissing = Effect.fnUntraced(function* ({
     message: `There is nothing with the ID ${id} in ${collection}.`,
     collection,
   });
+});
+
+export const liveTargets = Effect.fnUntraced(function* ({
+  directory,
+  ids,
+}: {
+  readonly directory: string;
+  readonly ids: readonly string[];
+}) {
+  const { sql } = yield* Database;
+  const { table } = yield* findCollection(directory);
+  const [missing] = yield* sql`SELECT 1 FROM json_each(${JSON.stringify(ids)}) asked
+    WHERE NOT EXISTS (SELECT 1 FROM ${sql(table)} WHERE id = asked.value
+      AND deleted_at IS NULL AND held_until IS NULL) LIMIT 1`;
+  return !missing;
 });

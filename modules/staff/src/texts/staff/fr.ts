@@ -3,6 +3,14 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "assignments.all": "Tous les enregistrements de {directory}",
+  "assignments.changed": "Les accès de l'équipe ont changé. Vérifiez à nouveau les affectations.",
+  "assignments.duplicate": "Choisissez un seul rôle par enregistrement.",
+  "assignments.exclusive":
+    "Choisissez tous les enregistrements ou sélectionnez-les individuellement.",
+  "assignments.missing": "Un de ces enregistrements n'est plus disponible.",
+  "assignments.inUse": "Retirez d'abord les affectations de l'équipe pour cet enregistrement.",
+  "did.staff.save_assignments": "A modifié les affectations de {thing}",
   "action.changed":
     "Cette confirmation n’est plus valable. Ouvrez à nouveau l’action et vérifiez les détails.",
   "authenticator.there":

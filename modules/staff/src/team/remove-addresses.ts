@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 
 import { team } from "../contract/index.ts";
 import { ownerRole } from "../contract/role.ts";
+import { accessChanged } from "./roles.ts";
 import { memberThing } from "./things.ts";
 
 const readMembers = rowsOf(
@@ -52,6 +53,7 @@ export const removeAddresses = Effect.fn("removeAddresses")(function* (written: 
         yield* sql`DELETE FROM staff_users WHERE id = ${id}`;
         yield* tell(team, "left", { email });
       }
+      if (gone.length) yield* accessChanged(sql);
       yield* sql`DELETE FROM staff_invitations WHERE ${isOneOf(sql, "email", emails)}`;
       const [owner] = yield* sql`SELECT 1 FROM staff_users WHERE role = ${ownerRole} LIMIT 1`;
       return {
