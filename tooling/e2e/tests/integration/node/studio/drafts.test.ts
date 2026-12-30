@@ -21,7 +21,7 @@ async function prepareDraft(productName: string, buyer: string) {
   await page.getByRole("link", { name: "Draft order" }).click();
   await page.getByRole("combobox", { name: "Add an item" }).click();
   await page.getByRole("option", { name: productName + ", M" }).click();
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill(buyer);
+  await page.getByRole("textbox", { name: "Buyer name", exact: true }).fill(buyer);
   await page.getByRole("textbox", { name: "Email" }).fill(buyer.split(" ")[0] + "@home.example");
   await page.getByRole("combobox", { name: "Delivery" }).click();
   await page.getByRole("option", { name: "Royal Mail" }).click();
