@@ -12,6 +12,7 @@ import { useHasSecondStep } from "../shell/me.ts";
 import { useSite, type Action as SiteAction, type Collection } from "../shell/site.ts";
 import { refreshRecords, type SavedRecord } from "./data.ts";
 import { RecordFields } from "./record-fields.tsx";
+import { useAttempt } from "./use-attempt.ts";
 import { startsOf, useRecordForm } from "./use-record-form.ts";
 import { words } from "./words.ts";
 
@@ -34,18 +35,21 @@ function useRun({ collection, record }: Options, onClose?: () => void) {
   const { actionDone } = useWords(words);
   const [language] = useSite().languages;
   const client = useQueryClient();
+  const attempt = useAttempt(collection);
   return async (action: SiteAction, input: Values) => {
     try {
-      const { message } = await api.call("records.run_action", {
-        collection: collection.name,
-        id: record.id,
-        version: record.version,
-        action: action.name,
-        language,
-        input,
-      });
+      const done = await attempt(record, () =>
+        api.call("records.run_action", {
+          collection: collection.name,
+          id: record.id,
+          version: record.version,
+          action: action.name,
+          language,
+          input,
+        }),
+      );
       onClose?.();
-      toast.success(message ?? actionDone(action.label));
+      if (done) toast.success(done.value.message ?? actionDone(action.label));
     } catch (error) {
       if (!(error instanceof StaffRefusal) || error.code !== "not_allowed") throw error;
       onClose?.();

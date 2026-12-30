@@ -16,7 +16,7 @@ import { refreshLists } from "../content/data.ts";
 import { useWords } from "../i18n/words.ts";
 import { refreshShopAndMoney } from "../money/data.ts";
 import { refreshPeople } from "../people/data.ts";
-import { refreshRecords } from "../records/data.ts";
+import { refreshAccess, refreshRecords } from "../records/data.ts";
 import { useMe } from "../shell/me.ts";
 import { changeKept, keep, putAway, readKept, type Kept, type ManyCall } from "./kept.ts";
 import { words } from "./words.ts";
@@ -117,7 +117,7 @@ type Send = (options: Parameters<typeof api.goOnWithMany>[1]) => Promise<ManyRes
 /** Does things to many, whichever page somebody goes to meanwhile. */
 export function ManyProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
-  const { id: staffId, isLooking } = useMe();
+  const { id: staffId, isLooking, accessRevision } = useMe();
   const [works, setWorks] = useState<readonly Work[]>([]);
   const outcomeOf = useOutcome();
   const stopping = useRef(new Set<string>());
@@ -140,6 +140,8 @@ export function ManyProvider({ children }: { children: ReactNode }) {
     let { done } = kept;
     let hasBegun = onBegun === undefined;
     const refresh = () => refreshes[area](client);
+    // A refusal can mean that this person was assigned to something else meanwhile.
+    const refreshRefused = () => (accessRevision === undefined ? refresh() : refreshAccess(client));
     const isStopping = () => stopping.current.has(id);
     stopping.current.delete(id);
     try {
@@ -156,7 +158,7 @@ export function ManyProvider({ children }: { children: ReactNode }) {
           if (isStopping()) requests.abort();
         },
       });
-      await refresh();
+      await (result.refused.length ? refreshRefused() : refresh());
       const over = { ...kept, done: result.done, isOver: true };
       if (result.refused.length || result.added || undoOf(over)) {
         changeKept(staffId, id, { done: over.done, isOver: true });
@@ -166,7 +168,7 @@ export function ManyProvider({ children }: { children: ReactNode }) {
         toast.success(`${outcomeOf(kept, over.done)}.`);
       }
     } catch (thrown) {
-      await refresh();
+      await (thrown instanceof StaffRefusal ? refreshRefused() : refresh());
       if (!hasBegun) {
         if (!(thrown instanceof StaffRefusal)) throw thrown;
         show({ ...kept, standing: { kind: "refused", message: thrown.message } });

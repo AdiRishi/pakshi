@@ -9,7 +9,7 @@ import { useWords } from "../i18n/words.ts";
 import { nothing } from "../lists/address.ts";
 import type { Collection } from "../shell/site.ts";
 import type { Row } from "./columns.tsx";
-import { recordsQuery } from "./data.ts";
+import { canWith, recordsQuery } from "./data.ts";
 import { useDetails } from "./details.ts";
 import type { RecordsAddress } from "./look.ts";
 import { useCarry } from "./use-carry.ts";
@@ -50,7 +50,7 @@ interface RecordsBoardProps {
 /** Records by how far they are, in a column for each option of a field. */
 export function RecordsBoard({ collection, field, asked, address, linkTo }: RecordsBoardProps) {
   const text = useWords(words);
-  const { name, label, fields, can } = collection;
+  const { name, label, fields } = collection;
   const carry = useCarry(collection);
   const detailsOf = useDetails(collection, [field]);
   const choice = fields[field];
@@ -85,7 +85,7 @@ export function RecordsBoard({ collection, field, asked, address, linkTo }: Reco
     );
   if (!gone.data || found.some(({ data }) => !data)) return <Loading lines={8} />;
 
-  const canChange = can.change && choice !== undefined && !isSetBySite(choice);
+  const canChange = choice !== undefined && !isSetBySite(choice);
   const nameOf = (option: string) => (option === nothing ? text.isEmpty : option);
   const rows = found.flatMap(({ data }) => data?.items ?? []);
   const titles = found.flatMap(({ data }) => data?.titles ?? []);
@@ -120,10 +120,11 @@ export function RecordsBoard({ collection, field, asked, address, linkTo }: Reco
       })}
       titleOf={({ title }) => title || text.untitled}
       linkTo={linkTo}
-      canMove={({ values }, option) =>
+      canMove={(row, option) =>
         canChange &&
+        canWith(collection, row).change &&
         !gone.data.includes(option) &&
-        (values[field] ?? null) !== (option === nothing ? null : option)
+        (row.values[field] ?? null) !== (option === nothing ? null : option)
       }
       onMove={async ({ id, to }) => {
         const row = rows.find((one) => one.id === id);

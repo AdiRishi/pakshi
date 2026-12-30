@@ -53,6 +53,11 @@ export const clashesOf = (before: Values, edits: Values, theirs: Values): readon
     (key) => !isSame(theirs[key], before[key]) && !isSame(theirs[key], edits[key]),
   );
 
+interface Saved {
+  readonly values: Values;
+  readonly version: string;
+}
+
 interface Sending {
   /** What was saved when somebody began. */
   readonly saved: Values;
@@ -60,19 +65,22 @@ interface Sending {
   readonly version: string;
   readonly send: (version: string) => Promise<object>;
   /** Asks again, after somebody else saved in between. */
-  readonly readAgain: () => Promise<{ readonly values: Values; readonly version: string }>;
+  readonly readAgain: () => Promise<Saved>;
+  /** Whether what is saved now can still take the changes. Otherwise the refusal stands. */
+  readonly isStill?: (theirs: Saved) => boolean;
 }
 
 /**
  * Saves changes, also over those of a colleague that they don't contradict. `false` if both changed
  * the same, and then nothing is saved.
  */
-export async function saveOver({ saved, changes, version, send, readAgain }: Sending) {
+export async function saveOver({ saved, changes, version, send, readAgain, isStill }: Sending) {
   try {
     await send(version);
   } catch (error) {
     if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
     const theirs = await readAgain();
+    if (isStill?.(theirs) === false) throw error;
     if (clashesOf(saved, changes, theirs.values).length) return false;
     await send(theirs.version);
   }

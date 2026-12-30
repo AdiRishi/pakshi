@@ -4,22 +4,31 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import type { Collection } from "../shell/site.ts";
-import { refreshRecords, type SavedRecord } from "./data.ts";
+import { canWith, refreshRecords, type SavedRecord } from "./data.ts";
+import { useAttempt } from "./use-attempt.ts";
 import { words } from "./words.ts";
 
 /** What takes a record away, and what brings it back. `onGone` leaves its page. */
 export function useDeleting(
-  { name: collection, can }: Collection,
-  { id, title, deletedAt }: SavedRecord,
+  collection: Collection,
+  record: SavedRecord,
   onGone: () => Promise<void>,
 ): readonly Action[] {
   const text = useWords(words);
   const client = useQueryClient();
+  const attempt = useAttempt(collection);
+  const { id, title, deletedAt, version } = record;
   const called = title || text.untitled;
-  if (!can.delete) return [];
+  if (!canWith(collection, record).delete) return [];
+  const seen = {
+    collection: collection.name,
+    id,
+    ...(collection.staffScope !== undefined && { version }),
+  };
 
   const remove = (forever: boolean) => async () => {
-    await api.call("records.delete", { collection, id, forever });
+    const done = await attempt(record, () => api.call("records.delete", { ...seen, forever }));
+    if (!done) return;
     toast.success(text.deletedNow(called));
     await onGone();
     await refreshRecords(client);
@@ -41,7 +50,8 @@ export function useDeleting(
   const back: DoAction = {
     label: text.bringBack,
     onAction: async () => {
-      await api.call("records.bring_back", { collection, id });
+      const done = await attempt(record, () => api.call("records.bring_back", seen));
+      if (!done) return;
       toast.success(text.isBack);
       await refreshRecords(client);
     },

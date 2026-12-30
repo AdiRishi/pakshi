@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { byPath, type Problem } from "../fields/editing.ts";
 import { isNeeded, type Values } from "../fields/values.ts";
+import type { Collection } from "../shell/site.ts";
 
 type ValuesForm = ReturnType<typeof useForm<Record<string, Json>>>;
 
@@ -26,6 +27,10 @@ export const isSetBySite = (field: Fields[string]) =>
 /** The fields that somebody can fill in. */
 export const editable = (fields: Fields): Fields =>
   Object.fromEntries(Object.entries(fields).filter(([, field]) => !isSetBySite(field)));
+
+/** The fields that somebody can change in a saved record. Its scope stays as it is. */
+export const changeable = ({ fields, staffScope }: Pick<Collection, "fields" | "staffScope">) =>
+  Object.fromEntries(Object.entries(editable(fields)).filter(([name]) => name !== staffScope));
 
 /** What the form of something new starts with. */
 export const startsOf = (fields: Fields): Values =>

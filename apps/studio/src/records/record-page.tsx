@@ -1,4 +1,4 @@
-import { labelOf } from "@repo/definition";
+import { labelOf, type FieldDefinition } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Facts,
@@ -8,6 +8,7 @@ import {
   PickField,
   Section,
   TextLink,
+  toast,
   useFormat,
   type Found,
 } from "@repo/ui";
@@ -18,6 +19,7 @@ import { useState } from "react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
 import { api, type Answer } from "../api.ts";
+import { useDescribe } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
 import { isBlank, readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
@@ -29,8 +31,16 @@ import { nameOfPerson } from "../people/data.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
-import { useCollection, type Collection } from "../shell/site.ts";
-import { recordQuery, refreshRecords } from "./data.ts";
+import { siteQuery, useCollection, useSite, type Collection } from "../shell/site.ts";
+import {
+  canWith,
+  destinationsQuery,
+  recordQuery,
+  refreshAccess,
+  refreshRecords,
+  searchDestinations,
+  type Destinations,
+} from "./data.ts";
 import { useDeleting } from "./delete.ts";
 import { Compared, RecordMark, useModerating } from "./moderation.tsx";
 import { RecordFields } from "./record-fields.tsx";
@@ -38,7 +48,8 @@ import { Related } from "./related.tsx";
 import { RepeatRecord } from "./repeat-record.tsx";
 import { datesIn } from "./repeat.ts";
 import { useSiteActions } from "./site-actions.tsx";
-import { editable, isSetBySite, startsOf, useRecordForm } from "./use-record-form.ts";
+import { isLost } from "./use-attempt.ts";
+import { changeable, editable, isSetBySite, startsOf, useRecordForm } from "./use-record-form.ts";
 import { useSavedRecord } from "./use-saved-record.ts";
 import { words } from "./words.ts";
 
@@ -63,12 +74,31 @@ export function RecordPage() {
   const collection = useCollection(name);
   const query = useQuery({ ...recordQuery(name, id), enabled: collection?.made === "records" });
   if (collection?.made !== "records") return <NotFound />;
-  if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
+  if (query.error instanceof StaffRefusal && query.error.code === "not_found")
+    // Somebody who has this record open hears that it's gone, and not only that nothing is here.
+    return collection.staffScope !== undefined && query.data ? (
+      <Unavailable collection={collection} />
+    ) : (
+      <NotFound />
+    );
   if (query.data)
     return <Record key={`${name} ${id}`} collection={collection} opened={query.data} />;
   return (
     <Page title={collection.label} back={backTo(collection)}>
       <Loaded from={query}>{() => null}</Loaded>
+    </Page>
+  );
+}
+
+function Unavailable({ collection }: { collection: Collection }) {
+  const text = useWords(words);
+  return (
+    <Page title={collection.label} back={backTo(collection)}>
+      <div className="max-w-2xl">
+        <Notice tone="waiting" title={text.unavailable}>
+          {text.unavailableWhy}
+        </Notice>
+      </div>
     </Page>
   );
 }
@@ -80,8 +110,10 @@ interface RecordProps {
 
 function Record({ collection, opened }: RecordProps) {
   const { record, titles } = opened;
-  const { name, fields, can } = collection;
+  const { name, fields, staffScope } = collection;
+  const can = canWith(collection, record);
   const text = useWords(words);
+  const describe = useDescribe();
   const { momentInside } = useFormat();
   const navigate = useNavigate();
   const [isRepeating, setIsRepeating] = useState(false);
@@ -103,7 +135,12 @@ function Record({ collection, opened }: RecordProps) {
   );
   const history = useHistoryOf({ kind: "entry", collection: name, id: record.id, name: title });
   const seesPeople = useCan()("people.read");
-  const canRepeat = can.create && !isDeleted && datesIn(fields, record.values).length > 0;
+  // A copy stays where the record is, so it takes the same right as changing this one.
+  const canRepeat =
+    collection.can.create &&
+    (staffScope === undefined || can.change) &&
+    !isDeleted &&
+    datesIn(fields, record.values).length > 0;
 
   const ids = wayOf(name)?.ids ?? [];
   const at = ids.indexOf(record.id);
@@ -113,8 +150,10 @@ function Record({ collection, opened }: RecordProps) {
       : { label, link: <Link to="/records/$collection/$id" params={{ collection: name, id }} /> };
 
   const read = Object.entries(fields).filter(
-    ([field, one]) => (isOpen ? isSetBySite(one) : true) && !isBlank(record.values[field]),
+    ([field, one]) =>
+      field !== staffScope && (isOpen ? isSetBySite(one) : true) && !isBlank(record.values[field]),
   );
+  const scope = staffScope === undefined ? undefined : fields[staffScope];
   return (
     <Page
       title={title}
@@ -122,6 +161,14 @@ function Record({ collection, opened }: RecordProps) {
       facts={
         <span className="flex flex-wrap gap-x-4">
           <RecordMark moderation={record.moderation} />
+          {staffScope !== undefined && scope && (
+            <span>
+              {text.isNow(
+                labelOf(staffScope, scope),
+                describe(scope, record.values[staffScope], titles),
+              )}
+            </span>
+          )}
           <span>{text.addedOn(momentInside(record.createdAt))}</span>
           {record.account && (
             <span>
@@ -168,7 +215,12 @@ function Record({ collection, opened }: RecordProps) {
         {!isDeleted && <Compared collection={collection} opened={opened} />}
         {isOpen && (
           <Form form={form}>
-            <RecordFields collection={name} fields={editable(fields)} form={form} titles={titles} />
+            <RecordFields
+              collection={name}
+              fields={changeable(collection)}
+              form={form}
+              titles={titles}
+            />
           </Form>
         )}
         {read.length > 0 && (
@@ -206,10 +258,54 @@ export function NewRecordPage() {
   const { collection: name } = getRouteApi("/studio/records/$collection/new").useParams();
   const collection = useCollection(name);
   if (!collection?.can.create || collection.made !== "records") return <NotFound />;
-  return <NewRecord key={name} collection={collection} />;
+  const { staffScope, fields } = collection;
+  const scope = staffScope === undefined ? undefined : fields[staffScope];
+  return staffScope !== undefined && scope?.kind === "reference" ? (
+    <NewScopedRecord key={name} collection={collection} name={staffScope} field={scope} />
+  ) : (
+    <NewRecord key={name} collection={collection} />
+  );
 }
 
-function NewRecord({ collection }: { collection: Collection }) {
+/** The reference that decides who can work on a new record, with the ones that this person has. */
+interface Scope {
+  readonly name: string;
+  readonly field: Extract<FieldDefinition, { kind: "reference" }>;
+}
+
+/** Asks first where this person can add something, so that the only place is chosen already. */
+function NewScopedRecord({ collection, ...scope }: Scope & { collection: Collection }) {
+  const text = useWords(words);
+  const [language] = useSite().languages;
+  const asked = { collection: collection.name, to: scope.field.to, language };
+  const query = useQuery(destinationsQuery(asked));
+  if (query.data?.length)
+    return <NewRecord collection={collection} scope={{ ...scope, asked, first: query.data }} />;
+  return (
+    <Page title={text.newIn(collection.label)} back={backTo(collection)}>
+      <Loaded from={query}>
+        {() => (
+          <div className="max-w-2xl">
+            <Notice tone="waiting" title={text.nowhere(labelOf(scope.name, scope.field))}>
+              {text.nowhereWhy}
+            </Notice>
+          </div>
+        )}
+      </Loaded>
+    </Page>
+  );
+}
+
+interface NewRecordProps {
+  collection: Collection;
+  scope?: Scope & {
+    readonly asked: Destinations;
+    /** The newest that they can choose. */
+    readonly first: Answer<"records.choices">;
+  };
+}
+
+function NewRecord({ collection, scope }: NewRecordProps) {
   const { name, label, owned } = collection;
   const text = useWords(words);
   const client = useQueryClient();
@@ -218,19 +314,41 @@ function NewRecord({ collection }: { collection: Collection }) {
   // The ID stays the same when somebody presses twice, so that nothing is saved twice.
   const [id] = useState(() => crypto.randomUUID());
   const [person, setPerson] = useState<Found | null>(null);
+  const [only] = scope?.first.length === 1 ? scope.first : [];
+  const [picked, setPicked] = useState<Found | null>(null);
+  const [placesLost, setPlacesLost] = useState(0);
   const { values: given = {} } = getRouteApi("/studio/records/$collection/new").useSearch();
   const form = useRecordForm({
     fields,
     saved: {
       ...startsOf(fields),
-      ...Object.fromEntries(Object.entries(given).filter(([field]) => field in fields)),
+      ...Object.fromEntries(
+        Object.entries(given).filter(([field]) => field in fields && field !== scope?.name),
+      ),
+      ...(scope && only && { [scope.name]: only.id }),
     },
     required: owned ? [owner] : [],
     send: async (values) => {
-      await api.call("records.create", { collection: name, id, values });
+      try {
+        await api.call("records.create", { collection: name, id, values });
+      } catch (error) {
+        if (!scope || !(error instanceof StaffRefusal && isLost(error))) throw error;
+        await refreshAccess(client);
+        setPlacesLost((count) => count + 1);
+        const { collections = [] } = client.getQueryData(siteQuery.queryKey) ?? {};
+        // Without the form, nothing else on the page could say why.
+        if (!collections.some((one) => one.name === name && one.can.create))
+          toast.error(text.accessChanged);
+        return { mistakes: { [scope.name]: text.placeChanged } };
+      }
       await refreshRecords(client);
     },
   });
+  const place = scope && readText(form.values[scope.name]);
+  const places: readonly Found[] = [
+    ...(scope?.first ?? []).map(({ id, title }) => ({ value: id, label: title })),
+    ...(picked ? [picked] : []),
+  ];
   return (
     <Page
       title={text.newIn(label)}
@@ -261,7 +379,27 @@ function NewRecord({ collection }: { collection: Collection }) {
               }}
             />
           )}
-          <RecordFields collection={name} fields={fields} form={form} titles={[]} />
+          {scope && (
+            <PickField
+              // What it found before a refusal may not be theirs any more.
+              key={placesLost}
+              {...form.field(scope.name)}
+              label={labelOf(scope.name, scope.field)}
+              {...(scope.field.help !== undefined && { hint: scope.field.help })}
+              search={searchDestinations(scope.asked)}
+              value={places.find(({ value }) => value === place) ?? null}
+              onChange={(next) => {
+                setPicked(next);
+                form.change(scope.name, next?.value ?? null);
+              }}
+            />
+          )}
+          <RecordFields
+            collection={name}
+            fields={scope ? changeable(collection) : fields}
+            form={form}
+            titles={[]}
+          />
         </Form>
       </div>
     </Page>
