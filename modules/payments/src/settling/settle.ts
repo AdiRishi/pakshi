@@ -7,10 +7,8 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { conflictsWithOrder } from "../books/order.ts";
 import { dealOf, type Attempt, type Payment } from "../books/rows.ts";
-import type { Alert } from "../books/story.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import {
-  type Amount,
   type Charge,
   type ChargeStanding,
   type PaymentProvider,
@@ -82,24 +80,15 @@ const mayCharge = Effect.fnUntraced(function* (attempt: Attempt, charge: Charge)
 type Answer = Exclude<Standing | ChargeStanding, { state: "open" }>;
 type Billing = Pick<PaymentProvider, "renewals" | "schedules">;
 /** What is known about an attempt after its provider was asked. */
-type Heard =
-  | Exclude<Answer, { state: "paid" }>
-  | (Extract<Answer, { state: "paid" }> & { readonly billing: Billing })
-  /** Nobody has paid yet, and the page is still there. */
-  | { readonly state: "open" }
-  | {
-      readonly state: "unknown";
-      readonly reason: ProviderUnclear | Extract<Alert, { _tag: "other_account" }>;
-    }
-  /** Money that isn't what was asked for. */
-  | { readonly state: "wrong"; readonly has: Amount; readonly provider: string };
+type Heard = Effect.Success<ReturnType<typeof ask>>;
+type Paid = Extract<Answer, { state: "paid" }>;
 
-const unclear = (reason: ProviderUnclear): Heard => ({ state: "unknown", reason });
+const unclear = (reason: ProviderUnclear) => ({ state: "unknown", reason }) as const;
 
 const nobodyPaid = {
   state: "failed",
   reason: { because: "nobody_paid", said: null },
-} as const satisfies Heard;
+} as const;
 
 /** The provider that has an attempt, or what is wrong with asking it. */
 const providerOf = Effect.fnUntraced(function* (attempt: Attempt) {
@@ -109,7 +98,7 @@ const providerOf = Effect.fnUntraced(function* (attempt: Attempt) {
   const { account } = provider.success;
   if (account === attempt.account) return { provider: provider.success };
   const alert = { _tag: "other_account", account: attempt.account, current: account } as const;
-  return { heard: { state: "unknown", reason: alert } as const satisfies Heard };
+  return { heard: { state: "unknown", reason: alert } as const };
 });
 
 /** Asks how an attempt stands. This changes nothing here. */
@@ -123,7 +112,7 @@ const ask = Effect.fnUntraced(function* (attempt: Attempt) {
     return {
       state: "failed",
       reason: { because: "refused", said: standing.failure.message },
-    } as const satisfies Heard;
+    } as const;
   }
   if (standing.success !== null && standing.success.state !== "open")
     return yield* check(provider, attempt, standing.success);
@@ -131,7 +120,7 @@ const ask = Effect.fnUntraced(function* (attempt: Attempt) {
   const payment = yield* payments.one(attempt.paymentId);
   const isOver = (attempt.expiresAt ?? Infinity) <= (yield* Clock.currentTimeMillis);
   if (payment?.state === "closed" || isOver) return yield* askToClose(provider, attempt);
-  return { state: "open" } as const satisfies Heard;
+  return { state: "open" } as const;
 });
 
 /** Stops the page of a checkout. The buyer can be faster, and then that counts. */
@@ -149,8 +138,7 @@ const askToClose = Effect.fnUntraced(function* (provider: PaymentProvider, attem
 });
 
 /**
- * Money that isn't what was asked for delivers nothing. Staff give it back at the provider, and then
- * it is as if nobody had paid.
+ * Keep the receipt even when nothing can be delivered. After a full reversal the buyer can try again.
  */
 const check = Effect.fnUntraced(function* (
   provider: PaymentProvider,
@@ -162,10 +150,9 @@ const check = Effect.fnUntraced(function* (
   if (has.minorUnits === attempt.amount && has.currency === attempt.currency)
     return { ...answer, billing: provider };
   const taken = yield* readTakenBack(provider, reference, has.currency).pipe(Effect.result);
-  if (taken._tag === "Failure") return unclear(taken.failure);
-  return goneIn(taken.success) >= has.minorUnits
-    ? nobodyPaid
-    : ({ state: "wrong", has, provider: provider.name } as const satisfies Heard);
+  if (taken._tag === "Failure") return { ...unclear(taken.failure), receipt: answer };
+  if (goneIn(taken.success) >= has.minorUnits) return { ...nobodyPaid, receipt: answer };
+  return { state: "wrong", receipt: answer, provider: provider.name } as const;
 });
 
 /** What a page wants to know: whether the money is there, on its way, or didn't come. */
@@ -213,21 +200,25 @@ const writeDown = (attempt: Attempt, heard: Heard, scheduled: boolean) => {
   return Effect.catchCauseIf(
     written,
     (cause) => !Cause.hasInterruptsOnly(cause),
-    (cause) => notCounted(attempt, cause),
+    (cause) => notCounted(attempt, heard, cause),
   );
 };
 
-const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause?: Cause.Cause<unknown>) {
+const notCounted = Effect.fnUntraced(function* (
+  attempt: Attempt,
+  paid: Paid,
+  cause?: Cause.Cause<unknown>,
+) {
   const { attempts, alertStaff, solved } = yield* Books;
   if (cause) yield* log.error("Money arrived and couldn't be counted", Cause.squash(cause));
   if (!(yield* attempts.isStill(attempt))) return null;
+  yield* attempts.recordReceipt(attempt, paid);
   yield* lookLater(attempt, { silentSince: null });
   yield* solved(unclearAlert(attempt));
-  const amount = { minorUnits: attempt.amount, currency: attempt.currency };
   yield* alertStaff(
     uncountedAlert(attempt),
     { payment: attempt.paymentId, subscription: attempt.subscriptionId },
-    { _tag: "uncounted", amount },
+    { _tag: "uncounted", amount: paid.amount },
   );
   yield* matchAccess(attempt.paymentId);
   return "unknown";
@@ -242,6 +233,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   if (!(yield* attempts.isStill(attempt))) return null;
   const about = { payment: attempt.paymentId, subscription: attempt.subscriptionId };
   const wrongMoney = `wrong:${attempt.id}`;
+  if ("receipt" in heard) yield* attempts.recordReceipt(attempt, heard.receipt);
   if (heard.state === "unknown") {
     const silentSince = attempt.silentSince ?? (yield* Clock.currentTimeMillis);
     yield* lookLater(attempt, { silentSince });
@@ -258,9 +250,16 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   yield* solved(unclearAlert(attempt));
   if (heard.state === "wrong") {
     const asked = { minorUnits: attempt.amount, currency: attempt.currency };
-    const { has, provider } = heard;
+    const { provider, receipt } = heard;
     yield* lookLater(attempt, { silentSince: null });
-    yield* alertOnce(wrongMoney, about, { _tag: "wrong_amount", provider, has, asked });
+    yield* alertOnce(wrongMoney, about, {
+      _tag: "wrong_amount",
+      provider,
+      has: receipt.amount,
+      asked,
+      reference: receipt.reference,
+      paidAt: receipt.at.getTime(),
+    });
     yield* matchAccess(attempt.paymentId);
     return "unknown";
   }
@@ -270,6 +269,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
     yield* matchAccess(attempt.paymentId);
     return "open";
   }
+  yield* solved(wrongMoney);
   const payment = yield* payments.one(attempt.paymentId);
   if (heard.state === "paid") {
     if (
@@ -278,7 +278,8 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
       isExpected(payment, attempt) &&
       (yield* conflictsWithOrder(payment, attempt.account, "settling"))
     )
-      return yield* notCounted(attempt);
+      return yield* notCounted(attempt, heard);
+    if (attempt.amount > 0) yield* attempts.recordReceipt(attempt, heard);
     const { reference, method } = heard;
     const arrived = { attempt, at: heard.at.getTime(), reference, method };
     yield* rememberCard(arrived);
@@ -287,7 +288,6 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
     yield* solved(uncountedAlert(attempt));
     return "paid";
   }
-  yield* solved(wrongMoney);
   const now = yield* Clock.currentTimeMillis;
   switch (heard.state) {
     case "processing":

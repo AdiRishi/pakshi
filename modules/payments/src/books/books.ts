@@ -9,10 +9,13 @@ import type { Statement } from "effect/sql/Statement";
 import * as String from "effect/String";
 import * as Struct from "effect/Struct";
 
+import type { Standing } from "../provider/index.ts";
 import { payableStates, watchedStates } from "../rules/attempts.ts";
 import { Attempt, Payment, PaymentTerms, Refund, Subscription } from "./rows.ts";
 import { aboutUnknown, Alert, Note } from "./story.ts";
 import { selectColumns, tableOf } from "./table.ts";
+
+type Receipt = Pick<Extract<Standing, { state: "paid" }>, "reference" | "amount" | "at">;
 
 const writeNote = Schema.encodeSync(Schema.fromJsonString(Note));
 const writeAlert = Schema.encodeSync(Schema.fromJsonString(Alert));
@@ -170,6 +173,13 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
           yield* attempts.insert(one);
           yield* solved(aboutUnknown(one.id));
         }),
+        // A later lookup can correct the amount or report a reversal. Keep the first receipt.
+        recordReceipt: ({ id, provider, account }: Attempt, { reference, amount, at }: Receipt) =>
+          sql`INSERT INTO payments_receipts
+              (provider, account, reference, attempt_id, amount, currency, paid_at)
+            VALUES (${provider}, ${account}, ${reference}, ${id},
+              ${amount.minorUnits}, ${amount.currency}, ${at.getTime()})
+            ON CONFLICT (provider, account, reference) DO NOTHING`,
         // A provider reply may arrive after another worker has updated the attempt.
         isStill: ({ id, state, looks }: Attempt) =>
           Effect.map(

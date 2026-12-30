@@ -177,8 +177,14 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
     payment_unclear: ({ said: words }) =>
       together(said("alert.payment_unclear"), inBrackets(words)),
     uncounted: ({ amount }) => said("alert.uncounted", { amount }),
-    wrong_amount: ({ provider, has, asked }) =>
-      said("alert.wrong_amount", { provider, has, asked }),
+    wrong_amount: ({ provider, has, asked, reference, paidAt }) =>
+      said("alert.wrong_amount", {
+        provider,
+        has,
+        asked,
+        reference,
+        moment: { moment: paidAt, timeZone },
+      }),
     other_account: ({ account, current }) => {
       const [before, now] = [readableAccount(account), readableAccount(current)];
       return together(

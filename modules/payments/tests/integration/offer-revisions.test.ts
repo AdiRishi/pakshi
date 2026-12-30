@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { browserOf, createRecord } from "../people.ts";
+import { browserOf, createRecord, notify } from "../people.ts";
 import { day, money, openSite } from "../site.ts";
 import { at, charged, club } from "../subscriptions.ts";
 
@@ -130,14 +130,24 @@ it("checks a recovered checkout against the offered amount even when the referen
   const restore = await site.backUp();
   const checkout = asha.checkoutIn(await asha.agree(annual.url));
   if (!checkout) throw new Error("Missing annual checkout");
+  const paidAt = site.now();
   await site.bank.pay(checkout);
   await restore();
   await site.advance(day);
+  expect(await notify(site, { id: checkout })).toBe(200);
+  await site.settleDown();
   expect(await asha.payment(annual.id)).toMatchObject({ status: "unpaid", amount: money(12_000) });
   expect(await site.has("asha", "videos")).toBe(false);
-  expect(await site.staff("money.alerts", {})).toMatchObject([
-    { payment: annual.id, words: expect.stringContaining("£12.00") },
-  ]);
+  const reference = `checkout/${checkout}`;
+  expect(await site.staff("money.payment", { id: annual.id })).toMatchObject({
+    agreed: { price: money(12_000) },
+    retained: money(0),
+    attempts: [{ amount: money(12_000), receipts: [{ reference, amount: money(1200), paidAt }] }],
+  });
+  const alerts = await site.staff("money.alerts", {});
+  expect(alerts).toMatchObject([{ payment: annual.id, words: expect.stringContaining("£12.00") }]);
+  expect(alerts[0]?.words).toContain("£120.00");
+  expect(alerts[0]?.words).toContain(reference);
 });
 
 it("requires a fresh checkout when a one-off course bill gets a named recipient", async () => {

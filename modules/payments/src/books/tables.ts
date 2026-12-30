@@ -103,6 +103,13 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_attempts_of_account ON payments_attempts (payer ->> 'accountId')
       WHERE payer ->> 'accountId' IS NOT NULL`,
 
+    `CREATE TABLE payments_receipts (
+      provider TEXT NOT NULL, account TEXT NOT NULL, reference TEXT NOT NULL,
+      attempt_id TEXT NOT NULL REFERENCES payments_attempts(id),
+      amount INTEGER NOT NULL CHECK (amount >= 0), currency TEXT NOT NULL, paid_at INTEGER NOT NULL,
+      PRIMARY KEY (provider, account, reference)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX payments_receipts_attempt ON payments_receipts (attempt_id)`,
+
     `CREATE TABLE payments_subscriptions (
       id TEXT PRIMARY KEY, extension TEXT, secret TEXT NOT NULL UNIQUE,
       title TEXT NOT NULL, price INTEGER NOT NULL, currency TEXT NOT NULL,

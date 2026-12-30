@@ -42,10 +42,20 @@ it("leaves retries to the provider and credits a late, repeated invoice once", a
   ]);
   expect(eventsOf(site).filter((event) => event === "subscription.renewed")).toHaveLength(1);
   expect(await site.bank.charges()).toEqual([]);
-  expect(await site.staff("money.membership", { id: plan.id })).toMatchObject({
+  const membership = await site.staff("money.membership", { id: plan.id });
+  expect(membership).toMatchObject({
     payments: [
       { amount: money(1200), standing: "paid" },
       { amount: money(1200), standing: "paid" },
+    ],
+  });
+  const id = membership.payments[0]?.id ?? "";
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    attempts: [
+      {
+        kind: "scheduled",
+        receipts: [{ reference: "payment-april", amount: money(1200), paidAt: april }],
+      },
     ],
   });
 });

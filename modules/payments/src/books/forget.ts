@@ -5,15 +5,15 @@ import { watchedStates } from "../rules/attempts.ts";
 import { Books } from "./books.ts";
 
 /**
- * Deletes the payments for goods that nobody bought, with who might have. One stays while money can
- * still come for it, or if some came after it was closed.
+ * Keep a closed payment while money can still arrive or a receipt exists, even after a reversal.
  */
 export const forgetUnpaid = Effect.fnUntraced(function* (goods: readonly string[]) {
   const { sql } = yield* Books;
   const unpaid = sql`SELECT p.id FROM payments p
     WHERE ${isOneOf(sql, "p.goods", goods)} AND p.state = 'closed'
       AND NOT EXISTS (SELECT 1 FROM payments_attempts a WHERE a.payment_id = p.id
-        AND ${sql.in("a.state", [...watchedStates, "paid"])})`;
+        AND (${sql.in("a.state", [...watchedStates, "paid"])}
+          OR EXISTS (SELECT 1 FROM payments_receipts WHERE attempt_id = a.id)))`;
   for (const table of [
     "payments_news",
     "payments_story",

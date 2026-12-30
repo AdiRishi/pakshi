@@ -49,6 +49,10 @@ it("moves from Silver to Gold for the difference, and gives it all back to both 
   // London moves to summer time. At 21:00, 371 of 743 hours remain.
   await asha.payAt(url);
   expect(await asha.payment(id)).toMatchObject({ amount: money(898) });
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    agreed: { price: money(3000) },
+    attempts: [{ amount: money(898), receipts: [{ amount: money(898) }] }],
+  });
   expect(await asha.plans()).toMatchObject([
     { title: "Gold", paidUntil: { $date: "2027-04-10T08:00:00.000Z" } },
   ]);

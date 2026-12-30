@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { dealOf, type Attempt, type Payment } from "../books/rows.ts";
+import { readableAccount } from "../provider-tools/account.ts";
 import { providerTitle } from "../providers.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { payoutState } from "./payouts.ts";
@@ -36,8 +37,24 @@ export const periodPaid = (payment: Payment, attempt: Attempt | null) => {
   return payment.subscriptionId !== null && deal ? { from: deal.starts, until: deal.until } : null;
 };
 
-export const attemptLines = (attempts: readonly Attempt[]) =>
-  Effect.forEach(
+const readReceipts = rowsOf(
+  Schema.Struct({
+    attempt: Schema.String,
+    reference: Schema.String,
+    amount: Schema.Int,
+    currency: Schema.String,
+    paidAt: Schema.Int,
+  }),
+);
+
+export const attemptLines = Effect.fnUntraced(function* (attempts: readonly Attempt[]) {
+  const { sql } = yield* Books;
+  const ids = attempts.map(({ id }) => id);
+  const rows =
+    yield* readReceipts(sql`SELECT attempt_id AS attempt, reference, amount, currency, paid_at AS paidAt
+    FROM payments_receipts WHERE ${isOneOf(sql, "attempt_id", ids)} ORDER BY paid_at, reference`);
+  const receipts = Map.groupBy(rows, ({ attempt }) => attempt);
+  return yield* Effect.forEach(
     // A card that is only saved has no payment.
     attempts.flatMap((one) => (one.kind === "card" ? [] : [{ ...one, kind: one.kind }])),
     (one) =>
@@ -49,6 +66,12 @@ export const attemptLines = (attempts: readonly Attempt[]) =>
         byHand: wayOf(one),
         reference: one.reference,
         amount: wireMoney(one.amount, one.currency),
+        receipts: (receipts.get(one.id) ?? []).map(({ amount, currency, reference, paidAt }) => ({
+          account: readableAccount(one.account),
+          reference,
+          amount: wireMoney(amount, currency),
+          paidAt,
+        })),
         startedAt: one.createdAt,
         endedAt: one.paidAt ?? one.failedAt,
         looksAt: one.lookAt,
@@ -56,6 +79,7 @@ export const attemptLines = (attempts: readonly Attempt[]) =>
         until: one.state === "late" ? one.expiresAt : null,
       })),
   );
+});
 
 const readSettled = rowsOf(
   Schema.Struct({

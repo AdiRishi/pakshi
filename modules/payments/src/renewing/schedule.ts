@@ -145,6 +145,7 @@ const credit = Effect.fnUntraced(function* (
   });
   if (isNew) yield* payments.insert(payment);
   yield* attempts.insert(attempt);
+  yield* attempts.recordReceipt(attempt, paid);
   if (!mustStopSchedule(one)) yield* subscriptions.update(one.id, { nextPayment: payment.id });
   yield* receive(
     { attempt, at: paid.at.getTime(), reference: paid.reference, method: null },
