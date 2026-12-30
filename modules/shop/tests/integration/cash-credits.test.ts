@@ -759,6 +759,45 @@ it("credits only the remaining late cash when Shop goodwill follows a payment pa
   ).toMatchObject({ tax: pounds(0), credited: pounds(4000) });
 });
 
+it("keeps the first parcel's change separate from goodwill on a late second parcel", async () => {
+  const { shop, id, payment, inspect, goodwill } = await lateCash("same", 1050);
+  const { seen } = await shop.staff("orders.review_refund", goodwill, verified);
+  await shop.staff("orders.approve_refund", { ...goodwill, seen, once: "gift" }, verified);
+  const { id: inspection } = await shop.staff("orders.inspect_return", await inspect(2));
+  const request = { id, for: { kind: "return", inspection } } as const;
+  const review = await shop.staff("orders.review_refund", request, verified);
+  expect(review.parts).toMatchObject([{ payment, amount: pounds(550) }]);
+});
+
+it("returns the first parcel's 50p collected with the second without crediting the late invoice twice", async () => {
+  const { shop, id, get, payment, inspect, bills } = await lateCash("same", 1050);
+  const first = (await get()).funding?.payments[0];
+  assert.isDefined(first);
+  for (const parcel of [1, 2]) {
+    const { id: inspection } = await shop.staff("orders.inspect_return", await inspect(parcel));
+    const request = { id, for: { kind: "return", inspection } } as const;
+    const review = await shop.staff("orders.review_refund", request, verified);
+    expect(review.parts).toMatchObject(
+      parcel === 1
+        ? [
+            { payment: first.id, amount: pounds(1000) },
+            { payment, amount: pounds(50) },
+          ]
+        : [{ payment, amount: pounds(1050) }],
+    );
+    await shop.staff(
+      "orders.approve_refund",
+      { ...request, seen: review.seen, once: "refund-" + parcel },
+      verified,
+    );
+    await shop.settle();
+  }
+  expect((await bills()).slice(-2)).toMatchObject([
+    { corrects: ["INV-0001"], gross: pounds(1050) },
+    { corrects: ["INV-0002"], gross: pounds(1050) },
+  ]);
+});
+
 it("credits the late item before the 50p carried over from the first parcel", async () => {
   const { shop, payment, id, bills, get, goodwill, inspect } = await lateCash("same", 1050);
   expect((await get()).funding?.payments).toMatchObject([

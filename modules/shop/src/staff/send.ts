@@ -7,6 +7,7 @@ import type { orders } from "../contract/orders.ts";
 import { bookingById, markOf, refused, waitingLabels } from "../couriers/rows.ts";
 import { aboutCourier } from "../couriers/show.ts";
 import { cashFor, ridesAlong } from "../orders/cash.ts";
+import { coverageLeft, writeCoverage } from "../orders/coverage.ts";
 import {
   countParcels,
   hasLeft,
@@ -85,6 +86,7 @@ const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, p
   const lines = yield* linesOfOrder(order);
   // The first parcel carries the delivery, which is on nobody's shelf.
   const rides = pieces.length ? lines.filter(ridesAlong) : [];
+  const coverage = change.collect == null ? yield* coverageLeft(order) : null;
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
   const all = (yield* parcelsOf([order])).get(order) ?? [];
@@ -110,7 +112,14 @@ const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, p
       if (units === 0 || units > hereOf(line)) return [];
       const { gone, left } = drop(poolHere(line), units);
       const { value } = gone;
-      const row = { parcel_id: id, line_id: line.id, units, value, taxes: writeTaxes(gone.taxes) };
+      const row = {
+        parcel_id: id,
+        line_id: line.id,
+        units,
+        coverage: writeCoverage(coverage ? coverage(line, value) : [[0, value]]),
+        value,
+        taxes: writeTaxes(gone.taxes),
+      };
       const now = { ...writeHere(left), ...writeOut(add(poolOut(line), gone)) };
       return [
         sql<object>`INSERT INTO shop_parcel_lines ${sql.insert(row)}`,

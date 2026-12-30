@@ -5,28 +5,45 @@ import type { SqlClient } from "effect/sql/SqlClient";
 
 import { ReturnedThings } from "../contract/orders.ts";
 import { Origin, Resolution } from "../contract/returns.ts";
-import { Components } from "../contract/taxes.ts";
 import { drop, take, type Pool } from "../rules/books.ts";
 import { parcelStates } from "../rules/order.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { Coverage, portionOf } from "./coverage.ts";
 import { isStranded, type ParcelRow } from "./parcels.ts";
 import { hereOf, type LineRow, Taxes } from "./rows.ts";
 
 const Piece = Schema.Struct({
+  id: Schema.Int,
   line: Schema.String,
   parcel: Schema.NullOr(Schema.Int),
+  coverage: Coverage,
   units: Schema.Int,
   value: Schema.Int,
-  taxes: Components,
+  taxes: Taxes,
 });
 export type ReturnedPiece = typeof Piece.Type;
+export type Received = Omit<ReturnedPiece, "id" | "parcel"> & { parcel_id: string | null };
+
+const readPieces = rowsOf(Piece);
+
+export const piecesOf = Effect.fnUntraced(function* (inspection: string) {
+  const { sql } = yield* Database;
+  return yield* readPieces(sql`SELECT x.*,p.number AS parcel FROM shop_return_pieces x
+    LEFT JOIN shop_parcels p ON p.id=x.parcel_id WHERE x.inspection=${inspection} ORDER BY x.id`);
+});
+
+export const buyerReturns = Effect.fnUntraced(function* (order: string) {
+  const { sql } = yield* Database;
+  return yield* readPieces(sql`SELECT x.*,p.number AS parcel FROM shop_returns r
+    JOIN shop_return_pieces x ON x.inspection=r.id JOIN shop_parcels p ON p.id=x.parcel_id
+    WHERE r.order_id=${order} AND r.origin='buyer' ORDER BY x.id`);
+});
 
 export const readReturns = rowsOf(
   Schema.Struct({
     id: Schema.String,
     order_id: Schema.String,
     things: ReturnedThings,
-    pieces: Schema.fromJsonString(Schema.Array(Piece)),
     amount: Schema.NullOr(Schema.Int),
     at: Schema.Int,
     by: Schema.NullOr(Schema.String),
@@ -38,8 +55,9 @@ export const readReturns = rowsOf(
 );
 
 export const cameBack = (sql: SqlClient, order: string, parcel: number) =>
-  sql`SELECT 1 FROM shop_returns r,json_each(r.pieces) p WHERE r.order_id=${order}
-    AND r.origin='buyer' AND p.value->>'parcel'=${parcel}`;
+  sql`SELECT 1 FROM shop_parcels p JOIN shop_return_pieces x ON x.parcel_id=p.id
+    JOIN shop_returns r ON r.id=x.inspection WHERE p.order_id=${order}
+    AND r.origin='buyer' AND p.number=${parcel} LIMIT 1`;
 
 /** A returned parcel can already be on the shelf. Only lost originals are still outstanding. */
 export function paidOriginals(parcels: readonly ParcelRow[]) {
@@ -97,11 +115,7 @@ export const afterLateDelivery = Effect.fnUntraced(function* (
 ) {
   const [first] = late;
   if (!first) return lines;
-  const { sql } = yield* Database;
-  const used =
-    returns ??
-    (yield* readReturns(sql`SELECT * FROM shop_returns WHERE order_id=${first.order_id}
-    AND origin='buyer'`)).flatMap((row) => row.pieces);
+  const used = returns ?? (yield* buyerReturns(first.order_id));
   return lines.map((line) => {
     const sent = late.reduce(
       (sum, parcel) => sum + (parcel.things.find((thing) => thing.line === line.id)?.quantity ?? 0),
@@ -134,7 +148,12 @@ export const buyerUnits = (
 
 const shipped = rowsOf(
   Schema.Struct({
-    ...Piece.fields,
+    parcel_id: Schema.String,
+    parcel: Schema.Int,
+    line: Schema.String,
+    units: Schema.Int,
+    value: Schema.Int,
+    coverage: Coverage,
     taxes: Taxes,
     assigned: Schema.Int,
     state: Schema.Literals(parcelStates),
@@ -148,16 +167,14 @@ export const returnedPieces = Effect.fnUntraced(function* (
   stranded: boolean,
 ) {
   const { sql } = yield* Database;
-  const sent =
-    yield* shipped(sql`SELECT p.number AS parcel,x.line_id AS line,x.units,x.value,x.taxes,x.assigned,p.state
+  const sent = yield* shipped(sql`SELECT p.id AS parcel_id,p.number AS parcel,x.line_id AS line,
+      x.units,x.coverage,x.value,x.taxes,x.assigned,p.state
     FROM shop_parcels p JOIN shop_parcel_lines x ON x.parcel_id=p.id
     WHERE p.order_id=${order} AND p.state <> 'packed' AND (${Number(!stranded)} OR p.state IN ('back','lost'))
       AND (${parcel} IS NULL OR p.number=${parcel}) ORDER BY p.number`);
-  const previous = yield* readReturns(sql`SELECT * FROM shop_returns WHERE order_id=${order}
-    AND origin='buyer' ORDER BY at`);
-  const used = previous.flatMap((row) => row.pieces);
+  const used = yield* buyerReturns(order);
   return Effect.fnUntraced(function* (line: string, units: number) {
-    const pieces: ReturnedPiece[] = [];
+    const pieces: Received[] = [];
     for (const item of sent) {
       if (item.line !== line) continue;
       const count = buyerUnits(item.state, item.units, item.assigned, stranded);
@@ -169,7 +186,12 @@ export const returnedPieces = Effect.fnUntraced(function* (
       );
       if (!left.units) continue;
       const { gone } = drop(left, Math.min(left.units, units));
-      pieces.push({ line, parcel: item.parcel, ...gone });
+      pieces.push({
+        line,
+        parcel_id: item.parcel_id,
+        ...gone,
+        coverage: portionOf(item.coverage, item.value - left.value, gone.value),
+      });
       units -= gone.units;
       if (!units) return pieces;
     }

@@ -16,17 +16,18 @@ import type { Statement } from "effect/sql/Statement";
 
 import { type orders, type OrderShown, ReturnedThings } from "../contract/orders.ts";
 import { refuseWhileOut } from "../orders/cash.ts";
+import { coverageLeft, writeCoverage } from "../orders/coverage.ts";
 import { issueOrderCredit, soldPart } from "../orders/invoice.ts";
 import { countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { describe, followMoney } from "../orders/paying.ts";
 import { samePieces, unitsOf } from "../orders/pieces.ts";
-import { refundableUnsent } from "../orders/refunds.ts";
+import { refundableUnsent } from "../orders/refund-sources.ts";
 import { deliveredInstead, ifStill } from "../orders/replacements.ts";
 import {
   readReturns,
   recoveredParcels,
   returnedPieces,
-  type ReturnedPiece,
+  type Received,
 } from "../orders/returned.ts";
 import {
   hereOf,
@@ -40,6 +41,7 @@ import {
   withBuyer,
   writeHere,
   writeOut,
+  writeTaxes,
 } from "../orders/rows.ts";
 import { cancelOrder } from "../orders/steps.ts";
 import { drop, take, add, type Pool } from "../rules/books.ts";
@@ -84,6 +86,7 @@ export const priceThings = Effect.fnUntraced(function* ({
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const byId = new Map(lines.map((line) => [line.id, line]));
   const pieces = [];
+  const coverage = from === "shelf" ? yield* coverageLeft(id, true) : null;
   for (const [lineId, selected] of Map.groupBy(things, (thing) => thing.line)) {
     const line = byId.get(lineId);
     if (!line) continue;
@@ -91,7 +94,8 @@ export const priceThings = Effect.fnUntraced(function* ({
     if (from === "shelf" && !isReleased(order) && quantity > line.stranded)
       return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
     const pool = from === "buyer" ? poolOut(line) : poolHere(line);
-    pieces.push({ line: lineId, value: drop(pool, Math.min(quantity, pool.units)).gone.value });
+    const { value } = drop(pool, Math.min(quantity, pool.units)).gone;
+    pieces.push({ line: lineId, coverage: coverage?.(line, value) ?? [], value });
   }
   const minorUnits =
     from === "shelf"
@@ -172,25 +176,48 @@ const takeIn = Effect.fnUntraced(function* (
     parcel ? unitsOf(parcel.things, line.id) : isReturned(taken) ? withBuyer(line) : hereOf(line);
   const shortage = from === "shelf" ? yield* missingOf([id]) : null;
   const statements: Statement<object>[] = [];
-  const pieces: ReturnedPiece[] = [];
+  const pieces: (Received & { restocked: number })[] = [];
   const uncollected = pays === "cash" && !isReturned(taken);
   const credits = [];
-  const receive =
+  const intake =
     from === "shelf"
-      ? null
-      : yield* returnedPieces(id, parcel?.number ?? taken.parcel ?? null, parcel !== null || late);
+      ? { shelf: yield* coverageLeft(id) }
+      : {
+          receive: yield* returnedPieces(
+            id,
+            parcel?.number ?? taken.parcel ?? null,
+            parcel !== null || late,
+          ),
+        };
   for (const [line, some] of Map.groupBy(things, (thing) => thing.line)) {
     const found = lines.get(line);
     const units = unitsOf(some, line);
     if (!found || found.kind !== "item" || (!late && units > mostOf(found)))
       return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
     const pool = isReturned(taken) ? poolOut(found) : poolHere(found);
-    const parts = receive
-      ? yield* receive(line, units)
-      : [{ line, parcel: null, ...drop(pool, units).gone }];
+    let parts: Received[];
+    if (intake.receive) parts = yield* intake.receive(line, units);
+    else {
+      const { gone } = drop(pool, units);
+      parts = [{ line, parcel_id: null, coverage: intake.shelf(found, gone.value), ...gone }];
+    }
     const [first, ...rest] = parts;
     if (!first) return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
-    pieces.push(...parts);
+    let restocked = 0;
+    let offset = 0;
+    for (const part of parts) {
+      let fit = 0;
+      let start = 0;
+      for (const thing of some) {
+        const end = start + thing.quantity;
+        if (thing.restock)
+          fit += Math.max(0, Math.min(end, offset + part.units) - Math.max(start, offset));
+        start = end;
+      }
+      pieces.push({ ...part, restocked: fit });
+      restocked += fit;
+      offset += part.units;
+    }
     // The cancelled parcel has already left both pools. Its own pieces bound a late return.
     const removed = remaining?.get(line) ?? units;
     if (!late && removed > 0) {
@@ -212,7 +239,6 @@ const takeIn = Effect.fnUntraced(function* (
     }
     // Cancel unfilled pieces first. They were reserved but cannot have been damaged on the shelf.
     const released = shortage ? Math.min(units, notHere(shortage(found))) : 0;
-    const restocked = some.reduce((sum, one) => sum + (one.restock ? one.quantity : 0), 0);
     statements.push(
       ...(yield* giveBack([{ variant: found.variant, units: Math.max(released, restocked) }], {
         reason: parcel ? "parcel" : from === "shelf" ? "cancelled" : "returned",
@@ -228,7 +254,13 @@ const takeIn = Effect.fnUntraced(function* (
   ) {
     for (const charge of all) {
       if (charge.kind !== "item" && charge.unbilled_value > 0)
-        pieces.push({ line: charge.id, parcel: parcel.number, ...poolHere(charge) });
+        pieces.push({
+          line: charge.id,
+          parcel_id: parcel.id,
+          restocked: 0,
+          coverage: [[0, charge.unbilled_value]],
+          ...poolHere(charge),
+        });
     }
   }
   // A courier collects the fees only if another parcel can still leave.
@@ -259,8 +291,16 @@ const takeIn = Effect.fnUntraced(function* (
       parcel: parcel?.number ?? taken.parcel ?? null,
       revision: taken.revision ?? null,
       resolution: uncollected ? "cancelled" : amount === null ? null : "refund",
-      pieces: JSON.stringify(pieces),
     })}`,
+    ...pieces.map(
+      ({ taxes, coverage, ...piece }) =>
+        sql<object>`INSERT INTO shop_return_pieces ${sql.insert({
+          ...piece,
+          inspection: once,
+          coverage: writeCoverage(coverage),
+          taxes: writeTaxes(taxes),
+        })}`,
+    ),
     ...(parcel && !remaining
       ? [
           yield* ifStill(parcel),

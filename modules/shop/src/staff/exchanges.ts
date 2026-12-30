@@ -13,6 +13,7 @@ import { carryOut } from "../orders/carry-out.ts";
 import { openBalance, openFunding } from "../orders/funding.ts";
 import { holdOrder } from "../orders/holds.ts";
 import { describe } from "../orders/paying.ts";
+import { refundPlan } from "../orders/refunds.ts";
 import { costOf, linesOf, writeTaxTerms } from "../orders/rows.ts";
 import { placeOrder } from "../orders/steps.ts";
 import { soldOut } from "../refusals.ts";
@@ -21,9 +22,10 @@ import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { claimableOrder, claimFields, previousClaim } from "./claims.ts";
 import {
+  canRefund,
   claimReturn,
   inspectionOf,
-  reviewExchangeRefund,
+  reviewPlan,
   reserveExchangeRefund,
 } from "./refunds.ts";
 import { canDraft, placedOrder } from "./refuse.ts";
@@ -61,7 +63,14 @@ const choices = Effect.fnUntraced(function* ({
     const value = pieces.reduce((sum, piece) => sum + piece.value, 0);
     return { line, quantity, value };
   });
-  return { order, items, offers, stock, delivery: costOf(lines).delivery.title };
+  return {
+    order,
+    items,
+    pieces: saved.pieces,
+    offers,
+    stock,
+    delivery: costOf(lines).delivery.title,
+  };
 });
 
 export const exchangeChoices = Effect.fn("orders.exchangeChoices")(function* (
@@ -80,7 +89,7 @@ export const exchangeChoices = Effect.fn("orders.exchangeChoices")(function* (
 });
 
 const quote = Effect.fnUntraced(function* (input: Selection) {
-  const { order, items, offers, stock, delivery } = yield* choices(input);
+  const { order, items, pieces, offers, stock, delivery } = yield* choices(input);
   if (items.length !== input.items.length) return yield* changed;
   const variants = new Map(input.items.map((item) => [item.line, item.variant]));
   const things = [];
@@ -133,6 +142,15 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
     order.delivery_location?.address ?? order.address,
   );
   if (!taxed) return yield* staffRefusal("condition", forStaff.said("order.taxChanged"));
+  const reason = {
+    kind: "exchange",
+    inspection: input.inspection,
+    pieces,
+    amount: Math.max(0, -difference),
+    limits: items.map(({ line }, index) => ({ line: line.id, value: credits[index] ?? 0 })),
+  } as const;
+  if (difference < 0) yield* canRefund;
+  const plan = yield* refundPlan(order, reason);
   const terms = yield* hash(
     JSON.stringify([
       order.id,
@@ -147,6 +165,7 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
       [...facts],
       tax.issuer,
       taxed,
+      plan.transfers,
     ]),
   );
   return {
@@ -161,19 +180,17 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
     returned,
     replacement,
     difference,
-    limits: items.map(({ line }, index) => ({ line: line.id, value: credits[index] ?? 0 })),
+    reason,
+    plan,
     terms,
   };
 });
 
 const review = Effect.fnUntraced(function* (input: Selection) {
-  const { order, returned, replacement, difference, terms, limits } = yield* quote(input);
+  const { order, returned, replacement, difference, terms, reason, plan } = yield* quote(input);
   const money = (value: number) => wireMoney(value, order.currency);
   if (difference > 0) yield* checkOrderAmount(order.currency, difference);
-  const refund =
-    difference < 0
-      ? yield* reviewExchangeRefund(order.id, input.inspection, -difference, limits)
-      : null;
+  const refund = difference < 0 ? yield* reviewPlan(order, reason, plan) : null;
   return {
     terms,
     refund,
@@ -223,6 +240,32 @@ const createOrder = Effect.fnUntraced(function* (
     ),
     ...(yield* holdOrder(id, now + holdFor)),
   ]);
+  const destinations = selection.reason.limits.map(({ line }, index) => ({
+    line,
+    id: rows[index]!.id,
+    left: selection.merchandise[index]! - selection.lines[index]!,
+  }));
+  const transfers = selection.plan.transfers.map((use) => ({ ...use }));
+  // Cover each replacement from its own surrendered line first. A cheaper size can
+  // also pay for an increase on another line in the same exchange.
+  for (const own of [true, false]) {
+    for (const transfer of transfers) {
+      for (const destination of destinations) {
+        if (own && transfer.line !== destination.line) continue;
+        const amount = Math.min(destination.left, transfer.amount);
+        if (amount <= 0) continue;
+        yield* sql`INSERT INTO shop_funding_uses ${sql.insert({
+          allocation: transfer.allocation,
+          piece: transfer.piece,
+          invoice_line: transfer.source,
+          destination: destination.id,
+          amount,
+        })}`;
+        destination.left -= amount;
+        transfer.amount -= amount;
+      }
+    }
+  }
   // Opening a zero balance issues the replacement invoice inside this transaction.
   yield* sql`INSERT INTO shop_claims ${sql.insert({ ...claim, replacement: id, difference })}`;
   const found = yield* describe(id);

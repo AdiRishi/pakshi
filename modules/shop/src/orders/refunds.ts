@@ -2,36 +2,37 @@ import { wireMoney } from "@repo/definition/wire";
 import { DocumentLine, invoices } from "@repo/invoices/contract";
 import { creditPart, lessCredit, partOf, taxTotal } from "@repo/invoices/rules";
 import { ask, Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
-import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { add, drop, type Pool } from "../rules/books.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { allocationsFor, creditOn, outstandingCredit } from "./allocations.ts";
+import { outstandingCredit } from "./allocations.ts";
 import { lateCreditParts, lateSource, saleOf, sold, soldPart } from "./invoice.ts";
-import { parcelsOf } from "./parcels.ts";
+import { refundSources, usesFor } from "./refund-sources.ts";
 import { type ReturnedPiece } from "./returned.ts";
 import { linesOf, type OrderRow } from "./rows.ts";
 
-const Parts = Schema.Array(
+const readParts = rowsOf(
   Schema.Struct({
-    payment: Schema.String,
+    refund: Schema.String,
     request: Schema.String,
-    allocations: Schema.Array(
-      Schema.Struct({ line: Schema.NullOr(Schema.String), amount: Schema.Int }),
-    ),
+    payment: Schema.String,
+    amount: Schema.Int,
   }),
 );
+const refundFields = {
+  id: Schema.String,
+  order_id: Schema.String,
+  inspection: Schema.NullOr(Schema.String),
+  at: Schema.Int,
+};
+export const readRefundHistory = rowsOf(Schema.Struct(refundFields));
 export const readRefunds = rowsOf(
   Schema.Struct({
-    id: Schema.String,
-    order_id: Schema.String,
+    ...refundFields,
     intent: Schema.String,
     approval: Schema.String,
-    inspection: Schema.NullOr(Schema.String),
-    at: Schema.Int,
-    parts: Schema.fromJsonString(Parts),
     lines: Schema.fromJsonString(Schema.Array(DocumentLine)),
   }),
 );
@@ -71,12 +72,23 @@ export const refundsFor = Effect.fnUntraced(function* (id: string) {
   return yield* readRefunds(sql`SELECT * FROM shop_refunds WHERE order_id=${id} ORDER BY at,id`);
 });
 
+export const refundsWithParts = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Database;
+  const refunds = yield* refundsFor(id);
+  const parts = yield* readParts(sql`SELECT p.refund,p.request,a.payment,sum(u.amount) AS amount
+    FROM shop_refunds r JOIN shop_refund_parts p ON p.refund=r.id
+    JOIN shop_funding_uses u ON u.request=p.request JOIN shop_order_allocations a ON a.id=u.allocation
+    WHERE r.order_id=${id} GROUP BY p.request,a.payment ORDER BY p.refund,p.position`);
+  const grouped = Map.groupBy(parts, (part) => part.refund);
+  return refunds.map((refund) => ({ ...refund, parts: grouped.get(refund.id) ?? [] }));
+});
+
 export function refundTotals(
-  allocations: (typeof Parts.Type)[number]["allocations"],
+  parts: readonly { readonly amount: number }[],
   lines: readonly DocumentLine[],
 ) {
   return {
-    amount: allocations.reduce((sum, part) => sum + part.amount, 0),
+    amount: parts.reduce((sum, part) => sum + part.amount, 0),
     ...creditTotals(lines),
   };
 }
@@ -88,72 +100,27 @@ function creditTotals(lines: readonly DocumentLine[]) {
   };
 }
 
+type Inspected = {
+  inspection: string;
+  pieces: readonly ReturnedPiece[];
+  amount: number;
+};
+
 export type Reason =
-  | {
-      kind: "return" | "exchange" | "combined";
-      inspection: string;
-      pieces: readonly ReturnedPiece[];
-      amount: number;
-    }
+  | (Inspected & { kind: "return" | "combined" })
+  | (Inspected & { kind: "exchange"; limits: readonly { line: string; value: number }[] })
   | { kind: "goodwill"; payment: string; amount: number };
-
-const refundSources = Effect.fnUntraced(function* (id: string) {
-  const allocated = yield* allocationsFor([id]);
-  const receipts = yield* ask(orderMoney, "of", { order: id });
-  const available = receipts
-    .filter((p) => p.state === "paid" && !p.isMistaken && !p.isCancelled)
-    .map((p) => {
-      const credit = creditOn(p, allocated);
-      const shares = (allocated.get(p.id) ?? []).map(({ line, remaining }) => ({
-        line,
-        left: line === null ? credit : remaining,
-      }));
-      return {
-        payment: p.id,
-        credit,
-        left: p.amount - p.refunded,
-        shares,
-        taken: new Map<string | null, number>(),
-      };
-    });
-  const take = (receipt: (typeof available)[number], line: string | null, limit: number) => {
-    const share = receipt.shares.find((s) => s.line === line);
-    if (!share) return 0;
-    const amount = Math.min(limit, receipt.left, share.left);
-    if (amount <= 0) return 0;
-    receipt.left -= amount;
-    share.left -= amount;
-    receipt.taken.set(line, (receipt.taken.get(line) ?? 0) + amount);
-    return amount;
-  };
-  function takeLine(line: string, value: number, sources = available) {
-    let left = value;
-    for (const receipt of sources) left -= take(receipt, line, left);
-    return value - left;
-  }
-  return { available, allocated, receipts, take, takeLine };
-});
-
-export const refundableUnsent = Effect.fnUntraced(function* (
-  id: string,
-  pieces: readonly Pick<ReturnedPiece, "line" | "value">[],
-) {
-  const { takeLine } = yield* refundSources(id);
-  return pieces.reduce((sum, piece) => sum + takeLine(piece.line, piece.value), 0);
-});
 
 /** Reserve against the receipts that covered the selected lines, including earlier pending refunds. */
 export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: Reason) {
   const { id, currency } = order;
   const current = (yield* linesOf([id])).get(id) ?? [];
   const previous = yield* refundsFor(id);
-  const { available, allocated, receipts, take, takeLine } = yield* refundSources(id);
-  const parcels = order.pay_by === "cash" ? ((yield* parcelsOf([id])).get(id) ?? []) : [];
-  const late = new Set(
-    parcels.flatMap((parcel) =>
-      parcel.late_cash && parcel.cash_payment ? [parcel.cash_payment] : [],
-    ),
+  const { available, allocated, receipts, take, takePiece, recovered } = yield* refundSources(
+    id,
+    order.pay_by === "cash",
   );
+  const late = new Set(recovered.values());
   if (
     reason.kind === "goodwill" &&
     !(order.status === "placed" && order.paid_once) &&
@@ -174,7 +141,7 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
       return yield* staffRefusal("condition", forStaff.said("return.useCredit"));
   }
   const requested = reason.amount + (close ? outstandingCredit(receipts, allocated) : 0);
-  if (requested <= 0)
+  if (requested <= 0 && reason.kind !== "exchange")
     return yield* staffRefusal("invalid", forStaff.said("return.amount", { currency }));
   let remaining = requested;
   if (close) {
@@ -182,16 +149,18 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
       remaining -= take(receipt, null, Math.min(remaining, receipt.credit));
   }
   if (reason.kind !== "goodwill") {
+    const limits =
+      reason.kind === "exchange"
+        ? new Map(reason.limits.map(({ line, value }) => [line, value]))
+        : null;
     for (const piece of reason.pieces) {
-      const cash = parcels.find((p) => p.number === piece.parcel)?.cash_payment;
       // A payment-page refund after cancellation can have credited both goods and postage.
       const limit =
-        close && sale ? Math.min(piece.value, bySource.get(piece.line)?.gross ?? 0) : piece.value;
-      const sources =
-        order.pay_by === "cash"
-          ? available.filter((receipt) => receipt.payment === cash)
-          : available;
-      remaining -= takeLine(piece.line, Math.min(remaining, limit), sources);
+        limits?.get(piece.line) ??
+        (close && sale ? (bySource.get(piece.line)?.gross ?? 0) : piece.value);
+      const used = takePiece(piece, Math.min(remaining, piece.value, limit));
+      limits?.set(piece.line, limit - used);
+      remaining -= used;
     }
   }
   // The combined operation allows an explicit adjustment on top of the price of the goods.
@@ -212,28 +181,21 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
         for (const part of lateCreditParts(receipt.payment, shares, bySource, remaining))
           remaining -= take(receipt, part.line, Math.min(remaining, part.amount));
       }
-      for (const share of receipt.shares.toReversed())
+      for (const share of [...receipt.shares.values()].reverse())
         if (share.line !== null) remaining -= take(receipt, share.line, remaining);
     }
   }
   if (remaining && (reason.kind !== "return" || remaining === requested))
     return yield* staffRefusal("invalid", forStaff.said("return.unavailable"));
-  const parts = available
-    .filter((receipt) => receipt.taken.size)
-    .map(({ payment, taken }) => {
-      const allocations = Array.from(taken, ([line, amount]) => ({ line, amount }));
-      return { payment, allocations, amount: allocations.reduce((sum, a) => sum + a.amount, 0) };
-    });
-  const allocations = parts.flatMap((part) => part.allocations);
-  const credits = parts.flatMap(({ payment, allocations, amount }) => {
-    if (late.has(payment) && order.issuer_id) {
-      const taken = allocations.map(({ line, amount }) => ({ line, remaining: amount }));
-      return lateCreditParts(payment, taken, bySource, amount);
-    }
-    return allocations.flatMap(({ line, amount }) =>
-      line === null ? [] : [{ line, source: line, amount }],
-    );
-  });
+  if (reason.kind === "exchange")
+    for (const piece of reason.pieces) takePiece(piece, piece.value, "transfers");
+
+  const { parts, transfers } = usesFor(available, recovered, bySource, order.issuer_id);
+  const credits = parts.flatMap((part) =>
+    part.uses.flatMap(({ line, source, amount }) =>
+      line === null || source === null ? [] : [{ line, source, amount }],
+    ),
+  );
   const returns = reason.kind === "return" || reason.kind === "combined" ? reason.pieces : [];
   const byLine = Map.groupBy(credits, (part) => part.line);
   const lines = current.flatMap((line) => {
@@ -244,11 +206,10 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
       const { invoice: _, ...left } = bySource.get(source) ?? before.reduce(lessCredit, sold(line));
       const returned = returns.flatMap<Pool>((piece) => {
         if (piece.line !== line.id) return [];
-        const parcel = parcels.find((p) => p.number === piece.parcel);
-        if (!parcel?.late_cash || !parcel.cash_payment || !order.issuer_id)
-          return source === line.id ? [piece] : [];
+        const payment = piece.parcel && recovered.get(piece.parcel);
+        if (!payment || !order.issuer_id) return source === line.id ? [piece] : [];
         // Cash can cover the same product on two invoices. Credit the recovered units first.
-        const lateLine = lateSource(parcel.cash_payment) + line.id;
+        const lateLine = lateSource(payment) + line.id;
         const units = Math.min(piece.units, bySource.get(lateLine)?.quantity ?? 0);
         const split = drop(piece, units);
         if (source === lateLine && units) return [split.gone];
@@ -287,9 +248,10 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
   });
   return {
     parts,
+    transfers,
     lines,
     notes,
-    ...refundTotals(allocations, lines),
+    ...refundTotals(parts, lines),
     revision: order.revision,
     currency,
   };
