@@ -6,6 +6,7 @@ import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { reports } from "../rules/order.ts";
 
@@ -132,7 +133,20 @@ export const Order = Schema.Struct({
 });
 export type Order = typeof Order.Type;
 
-const { buyer: _, accountId: __, parcels: ___, ...ofOrder } = Order.fields;
+export const sharedOrderFields = [
+  "id",
+  "number",
+  "url",
+  "status",
+  "lines",
+  "discount",
+  "delivery",
+  "fee",
+  "total",
+  "payBy",
+  "createdAt",
+] as const;
+
 /** An order as its own page shows it, to whoever has the address. */
 const OpenedOrder = Schema.Struct({
   /** Do not offer payment or handover while the order is on hold. */
@@ -174,7 +188,7 @@ const OpenedOrder = Schema.Struct({
       url: Text,
     }),
   ),
-  ...ofOrder,
+  ...Struct.pick(Order.fields, [...sharedOrderFields, "address", "due"]),
   /**
    * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has
    * left yet. `not_arrived`: a parcel was refused, or is back or

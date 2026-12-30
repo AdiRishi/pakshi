@@ -113,13 +113,39 @@ export interface Cart {
   /** For what can be bought now, without delivery, which the buyer chooses at checkout. */
   readonly total: Money;
 }
+
+type Receipt = NonNullable<Calls["shop.orders.get"]["output"]>;
+type ReceiptLine = Receipt["lines"][number];
+interface OrderLine extends ReceiptLine {
+  /** The price of one piece before discounts, as it was ordered. */
+  readonly price: ReceiptLine["price"];
+  /** As it was ordered. */
+  readonly quantity: ReceiptLine["quantity"];
+  /** How many the shop left out, or never sent because the order was cancelled. */
+  readonly cancelled: ReceiptLine["cancelled"];
+  /** How many are on their way, or with the buyer. What came back with a parcel isn't in it. */
+  readonly sent: ReceiptLine["sent"];
+  /** How many of these came back. */
+  readonly returned: ReceiptLine["returned"];
+  /** Pieces waiting for an incoming delivery, including late ones. */
+  readonly waiting: ReceiptLine["waiting"];
+  /** How many of those pieces are overdue on the shop's calendar. */
+  readonly late: ReceiptLine["late"];
+  /** Pieces with no delivery scheduled. */
+  readonly missing: ReceiptLine["missing"];
+  /** Expected day for the remaining waiting pieces, or null if none have a current date. */
+  readonly comesOn: ReceiptLine["comesOn"];
+  /** What the buyer paid for all of them, after the discount. */
+  readonly total: ReceiptLine["total"];
+}
+
+type ReceiptParcel = Receipt["parcels"][number];
+type ReceiptPieces = Receipt["toCome"][number];
+
 /** Some pieces of a line. */
-interface PiecesOf {
+interface PiecesOf extends ReceiptPieces {
   /** The `id` of the line. */
-  readonly line: string;
-  readonly title: string;
-  readonly options: { readonly [name: string]: string };
-  readonly quantity: number;
+  readonly line: ReceiptPieces["line"];
 }
 interface Parcel {
   /** Its place among the parcels of the order, from 1. */
@@ -131,7 +157,7 @@ interface Parcel {
   readonly trackingUrl: string | null;
   readonly courier: string | null;
   /** Accepted updates in the order they reached the shop. */
-  readonly history: readonly { readonly state: ParcelState; readonly at: Date }[];
+  readonly history: ReceiptParcel["history"];
   readonly sentAt: Date;
   readonly state: ParcelState;
   /** When somebody said that of it, such as the day on which it arrived. `null` for one that was only sent. */
@@ -147,49 +173,14 @@ interface SharedOrderDetails {
    * else, as in a message by WhatsApp.
    */
   readonly url: string;
-  /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
-  readonly status:
-    | "unpaid"
-    /** It can be sent, and the buyer pays at the door. */
-    | "placed"
-    | "paid"
-    | "part_sent"
-    | "sent"
-    /** Nothing is left to send, and a parcel is back or lost. Staff decide what happens. */
-    | "not_delivered"
-    | "delivered"
-    | "collected"
-    | "cancelled";
-  readonly lines: readonly {
-    readonly id: string;
-    readonly title: string;
-    readonly options: { readonly [name: string]: string };
-    readonly productId: string;
-    readonly variantId: string;
-    readonly sku: string | null;
-    /** The price of one piece before discounts, as it was ordered. */
-    readonly price: Money;
-    /** As it was ordered. */
-    readonly quantity: number;
-    /** How many the shop left out, or never sent because the order was cancelled. */
-    readonly cancelled: number;
-    /** How many are on their way, or with the buyer. What came back with a parcel isn't in it. */
-    readonly sent: number;
-    /** How many of these came back. */
-    readonly returned: number;
-    readonly note: string | null;
-    /** Pieces waiting for an incoming delivery, including late ones. */
-    readonly waiting: number;
-    /** How many of those pieces are overdue on the shop's calendar. */
-    readonly late: number;
-    /** Pieces with no delivery scheduled. */
-    readonly missing: number;
-    /** Expected day for the remaining waiting pieces, or null if none have a current date. */
-    readonly comesOn: string | null;
-    /** What the buyer paid for all of them, after the discount. */
-    readonly total: Money;
-  }[];
-  readonly discount: { readonly code: string; readonly amount: Money } | null;
+  /**
+   * `unpaid` means payment is on its way or staff recorded money that never arrived.
+   * A `placed` order can ship and the buyer pays at the door.
+   * With `not_delivered`, nothing is left to send and a parcel is back or lost. Staff decide what happens.
+   */
+  readonly status: Receipt["status"];
+  readonly lines: readonly Simplify<OrderLine>[];
+  readonly discount: Receipt["discount"];
   readonly delivery: Money;
   /** For the way to pay, such as cash at the door. */
   readonly fee: Money | null;
@@ -197,7 +188,7 @@ interface SharedOrderDetails {
   /** Where it goes, or `null` if the buyer collects it. */
   readonly address: Omit<Address, "name" | "phone"> | null;
   /** `cash`: the buyer pays at the door, if staff have switched that on in Studio. */
-  readonly payBy: "online" | "cash";
+  readonly payBy: Receipt["payBy"];
   /** What they still have to pay there, or `null` if they pay online or the order is cancelled. */
   readonly due: Money | null;
   /** When the buyer placed the order, even if they paid later. */
@@ -244,33 +235,18 @@ export interface OpenedOrder extends SharedOrderDetails {
   /** Paid less confirmed refunds and disputes. A pending refund still counts here. */
   readonly retained: Money;
   /** Confirmed payments only. Each cash receipt identifies its parcel. */
-  readonly receipts: NonNullable<Calls["shop.orders.get"]["output"]>["receipts"];
+  readonly receipts: Receipt["receipts"];
   /** A positive difference costs extra. Only the buyer gets a link to the other order. */
-  readonly exchanges: NonNullable<Calls["shop.orders.get"]["output"]>["exchanges"];
+  readonly exchanges: Receipt["exchanges"];
   /** Archived invoices and credits. Empty when the link no longer shows buyer details. */
-  readonly documents: NonNullable<Calls["shop.orders.get"]["output"]>["documents"];
+  readonly documents: Receipt["documents"];
   /**
    * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has
    * left yet. `not_arrived`: a parcel was refused, or is back or
    * lost, and nothing else is on its way. `again`: that was so, and what was in it is sent once more.
    * `nothing`: all of the money went back, or nothing is left of the order.
    */
-  readonly news:
-    | "to_pay"
-    | "paying"
-    | "held"
-    | "thanks"
-    | "placed"
-    | "ready"
-    | "part_sent"
-    | "sent"
-    | "part_arrived"
-    | "arrived"
-    | "not_arrived"
-    | "again"
-    | "collected"
-    | "cancelled"
-    | "nothing";
+  readonly news: Receipt["news"];
   /** What still has to leave the shop. */
   readonly toCome: readonly PiecesOf[];
   /** Those that the buyer has or waits for come first, and then those that didn't arrive. */
@@ -282,18 +258,18 @@ export interface OpenedOrder extends SharedOrderDetails {
    * or arrived, or it was collected or cancelled. Then this isn't `null`, and `signInUrl` is where its
    * buyer signs in to see all of it. That is `null` on a site without accounts.
    */
-  readonly leftOut: { readonly signInUrl: string | null } | null;
+  readonly leftOut: Receipt["leftOut"];
   /**
    * What the buyer still has to pay, and where. `null` if that is nothing, and also while the money is on
    * its way. The `status` is `"unpaid"` then.
    */
-  readonly toPay: { readonly amount: Money; readonly url: string } | null;
+  readonly toPay: Receipt["toPay"];
   /** What the buyer has back. */
   readonly refunded: Money;
   /** What is on its way back to them. */
   readonly goingBack: Money;
   /** Where they come for it and when, as staff wrote it, or `null` if it is sent to them. */
-  readonly collect: { readonly place: string; readonly isReady: boolean } | null;
+  readonly collect: Receipt["collect"];
 }
 /** What a buyer types or chooses at the checkout. What is missing stays as it is known. */
 export interface CheckoutTyped {
@@ -492,7 +468,7 @@ export type SendOptions = {
  * What became of a parcel. `refused`: the buyer didn't take it, and the courier may try again. `back`: it
  * is in the shop again. `sent` takes an earlier report away.
  */
-export type ParcelState = "sent" | "refused" | "delivered" | "back" | "lost";
+export type ParcelState = ReceiptParcel["state"];
 export interface ParcelReport {
   state: ParcelState;
   /** Use the same courier account and event ID when a notification arrives again. */

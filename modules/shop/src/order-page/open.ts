@@ -8,9 +8,10 @@ import { zipWith } from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { isTheirs } from "../cart/owner.ts";
-import type { OpenedOrder, ShopInput } from "../contract/index.ts";
+import { type OpenedOrder, sharedOrderFields, type ShopInput } from "../contract/index.ts";
 import { allocationsFor, outstandingCredit } from "../orders/allocations.ts";
 import { bringsCash } from "../orders/cash.ts";
 import { placeOf } from "../orders/emails.ts";
@@ -119,7 +120,8 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
   const all = (yield* parcelsOf([order.id])).get(order.id) ?? [];
   const presented = yield* presentOrder(order, lines, all);
-  const { buyer, accountId: _, address, parcels, ...shown } = presented;
+  const { buyer, address, parcels, due } = presented;
+  const shown = Struct.pick(presented, sharedOrderFields);
   const isShort = (yield* isLongOver(order, all)) && !(yield* isOwner(order));
   const payments = yield* ask(orderMoney, "of", { order: order.id });
   const funds = funding(order, shown.total.$money[0], payments);
@@ -127,7 +129,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const seen = zipWith(parcels, all.filter(hasLeft), (parcel, row) => ({
     ...parcel,
     ...(isShort && { tracking: null, trackingUrl: null }),
-    due: shown.due && bringsCash(row) && row.collect ? money(row.collect) : null,
+    due: due && bringsCash(row) && row.collect ? money(row.collect) : null,
     isUndecided: isStranded(row) && row.decided === null,
   }));
   const { tax, delivery } = costOf(lines);
@@ -161,7 +163,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
     paid: money(funds.paid),
     deposit: order.deposit === null ? null : money(order.deposit),
     credit: money(outstandingCredit(payments, yield* allocationsFor([order.id]))),
-    due: order.pay_by === "cash" || order.status === "cancelled" ? shown.due : money(funds.due),
+    due: order.pay_by === "cash" || order.status === "cancelled" ? due : money(funds.due),
     checking: money(funds.checking),
     checkUrl: funds.toCheck.length
       ? new URL(`/pakshi/order/${order.link}/check`, shown.url).href
