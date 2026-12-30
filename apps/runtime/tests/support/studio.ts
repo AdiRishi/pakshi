@@ -1,12 +1,9 @@
 import { type PressedBy, type SiteDefinition, siteFormat } from "@repo/definition";
-import { FirstOwnerResult } from "@repo/definition/deployment-api";
 import { appUserHeader, type AppUser, type Json } from "@repo/definition/wire";
-import { hash } from "@repo/module/runtime";
 import { createStaffClient } from "@repo/staff-client";
 import { codeFrom } from "@repo/testing/authenticator";
+import { firstOwnerInvitation } from "@repo/testing/first-owner";
 import { env, exports } from "cloudflare:workers";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import { onTestFinished } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
@@ -138,17 +135,7 @@ export async function openAsOwner(name = "Olga") {
   }
   const hosted = env.DEPLOYERS ? { studio: studioAddress, ownership: 0 } : null;
   const response = await post("/deploy/first-owner", { email, hosted, replace: null });
-  const result = Schema.decodeUnknownSync(FirstOwnerResult)(await response.json());
-  if (result.status === "handoff") return join(result.url, name);
-  if (result.status !== "queued") throw new Error("Studio already has an owner or invitation.");
-  // The deployed Worker fixtures have no mailbox. Substitute a known token for the mailed one.
-  const token = crypto.randomUUID();
-  await rows(
-    "UPDATE staff_invitations SET token_hash = ? WHERE id = ?",
-    Effect.runSync(hash(token)),
-    result.id,
-  );
-  return join(studioAddress + "/studio/invitation#" + token, name);
+  return join(await firstOwnerInvitation(studioAddress, await response.json<Json>(), rows), name);
 }
 
 /** Opens Studio as a colleague with this role, in a browser of their own. */

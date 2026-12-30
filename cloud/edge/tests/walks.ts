@@ -2,6 +2,7 @@ import { productsCollection, type SiteDefinition } from "@repo/definition";
 import { fromPakshi, newDeployerKey, siteObjectName } from "@repo/definition/hosting";
 import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
+import { firstOwnerInvitation } from "@repo/testing/first-owner";
 import { env, exports } from "cloudflare:workers";
 import { content, defineSite, field, form, records } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
@@ -63,7 +64,8 @@ async function openDeployer() {
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body,
     });
-    if (!answer.ok) throw new Error(await answer.text());
+    if (!answer.ok)
+      throw new Error(`/deploy/${order} failed (${answer.status}): ${await answer.text()}`);
     if (answer.status === 204) return null;
     return answer.json<Answer>();
   };
@@ -193,8 +195,13 @@ const addMembership = (order: Order) =>
   );
 
 async function openOwner(order: Order) {
-  const invitation = await order("owner", JSON.stringify({ email: "ada@walks.example" }));
-  assert(invitation?.url);
+  const invitation = await order<Json>(
+    "first-owner",
+    JSON.stringify({ email: "ada@walks.example", hosted: null, replace: null }),
+  );
+  const url = await firstOwnerInvitation(studio, invitation, (sql, ...params) =>
+    order<Json>("database", JSON.stringify({ batch: [{ sql, params }] })),
+  );
   const runtime = env.RUNTIMES.get("try-walks--pakshi");
   let cookie = "";
   const owner = createStaffClient({
@@ -207,7 +214,7 @@ async function openOwner(order: Order) {
     },
   });
   await owner.signIn("sign_in.accept_invitation", {
-    token: new URL(invitation.url).hash.slice(1),
+    token: new URL(url).hash.slice(1),
     name: "Ada",
     password: "correct horse battery",
     getsEmails: false,
