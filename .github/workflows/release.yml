@@ -1,167 +1,60 @@
-name: Release npm alpha
+# npm trusts this file by its name. It checks the workflow that starts the run, not packages.yml.
+name: Release
 
 on:
   push:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: npm-release
-  cancel-in-progress: false
-
 jobs:
-  select:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    outputs:
-      mode: ${{ steps.release.outputs.mode }}
-      plan: ${{ steps.release.outputs.publish-plan-artifact-id }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: Require alpha mode
-        run: jq -e '.mode == "pre" and .tag == "alpha"' .changeset/pre.json
-      - id: release
-        uses: changesets/action/select-mode@v2.2.0
+  ci:
+    name: CI
+    uses: $/.github/workflows/ci.yml
+    secrets: inherit
 
-  version:
-    needs: select
-    if: needs.select.outputs.mode == 'version'
+  docs:
+    name: Deploy docs
+    needs: ci
     runs-on: ubuntu-latest
-    environment: changesets
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: Create a repository token so CI starts on the version PR
-        id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.CHANGESETS_RELEASE_CLIENT_ID }}
-          private-key: ${{ secrets.CHANGESETS_RELEASE_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      - uses: changesets/action/version@v2.2.0
-        with:
-          github-token: ${{ steps.app.outputs.token }}
-          pr-title: "chore(release): version Pakshi packages"
-          commit-message: "chore(release): version Pakshi packages"
-
-  pack:
-    needs: select
-    if: needs.select.outputs.mode == 'publish'
-    runs-on: ubuntu-latest
-    outputs:
-      packages: ${{ steps.pack.outputs.pack-dir-artifact-id }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: pnpm compile
-      - id: pack
-        uses: changesets/action/pack@v2.2.0
-        with:
-          publish-plan-artifact-id: ${{ needs.select.outputs.plan }}
-
-  publish:
-    needs: pack
-    runs-on: ubuntu-latest
-    environment: npm
-    permissions:
-      contents: write
-      id-token: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          save-cache: false
-      - uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.pack.outputs.packages }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/release
-      - name: Check the alpha packages
-        working-directory: ${{ runner.temp }}/release
-        run: |
-          jq -e '
-            (.plan | flatten) as $packages |
-            ($packages | length > 0) and
-            ($packages | map(.version) | unique | length == 1) and
-            all($packages[];
-              .kind == "publish" and .access == "public" and .tag == "alpha" and
-              (.version | test("^[0-9]+[.][0-9]+[.][0-9]+-alpha[.][0-9]+$")) and
-              (.name | IN("@pakshi/cli", "pakshi", "@pakshi/module", "create-pakshi")))
-          ' publish-plan.json
-      - uses: changesets/action/publish@v2.2.0
-        with:
-          create-github-releases: false
-          script: pnpm changeset publish --from-pack-dir ${{ runner.temp }}/release
-
-  latest:
-    needs: [select, publish]
-    if: >-
-      !cancelled() &&
-      (needs.publish.result == 'success' ||
-       (github.event_name == 'workflow_dispatch' && needs.select.outputs.mode == 'none'))
-    runs-on: ubuntu-latest
-    environment: npm
+    concurrency: github-pages
     permissions:
       contents: read
+      pages: write
       id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      # npm scans each new version before anyone can install it, which can take over 15 minutes. New
-      # sites pin the SDK and CLI, so all four must be available before the starter is the default.
-      - name: Make the complete alpha the default install
-        timeout-minutes: 60
-        run: |
-          version=$(jq -r .version packages/pakshi/package.json)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
-          packages=(@pakshi/cli pakshi @pakshi/module create-pakshi)
-          for package in "${packages[@]}"; do
-            until [[ "$(npm view "$package@alpha" version --prefer-online --fetch-retries=0)" == "$version" ]]; do
-              sleep 20
-            done
-          done
-          for package in "${packages[@]}"; do
-            npm dist-tag add "$package@$version" latest
-          done
+      - name: Setup
+        uses: $/.github/actions/setup
 
-  notes:
-    needs: latest
-    if: "!cancelled() && needs.latest.result == 'success'"
-    runs-on: ubuntu-latest
+      - name: Build
+        run: pnpm docs:build
+
+      - name: Upload
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/docs/dist
+          include-hidden-files: true
+
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v5
+
+  packages:
+    name: Packages
+    needs: ci
+    uses: $/.github/workflows/packages.yml
+    secrets: inherit
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          save-cache: false
-      - name: Publish one GitHub release for the four packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version=$(jq -r .version packages/pakshi/package.json)
-          if gh release view "pakshi@$version" > /dev/null; then exit 0; fi
-          node tooling/packaging/src/release-notes.ts > "$RUNNER_TEMP/notes.md"
-          gh release create "pakshi@$version" --verify-tag --prerelease \
-            --title "Pakshi $version" --notes-file "$RUNNER_TEMP/notes.md"
+      id-token: write
+    # One release at a time. By default, a newer run would cancel a release that waits for its turn.
+    concurrency:
+      group: packages
+      queue: max
