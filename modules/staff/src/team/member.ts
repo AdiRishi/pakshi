@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 
 import { Browser, Browsers } from "../browser/browser.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { checkActiveScopes } from "./active-scopes.ts";
 import { isAppRequired } from "./app-required.ts";
 import { nameRole, permissionsOfRole, readRoles } from "./roles.ts";
 
@@ -61,8 +62,9 @@ const accessOf = Effect.fnUntraced(function* (id: string) {
   const roles = yield* readRoles;
   const { release } = yield* Call;
   const directories = directoriesOf(release.definition);
-  if (!directories.size || (yield* releaseIdentity("live"))?.number !== release.number)
-    return { roles, assignments: [], accessRevision: undefined };
+  const live = (yield* releaseIdentity("live"))?.number === release.number;
+  if (live) yield* checkActiveScopes(release.definition);
+  if (!directories.size || !live) return { roles, assignments: [], accessRevision: undefined };
   const { sql } = yield* Database;
   const assigned =
     yield* readAssigned(sql`SELECT DISTINCT directory, role, access_revision AS revision,

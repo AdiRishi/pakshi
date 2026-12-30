@@ -195,7 +195,11 @@ export async function beforeSetup(options?: Parameters<typeof openStaffSite>[0])
       HttpRouter.add(
         "POST",
         "/staff/call",
-        answerStaff([...staff, notices], Effect.succeed("test")),
+        answerStaff(
+          [...staff, notices],
+          Effect.succeed("test"),
+          Effect.succeed(() => "test"),
+        ),
       ),
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),
     { disableLogger: true },

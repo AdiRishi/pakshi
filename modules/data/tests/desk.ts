@@ -122,7 +122,11 @@ export async function openDesk(
       HttpRouter.add(
         "POST",
         "/call",
-        answerStaff<ServicesOf<(typeof modules)[number]>, never>(modules, Effect.succeed("test")),
+        answerStaff<ServicesOf<(typeof modules)[number]>, never>(
+          modules,
+          Effect.succeed("test"),
+          Effect.succeed(() => "test"),
+        ),
       ),
     ).pipe(Layer.provideMerge(Layer.succeedContext(desk.context))),
     { disableLogger: true },

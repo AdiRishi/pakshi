@@ -4,22 +4,18 @@ import { Call, Database, releaseIdentity, rowsOf, staffRefusal, tell } from "@re
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { ownerRole } from "../contract/role.ts";
 import { StoredAssignment, team } from "../contract/team.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { accessChanged, readRoles } from "./roles.ts";
-import { signedInStaff } from "./team.ts";
+import { signedInOwner } from "./team.ts";
 
 const readRevision = rowsOf(Schema.Struct({ revision: Schema.String }));
 const readAssignments = rowsOf(StoredAssignment);
 const stale = () => staffRefusal("condition", forStaff.said("assignments.changed"));
 
 const currentAccess = Effect.fnUntraced(function* (id: string) {
-  const staff = yield* signedInStaff;
+  yield* signedInOwner;
   const { sql } = yield* Database;
-  const [admin] =
-    yield* sql`SELECT 1 FROM staff_users WHERE id = ${staff.id} AND role = ${ownerRole}`;
-  if (!admin) return yield* staffRefusal("not_allowed", forStaff.said("role.onlyOwner"));
   const { release } = yield* Call;
   if ((yield* releaseIdentity("live"))?.number !== release.number) return yield* stale();
   const [access] = yield* readRevision(sql`SELECT access_revision AS revision FROM staff_setup

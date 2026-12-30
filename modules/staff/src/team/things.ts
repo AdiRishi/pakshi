@@ -117,3 +117,25 @@ export const roleThing: ReadThing<Database> = Effect.fnUntraced(function* (input
     ),
   };
 });
+
+const readReview = Schema.decodeUnknownOption(
+  Schema.Struct({ release: Schema.Int, revision: Schema.String }),
+);
+
+export const scopeThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
+  const asked = Option.getOrUndefined(readReview(input));
+  if (!asked) return null;
+  const { release, revision } = asked;
+  const { sql } = yield* Database;
+  const [approval] = yield* sql`SELECT 1 FROM staff_scope_reviews
+    WHERE release = ${release} AND revision = ${revision}`;
+  return {
+    kind: "scope",
+    needs: "staff.edit",
+    id: String(release),
+    name: forStaff.said("review.release", { release }),
+    fields: {
+      approved: { label: forStaff.said("review.approved"), value: approval !== undefined },
+    },
+  };
+});

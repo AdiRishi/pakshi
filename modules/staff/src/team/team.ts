@@ -32,6 +32,15 @@ export const signedInStaff = Effect.gen(function* () {
   return staff ?? (yield* staffRefusal("not_allowed", forStaff.said("role.onlyOwner")));
 });
 
+export const signedInOwner = Effect.gen(function* () {
+  const staff = yield* signedInStaff;
+  const { sql } = yield* Database;
+  const [admin] =
+    yield* sql`SELECT 1 FROM staff_users WHERE id = ${staff.id} AND role = ${ownerRole}`;
+  if (!admin) return yield* staffRefusal("not_allowed", forStaff.said("role.onlyOwner"));
+  return staff;
+});
+
 export const checkRole = Effect.fnUntraced(function* (role: string) {
   if ((yield* readRoles).has(role)) return;
   return yield* staffRefusal("not_found", forStaff.said("role.gone"), { fields: ["role"] });

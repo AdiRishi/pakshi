@@ -1,5 +1,11 @@
 export const en = {
   "access.changed": "Staff access changed. Refresh and try again.",
+  "did.staff.approve_scope": "Approved record access for {thing}",
+  "review.release": "release {release}",
+  "review.approved": "Approved",
+  "review.changed": "This review is out of date. Review record access again in the live Studio.",
+  "review.gone": "This release is no longer available.",
+  "review.unavailable": "This Runtime cannot verify the staff restrictions for this release.",
   "assignments.all": "All {directory}",
   "assignments.changed": "Staff access changed. Review the assignments again.",
   "assignments.duplicate": "Choose one role per record.",

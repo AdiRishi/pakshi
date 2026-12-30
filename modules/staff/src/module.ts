@@ -17,8 +17,9 @@ import { findColleagues } from "./team/finds.ts";
 import { staffScopeRemarks } from "./team/impact.ts";
 import { cancelInvitation, invite } from "./team/invitations.ts";
 import { findRoleProblems, forgetPermissions } from "./team/lost.ts";
+import { approveScope, scopeReview } from "./team/review.ts";
 import { changeRole, list, remove } from "./team/team.ts";
-import { assignmentThing, memberThing, roleThing } from "./team/things.ts";
+import { assignmentThing, memberThing, roleThing, scopeThing } from "./team/things.ts";
 
 const cleanUpJob = job("staff.clean_up", {});
 
@@ -33,6 +34,7 @@ export const staffModule = defineModule(team, {
       "staff_code_attempts",
       "staff_used_codes",
       "staff_module_actions",
+      "staff_scope_reviews",
     ],
     // The source check still needs each invitation ID and role.
     afterwards: ["UPDATE staff_invitations SET expires_at = 0, token_hash = NULL"],
@@ -54,6 +56,8 @@ export const staffModule = defineModule(team, {
     cancel_invitation: cancelInvitation,
     assignments: listAssignments,
     save_assignments: saveAssignments,
+    scope_review: scopeReview,
+    approve_scope: approveScope,
     change_role: changeRole,
     remove,
     make_password_link: linkForColleague,
@@ -61,7 +65,7 @@ export const staffModule = defineModule(team, {
     save_role: saveRole,
     delete_role: deleteRole,
   },
-  things: { assignments: assignmentThing, member: memberThing, role: roleThing },
+  things: { scope: scopeThing, assignments: assignmentThing, member: memberThing, role: roleThing },
   jobs: [doing(cleanUpJob, () => cleanUp)],
   schedules: (site) => [nightly(cleanUpJob, site)],
 });

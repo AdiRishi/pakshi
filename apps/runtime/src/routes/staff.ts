@@ -22,9 +22,17 @@ const runtimeVersion = Effect.gen(function* () {
   const { own } = yield* Versions;
   return LOCAL_BUILD ? ((yield* Bindings).PAKSHI_VERSION ?? own) : own;
 });
+const reviewRuntime = Effect.gen(function* () {
+  const { versionOf } = yield* Versions;
+  const local = LOCAL_BUILD && (yield* Bindings).PAKSHI_VERSION;
+  return (release: number) => {
+    const version = versionOf(release);
+    return version === "local" && local ? local : version;
+  };
+});
 const call = calling(
   stranger,
-  Effect.flatten(forInstalled((modules) => answerStaff(modules, runtimeVersion))),
+  Effect.flatten(forInstalled((modules) => answerStaff(modules, runtimeVersion, reviewRuntime))),
 ).pipe(Effect.catchTag("Refusal", noRelease));
 
 /** A part of an upload travels by itself, so that the Runtime never holds it. */
