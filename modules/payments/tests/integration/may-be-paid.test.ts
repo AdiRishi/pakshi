@@ -232,7 +232,7 @@ it("names the wrong amount in the place of a silent bank, however long that last
     attempts: [{ silentSince: null }],
   });
   expect(now.alerts.map(({ words }) => words)).toEqual([
-    expect.stringContaining("Pretend has £5.00 for this"),
+    expect.stringContaining("Pretend collected £5.00"),
   ]);
 });
 

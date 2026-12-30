@@ -301,6 +301,15 @@ export const money = contract("money", {
             byHand: Schema.NullOr(Schema.Literals(ways)),
             reference: Text,
             amount: WireMoney,
+            /** What the provider first reported for each payment, even when it differed or went back. */
+            receipts: Schema.Array(
+              Schema.Struct({
+                account: Text,
+                reference: Schema.String,
+                amount: WireMoney,
+                paidAt: Time,
+              }),
+            ),
             startedAt: Time,
             endedAt: Schema.NullOr(Time),
             /** When Pakshi asks the provider again. */

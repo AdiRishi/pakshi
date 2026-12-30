@@ -819,6 +819,41 @@ it("looks again when the bank reports money for a page that Pakshi had given up"
   await booksAgree(site);
 });
 
+it("keeps the first receipt when the bank corrects the debit on the same reference", async () => {
+  let corrected = false;
+  const site = await openSite({
+    bankIs: (bank) => ({
+      look: (checkout) =>
+        Effect.map(bank.look(checkout), (answer) =>
+          answer?.state === "paid" && !corrected
+            ? { ...answer, amount: { minorUnits: 500, currency: "GBP" } }
+            : answer,
+        ),
+    }),
+  });
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ title: "A gift", amount: 1500, email });
+  const checkout = guest.checkoutIn(await guest.agree(url));
+  assert.isNotNull(checkout);
+  await site.bank.pay(checkout);
+  await site.staff("money.look_again", { payment: id });
+  expect(await site.staff("money.alerts", {})).toHaveLength(1);
+
+  corrected = true;
+  await site.staff("money.look_again", { payment: id });
+  await notify(site, { id: checkout });
+  await site.settleDown();
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    standing: "paid",
+    retained: money(1500),
+    alerts: [],
+    attempts: [
+      { receipts: [{ account: "first", reference: `checkout/${checkout}`, amount: money(500) }] },
+    ],
+  });
+  expect(site.events).toHaveLength(1);
+});
+
 it("lets a buyer pay again once staff have given a wrong amount back", async () => {
   const has = { minorUnits: 500, currency: "GBP" };
   const site = await openSite({
@@ -828,6 +863,7 @@ it("lets a buyer pay again once staff have given a wrong amount back", async () 
   const { id, url } = await guest.start({ title: "A gift", currency: "INR", email });
   const checkout = guest.checkoutIn(await guest.agree(url));
   assert.isNotNull(checkout);
+  const paidAt = site.now();
   await site.bank.pay(checkout);
   await guest.get(`${new URL(url).pathname}/back`);
   expect(await guest.payment(id)).toMatchObject({ status: "unpaid" });
@@ -845,6 +881,14 @@ it("lets a buyer pay again once staff have given a wrong amount back", async () 
   await site.bank.takeBack(`checkout/${checkout}`, "refund", 500);
   await site.advance(day);
   expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    attempts: [
+      {
+        state: "failed",
+        receipts: [{ reference: `checkout/${checkout}`, amount: money(500), paidAt }],
+      },
+    ],
+  });
   const another = guest.checkoutIn(await guest.agree(url));
   expect(another).not.toBeNull();
   expect(another).not.toBe(checkout);

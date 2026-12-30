@@ -156,7 +156,7 @@ export const fr = translation<typeof en>()({
   "alert.uncounted":
     "{amount} est arrivé pour ceci, et Pakshi n'a pas pu l'enregistrer. La faute est de notre côté. Pakshi réessaie toutes les quelques heures. Si l'acheteur ne peut pas attendre, remboursez-le.",
   "alert.wrong_amount":
-    "{provider} a reçu {has} pour ceci, et Pakshi avait demandé {asked}. Rien n'a donc été livré. Remboursez {has} chez {provider}.",
+    "{provider} a reçu {has} le {moment} sous la référence {reference}. Pakshi avait demandé {asked}. Rien n'a donc été livré. Remboursez {has} chez {provider}.",
   "alert.other_account":
     "Ceci a été ouvert avec le compte {before}, et vos clés sont maintenant celles de {now}.",
   "alert.keysChanged": "Ceci a été ouvert avec un autre compte, et vos clés ont changé depuis.",

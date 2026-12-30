@@ -146,7 +146,7 @@ export const en = {
   "alert.uncounted":
     "{amount} for this has arrived, and Pakshi couldn't write it down. The fault is ours. Pakshi tries it again every few hours. If the buyer can't wait, refund it.",
   "alert.wrong_amount":
-    "{provider} has {has} for this, and Pakshi asked for {asked}, so nothing was delivered. Give the {has} back at {provider}.",
+    "{provider} collected {has} on {moment} under reference {reference}. Pakshi asked for {asked}, so nothing was delivered. Give the {has} back at {provider}.",
   "alert.other_account":
     "This was opened with the account {before}, and your keys are for {now} now.",
   "alert.keysChanged": "This was opened with another account, and your keys have changed since.",

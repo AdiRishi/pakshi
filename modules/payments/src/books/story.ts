@@ -144,7 +144,7 @@ export const Alert = Schema.TaggedUnion({
   /** The provider has it, and Pakshi broke while it wrote that down. */
   uncounted: { amount: Amount },
   /** The provider has another amount than Pakshi asked for, so nothing was delivered. */
-  wrong_amount: { provider: Text, has: Amount, asked: Amount },
+  wrong_amount: { provider: Text, has: Amount, asked: Amount, reference: Text, paidAt: Schema.Int },
   /** It was opened with the keys of another merchant account. */
   other_account: { account: Text, current: Text },
   /** Nobody can pay until somebody changes something at the provider. */
