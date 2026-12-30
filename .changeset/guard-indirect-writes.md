@@ -3,3 +3,5 @@
 ---
 
 Pakshi checks the live site's required fields and block types before it restores a deleted record, confirms a hold or shows readers an approved copy.
+
+Publishing checks every translation the live site can show, including those affected by a shared edit. Taking down one translation can no longer leave a page online only in a language the site no longer uses.

@@ -16,6 +16,7 @@ import { queriesAtOnce } from "../queries.ts";
 import { writeSeo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
+import { checkPublished } from "../schema/saved-entries.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -251,6 +252,7 @@ const publishValues = Effect.fnUntraced(function* (
   ];
   const after: readonly Part[] = [
     ...referenceRules(collections, collection).map(run),
+    { look: checkPublished(collection) },
     sql`DELETE FROM pakshi_touched`,
     {
       look: tell(published, "changed", {

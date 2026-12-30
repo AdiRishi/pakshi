@@ -844,3 +844,119 @@ it("refuses ambiguous block IDs before one caption can replace another", async (
     page.save({ sections: [facts, { ...facts, title: "Prices" }] }),
   ).rejects.toMatchObject({ code: "invalid", fields: ["sections"] });
 });
+
+it("keeps the published page when an older editor adds a retired block", async () => {
+  const pages = (legacy: boolean) =>
+    siteOf({
+      pages: collection("content", {
+        title: text,
+        sections: {
+          kind: "blocks",
+          types: { banner: { caption: text }, ...(legacy && { offer: { caption: text } }) },
+        },
+        ...(!legacy && {
+          notice: { kind: "text", translated: true, default: { en: "Welcome" } } as const,
+        }),
+      }),
+    });
+  const site = await openStudio(pages(true));
+  const page = site.entry("pages", "home");
+  const banner = { id: "top", type: "banner", caption: "Book now" };
+  await page.save({ title: "Home", sections: [banner] });
+  await page.publish();
+  const revision = await page.save({ sections: [{ ...banner, type: "offer" }] });
+  await site.release(pages(false));
+  const publish = (revision: string) =>
+    site.staff(
+      "content.publish",
+      {
+        collection: "pages",
+        id: "home",
+        languages: ["en"],
+        revision,
+      },
+      { release: 1 },
+    );
+  await expect(publish(revision)).rejects.toMatchObject({
+    code: "invalid",
+    problems: [{ path: "sections.1" }],
+  });
+  expect(await page.read()).toMatchObject({ sections: [banner] });
+  const replacement = { ...banner, caption: "Reserve" };
+  await publish(await page.save({ sections: [replacement] }));
+  expect(await page.read()).toMatchObject({ sections: [replacement], notice: "Welcome" });
+});
+
+it("keeps the last translation the live site can show until the whole page is withdrawn", async () => {
+  const pages = { pages: collection("content", { title: { kind: "text", translated } }) };
+  const site = await openStudio(siteOf(pages, { languages: ["en", "fr"] }));
+  const page = site.entry("pages", "home");
+  await page.save({ title: "Home" }, "en");
+  await page.save({ title: "Accueil" }, "fr");
+  const { revision } = await page.publish();
+  await site.release(siteOf(pages));
+  const takeDown = (languages: readonly string[]) =>
+    site.staff(
+      "content.unpublish",
+      {
+        collection: "pages",
+        id: "home",
+        revision,
+        languages,
+      },
+      { release: 1 },
+    );
+  await expect(takeDown(["en"])).rejects.toMatchObject({ code: "invalid", collection: "pages" });
+  expect(await page.read()).toMatchObject({ title: "Home" });
+  await takeDown(["en", "fr"]);
+  expect(await page.read()).toBeNull();
+});
+
+it("checks the French blocks a shared switch would reveal when only English is published", async () => {
+  const pages = (legacy: boolean) =>
+    siteOf(
+      {
+        pages: collection(
+          "content",
+          {
+            open: { kind: "boolean" },
+            details: {
+              kind: "blocks",
+              translated,
+              optional: true,
+              types: {
+                banner: { caption: text },
+                ...(legacy && { offer: { caption: text } }),
+              },
+            },
+          },
+          { showIf: { details: { open: true } } },
+        ),
+      },
+      { languages: ["en", "fr"] },
+    );
+  const site = await openStudio(pages(true));
+  const page = site.entry("pages", "home");
+  await page.save({ open: false, details: [{ type: "banner", caption: "Home" }] }, "en");
+  await page.save({ details: [{ type: "offer", caption: "Accueil" }] }, "fr");
+  await page.publish();
+  const revision = await page.save({ open: true }, "en");
+  await site.release(pages(false));
+  await expect(
+    site.staff(
+      "content.publish",
+      {
+        collection: "pages",
+        id: "home",
+        revision,
+        languages: ["en"],
+      },
+      { release: 1 },
+    ),
+  ).rejects.toMatchObject({
+    code: "invalid",
+    problems: [{ path: "details.1", language: "fr" }],
+  });
+  expect(await page.read("fr")).toMatchObject({ open: false, details: [] });
+  expect(await page.read("en")).toMatchObject({ open: false, details: [] });
+});

@@ -29,6 +29,10 @@ import {
 import { topLevel } from "./paths.ts";
 
 export type SiteCollections = ReadonlyMap<string, Collection>;
+export interface LiveLayout {
+  readonly collections: SiteCollections;
+  readonly languages: SiteDefinition["languages"];
+}
 export type ShownCollections = ReadonlyMap<string, ShownCollection>;
 
 const readKept = rowsOf(
@@ -116,7 +120,7 @@ export class Collections extends Context.Service<
      */
     readonly all: Effect.Effect<SiteCollections, SqlError, Call>;
     /** The live collections when a different release is writing. */
-    readonly liveForWrite: Effect.Effect<SiteCollections | undefined, SqlError, Call>;
+    readonly liveForWrite: Effect.Effect<LiveLayout | undefined, SqlError, Call>;
     /**
      * The same for what a person on the staff reads: an answer to Studio, or an email to them. A
      * collection or a field with `staff: "hidden"` isn't in them, so no list, title, filter, search,
@@ -150,17 +154,22 @@ export class Collections extends Context.Service<
       const all = Effect.flatMap(Call, ({ release }) => open(release)).pipe(
         Effect.provideService(Database, database),
       );
-      let current: { number: number; preparedAt: number; collections: SiteCollections } | undefined;
+      let current: (LiveLayout & { number: number; preparedAt: number }) | undefined;
       return Collections.of({
         all,
         liveForWrite: Effect.gen(function* () {
           const live = yield* releaseIdentity("live");
           if (!live || live.number === (yield* Call).release.number) return undefined;
           if (current?.number === live.number && current.preparedAt === live.prepared_at)
-            return current.collections;
-          const collections = yield* open(yield* loadRelease(live.number));
-          current = { number: live.number, preparedAt: live.prepared_at, collections };
-          return collections;
+            return current;
+          const release = yield* loadRelease(live.number);
+          current = {
+            number: live.number,
+            preparedAt: live.prepared_at,
+            collections: yield* open(release),
+            languages: release.definition.languages,
+          };
+          return current;
         }).pipe(Effect.provideService(Database, database)),
         forStaff: Effect.gen(function* () {
           const { release } = yield* Call;
