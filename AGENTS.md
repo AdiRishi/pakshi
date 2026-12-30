@@ -2,16 +2,9 @@
 
 Pakshi is a TypeScript framework for building websites on Cloudflare Workers. A coding agent builds the site from the owner's brief. Staff run it in Studio.
 
-## Project layout
+Read nested `AGENTS.md` files along the path you edit. Treat the [generator template](apps/create-pakshi/template/AGENTS.md) as content for new sites. Its instructions apply in the generated site.
 
-- `apps/` contains Studio, the Runtime, the docs site and command-line tools.
-- `packages/` contains the public APIs and shared libraries.
-- `modules/` implements Runtime features such as accounts and payments.
-- `cloud/` hosts an organization's sites on Pakshi Cloud.
-- `docs/` contains guides for building and running sites.
-- `examples/` contains runnable Pakshi sites.
-- `tooling/` contains development tools and end-to-end tests.
-
-## Effect
-
-Read [the vendored guide](.repos/effect/LLMS.md) and check the matching source in `.repos/effect/`. Treat it as read-only.
+- For Effect code, read [the vendored guide](.repos/effect/LLMS.md) and check the matching source in `.repos/effect/`. Keep that tree read-only.
+- Leave released [migrations](packages/module/src/database/migrations.ts) intact. Existing sites verify their checksums on upgrade. Check [what backups include](packages/module/src/backup.ts) when adding tables.
+- When changing the protocol for sites, CLI commands or added modules, run `pnpm test:files promise.test.ts` from the root to check compatibility across packages.
+- Use [the root test commands](CONTRIBUTING.md#choose-tests) for focused runs. Turbo's `--only` can test a stale build.
