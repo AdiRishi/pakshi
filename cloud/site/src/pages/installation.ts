@@ -12,7 +12,6 @@ import { giveRuntime, tryRuntime } from "../installation/upgrades";
 import { addFromCloudflare, writeDown } from "../installation/write-down";
 import { openAsAdministrator, openForMaintenance } from "../people/people";
 import { foundIn, openPlatform, sitesDomain } from "../platform";
-import { readableSites } from "../projects/list";
 import { followRecord } from "../projects/wanted";
 import { site } from "../site";
 
@@ -32,7 +31,6 @@ export const openInstallation = query({
       troubled,
       sending,
       administrators,
-      readable,
     ] = await Promise.all([
       site.system.data.runtimes.list({ orderBy: { storedAt: "desc" }, limit: 20 }),
       site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
@@ -41,7 +39,6 @@ export const openInstallation = query({
       projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
       readLimits(),
       site.system.data.administrators.count(),
-      readableSites(account.id).then(({ ids }) => projects.all({ where: { id: { in: ids } } })),
     ]);
     const released = versions.filter(({ releasedAt }) => releasedAt !== null);
     const newest = released.toSorted(
@@ -50,8 +47,6 @@ export const openInstallation = query({
     return {
       sites,
       administrators,
-      /** The sites whose own pages this administrator can open. Their role alone opens none. */
-      readable: readable.map(({ name }) => name),
       online: live.map(({ name }) => name),
       sitesDomain: sitesDomain(),
       emailsFrom: installationSettings.email,

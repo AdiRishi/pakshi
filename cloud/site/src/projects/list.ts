@@ -100,10 +100,14 @@ export async function readableSites(accountId: string) {
   return { visible, ids };
 }
 
-export const countWaiting = async (accountId: string) =>
-  site.system.data.projects.count({
-    where: { id: { in: (await readableSites(accountId)).ids }, ...needsSomebody },
-  });
+export async function siteNavigation(accountId: string, isAdministrator: boolean) {
+  const { ids } = await readableSites(accountId);
+  const [waiting, readable] = await Promise.all([
+    site.system.data.projects.count({ where: { id: { in: ids }, ...needsSomebody } }),
+    isAdministrator ? site.system.data.projects.all({ where: { id: { in: ids } } }) : [],
+  ]);
+  return { waiting, readable: readable.map(({ name }) => name) };
+}
 
 const pageSize = 50;
 

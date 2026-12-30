@@ -31,7 +31,7 @@ import {
 import { limitEmails } from "../../pages/settings";
 import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
-import { useMe } from "../frame/frame";
+import { useMe, useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { words as peopleWords } from "../people/words";
@@ -90,13 +90,6 @@ export function Installation() {
       <Compare />
     </Page>
   );
-}
-
-/** An administrator looks after every site, and opens only those that they have a grant for. */
-function useSiteLink() {
-  const { readable } = route.useLoaderData();
-  return (name: string, to: "/sites/$name" | "/sites/$name/settings" = "/sites/$name") =>
-    readable.includes(name) ? <Link to={to} params={{ name }} /> : undefined;
 }
 
 /** What waits for an administrator, and how much that is. */
@@ -215,7 +208,7 @@ function FirstSteps() {
   const text = useWords(words);
   const { versions } = route.useLoaderData();
   const people = useWords(peopleWords);
-  const { organizations } = useMe();
+  const { canCreateSite } = useMe();
   const steps = useOpenSteps();
   if (!steps.length) return null;
   const hasPeople = !steps.includes("people");
@@ -242,12 +235,12 @@ function FirstSteps() {
         <Row
           icon={<Globe />}
           title={text.firstSite}
-          detail={organizations.length ? text.firstSiteWhy : people.firstOrganization}
+          detail={hasSite || canCreateSite ? text.firstSiteWhy : people.firstOrganization}
           state={hasSite ? done : open}
           actions={
             hasSite
               ? []
-              : organizations.length
+              : canCreateSite
                 ? [{ label: text.toNewSite, link: <Link to="/sites/new" /> }]
                 : [{ label: people.toOrganizations, link: <Link to="/organizations" /> }]
           }

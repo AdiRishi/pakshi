@@ -36,7 +36,7 @@ export function Sites() {
   const site = useWords(siteWords);
   const describe = useDeeds();
   const { momentInside } = useFormat();
-  const { organizations, hasOrganizations, waiting, isAdministrator } = useMe();
+  const { organizations, hasOrganizations, waiting, isAdministrator, canCreateSite } = useMe();
   const people = useWords(peopleWords);
   const { offers, invitations } = route.useLoaderData();
   const answer = useAction(respond);
@@ -65,7 +65,6 @@ export function Sites() {
       {people.invitationDetail(by, momentInside(expiresAt.getTime()))}
     </Notice>
   ));
-  const canManage = organizations.some((organization) => organization.canManage);
 
   const views: readonly SavedView[] = [
     {
@@ -198,7 +197,7 @@ export function Sites() {
       </Page>
     );
   return (
-    <Page title={text.title} {...(canManage && { mainAction: add })}>
+    <Page title={text.title} {...(canCreateSite && { mainAction: add })}>
       {notices}
       {offers.map(({ name, from, organization, by }) => (
         <Notice
@@ -243,8 +242,8 @@ export function Sites() {
         error={error}
         empty={{
           title: text.none,
-          text: canManage ? text.noneOwner : text.noneMember,
-          ...(canManage && { action: add }),
+          text: canCreateSite ? text.noneOwner : text.noneMember,
+          ...(canCreateSite && { action: add }),
         }}
       />
     </Page>

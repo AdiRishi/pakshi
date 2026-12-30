@@ -364,10 +364,13 @@ export async function listOrganizations(accountId: string) {
     site.system.data.administrators.get({ accountId }),
     site.system.data.memberships.all({ where: { accountId }, include: { organization: true } }),
   ]);
+  const owned = new Set(
+    memberships.flatMap(({ role, organizationId }) => (role === "owner" ? [organizationId] : [])),
+  );
   if (administrator) {
     const all = await site.system.data.organizations.all({ orderBy: { name: "asc" } });
     const organizations = all.map(({ id, name }) => ({ id, name, role: "administrator" as const }));
-    return { organizations, isAdministrator: true };
+    return { organizations, owned, isAdministrator: true };
   }
   const organizations = memberships
     .filter(hasOrganizationRole)
@@ -375,7 +378,7 @@ export async function listOrganizations(accountId: string) {
       organization ? [{ id: organization.id, name: organization.name, role }] : [],
     )
     .toSorted((a, b) => a.name.localeCompare(b.name));
-  return { organizations, isAdministrator: false };
+  return { organizations, owned, isAdministrator: false };
 }
 
 export async function arrive({ id: accountId }: { readonly id: string }) {

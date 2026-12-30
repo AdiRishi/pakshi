@@ -32,14 +32,15 @@ export const words = inLanguages({
     stopped: (domain: string) => `${domain} has stopped`,
     restoring: "Waits for a backup",
     none: "No site here yet",
-    noneOwner: "A site is one website, with its own data and its own Studio.",
-    noneMember: "An owner of your organization can make one.",
+    noneOwner:
+      "To open an existing site, choose permission to see the site and its status under Site permissions in its organization.",
+    noneMember: "Ask an organization owner for permission to see the site and its status.",
     offer: (site: string, organization: string) =>
       `${site} is offered to your organization ${organization}`,
     offerWhy: (by: string, from: string) =>
       `${by} offers it. You own that organization, so you can accept or decline. Until then it stays in ${from}.`,
     look: "Accept or decline…",
-    setUp: "This installation is new",
+    setUp: "Installation setup",
     setUpWhy: "The page Installation lists what is left to do.",
     setUpLook: "See the next steps",
     new: "New site",
@@ -84,13 +85,15 @@ export const words = inLanguages({
     stopped: (domain) => `${domain} ne répond plus`,
     restoring: "Attend une sauvegarde",
     none: "Aucun site ici pour l'instant",
-    noneOwner: "Un site est un site web, avec ses propres données et son propre Studio.",
-    noneMember: "Un propriétaire de votre organisation peut en créer un.",
+    noneOwner:
+      "Pour ouvrir un site existant, choisissez la permission de voir le site et son état sous Permissions par site dans son organisation.",
+    noneMember:
+      "Demandez à un propriétaire de votre organisation la permission de voir le site et son état.",
     offer: (site, organization) => `${site} est proposé à votre organisation ${organization}`,
     offerWhy: (by, from) =>
       `${by} le propose. Vous êtes propriétaire de cette organisation, donc vous pouvez accepter ou refuser. D'ici là, il reste dans ${from}.`,
     look: "Accepter ou refuser…",
-    setUp: "Cette installation est nouvelle",
+    setUp: "Configuration de l'installation",
     setUpWhy: "La page Installation dit ce qu'il reste à faire.",
     setUpLook: "Voir les étapes suivantes",
     new: "Nouveau site",

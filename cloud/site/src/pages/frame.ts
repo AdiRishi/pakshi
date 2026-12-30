@@ -15,7 +15,7 @@ import {
   openProjectFor,
   openOrganizationFor,
 } from "../people/people";
-import { countWaiting } from "../projects/list";
+import { siteNavigation } from "../projects/list";
 import { listOffers } from "../projects/transfer";
 import { site } from "../site";
 
@@ -44,8 +44,11 @@ export const openDoor = query(async () => {
 export const openFrame = query({
   signedIn: true,
   run: async ({ account }) => {
-    const { organizations, isAdministrator } = await listOrganizations(account.id);
-    const [waiting, offers] = await Promise.all([countWaiting(account.id), listOffers(account.id)]);
+    const { organizations, owned, isAdministrator } = await listOrganizations(account.id);
+    const [navigation, offers] = await Promise.all([
+      siteNavigation(account.id, isAdministrator),
+      listOffers(account.id),
+    ]);
     return {
       consoleName: installationSettings.name,
       address: new URL(site.url("/")).origin,
@@ -55,12 +58,13 @@ export const openFrame = query({
       language: languageOf(account.language),
       isAdministrator,
       hasOrganizations: organizations.length > 0,
-      organizations: organizations.map(({ id, name, role }) => ({
+      canCreateSite: owned.size > 0,
+      organizations: organizations.map(({ id, name }) => ({
         id,
         name,
-        canManage: role !== "member",
+        isOwner: owned.has(id),
       })),
-      waiting,
+      ...navigation,
       /** Sites that an organization of theirs can accept or decline. */
       offers: offers.length,
     };

@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { removeByAddress } from "../../pages/people";
 import { useWords } from "../../words";
+import { useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { orRefuseForm } from "../use-do";
@@ -17,6 +18,7 @@ const route = getRouteApi("/_app/people/removed");
 
 export function RemovedPeople() {
   const text = useWords(words);
+  const linkTo = useSiteLink();
   const describeOpen = useOpenPoints();
   const { momentInside } = useFormat();
   const {
@@ -50,7 +52,7 @@ export function RemovedPeople() {
                 key={name}
                 icon={<Globe />}
                 title={name}
-                link={<Link to="/sites/$name" params={{ name }} />}
+                link={linkTo(name)}
                 state={{ tone: "waiting", label: text.waits }}
               />
             ))}

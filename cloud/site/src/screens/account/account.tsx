@@ -36,7 +36,7 @@ export function Account() {
   const role = isAdministrator
     ? roles.administrator
     : organizations
-        .map(({ name, canManage }) => roleIn[canManage ? "owner" : "member"](name))
+        .map(({ name, isOwner }) => roleIn[isOwner ? "owner" : "member"](name))
         .join(", ");
   return (
     <Page title={text.title} facts={role || undefined}>

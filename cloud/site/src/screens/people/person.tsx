@@ -30,7 +30,7 @@ import { useDeeds } from "../../deeds/words";
 import { addMember, chooseAdministrator, remind, removeFromAll } from "../../pages/people";
 import { translationOf, useWords } from "../../words";
 import { useGrantWords } from "../account/grants";
-import { useMe } from "../frame/frame";
+import { useMe, useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { orRefuseForm, orSay } from "../use-do";
@@ -215,15 +215,19 @@ function Access() {
 const mostNames = 6;
 
 function SiteLinks({ names }: { readonly names: readonly string[] }) {
+  const linkTo = useSiteLink();
   const text = useWords(words);
   return (
     <>
-      {names.slice(0, mostNames).map((name, at) => (
-        <Fragment key={name}>
-          {at > 0 && ", "}
-          <TextLink link={<Link to="/sites/$name" params={{ name }} />}>{name}</TextLink>
-        </Fragment>
-      ))}
+      {names.slice(0, mostNames).map((name, at) => {
+        const link = linkTo(name);
+        return (
+          <Fragment key={name}>
+            {at > 0 && ", "}
+            {link ? <TextLink link={link}>{name}</TextLink> : name}
+          </Fragment>
+        );
+      })}
       {names.length > mostNames && ` ${text.andMore(names.length - mostNames)}`}
     </>
   );
@@ -307,6 +311,7 @@ function WaysIn() {
 }
 
 function Removed() {
+  const linkTo = useSiteLink();
   const { id, removed, known, staying } = route.useLoaderData();
   const text = useWords(words);
   const describe = useDeeds();
@@ -354,9 +359,7 @@ function Removed() {
                 key={deed.id}
                 icon={<KeyRound />}
                 title={describe(deed)}
-                {...(deed.project !== null && {
-                  link: <Link to="/sites/$name" params={{ name: deed.project }} />,
-                })}
+                link={deed.project === null ? undefined : linkTo(deed.project)}
               />
             ))}
           </Rows>

@@ -34,6 +34,13 @@ const app = getRouteApi("/_app");
 /** What every page knows about whoever looks. */
 export const useMe = () => app.useLoaderData();
 
+/** An administrator looks after every site, and opens only those that they have a grant for. */
+export function useSiteLink() {
+  const { readable } = useMe();
+  return (name: string, to: "/sites/$name" | "/sites/$name/settings" = "/sites/$name") =>
+    readable.includes(name) ? <Link to={to} params={{ name }} /> : undefined;
+}
+
 export function LoginCommand({ label }: { readonly label: string }) {
   const { address } = useMe();
   return <CopyText text={`PAKSHI_CLOUD=${address} npx pakshi login`} label={label} />;
@@ -143,7 +150,7 @@ function useSitePlaces(): readonly MenuPart[] | null {
 function Search({ places }: { readonly places: ReturnType<typeof usePlaces> }) {
   const text = useWords(words);
   const navigate = useNavigate();
-  const { organizations, hasOrganizations } = useMe();
+  const { organizations, hasOrganizations, canCreateSite } = useMe();
   const inOrganizations = (typed: string): readonly PaletteItem[] =>
     organizations
       .filter(({ name }) => hasOrganizations && name.toLowerCase().includes(typed.toLowerCase()))
@@ -171,7 +178,7 @@ function Search({ places }: { readonly places: ReturnType<typeof usePlaces> }) {
               icon: <UserRound aria-hidden />,
               onAction: () => navigate({ to: "/account" }),
             },
-            ...(organizations.some(({ canManage }) => canManage)
+            ...(canCreateSite
               ? [
                   {
                     id: "new",

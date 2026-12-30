@@ -26,7 +26,7 @@ export const words = inLanguages({
     notHere: "This page isn't here",
     notHereWhy: "It may have been deleted, or you may not have access to it",
     notHereHelp: (email: string) =>
-      `You are signed in as ${email}. If somebody sent you this link, ask them for a role in the organization, or sign in with the address that has one.`,
+      `You are signed in as ${email}. If somebody sent you this link, check that you signed in with the right address. To open a site, ask its organization owner for permission to see the site and its status.`,
     toSites: "All sites",
     broken: "This page can't open now",
     brokenWhy: "The server didn't respond correctly",
@@ -59,7 +59,7 @@ export const words = inLanguages({
     notHere: "Cette page n'est pas ici",
     notHereWhy: "Elle a peut-être été supprimée, ou vous n'y avez pas accès",
     notHereHelp: (email) =>
-      `Vous êtes connecté avec ${email}. Si quelqu'un vous a envoyé ce lien, demandez-lui un rôle dans l'organisation, ou connectez-vous avec l'adresse qui en a un.`,
+      `Vous êtes connecté avec ${email}. Si quelqu'un vous a envoyé ce lien, vérifiez votre adresse de connexion. Pour ouvrir un site, demandez à un propriétaire de son organisation la permission de voir le site et son état.`,
     toSites: "Tous les sites",
     broken: "Cette page ne peut pas s'ouvrir pour l'instant",
     brokenWhy: "Le serveur n'a pas répondu comme prévu",

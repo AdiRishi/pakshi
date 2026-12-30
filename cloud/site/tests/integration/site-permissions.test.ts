@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { openOrganization } from "../../src/pages/people";
+import { chooseAdministrator, openOrganization } from "../../src/pages/people";
 import { site } from "../../src/site";
 import { grant, invite, type Invited, join, openInstallation } from "../cloud";
 import { draw } from "../draw";
@@ -70,4 +70,32 @@ it("says that somebody has left instead of showing an editor for them", async ()
   const { visitor, organizationId: id, params } = owner;
   const address = `/organizations/${id}/permissions/${params.project}/${crypto.randomUUID()}`;
   expect((await draw(visitor, address)).text).toContain("isn&#x27;t in the organization any more");
+});
+
+it("doesn't offer site creation or link to a member's site for an operator without grants", async () => {
+  const owner = await invite("rise");
+  const { visitor } = await openInstallation();
+  const home = "/sites/rise-site";
+  for (const page of ["/sites", `/organizations/${owner.organizationId}`]) {
+    expect((await draw(visitor, page)).html).not.toContain('href="/sites/new"');
+  }
+  const person = await draw(visitor, `/people/${owner.accountId}`);
+  expect(person.text).toContain("rise-site");
+  expect(person.html).not.toContain(`href="${home}"`);
+  expect((await draw(visitor, home)).text).toContain("This page isn&#x27;t here");
+});
+
+it("keeps an operator's own organization separate from the sites they can open", async () => {
+  const owner = await invite("hollow", []);
+  const { visitor: operator } = await openInstallation();
+  const { visitor, accountId, organizationId } = owner;
+  expect(
+    await operator.run(() => chooseAdministrator({ id: accountId, isOne: true })),
+  ).toMatchObject({ ok: true });
+  const organization = await draw(visitor, `/organizations/${organizationId}`);
+  expect(organization.html).toContain('href="/sites/new"');
+  expect(organization.html).not.toContain('href="/sites/hollow-site"');
+  await grant(owner, accountId, "site.read");
+  const person = await draw(visitor, `/people/${accountId}`);
+  expect(person.html).toContain('href="/sites/hollow-site"');
 });

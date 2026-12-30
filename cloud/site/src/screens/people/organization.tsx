@@ -243,7 +243,9 @@ function MemberRow({ member }: { readonly member: Member }) {
 
 /** What the organization works on, whichever changed last is first. */
 function OrganizationSites() {
-  const { id, sites, allSites, managedSites, canManage } = route.useLoaderData();
+  const { id, sites, allSites, managedSites } = route.useLoaderData();
+  const { organizations } = useMe();
+  const isOwner = organizations.some((org) => org.id === id && org.isOwner);
   const text = useWords(words);
   const { title } = useWords(siteWords);
   return (
@@ -261,7 +263,7 @@ function OrganizationSites() {
       ) : (
         <p className="text-muted-foreground">
           {managedSites.length ? text.noneToOpen : text.noSites}{" "}
-          {canManage && <TextLink link={<Link to="/sites/new" />}>{text.newSite}</TextLink>}
+          {isOwner && <TextLink link={<Link to="/sites/new" />}>{text.newSite}</TextLink>}
         </p>
       )}
       {sites.length > 0 && (
