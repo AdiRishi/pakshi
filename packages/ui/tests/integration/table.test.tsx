@@ -34,11 +34,13 @@ const late: SavedView = { id: "late", name: "Late", view: {} };
 
 function Orders({
   onSelected,
+  error = null,
   total = 6,
   seen,
   pending = false,
 }: {
   onSelected?: (selected: Selected) => void;
+  error?: Error | null;
   total?: number;
   seen?: string;
   pending?: boolean;
@@ -61,6 +63,7 @@ function Orders({
       <DataTable
         label="Orders"
         rows={matches}
+        error={error}
         total={view.id === "all" && !view.search ? total : matches.length}
         seen={seen}
         title={{ name: "name", label: "Order", isSortable: true, textOf: ({ name }) => name }}
@@ -203,6 +206,52 @@ test("a saved view shows extra filters and distinguishes an empty queue from a s
   fireEvent.input(screen.getByLabelText("Search"), { target: { value: "Rohan" } });
   await act(() => vi.advanceTimersByTimeAsync(300));
   expect(screen.getByText("Nothing found")).toBeTruthy();
+});
+
+test("a failed refresh replaces the all-clear until retry shows a refused email", async () => {
+  const view: SavedView = {
+    id: "refused",
+    name: "Refused",
+    view: {},
+    empty: { title: "No emails refused" },
+  };
+  const history = (messages: { id: string; subject: string }[], error: Error | null = null) => (
+    <DataTable
+      label="Delivery history"
+      rows={messages}
+      error={error}
+      onRetry={() => rerender(history([{ id: "a", subject: "Visit confirmation" }]))}
+      title={{ name: "subject", label: "Subject", textOf: ({ subject }) => subject }}
+      columns={[]}
+      view={openView(view)}
+      views={[view]}
+      onView={() => {}}
+      empty={{ title: "No emails yet" }}
+    />
+  );
+  const { rerender } = show(history([]));
+  expect(screen.getByText("No emails refused")).toBeTruthy();
+  rerender(history([], new Error("Connection lost")));
+  expect(screen.queryByText("No emails refused")).toBeNull();
+  expect(screen.getByText("Connection lost")).toBeTruthy();
+  await press("Try again");
+  expect(screen.getByText("Visit confirmation")).toBeTruthy();
+  expect(screen.queryByText("Connection lost")).toBeNull();
+});
+
+test("a failed refresh keeps the selected row and keyboard focus", async () => {
+  const { rerender } = show(<Orders />);
+  await press("Select Order A", { role: "checkbox" });
+  const selected = screen.getByRole("checkbox", { name: "Select Order A" });
+  selected.focus();
+  rerender(<Orders error={new Error("Connection lost")} />);
+  expect(screen.getByText("Connection lost")).toBeTruthy();
+  expect(document.activeElement).toBe(selected);
+  expect(selected.ariaChecked).toBe("true");
+  rerender(<Orders />);
+  expect(screen.queryByText("Connection lost")).toBeNull();
+  expect(document.activeElement).toBe(selected);
+  expect(selected.ariaChecked).toBe("true");
 });
 
 test("Show everything keeps the search clear after typing stops", async () => {

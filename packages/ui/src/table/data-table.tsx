@@ -13,7 +13,7 @@ import {
 import type { Action } from "../actions/action.ts";
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
-import { Empty, Failed, Loading } from "../page/states.tsx";
+import { Empty, Failed, Loading, Notice } from "../page/states.tsx";
 import { BulkBar } from "./bulk-bar.tsx";
 import type { Column, TitleColumn } from "./column.ts";
 import { Columns, useTableColumns } from "./columns.tsx";
@@ -322,27 +322,36 @@ interface RowsProps<Row> extends DataTableProps<Row> {
 }
 
 function Rows<Row extends { readonly id: string }>(props: RowsProps<Row>) {
-  const { texts } = useUi();
+  const { texts, explain } = useUi();
   const { rows, error, onRetry, empty, isNarrowed, view, views, onView, isLoading = false } = props;
-  if (error && !rows) return <Failed error={error} onRetry={onRetry} />;
-  if (!rows) return <Loading lines={8} />;
-  if (rows.length) {
+  if (rows?.length) {
     return (
-      <div
-        className={clsx(
-          "relative -mt-px overflow-x-auto",
-          props.startsPanel && "@max-2xl:rounded-t-panel",
+      <>
+        {error && (
+          <Notice
+            tone="bad"
+            actions={onRetry ? [{ label: texts.tryAgain, onAction: onRetry }] : []}
+          >
+            {explain(error)}
+          </Notice>
         )}
-      >
-        {props.tile ? (
-          <Tiles {...props} rows={rows} tile={props.tile} />
-        ) : (
-          <Grid {...props} rows={rows} />
-        )}
-      </div>
+        <div
+          className={clsx(
+            "relative -mt-px overflow-x-auto",
+            props.startsPanel && "@max-2xl:rounded-t-panel",
+          )}
+        >
+          {props.tile ? (
+            <Tiles {...props} rows={rows} tile={props.tile} />
+          ) : (
+            <Grid {...props} rows={rows} />
+          )}
+        </div>
+      </>
     );
   }
-  if (isLoading) return <Loading lines={8} />;
+  if (error) return <Failed error={error} onRetry={onRetry} />;
+  if (!rows || isLoading) return <Loading lines={8} />;
   const saved = views.find(({ id }) => id === view.id);
   const done = isViewChanged(view, saved) ? undefined : saved?.empty;
   if (done) return <Empty title={done.title}>{done.text}</Empty>;
