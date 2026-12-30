@@ -2,6 +2,7 @@ import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { localSite } from "../local-site.ts";
+import { openFolder } from "../run-command.ts";
 
 const definition: SiteDefinition = {
   format: siteFormat,
@@ -71,4 +72,16 @@ it("reports a failed reminder and lets the operator retry it after fixing the si
   expect(retry.code).toBe(0);
   expect(JSON.parse(retry.stdout)).toEqual({ name: "reminders" });
   expect(sent).toEqual(["Choir on Tuesday"]);
+});
+
+it("refuses to run a job on a server whose connection file was copied from another project", async ({
+  onTestFinished,
+}) => {
+  const { folder, connect } = await localSite(onTestFinished, definition, () => ({ ok: null }));
+  await connect();
+  const copy = await openFolder(onTestFinished);
+  await copy.write(".pakshi/runtime.json", await folder.read(".pakshi/runtime.json"));
+  const result = await copy.pakshi("run-job", "reminders", "--json");
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout)).toMatchObject({ error: { code: "NotRunning" } });
 });

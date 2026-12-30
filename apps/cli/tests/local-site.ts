@@ -1,3 +1,5 @@
+import { realpath } from "node:fs/promises";
+
 import type { SiteDefinition } from "@repo/definition";
 import type { HandleAnswer, HandleMessage } from "@repo/definition/wire";
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
@@ -22,7 +24,11 @@ export async function localSite(
   const connect = async () =>
     folder.write(
       ".pakshi/runtime.json",
-      JSON.stringify({ url: runtime.url, key: await runtime.deployerKey() }),
+      JSON.stringify({
+        root: await realpath(folder.path),
+        url: runtime.url,
+        key: await runtime.deployerKey(),
+      }),
     );
   return { runtime, folder, connect };
 }

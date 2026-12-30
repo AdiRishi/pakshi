@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { realpath } from "node:fs/promises";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 
@@ -221,6 +222,7 @@ async function openImport(onTestFinished: OnFinish) {
       // Resolve the local server file inside this project without changing the process working directory.
       Effect.updateService(FileSystem.FileSystem, (fs) => ({
         ...fs,
+        realPath: (path) => fs.realPath(resolve(folder.path, path)),
         readFileString: (path, encoding) => fs.readFileString(resolve(folder.path, path), encoding),
       })),
       Effect.provideService(AsJson, true),
@@ -289,7 +291,11 @@ it("reconnects to the new development server after the old one stops", async ({
   if (!address || typeof address === "string") throw new Error("Missing local port");
   await folder.write(
     ".pakshi/runtime.json",
-    JSON.stringify({ url: "http://127.0.0.1:" + address.port, key: "expired" }),
+    JSON.stringify({
+      root: await realpath(folder.path),
+      url: "http://127.0.0.1:" + address.port,
+      key: "expired",
+    }),
   );
   const result = await folder.pakshi("import", "authors", "authors", "--local", "--json");
   expect(result.code).toBe(0);
