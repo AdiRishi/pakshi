@@ -147,13 +147,14 @@ it("takes a project offline with a reason, and lets nobody deploy it", async () 
   expect(await omar.page()).toBe("one");
 });
 
-it("identifies a rollback that switched pages but failed activation and offers a way back", async () => {
+it("keeps the live release after a refused rollback and lets staff retry after repair", async () => {
   const tea = await invite("lotus");
   const strict = await tea.deploy("one");
   const shared = await tea.deploy("two");
+  let repaired = false;
   const refused = "Two tickets share a code. Give them distinct codes by ID.";
   intercept(async (request) => {
-    if (request.url.endsWith("/deploy/activate") && (await tea.page()) === "one")
+    if (!repaired && request.url.endsWith("/deploy/activate") && (await tea.page()) === "one")
       return Response.json({ refused }, { status: 422 });
     return undefined;
   });
@@ -162,18 +163,18 @@ it("identifies a rollback that switched pages but failed activation and offers a
     await local.advance("0 minutes");
   };
   await rollback(1);
-  expect(await tea.page()).toBe("one");
+  expect(await tea.page()).toBe("two");
   const status = await tea.status();
-  expect(status.live).toMatchObject({ build: strict, release: 3 });
+  expect(status.live).toMatchObject({ build: shared, release: 2 });
   expect(status.refused).toMatchObject({ build: strict, reason: expect.stringContaining(refused) });
   expect(status.refused?.reason).toContain(strict);
-  expect(status.refused?.reason).toContain("pakshi rollback");
-  expect(status.earlier).toMatchObject([{ release: 2 }]);
+  expect(status.earlier).toMatchObject([{ release: 1 }]);
 
+  repaired = true;
   await local.advance("2 minutes");
-  await rollback(2);
-  expect(await tea.page()).toBe("two");
-  expect(await tea.status()).toMatchObject({ live: { build: shared }, refused: null });
+  await rollback(1);
+  expect(await tea.page()).toBe("one");
+  expect(await tea.status()).toMatchObject({ live: { build: strict, release: 3 }, refused: null });
 });
 
 it("keeps the selected preview on the right project when the engine calls back outside the console context", async () => {

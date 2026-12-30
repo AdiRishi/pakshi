@@ -29,7 +29,7 @@ const sumOf = (sizes: Iterable<number>) => [...sizes].reduce((sum, size) => sum 
 
 /**
  * Deletes the builds that nobody needs any more, and the files that only they have. A project keeps the
- * live build and all previews, then `needed` in this order, and then the ones that were offered
+ * site, its previous build and all previews, then `needed` in this order, and then the ones offered
  * last, as long as they fit. Returns the size of each file that is left, by its hash.
  */
 export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
@@ -65,6 +65,7 @@ const collect = Effect.fnUntraced(function* (
   const inUse = new Set([
     offered.build,
     ...(site ? [site.build] : []),
+    ...(site?.previous ? [site.previous.build] : []),
     ...pinned.filter((hash) => hash !== null),
   ]);
   const newestFirst = builds

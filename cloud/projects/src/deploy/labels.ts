@@ -12,6 +12,13 @@ const decode = <A>(schema: Schema.Codec<A, unknown>) => {
 /** Whose script it is. Every script has this. */
 export const readOwner = decode(Schema.Struct({ project: Schema.String }));
 
+const PreviousSite = Schema.Struct({
+  build: Schema.String,
+  runtime: Schema.String,
+  worker: Schema.String,
+  release: Schema.Int,
+});
+
 const SiteLabel = Schema.Struct({
   project: Schema.String,
   build: Schema.String,
@@ -22,6 +29,12 @@ const SiteLabel = Schema.Struct({
   format: Schema.FiniteFromString,
   /** A hash of what the site is bound to, apart from its release. */
   settings: Schema.String,
+  /** A run can stop after switching visitors and before asking the Runtime to activate. */
+  previous: Schema.optionalKey(
+    Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PreviousSite))),
+  ),
+  /** The highest release visitors got if the Runtime refused it. */
+  refused: Schema.optionalKey(Schema.FiniteFromString),
 });
 export type SiteLabel = typeof SiteLabel.Type;
 /** `null` for a site that isn't online. */
@@ -55,13 +68,17 @@ export const writeRuntimeLabel = (label: RuntimeLabel) =>
 
 const SiteMark = Schema.Struct({
   project: Schema.String,
-  /** The last release that visitors got. Every later one has a higher number. */
+  /** The highest release that visitors got, even if they went back to an earlier one. */
   release: Schema.optionalKey(Schema.FiniteFromString),
   /** When the data of the project goes, in milliseconds. Only a project that was deleted has it. */
   goesAt: Schema.optionalKey(Schema.FiniteFromString),
 });
 export type SiteMark = typeof SiteMark.Type;
 /** What the site's script says about the project's past, also while the site is offline. */
-export const readSiteMark = decode(SiteMark);
+const readMark = decode(Schema.Struct({ ...SiteMark.fields, refused: SiteLabel.fields.refused }));
+export const readSiteMark = (tags: readonly string[]): SiteMark | null => {
+  const mark = readMark(tags);
+  return mark?.refused === undefined ? mark : { project: mark.project, release: mark.refused };
+};
 /** For a script that only keeps the name, its secrets and this. */
 export const writeSiteMark = (mark: SiteMark) => writePairs(Schema.encodeSync(SiteMark)(mark));

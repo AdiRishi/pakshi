@@ -38,33 +38,13 @@ const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: 
 });
 
 /** How long a Runtime may take to say which of its versions visitors get. */
-const patienceWithLive = "20 seconds";
+export const patienceWithLive = "20 seconds";
 /** What the live Runtime says, or `null` if it doesn't. */
-const askLive = ({ open }: Deployment) =>
+export const askLive = ({ open }: Deployment) =>
   open().status.pipe(
     Effect.timeout(patienceWithLive),
     Effect.orElseSucceed(() => null),
   );
-
-/**
- * Makes the release live that visitors have, if a run stopped right before that. A site whose release
- * can't become live has to be replaced all the same.
- */
-const finishLast = Effect.fn("finishLast")(function* (deployment: Deployment, { site }: Found) {
-  const status = yield* askLive(deployment);
-  const theirs = status?.releases.find(({ release }) => release === site?.release);
-  if (!theirs || theirs.release === status?.live) return;
-  if (theirs.version && theirs.version !== deployment.runtime.version)
-    yield* runtimeOfVersion(deployment.project, theirs.version);
-  const finish = deployment
-    .open()
-    .activate(theirs.release)
-    .pipe(Effect.timeout(patienceWithLive), Effect.ignore);
-  yield* deployment.step(
-    "Finishing the previous deployment",
-    Effect.andThen(checkLease(deployment.project), finish),
-  );
-});
 
 /**
  * Uploads the script of the project's Runtime with the wanted version beside the one that visitors
@@ -170,7 +150,6 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   found: Found,
 ) {
   const { manifest, runtime, runtimeSettings, open, step } = deployment;
-  if (found.runtime && found.site) yield* finishLast(deployment, found);
   const next = open(runtime.version);
   if (!isUpload(found.runtime, runtimeSettings.label)) yield* uploadRuntime(deployment, found);
   else if (found.site?.worker !== uploadOf(runtimeSettings.label))
@@ -201,7 +180,7 @@ export const orCantStart = Effect.mapError((error: Effect.Error<ReturnType<typeo
       })
     : error,
 );
-const switchSite = (script: Script, content: NewScript) =>
+export const switchSite = (script: Script, content: NewScript) =>
   orCantStart(uploadScript(script, content, "switch")).pipe(
     Effect.mapError((error) => {
       if (!(error instanceof CloudflareError)) return error;
@@ -242,6 +221,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
     release,
     format: manifest.definition.format,
     settings: siteSettings.settings,
+    ...(found.site && { previous: found.site }),
   };
   const { script, rules } = yield* siteScript(project, manifest, siteSettings, label);
   yield* step(

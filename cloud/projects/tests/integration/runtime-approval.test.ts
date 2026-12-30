@@ -2,6 +2,7 @@ import { addedProtocol, studioPagesModule } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
 import { buildOf, openWalks, sha256 } from "../project.ts";
+import { stopAt } from "../stopping.ts";
 
 const tools = `export default {protocol:${addedProtocol}, modules:[{id:"kiln-equipment",version:1}]};`;
 const upgrade = tools.replace("version:1", "version:2");
@@ -82,15 +83,8 @@ it("does not activate a pending release after its approval is withdrawn", async 
   await school.deploy(buildOf("school"));
   school.approveRuntimeAdditions(sha256(tools));
   await school.wantBuild(buildOf("equipment", {}, { added: tools }));
-  const interrupted = school.cloudWith(async (input, init) => {
-    const request = new Request(input, init);
-    if (request.url.endsWith("/deploy/activate"))
-      return Response.json({ refused: "Not ready" }, { status: 422 });
-    return school.account.fetch(request);
-  });
-  expect(await interrupted.converge(school.project, school.record)).toMatchObject({
-    status: "refused",
-  });
+  await stopAt(school, { method: "POST", path: "/deploy/activate", when: "before" });
+  await school.forgetTheDead();
   expect(await school.page()).toMatchObject({ page: "equipment", release: 2 });
   expect(school.activated()).toBe(1);
 

@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 
 import { scriptOf } from "../fake-cloud.ts";
 import { buildOf, foundBy, openWalks, sha256 } from "../project.ts";
+import { stopAt } from "../stopping.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
 
@@ -189,19 +190,116 @@ it("does not report success while a different Worker answers for the live releas
 });
 
 async function leaveUnfinished(walks: Walks) {
-  const interrupted = walks.cloudWith(async (input, init) => {
+  await stopAt(walks, { method: "POST", path: "/deploy/activate", when: "before" });
+  await walks.forgetTheDead();
+}
+
+function refuseActivation(walks: Walks) {
+  const cloud = walks.cloudWith(async (input, init) => {
     const request = new Request(input, init);
     if (request.url.endsWith("/deploy/activate"))
       return Response.json({ refused: "Duplicate ticket code" }, { status: 422 });
     return walks.account.fetch(request);
   });
-  expect(await interrupted.converge(walks.project, walks.record)).toMatchObject({
-    status: "refused",
-  });
-  await walks.wantBuild(buildOf("compatible"));
+  return cloud.converge(walks.project, walks.record);
 }
 
+it.each(["deployment", "retry"])(
+  "returns visitors to the live release after a refused activation during %s",
+  async (when) => {
+    const walks = await openWalks();
+    await walks.deploy(buildOf("original"));
+    await walks.wantBuild(buildOf("tickets"), "second");
+    if (when === "retry") {
+      await leaveUnfinished(walks);
+      for (let i = 0; i < 11; i++) await walks.upload(buildOf(`offer-${i}`));
+    }
+
+    expect(await refuseActivation(walks)).toMatchObject({
+      status: "refused",
+      isTried: true,
+      reason: expect.stringContaining("Duplicate ticket code"),
+    });
+    expect(await walks.page()).toMatchObject({ page: "original", release: 1 });
+    expect(walks.account.visit("walks", "/assets/original.js").status).toBe(200);
+    expect(walks.activated()).toBe(1);
+    expect(await walks.cloud.findLive(walks.project)).toMatchObject({
+      known: 2,
+      live: { release: 1 },
+    });
+
+    expect(await walks.converge()).toMatchObject({ status: "done", release: 3 });
+    expect(await walks.page()).toMatchObject({ page: "tickets", release: 3 });
+    expect(walks.activated()).toBe(3);
+  },
+);
+
+it("leaves an intervening site upload alone when the Runtime refuses activation", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("delayed"));
+  const key = scriptOf.site("sites", "walks");
+  const delayed = walks.account.scripts.get(key);
+  if (!delayed) throw new Error("The site is missing.");
+  await walks.deploy(buildOf("original"));
+  await walks.wantBuild(buildOf("tickets"));
+  const cloud = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    if (!request.url.endsWith("/deploy/activate")) return walks.account.fetch(request);
+    walks.account.scripts.set(key, delayed);
+    return Response.json({ refused: "Duplicate ticket code" }, { status: 422 });
+  });
+  expect(await cloud.converge(walks.project, walks.record)).toMatchObject({ status: "later" });
+  expect(await walks.page()).toMatchObject({ page: "delayed", release: 1 });
+  expect(walks.activated()).toBe(2);
+});
+
+it("restores the live release if an unfinished deployment is refused and its replacement fails testing", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("original"));
+  await walks.wantBuild(buildOf("tickets"));
+  await leaveUnfinished(walks);
+  await walks.wantBuild(buildOf("broken page"));
+  expect(await refuseActivation(walks)).toMatchObject({ status: "refused" });
+  expect(await walks.page()).toMatchObject({ page: "original", release: 1 });
+  expect(walks.activated()).toBe(1);
+});
+
+it("takes a refused first launch offline until it can activate", async () => {
+  const walks = await openWalks();
+  await walks.wantBuild(buildOf("tickets"));
+  expect(await refuseActivation(walks)).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("offline"),
+  });
+  expect(walks.account.visit("walks").status).toBe(503);
+  expect(walks.activated()).toBeNull();
+  expect(await walks.converge()).toMatchObject({ status: "done", release: 2 });
+  expect(await walks.page()).toMatchObject({ page: "tickets", release: 2 });
+  expect(walks.activated()).toBe(2);
+});
+
+it.each([true, false])(
+  "checks Runtime status after a lost activation reply (committed: %s)",
+  async (committed) => {
+    const walks = await openWalks();
+    await walks.deploy(buildOf("original"));
+    await walks.wantBuild(buildOf("tickets"));
+    const interrupted = walks.cloudWith(async (input, init) => {
+      const request = new Request(input, init);
+      if (!request.url.endsWith("/deploy/activate")) return walks.account.fetch(request);
+      if (committed) await walks.account.fetch(request);
+      throw new TypeError("Connection reset");
+    });
+    expect((await interrupted.converge(walks.project, walks.record)).status).toBe(
+      committed ? "done" : "later",
+    );
+    expect(await walks.page()).toMatchObject({ page: "tickets", release: 2 });
+    expect(walks.activated()).toBe(committed ? 2 : 1);
+  },
+);
+
 it.each([
+  "refusal",
   "lost switch reply",
   "lost activation reply",
   "unfinished deployment",
@@ -210,7 +308,10 @@ it.each([
   const walks = await openWalks();
   await walks.deploy(buildOf("original"));
   await walks.wantBuild(buildOf("repair"));
-  if (interruption === "unfinished deployment") await leaveUnfinished(walks);
+  if (interruption === "unfinished deployment") {
+    await leaveUnfinished(walks);
+    await walks.wantBuild(buildOf("compatible"));
+  }
 
   let replaced = false;
   const takeOver = async () => {
@@ -223,6 +324,10 @@ it.each([
   };
   const earlier = walks.cloudWith(async (input, init) => {
     const request = new Request(input, init);
+    if (interruption === "refusal" && request.url.endsWith("/deploy/activate")) {
+      await takeOver();
+      return Response.json({ refused: "Duplicate ticket code" }, { status: 422 });
+    }
     const response = await walks.account.fetch(request);
     if (replaced) return response;
     if (interruption === "unfinished deployment" && request.url.endsWith("/deploy/status"))
