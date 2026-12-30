@@ -18,7 +18,8 @@ const readWork = rowsOf(
 export const checkPendingWork = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { canRun } = yield* installed;
-  const { handlers, webhooks } = (yield* Call).release.definition;
+  const { release } = yield* Call;
+  const { handlers, webhooks } = release.definition;
   const available = new Set([
     ...handlers.events.map(eventHandlerName),
     ...handlers.jobs.map(({ name }) => handlerName("job", name)),
@@ -26,13 +27,14 @@ export const checkPendingWork = Effect.gen(function* () {
     ...(handlers.webhooks ?? []).map((name) => handlerName("webhook", name)),
     ...Object.keys(webhooks ?? {}).map((name) => handlerName("provider", `webhooks.${name}`)),
   ]);
-  // Only activation can wake a blocked job for delivery or staff recovery.
+  // activateRelease wakes blocked jobs up to and including this release.
   const work = yield* readWork(sql`SELECT DISTINCT name, payload_version,
     CASE name
       WHEN ${runHandler._tag} THEN payload ->> 'handler'
       WHEN ${sendJob._tag} THEN ${handlerName("provider", "webhooks.")} || (payload ->> 'webhook')
     END AS handler FROM pakshi_jobs
-    WHERE state <> 'blocked_release' AND (name <> ${sendJob._tag} OR EXISTS (
+    WHERE (state <> 'blocked_release' OR release <= ${release.number})
+    AND (name <> ${sendJob._tag} OR EXISTS (
       SELECT 1 FROM pakshi_outgoing WHERE id = (payload ->> 'id') AND state = 'waiting'
     ))`);
   for (const { name, payload_version, handler } of work) {
