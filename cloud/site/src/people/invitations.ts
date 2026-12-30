@@ -11,6 +11,7 @@ import { emailInvitation } from "./emails";
 import { membershipChange } from "./ownership";
 import { type openOrganizationFor } from "./people";
 import { findOwnRemoval, giveAway, isKeptOut } from "./removal";
+import { hasOrganizationRole } from "./roles";
 import { hasChanged, save } from "./save";
 
 type Organization = Awaited<ReturnType<typeof openOrganizationFor>>;
@@ -96,7 +97,8 @@ export async function manageInvitation(
   choice: "resend" | "revoke",
 ) {
   const pending = await site.system.data.invitations.get({ id });
-  if (pending?.organizationId !== organization.id) throw hasChanged();
+  if (pending?.organizationId !== organization.id || !hasOrganizationRole(pending))
+    throw hasChanged();
   const { email, role } = pending;
   if (choice === "resend") return inviteToOrganization(organization, email, role, id);
   await save(organization, (data) => {
@@ -112,7 +114,9 @@ export async function manageInvitation(
 
 export async function sentInvitations(organizationId: string) {
   const invitations = await site.system.data.invitations.all({ where: { organizationId } });
-  return invitations.map(({ id, email, role, expiresAt }) => ({ id, email, role, expiresAt }));
+  return invitations
+    .filter(hasOrganizationRole)
+    .map(({ id, email, role, expiresAt }) => ({ id, email, role, expiresAt }));
 }
 
 const include = { organization: true, owner: true, administrator: true } as const;
@@ -122,8 +126,9 @@ export async function receivedInvitations({ id: accountId, email }: Recipient) {
     where: { accountId, email, expiresAt: { gt: site.now() } },
     include,
   });
-  return invitations.flatMap(
-    ({ id, organization, role, by, expiresAt, owner, ownerTerm, administrator }) =>
+  return invitations
+    .filter(hasOrganizationRole)
+    .flatMap(({ id, organization, role, by, expiresAt, owner, ownerTerm, administrator }) =>
       organization && (administrator || (owner?.role === "owner" && owner.ownerTerm === ownerTerm))
         ? [
             {
@@ -136,7 +141,7 @@ export async function receivedInvitations({ id: accountId, email }: Recipient) {
             },
           ]
         : [],
-  );
+    );
 }
 
 export async function answerInvitation(
@@ -145,7 +150,12 @@ export async function answerInvitation(
   choice: "accept" | "decline",
 ) {
   const pending = await site.system.data.invitations.get({ id }, { include });
-  if (!pending?.organization || pending.accountId !== accountId || pending.email !== email)
+  if (
+    !pending?.organization ||
+    !hasOrganizationRole(pending) ||
+    pending.accountId !== accountId ||
+    pending.email !== email
+  )
     throw hasChanged();
   const { organization, organizationId, role, owner, ownerTerm, administrator } = pending;
   const accepting = choice === "accept";
