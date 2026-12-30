@@ -19,11 +19,26 @@ it("shows the sale in today's report and exports the orders", async () => {
   const days = page.getByRole("table", { name: "Daily activity" });
   const receipt = days.getByRole("link", { name: /15 Mar/u });
   await receipt.press("Enter");
+  const period = page.locator("#period");
+  await expect(period).toBeFocused();
   await expect(page.getByRole("link", { name: "View this period" })).toBeVisible();
-  await page.getByRole("link", { name: "Filter by customer" }).click();
-  await expect(page.getByRole("link", { name: "All customers" })).toBeVisible();
-  await page.getByRole("combobox", { name: "Currency" }).click();
-  await page.getByRole("option", { name: "MUR" }).click();
+
+  const release = Promise.withResolvers<void>();
+  await page.route("**/staff/call", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  const rupees = page.getByRole("option", { name: "MUR" });
+  try {
+    await page.getByRole("link", { name: "Filter by customer" }).click();
+    await expect(page.getByRole("link", { name: "All customers" })).toBeVisible();
+    await page.getByRole("combobox", { name: "Currency" }).click();
+    await expect(rupees).toBeVisible();
+  } finally {
+    release.resolve();
+  }
+  await expect(period).toBeVisible();
+  await rupees.click();
   await expect(page.getByText("No sales activity in this period")).toBeVisible();
   await page.getByRole("combobox", { name: "Currency" }).click();
   await page.getByRole("option", { name: "GBP" }).click();
