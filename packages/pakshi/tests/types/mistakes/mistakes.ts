@@ -344,11 +344,16 @@ records({ fields: { day: field.date() }, capacity: { max: {} } });
 // @ts-expect-error
 records({ fields: { day: field.date({ optional: true }) }, capacity: { max: 3, per: ["day"] } });
 // 70. Giving back a part and saying `keep`
+await cookery.payments.refund("id", { amount: money(5, "GBP"), once: "x" });
 // @ts-expect-error
-await cookery.payments.refund("id", { keep: true, amount: money(5, "GBP") });
+await cookery.payments.refund("id", { amount: money(5, "GBP"), once: "x", keep: true });
 // 71. Giving back a part of a booking without saying whether they still come
+await cookery.payments.refund(
+  { bookings: "id" },
+  { amount: money(20, "GBP"), once: "y", keep: true },
+);
 // @ts-expect-error
-await cookery.payments.refund({ bookings: "id" }, { amount: money(20, "GBP") });
+await cookery.payments.refund({ bookings: "id" }, { amount: money(20, "GBP"), once: "y" });
 // 72. A bill that creates something else
 await cookery.payments.start({
   title: "x",

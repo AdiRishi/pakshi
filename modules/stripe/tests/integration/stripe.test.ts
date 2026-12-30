@@ -150,20 +150,25 @@ it("recovers one £5 refund after a lost reply and refuses more than the balance
   expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
 });
 
-it("removes a failed refund from the amount returned to the buyer", async () => {
-  const { stripe, provider, run, payment } = await member();
-  const refund = { id: crypto.randomUUID(), payment, amount: { minorUnits: 500, currency: "GBP" } };
-  expect(await run(provider.refund(refund))).toEqual({
-    state: "done",
-    amount: refund.amount,
-    at: now,
-  });
-  stripe.refunds[0]!.status = "pending";
-  expect(await run(provider.lookRefund(refund))).toEqual({ state: "processing" });
-  stripe.refunds[0]!.status = "failed";
-  expect(await run(provider.lookRefund(refund))).toMatchObject({ state: "failed" });
-  expect(await run(provider.takenBack(payment))).toEqual([]);
-});
+it.each(["failed", "canceled"])(
+  "releases the full balance when a pending refund is %s",
+  async (status) => {
+    const { stripe, provider, run, payment } = await member();
+    const amount = { minorUnits: 2000, currency: "GBP" };
+    const refund = { id: crypto.randomUUID(), payment, amount };
+    stripe.refundStatus = "pending";
+    expect(await run(provider.refund(refund))).toEqual({ state: "processing" });
+    expect(await run(provider.lookRefund(refund))).toEqual({ state: "processing" });
+
+    stripe.refunds[0]!.status = status;
+    expect(await run(provider.lookRefund(refund))).toMatchObject({ state: "failed" });
+    expect(await run(provider.takenBack(payment))).toEqual([]);
+
+    stripe.refundStatus = "succeeded";
+    const next = { id: crypto.randomUUID(), payment, amount };
+    expect(await run(provider.refund(next))).toMatchObject({ state: "done", amount });
+  },
+);
 
 it("keeps each dashboard refund and bank dispute across pages", async () => {
   const { stripe, provider, run, payment } = await member();

@@ -18,7 +18,10 @@ export interface PretendCompany {
   readonly amountOf: (checkout: string) => string;
   /** The message that it sends when somebody has paid. For a provider with `notices`. */
   readonly notice?: (checkout: string) => Promise<{ headers: Headers; body: string }>;
-  /** All that it has given back. For a provider with `refunds`. */
+  /**
+   * All that it has given back. For a provider with `refunds`. A refund can start pending.
+   * Have the company settle it by the time the provider looks it up after the retries.
+   */
   readonly refunds?: readonly unknown[];
 }
 
