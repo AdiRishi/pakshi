@@ -226,6 +226,8 @@ export interface SiteDefinition {
     from: string;
     /** Another service than Cloudflare, from `defineEmailProvider` in `@pakshi/module` or a package that uses it. */
     provider?: EmailProvider;
+    /** Days to keep private copies of ordinary email. Defaults to 31. Set to 0 to disable copies. */
+    archiveDays?: number;
     /** Give each transactional message a stable name, such as "booking.confirmed". */
     messages?: Readonly<Record<string, SiteEmailMessage>>;
   };

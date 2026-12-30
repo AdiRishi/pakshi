@@ -1,4 +1,5 @@
 import { erasedAccounts } from "@repo/definition/hosting";
+import { Email } from "@repo/email";
 import { Files } from "@repo/files";
 import { job } from "@repo/module/contract";
 import { Bucket, Jobs, rowsOf, Database, Events, forgetAccount, tell } from "@repo/module/runtime";
@@ -47,6 +48,7 @@ const erase = Effect.fn("erase")(function* (
       const addresses = sql<object>`SELECT value FROM json_each(${JSON.stringify(known)})`;
       yield* batch([
         ...(yield* (yield* Files).erase("accounts", sql`SELECT ${id} AS id`)),
+        ...(yield* Email).forgetRecipients(addresses, id),
         ...(yield* forgetAccount({ accountId: id, addresses })),
         sql`DELETE FROM accounts_codes WHERE identifier IN
           (SELECT ${codePrefix("sign-in")} || value FROM (${addresses}))

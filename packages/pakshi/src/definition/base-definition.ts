@@ -85,6 +85,7 @@ export function baseDefinition(
     ...(email && {
       email: {
         from: email.from,
+        ...(email.archiveDays !== undefined && { archiveDays: email.archiveDays }),
         ...(email.provider && { provider: "site" }),
         ...(email.messages && { messages: email.messages }),
       },

@@ -82,6 +82,15 @@ type Kind<Facts> = Pick<EmailKind<Facts>, "id" | "labels" | "texts" | "write" | 
 export class Email extends Context.Service<
   Email,
   {
+    /** Keep earlier deliveries with their owner when an address changes or a guest joins. */
+    readonly keepRecipient: (
+      account: string,
+      from: { readonly address: string } | { readonly account: string },
+    ) => readonly Statement<object>[];
+    readonly forgetRecipients: (
+      addresses: Statement<object>,
+      account?: string,
+    ) => readonly Statement<object>[];
     /** Run with a permanent deletion so a reused record ID cannot reopen an old link. */
     readonly forgetSources: (
       collection: string,

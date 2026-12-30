@@ -158,7 +158,21 @@ const make = Effect.gen(function* () {
   );
 
   return Email.of({
+    keepRecipient: (account, from) => [
+      sql<object>`UPDATE email_recipients SET address = NULL, account_id = ${account}
+        WHERE ${"address" in from ? sql`address = ${from.address}` : sql`account_id = ${from.account}`}`,
+    ],
+    forgetRecipients: (addresses, account) => {
+      const recipients = sql`address IN (${addresses}) OR account_id = ${account ?? null}`;
+      return [
+        sql<object>`DELETE FROM email_sources WHERE delivery IN (
+          SELECT delivery FROM email_recipients WHERE ${recipients})`,
+        sql<object>`DELETE FROM email_recipients WHERE ${recipients}`,
+      ];
+    },
     forgetSources: (collection, ids) => [
+      sql<object>`DELETE FROM email_recipients WHERE delivery IN (
+        SELECT delivery FROM email_sources WHERE collection = ${collection} AND record IN (${ids}))`,
       sql<object>`DELETE FROM email_sources WHERE collection = ${collection} AND record IN (${ids})`,
     ],
     send: Effect.fn("Email.send")(function* (email) {
