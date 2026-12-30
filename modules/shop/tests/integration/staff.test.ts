@@ -220,6 +220,24 @@ it("corrects the buyer and the address until an order is sent", async () => {
   );
 });
 
+it("uses the buyer's name again after staff clear the delivery recipient", async () => {
+  const { shop, id } = await sellOne();
+  const { buyer, address, phone } = await shop.staff("orders.get", { order: id });
+  assert.isNotNull(address);
+  const details = { id, ...buyer, address: placeIn(address), phone };
+  await shop.staff("orders.change_buyer", { ...details, recipient: "Sam Green" });
+  const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
+  expect(await shop.staff("orders.get", { order: id }, packer)).toMatchObject({
+    recipient: null,
+    address: null,
+  });
+  expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([{ name: "Sam Green" }]);
+  await shop.staff("orders.change_buyer", { ...details, recipient: null, name: "Asha Varma" });
+  expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([
+    { name: "Asha Varma" },
+  ]);
+});
+
 it("shows staff whose money is on its way, and how many orders there are", async () => {
   const { shop, jumper } = await sellOne();
   const ben = browserOf(shop, "ben");

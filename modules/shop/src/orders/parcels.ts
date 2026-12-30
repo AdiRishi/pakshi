@@ -32,6 +32,8 @@ const ParcelRow = Schema.Struct({
       }),
     ),
   ),
+  /** Buyer at dispatch for a cash invoice, even if the parcel goes to someone else. */
+  buyer_name: Text,
   recipient: Text,
   address: OrderRow.fields.address,
   courier: Text,

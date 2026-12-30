@@ -54,11 +54,19 @@ const checkRoute = Effect.fnUntraced(function* (order: OrderRow, place: Place) {
     return yield* changed;
 });
 
+export const canChangeBeforeBalance = (order: OrderRow) =>
+  order.status === "placed" &&
+  order.released_at === null &&
+  order.deposit !== null &&
+  !order.paid_once &&
+  !order.collects;
+
 export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
   id,
   name: typed,
   email,
   phone,
+  recipient,
   address,
 }: InputOf<typeof orders, "change_buyer">) {
   const { sql, payments } = yield* Books;
@@ -72,11 +80,13 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
     return yield* staffRefusal("invalid", forStaff.said("order.name"), { fields: ["name"] });
   const place = order.collects ? null : yield* placeOf(address, phone);
   if (place) yield* checkRoute(order, place);
+  const delivery = {
+    address: place && writeAddress(place),
+    ...(recipient !== undefined && { recipient: place && (recipient?.trim() || null) }),
+  };
   if (order.released_at === null) {
     if (
-      !place ||
-      order.deposit === null ||
-      order.paid_once ||
+      !canChangeBeforeBalance(order) ||
       name !== order.name ||
       email !== order.email ||
       (phone?.trim() || null) !== order.phone
@@ -84,7 +94,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
       return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
     return yield* saveOnce([
       yield* onlyIf(id, sql`${hasStatus(sql, "unpaid")} AND revision = ${order.revision}`),
-      sql`UPDATE shop_orders SET address = ${writeAddress(place)} WHERE id = ${id}`,
+      sql`UPDATE shop_orders SET ${sql.update(delivery)} WHERE id = ${id}`,
     ]);
   }
   const isReaddressed = email.toLowerCase() !== order.email?.toLowerCase();
@@ -97,7 +107,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
       name,
       email,
       phone: phone?.trim() || null,
-      address: place && writeAddress(place),
+      ...delivery,
       // Somebody else can have the emails that went to the old address.
       ...(isReaddressed && { link: newSecret(20) }),
       person_id: person,

@@ -9,7 +9,7 @@ import { useOrderCall } from "./use-order-call.ts";
 import { words } from "./words.ts";
 
 interface ChangeBuyerProps {
-  order: Order;
+  order: Pick<Order, "id" | "buyer" | "phone" | "address" | "recipient" | "canChangeBeforeBalance">;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 }
@@ -19,10 +19,15 @@ export function ChangeBuyer({ order, isOpen, onOpenChange }: ChangeBuyerProps) {
   const text = useWords(words);
   const call = useOrderCall();
   const countryName = useCountryName();
-  const { id, buyer, phone, address } = order;
+  const { id, buyer, phone, address, recipient, canChangeBeforeBalance } = order;
   const place = address && placeIn(address);
   const form = useForm({
-    saved: { ...buyer, phone: phone ?? "", ...(place && { address: place }) },
+    saved: {
+      ...buyer,
+      recipient: recipient ?? "",
+      phone: phone ?? "",
+      ...(place && { address: place }),
+    },
     required: ["name", "email"],
     save: (values) =>
       atFields(() =>
@@ -31,6 +36,7 @@ export function ChangeBuyer({ order, isOpen, onOpenChange }: ChangeBuyerProps) {
           name: values.name,
           email: values.email,
           phone: values.phone || null,
+          recipient: values.recipient || null,
           address: values.address ?? null,
         }),
       ),
@@ -46,20 +52,41 @@ export function ChangeBuyer({ order, isOpen, onOpenChange }: ChangeBuyerProps) {
       isOpen={isOpen}
       onOpenChange={onOpenChange}
     >
-      <TextField label={text.fields.name} {...form.field("name")} />
+      <TextField
+        label={text.fields.name}
+        {...form.field("name")}
+        isReadOnly={canChangeBeforeBalance}
+      />
       {typed && (
-        <AddressField
-          label={text.fields.address}
-          hint={text.countryStays(countryName(typed.country))}
-          countries={[typed.country]}
-          value={typed}
-          onChange={(changed) => form.change("address", changed)}
-          mistakeAt={(part) => form.mistakeAt(`address.${part}`)}
-          isRequired
-        />
+        <>
+          <TextField
+            label={text.fields.recipient}
+            hint={text.recipientHint}
+            {...form.field("recipient")}
+          />
+          <AddressField
+            label={text.fields.address}
+            hint={text.countryStays(countryName(typed.country))}
+            countries={[typed.country]}
+            value={typed}
+            onChange={(changed) => form.change("address", changed)}
+            mistakeAt={(part) => form.mistakeAt(`address.${part}`)}
+            isRequired
+          />
+        </>
       )}
-      <TextField type="email" label={text.fields.email} {...form.field("email")} />
-      <TextField type="tel" label={text.fields.phone} {...form.field("phone")} />
+      <TextField
+        type="email"
+        label={text.fields.email}
+        {...form.field("email")}
+        isReadOnly={canChangeBeforeBalance}
+      />
+      <TextField
+        type="tel"
+        label={text.fields.phone}
+        {...form.field("phone")}
+        isReadOnly={canChangeBeforeBalance}
+      />
     </FormDialog>
   );
 }

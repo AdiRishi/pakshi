@@ -68,6 +68,7 @@ const readTracking = Effect.fnUntraced(function* (typed: string | null) {
 
 interface Change {
   readonly state: "packed" | "sent" | "delivered";
+  readonly buyer_name?: string | null;
   readonly recipient?: string | null;
   readonly address?: string | null;
   readonly courier?: string | null;
@@ -199,6 +200,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
     sent_revision: order.revision,
     once: once ?? null,
     collect,
+    buyer_name: collect === null ? null : order.name,
     recipient: recipientOf(order),
     address: order.address && writeAddress(order.address),
     ...delivery,
@@ -307,7 +309,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
     staysPacked
       ? // Its name goes too, because whoever sends it again means it.
         sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL, sent_revision = NULL, once = NULL,
-          collect = NULL, recipient = NULL, address = NULL, courier = NULL, tracking_history = '[]',
+          collect = NULL, buyer_name = NULL, recipient = NULL, address = NULL, courier = NULL, tracking_history = '[]',
           tracking = ${booking ? null : found.tracking}, tracking_url = ${booking ? null : found.tracking_url}
           WHERE id = ${parcel}`
       : sql`DELETE FROM shop_parcels WHERE id = ${parcel}`,

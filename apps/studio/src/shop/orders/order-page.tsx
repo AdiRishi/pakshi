@@ -218,7 +218,7 @@ function OneOrder({ order: saved }: { order: Order }) {
       ]}
       more={[
         [
-          ...when(here && can("orders.edit"), {
+          ...when((here || order.canChangeBeforeBalance) && can("orders.edit"), {
             label: address ? text.changeAddress : text.changeBuyer,
             icon: <MapPin aria-hidden />,
             onAction: () => setOpen("buyer"),

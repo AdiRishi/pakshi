@@ -224,7 +224,14 @@ export const words = inLanguages({
     countryStays: (country: string) => `Keep the delivery country set to ${country}.`,
     save: "Save",
     saved: "Saved",
-    fields: { name: "Name", email: "Email", phone: "Phone", address: "Address" },
+    recipientHint: "Leave blank to send to the buyer.",
+    fields: {
+      name: "Buyer name",
+      recipient: "Recipient name",
+      email: "Email",
+      phone: "Phone",
+      address: "Address",
+    },
 
     newLink: "Send a new link…",
     newLinkTitle: "Send the buyer a new link?",
@@ -534,7 +541,14 @@ export const words = inLanguages({
     countryStays: (country: string) => `Le pays de livraison doit rester le même : ${country}.`,
     save: "Enregistrer",
     saved: "Enregistré",
-    fields: { name: "Nom", email: "E-mail", phone: "Téléphone", address: "Adresse" },
+    recipientHint: "Laissez ce champ vide pour envoyer le colis à l'acheteur.",
+    fields: {
+      name: "Nom de l'acheteur",
+      recipient: "Nom du destinataire",
+      email: "E-mail",
+      phone: "Téléphone",
+      address: "Adresse",
+    },
 
     newLink: "Envoyer un nouveau lien…",
     newLinkTitle: "Envoyer un nouveau lien à l'acheteur ?",

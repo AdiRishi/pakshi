@@ -1,15 +1,12 @@
 import { wireMoney } from "@repo/definition/wire";
-import { english, UiProvider } from "@repo/ui";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
-import { loadPlaceForm, type Answer } from "../../../src/api.ts";
-import { MeProvider } from "../../../src/shell/me.ts";
-import { SiteProvider } from "../../../src/shell/site.ts";
+import type { Answer } from "../../../src/api.ts";
 import { Cancel } from "../../../src/shop/orders/cancel.tsx";
 import { Return } from "../../../src/shop/orders/return.tsx";
-import { answerStaff, member, site, type StaffRequest } from "../studio.tsx";
+import { answerStaff, type member, type StaffRequest } from "../studio.tsx";
+import { renderOrderDialog } from "./dialog.tsx";
 
 type Change = StaffRequest<"orders.take_back" | "orders.take_back_and_refund">;
 
@@ -85,26 +82,13 @@ function showOrderAction(
     payBy: "online",
     isReleased: true,
   } as const;
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <UiProvider
-        language="en-GB"
-        timeZone={site.timeZone}
-        texts={english}
-        explain={(error) => error.message}
-        loadPlaceForm={loadPlaceForm}
-      >
-        <SiteProvider value={site}>
-          <MeProvider value={{ ...member, permissions }}>
-            {action === "cancel" ? (
-              <Cancel order={order} onClose={() => {}} />
-            ) : (
-              <Return from="shelf" order={order} onClose={() => {}} />
-            )}
-          </MeProvider>
-        </SiteProvider>
-      </UiProvider>
-    </QueryClientProvider>,
+  renderOrderDialog(
+    action === "cancel" ? (
+      <Cancel order={order} onClose={() => {}} />
+    ) : (
+      <Return from="shelf" order={order} onClose={() => {}} />
+    ),
+    permissions,
   );
   return { saved: saved.promise };
 }

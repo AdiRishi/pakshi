@@ -83,7 +83,7 @@ const en = {
   "log.sent": "Sent",
   "log.tracking": "Tracking",
   "order.address": "Say where this order goes.",
-  "order.name": "Write the name of whoever gets it.",
+  "order.name": "Write the buyer's name.",
   "order.slipChanged": "What you can send has changed. Check the parcel and print a new slip.",
   "order.changed": "Somebody has changed this order in the meantime. Look at it again.",
   "order.route":
@@ -249,7 +249,7 @@ const fr = translation<typeof en>()({
   "log.sent": "Envoyée",
   "log.tracking": "Suivi",
   "order.address": "Indiquez où va cette commande.",
-  "order.name": "Indiquez le nom du destinataire.",
+  "order.name": "Indiquez le nom de l'acheteur.",
   "order.slipChanged":
     "Les articles disponibles ont changé. Vérifiez le colis et imprimez un nouveau bon.",
   "order.changed": "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",

@@ -37,6 +37,7 @@ import {
   withBuyer,
 } from "../orders/rows.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
+import { canChangeBeforeBalance } from "./change.ts";
 import { orderFlags, orderAccess, orderLine } from "./lines.ts";
 import { orderNamed } from "./refuse.ts";
 import { canLeaveOut, canRefundUnsent } from "./returns.ts";
@@ -94,6 +95,8 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     ...orderLine(access, order, lines, funding, missing, flags(id), labels.get(id) ?? null),
     language: order.language,
     phone: access.contacts ? order.phone : null,
+    recipient: access.contacts ? order.recipient : null,
+    canChangeBeforeBalance: access.contacts && canChangeBeforeBalance(order),
     address: access.contacts ? presentAddress(order.address, recipientOf(order), locale) : null,
     accountId: access.contacts ? order.account_id : null,
     personId: access.contacts ? order.person_id : null,
