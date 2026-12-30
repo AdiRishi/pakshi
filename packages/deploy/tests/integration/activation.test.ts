@@ -2,39 +2,126 @@ import { expect, it } from "vitest";
 
 import { buildOf, openShop } from "../shop.ts";
 
-it("reports a refused activation and lets a compatible build replace the pages already serving visitors", async () => {
-  const shop = openShop();
+const refused = "Two tickets share a code. Give them distinct codes by ID.";
+
+function refuseActivation(shop: ReturnType<typeof openShop>, beforeReply?: () => Promise<void>) {
   const { account } = shop;
+  return openShop({
+    ...account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      if (request.url.endsWith("/deploy/activate")) {
+        await beforeReply?.();
+        return Response.json({ refused }, { status: 422 });
+      }
+      return account.fetch(request);
+    },
+  });
+}
+
+it("returns visitors to the active release when the Runtime refuses a deployment", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("shared"), "original");
+  const strict = buildOf("strict");
+  await expect(refuseActivation(shop).deploy(strict, "upgrade")).rejects.toMatchObject({
+    _tag: "NotActivated",
+    release: 2,
+    message: expect.stringContaining("Visitors are back on release 1."),
+  });
+  expect(await shop.page()).toMatchObject({ page: "shared", release: 1 });
+  expect(await shop.status()).toMatchObject({
+    release: 1,
+    runtime: shop.runtimeVersion("original"),
+    unfinished: false,
+  });
+
+  await shop.deploy(strict, "upgrade");
+  expect(await shop.page()).toMatchObject({ page: "strict", release: 3 });
+  expect(await shop.status()).toMatchObject({ release: 3, unfinished: false });
+});
+
+it("restores the current secrets after a refused rollback and allows a retry", async () => {
+  const shop = openShop();
   const build = (page: string) => buildOf(page, { secrets: ["CRM_KEY"] });
   await shop.setSecret("CRM_KEY", "original", ["CRM_KEY"]);
   await shop.deploy(build("strict"));
   await shop.deploy(build("shared"));
   await shop.setSecret("CRM_KEY", "rotated", ["CRM_KEY"]);
 
-  const refused = "Two tickets share a code. Give them distinct codes by ID.";
-  const owner = openShop({
-    ...account,
-    async fetch(input, init) {
-      const request = new Request(input, init);
-      if (request.url.endsWith("/deploy/activate") && (await shop.page())?.release === 1)
-        return Response.json({ refused }, { status: 422 });
-      return account.fetch(request);
-    },
-  });
-  const refusal = {
-    _tag: "NotActivated",
-    release: 1,
-    message: expect.stringContaining(refused),
-  };
-  await expect(owner.rollBack(1)).rejects.toThrow("pakshi rollback");
-  expect(await shop.status()).toMatchObject({ release: 1, unfinished: true });
-  expect(await shop.page()).toMatchObject({ page: "strict", secrets: { CRM_KEY: "rotated" } });
-  await expect(owner.rollBack(1)).rejects.toMatchObject(refusal);
-  await expect(owner.deploy(build("strict"))).rejects.toMatchObject(refusal);
-  await owner.deploy(build("shared"));
+  await expect(refuseActivation(shop).rollBack(1)).rejects.toThrow(refused);
   expect(await shop.page()).toMatchObject({ page: "shared", secrets: { CRM_KEY: "rotated" } });
+  expect(await shop.status()).toMatchObject({ release: 2, unfinished: false });
+
+  await shop.rollBack(1);
+  expect(await shop.page()).toMatchObject({ page: "strict", secrets: { CRM_KEY: "rotated" } });
+  expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
+});
+
+it("keeps the first release available for retry when there is only a placeholder to go back to", async () => {
+  const shop = openShop();
+  const first = buildOf("first");
+  await expect(refuseActivation(shop).deploy(first)).rejects.toThrow(refused);
+  expect(await shop.page()).toMatchObject({ page: "first", release: 1 });
+  expect(await shop.status()).toMatchObject({ release: 1, unfinished: true });
+  await shop.deploy(first);
+  expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
+});
+
+it("keeps a newer deployment when a refusal arrives late", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("original"));
+  const earlier = refuseActivation(shop, async () => {
+    await shop.deploy(buildOf("winner"));
+  });
+  await expect(earlier.deploy(buildOf("earlier"))).rejects.toThrow(refused);
+  expect(await shop.page()).toMatchObject({ page: "winner", release: 3 });
   expect(await shop.status()).toMatchObject({ release: 3, unfinished: false });
 });
+
+it("keeps a site secret rotated after the rejected version went live", async () => {
+  const shop = openShop();
+  const build = (page: string) => buildOf(page, { secrets: ["CRM_KEY"] });
+  await shop.setSecret("CRM_KEY", "original", ["CRM_KEY"]);
+  await shop.deploy(build("original"));
+  const earlier = refuseActivation(shop, () => shop.setSecret("CRM_KEY", "rotated", ["CRM_KEY"]));
+  await expect(earlier.deploy(build("strict"))).rejects.toThrow("pakshi status");
+  expect(await shop.page()).toMatchObject({ page: "strict", secrets: { CRM_KEY: "rotated" } });
+  expect(await shop.status()).toMatchObject({ release: 2, unfinished: true });
+  await shop.rollBack(1);
+  expect(await shop.page()).toMatchObject({ page: "original", secrets: { CRM_KEY: "rotated" } });
+  expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
+});
+
+it.each([
+  { path: "/deploy/status", release: 2, unfinished: true },
+  { path: "/deploy/status", release: 1, unfinished: false },
+  { path: "/", release: 1, unfinished: false },
+])(
+  "reports an unconfirmed recovery if $path fails while visitors get release $release",
+  async ({ path, release, unfinished }) => {
+    const shop = openShop();
+    await shop.deploy(buildOf("original"));
+    let rejected = false;
+    const owner = openShop({
+      ...shop.account,
+      async fetch(input, init) {
+        const request = new Request(input, init);
+        if (request.url.endsWith("/deploy/activate")) {
+          rejected = true;
+          return Response.json({ refused }, { status: 422 });
+        }
+        if (rejected && request.url.endsWith(path) && (await shop.page())?.release === release)
+          return new Response("Unavailable", { status: 500 });
+        return shop.account.fetch(request);
+      },
+    });
+    const result = owner.deploy(buildOf("strict"));
+    await expect(result).rejects.toThrow(refused);
+    await expect(result).rejects.toThrow("pakshi status");
+    expect(await shop.page()).toMatchObject({ release });
+    expect(await shop.status()).toMatchObject({ release, unfinished });
+  },
+);
 
 it.each([
   { path: "/deploy/status", release: 2, lost: false, error: "SiteChanged" },
@@ -71,28 +158,35 @@ it.each([
   },
 );
 
-it.each([true, false])(
-  "resumes an interrupted repair after checking whether activation succeeded (%s)",
-  async (applied) => {
-    const shop = openShop();
-    const { account } = shop;
-    await shop.deploy(buildOf("original"));
-    const repair = buildOf("repair");
-    const interrupted = openShop({
-      ...account,
-      async fetch(input, init) {
-        const request = new Request(input, init);
-        if (request.url.endsWith("/deploy/activate")) {
-          if (applied) await account.fetch(request);
-          throw new TypeError("Connection reset");
-        }
-        return account.fetch(request);
-      },
-    });
-    await expect(interrupted.deploy(repair)).rejects.toThrow("pakshi status");
-    expect(await shop.status()).toMatchObject({ release: 2, unfinished: !applied });
-    await shop.deploy(repair);
-    expect(await shop.status()).toMatchObject({ release: 2, unfinished: false });
-    expect(await shop.page()).toMatchObject({ page: "repair", release: 2 });
-  },
-);
+function interruptActivation(shop: ReturnType<typeof openShop>, when: "before" | "after") {
+  const { account } = shop;
+  return openShop({
+    ...account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      if (!request.url.endsWith("/deploy/activate")) return account.fetch(request);
+      if (when === "after") await account.fetch(request);
+      throw new TypeError("Connection reset");
+    },
+  });
+}
+
+it("confirms a deployment when activation succeeded but the reply was lost", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("original"));
+  const owner = interruptActivation(shop, "after");
+  await expect(owner.deploy(buildOf("repair"))).resolves.toMatchObject({ release: 2 });
+  expect(await shop.page()).toMatchObject({ page: "repair", release: 2 });
+  expect(await shop.status()).toMatchObject({ release: 2, unfinished: false });
+});
+
+it("leaves an unconfirmed switch in place so a retry can finish activation", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("original"));
+  const repair = buildOf("repair");
+  await expect(interruptActivation(shop, "before").deploy(repair)).rejects.toThrow("pakshi status");
+  expect(await shop.page()).toMatchObject({ page: "repair", release: 2 });
+  expect(await shop.status()).toMatchObject({ release: 2, unfinished: true });
+  await shop.deploy(repair);
+  expect(await shop.status()).toMatchObject({ release: 2, unfinished: false });
+});
