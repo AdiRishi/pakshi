@@ -140,7 +140,7 @@ export async function createProject(name: string, permissions: readonly string[]
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
   const { person, page } = await begin(browser, cloud);
-  await createSite(page, name, "Africa", permissions);
+  const permissionsUrl = await createSite(page, name, "Africa", permissions);
   const site = await projectFolder(cloud, name, person);
-  return { ...site, cloud, browser, page };
+  return { ...site, cloud, browser, page, permissionsUrl };
 }

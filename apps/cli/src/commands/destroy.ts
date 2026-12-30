@@ -1,8 +1,8 @@
 import { describeLeftWebhooks, destroySite, findOwned } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
-import { waitUntilDone } from "../cloud/wait.ts";
 import { confirmWith } from "../confirm.ts";
+import { day } from "../day.ts";
 import { withSiteOrProject } from "../with-site.ts";
 
 export const destroy = ({ confirm }: { readonly confirm: string | null }) =>
@@ -21,19 +21,16 @@ export const destroy = ({ confirm }: { readonly confirm: string | null }) =>
         data: { deleted: owned.words, webhooks },
       };
     }),
-    Effect.fnUntraced(function* (project) {
-      const { cloud, name, params } = project;
+    Effect.fnUntraced(function* ({ cloud, name, params }) {
       yield* confirmWith(confirm, {
         site: name,
         command: "npx pakshi destroy",
         what: `take ${name} offline now, and delete its records and files in a week`,
       });
       const { dataGoesAt } = yield* cloud.deletion.start({ params });
-      yield* waitUntilDone(project);
-      const until = dataGoesAt.toISOString();
       return {
-        text: `${name} is offline. Its data goes on ${until.slice(0, 10)}. Until then, someone with permission to delete the site can restore it on the site's page. If a webhook stays at a payment provider after that, you get an email that says which.`,
-        data: { deleted: [], dataGoesAt: until },
+        text: `${name} is going offline. Pakshi Cloud will delete its data on ${day(dataGoesAt)} UTC. Until then, someone with permission to see and delete the site can restore it on the site's page. If a webhook stays at a payment provider after that, you get an email that says which.`,
+        data: { deleted: [], dataGoesAt: dataGoesAt.toISOString() },
       };
     }),
   );

@@ -39,8 +39,10 @@ export async function createSite(
   await page.getByRole("button", { name: "Make the site" }).click();
   await openMyPermissions(page, name);
   await grantPermissions(page, ["See the site and its status", ...permissions]);
+  const permissionsUrl = page.url();
   await page.goto(new URL(`/sites/${name}`, page.url()).href);
   await expect(page.getByText("Not online yet")).toBeVisible();
+  return permissionsUrl;
 }
 
 export async function nominateStudioOwner(page: Page, site: string, email: string) {

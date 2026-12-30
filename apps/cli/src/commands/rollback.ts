@@ -26,6 +26,7 @@ export const rollback = ({ release: wanted }: { readonly release: number | null 
       ),
     Effect.fnUntraced(function* (project) {
       const { cloud, name, params } = project;
+      yield* cloud.project.status({ params });
       const payload = { release: wanted };
       const {
         build,

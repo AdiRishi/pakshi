@@ -10,7 +10,7 @@ Choose the outcome before signing in or downloading records.
 - Separate copy or move? [Check the destination](./move.mdx) first. Restore launches an empty destination with the saved data.
 - Lost records on the live site? A rewind discards **all** later changes. Decide whether to recover just the missing records from a separate copy instead.
 
-For these commands, use the site's folder. Confirm `pakshi.json` with the owner. On Pakshi Cloud, use an [organization owner's full login](./organizations.mdx) while the site is online. For standalone, use [the owner's Cloudflare account](./deploy.mdx). Run `npx pakshi status` and match the live address and release.
+For these commands, use the site's folder. Confirm `pakshi.json` with the owner. On Pakshi Cloud, use a [full login with permission for the command](./organizations.mdx#choose-site-permissions) while the site is online. For standalone, use [the owner's Cloudflare account](./deploy.mdx). If you can read site status, run `npx pakshi status` and match the live address and release.
 
 A restore or rewind expires pending Studio invitations. Send new invitations after the move. Pakshi refuses to reopen an older copy if Studio setup, the hosting generation or staff access has changed. Removing the last owner keeps setup closed.
 
@@ -52,9 +52,9 @@ A rewind keeps the current code and removes later records, including orders and 
 
 Wait until any move and its source checks are complete. Get the owner's approval for permanent deletion and agree which records to keep. Verify any required copy first. For a temporary closure on Pakshi Cloud, an owner can choose **Take offline** under **Settings**. This ends previews but keeps the data.
 
-For an app deployed with your own tool, use that tool's removal process. For a site managed by Pakshi, run `npx pakshi status` again in the retiring site's folder. Confirm the account, project and consequences below before running `npx pakshi destroy`.
+For an app deployed with your own tool, use that tool's removal process. For a site managed by Pakshi, check the retiring site in `pakshi.json`. If you can read its status, run `npx pakshi status` again. Confirm the account, project and consequences below before running `npx pakshi destroy`.
 
 - **Standalone** permanently deletes the listed resources, including the database and files. Review the list before confirming.
-- **Pakshi Cloud** takes the site offline immediately, ends its previews and schedules data deletion a week later. You can't reuse the project name. Check the deadline in `status`. Until then an owner can choose **Bring it back** on the site's page.
+- **Pakshi Cloud** starts taking the site and its previews offline. The command prints the deadline for deleting the data, one week later. You can't reuse the project name. Until the deadline, someone with permission to see and delete the site can choose **Bring it back** on the site's page.
 
 Verify that the old site stops serving visitors. Check provider webhooks and remove any obsolete registrations. For hosted sites, check again after the deletion deadline. Handle saved copies and external reports separately.
