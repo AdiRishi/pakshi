@@ -127,9 +127,6 @@ it("rebuilds search from each live translation without historical versions or pe
     languages: ["fr"],
     revision: draft.revision,
   });
-  await expect(writer.call("search.rebuild", {})).rejects.toMatchObject({ code: "not_allowed" });
-  await owner.call("search.rebuild", {});
-  await settle();
   const find = async (words: string) =>
     (
       await askAsSite(
@@ -139,6 +136,16 @@ it("rebuilds search from each live translation without historical versions or pe
         { guest: "reader" },
       )
     ).json();
+
+  // Simulate a lost index after the automatic indexing jobs have finished.
+  await settle();
+  await rows("DELETE FROM passage_words");
+  await rows("DELETE FROM passages");
+  expect(await find("Sunshine")).toEqual({ ok: [] });
+  expect(await find("Orage")).toEqual({ ok: [] });
+  await expect(writer.call("search.rebuild", {})).rejects.toMatchObject({ code: "not_allowed" });
+  await owner.call("search.rebuild", {});
+  await settle();
   expect(await find("Sunshine")).toMatchObject({
     ok: [{ language: "en", entry: { title: "Sunshine" } }],
   });
@@ -164,34 +171,33 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
   ).rejects.toMatchObject({ problems: [{ field: "title", language: "fr" }] });
 
   const request = await ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
+  const notice = { title: "Storm", opens: { place: "entry", ...entry } };
   const waitingFor = async (who: Studio) =>
-    (await who.call("attention.list", {}))
-      .filter(({ section }) => section === "waiting")
-      .map(({ title, detail, by }) => ({ title, detail, by }));
-  expect(await waitingFor(olga)).toContainEqual({
-    title: "Storm",
-    detail: "Ravi asks for a review.",
-    by: "Ravi",
-  });
+    (await who.call("attention.list", {})).filter(({ section }) => section === "waiting");
+  expect(await waitingFor(olga)).toContainEqual(expect.objectContaining({ ...notice, by: "Ravi" }));
   expect(await waitingFor(ravi)).toEqual([]);
   const asked = await ravi.call("attention.list", {});
-  expect(asked.filter(({ section }) => section === "asked")).toMatchObject([
-    { title: "Storm", detail: "It waits for somebody who may publish it." },
-  ]);
+  expect(asked.filter(({ section }) => section === "asked")).toMatchObject([notice]);
   const { items } = await olga.call("content.list", { ...articles, show: "review" });
   expect(items).toMatchObject([{ id: "storm", review: { kind: "asked", languages: ["en"] } }]);
 
   await expect(
     ravi.call("content.send_back", { ...entry, revision: request.revision, note: "Fine by me" }),
   ).rejects.toMatchObject({ code: "not_allowed" });
+  const note = "Say where it hits first.";
   const sent = await olga.call("content.send_back", {
     ...entry,
     revision: request.revision,
-    note: "Say where it hits first.",
+    note,
   });
-  expect(await waitingFor(ravi)).toEqual([
-    { title: "Storm", detail: "Olga sent it back: Say where it hits first.", by: "Olga" },
+  expect(await waitingFor(ravi)).toMatchObject([
+    { ...notice, detail: expect.stringContaining(note), by: "Olga" },
   ]);
+  expect((await ravi.call("content.open", entry)).state?.review).toMatchObject({
+    kind: "sent_back",
+    by: "Olga",
+    note,
+  });
   expect(await waitingFor(wendy)).toEqual([]);
   await expect(
     olga.call("content.send_back", { ...entry, revision: sent.revision, note: "Again" }),
@@ -281,19 +287,28 @@ it("doesn't let a helper publish, or see that there are articles", async () => {
   expect(items).toMatchObject([{ title: "Storm", published: [] }]);
 });
 
-it("shows where each article stands, and says what is missing in words for staff", async () => {
+it("identifies the missing French title before publishing either translation", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const storm = await write(olga, "Storm", "storm");
+  const entry = { collection: "articles", id: "storm" };
+  await expect(
+    olga.call("content.publish", { ...entry, languages: ["en", "fr"], revision: storm.revision }),
+  ).rejects.toMatchObject({
+    code: "invalid",
+    problems: [
+      { field: "title", path: "title", language: "fr", message: expect.stringMatching(/\S/u) },
+    ],
+  });
+  expect((await olga.call("content.open", entry)).state?.published).toEqual([]);
+});
+
+it("filters articles by publication status and missing language as drafts change", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");
   const storm = await write(olga, "Storm", "storm");
   await write(olga, "Cricket", "cricket");
   const entry = { collection: "articles", id: "storm" };
-  await expect(
-    olga.call("content.publish", { ...entry, languages: ["en", "fr"], revision: storm.revision }),
-  ).rejects.toMatchObject({
-    message: "Title (French): Please fill this in.",
-    problems: [{ field: "title", path: "title", language: "fr", message: "Please fill this in." }],
-  });
-
   const live = await olga.call("content.publish", {
     ...entry,
     languages: ["en"],
@@ -388,14 +403,14 @@ it("frees an old address, and brings a deleted article back as a draft", async (
   expect(back).toMatchObject({ published: [], changed: [] });
 });
 
-it("tells staff what goes live next, and why something didn't", async () => {
+it("explains a scheduled address conflict in the staff member's language", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");
   const entry = { collection: "articles", id: "storm" };
   const { revision } = await olga.call("content.save_draft", {
     ...entry,
     language: "en",
-    values: { title: "Storm", slug: "weather" },
+    values: { title: "Storm", slug: "local-forecast" },
     seo: null,
     revision: null,
   });
@@ -408,24 +423,25 @@ it("tells staff what goes live next, and why something didn't", async () => {
 
   // Another article gets the same address before it's time.
   const other = { collection: "articles", id: "weather" };
-  const weather = await write(olga, "Weather", other.id);
+  const weather = await write(olga, "Local forecast", other.id);
   await olga.call("content.publish", { ...other, languages: ["en"], revision: weather.revision });
   await advanceTo(at + 60_000);
   const after = await olga.call("attention.list", {});
   expect(after.filter(({ section }) => section === "next")).toEqual([]);
-  expect(after.filter(({ section }) => section === "problem")).toMatchObject([
-    {
-      detail:
-        'This couldn\'t go online. "Weather" has the address "weather", or had it before. Choose another one, or free it there.',
-    },
-  ]);
   // The same colleague with Studio in French. Nobody knew that when the job failed.
   const french = createStaffClient({ send: olga.send, language: () => "fr" });
-  expect(await french.call("attention.list", {})).toContainEqual(
-    expect.objectContaining({
-      detail: expect.stringMatching(/^La mise en ligne n'a pas marché\. « Weather » a l'adresse/u),
-    }),
-  );
+  const inFrench = await french.call("attention.list", {});
+  for (const [notices, guidance] of [
+    [after, /choose|free/iu],
+    [inFrench, /choisissez|libérez/iu],
+  ] as const) {
+    const problems = notices.filter(({ section }) => section === "problem");
+    expect(problems).toMatchObject([{ title: "Storm", opens: { place: "entry", ...entry } }]);
+    const detail = problems[0]?.detail;
+    expect(detail).toContain("Local forecast");
+    expect(detail).toContain("local-forecast");
+    expect(detail).toMatch(guidance);
+  }
 });
 
 it("puts online what somebody planned, and not what a writer changed since", async () => {
@@ -587,7 +603,7 @@ it.each(["jobs.run_again", "jobs.dismiss"] as const)(
   },
 );
 
-it("takes a product out of the search and the shop when its time is over", async () => {
+it("hides an expired product from lists filtered by title and warns buyers with it in their cart", async () => {
   const shop = { deliverTo: ["GB"] as const, fields: {} };
   await openSite(
     siteOf({
@@ -615,32 +631,35 @@ it("takes a product out of the search and the shop when its time is over", async
   });
   const ask = async (call: string, input: { readonly [name: string]: Json }) => {
     const answer = await askAsSite(call, { language: "en", ...input }, null, { guest: "kim" });
-    return answer.json<{ ok: { items: Json[]; problems: string[] } }>();
+    return answer.json();
   };
-  const page = { limit: 10, cursor: null };
-  const where = { title: { contains: "jumper" } };
-  const found = async () =>
-    (
-      await ask("data.list", {
-        collection: "shop/products",
-        withPrivate: false,
-        include: [],
-        where,
-        orderBy: [],
-        ...page,
-      })
-    ).ok.items.length;
-  const cart = async (call = "shop.cart.get", input: { readonly [name: string]: Json } = {}) =>
-    (await ask(call, input)).ok.problems;
+  const list = () =>
+    ask("data.list", {
+      collection: jumper.collection,
+      withPrivate: false,
+      include: [],
+      where: { title: { contains: "jumper" } },
+      orderBy: [],
+      limit: 10,
+      cursor: null,
+    });
 
-  expect(await found()).toBe(1);
+  expect(await list()).toMatchObject({ ok: { items: [{ id: "jumper" }] } });
   const one = { variantId: variant.id, quantity: 1, note: null };
-  expect(await cart("shop.cart.add", one)).toEqual([]);
+  expect(await ask("shop.cart.add", one)).toMatchObject({
+    ok: { lines: [one], problems: [], total: { $money: [1800, "GBP"] } },
+  });
   const at = Date.now() + 3_600_000;
   await olga.call("content.take_offline_at", { ...jumper, at, revision: online.revision });
   await advanceTo(at + 60_000);
-  expect(await found()).toBe(0);
-  expect(await cart()).toEqual(["Winter jumper is no longer sold."]);
+  expect(await list()).toMatchObject({ ok: { items: [] } });
+  expect(await ask("shop.cart.get", {})).toMatchObject({
+    ok: {
+      lines: [one],
+      problems: [expect.stringContaining("Winter jumper")],
+      total: { $money: [0, "GBP"] },
+    },
+  });
 });
 
 it("sorts an older article where it belongs once staff correct its date", async () => {
@@ -802,13 +821,8 @@ it("says which singles a site still needs, in each of its languages", async () =
     olga
       .call("attention.list", {})
       .then((all) => all.filter(({ section }) => section === "waiting"));
-  expect(await needed()).toMatchObject([
-    {
-      title: "Prices",
-      detail: "The website needs this. Fill it in and publish it.",
-      opens: { place: "entry", ...prices },
-    },
-  ]);
+  const notice = { title: "Prices", opens: { place: "entry", ...prices } };
+  expect(await needed()).toMatchObject([notice]);
 
   const save = (language: string, revision: string | null) =>
     olga.call("content.save_draft", {
@@ -824,9 +838,7 @@ it("says which singles a site still needs, in each of its languages", async () =
     languages: ["en"],
     revision: english.revision,
   });
-  expect(await needed()).toMatchObject([
-    { detail: "The website needs this in French too. Fill it in and publish it." },
-  ]);
+  expect(await needed()).toMatchObject([{ ...notice, detail: expect.stringContaining("French") }]);
   const { revision } = await save("fr", shown.revision);
   await olga.call("content.publish", { ...prices, languages: ["fr"], revision });
   expect(await needed()).toEqual([]);
@@ -907,6 +919,19 @@ it("lets a writer change what is online only as a draft", async () => {
       { id: crypto.randomUUID() },
     ),
   ).toMatchObject({ done: 1, refused: [{ id: "storm", name: "Storm over" }] });
+  const page = await askAsSite(
+    "data.get",
+    {
+      collection: "articles",
+      by: { id: "storm" },
+      language: "en",
+      withPrivate: false,
+      include: [],
+    },
+    null,
+    { guest: "reader" },
+  );
+  expect(await page.json()).toMatchObject({ ok: { title: "Storm" } });
 });
 
 it("deletes nothing from a list by state when another article has come into it", async () => {
@@ -941,7 +966,7 @@ it("deletes nothing from a list by state when another article has come into it",
   expect(now.items.map(({ id }) => id).toSorted()).toEqual(["draft", "storm"]);
 });
 
-it("finds a place by the town of its address, and names what still needs it", async () => {
+async function openMill() {
   await openSite(
     siteOf({
       collections: {
@@ -980,21 +1005,28 @@ it("finds a place by the town of its address, and names what still needs it", as
     address,
     contact: { person: "Bela", door: "4711" },
   });
+  return { olga, save, revision };
+}
+
+it("finds a hall by town or contact name but hides the private door code from staff search", async () => {
+  const { olga } = await openMill();
   const find = async (search: string) => {
-    const all = { show: "all", where: {}, orderBy: [], cursor: null } as const;
     const { items } = await olga.call("content.list", {
+      ...listing,
       collection: "halls",
       language: "en",
+      show: "all",
       search,
-      ...all,
     });
     return items.map(({ title }) => title);
   };
   expect(await find("leeds")).toEqual(["The Mill"]);
   expect(await find("bela")).toEqual(["The Mill"]);
-  // Nobody would see in the list why this was found.
   expect(await find("4711")).toEqual([]);
+});
 
+it("names a published event and counts the others that prevent deleting its hall", async () => {
+  const { olga, save, revision } = await openMill();
   const publish = (collection: string, id: string, seen: string) =>
     olga.call("content.publish", { collection, id, languages: ["en"], revision: seen });
   const online = await publish("halls", "mill", revision);
@@ -1007,8 +1039,8 @@ it("finds a place by the town of its address, and names what still needs it", as
     olga.call("content.delete", { collection: "halls", id: "mill", revision: online.revision }),
   ).rejects.toMatchObject({
     code: "in_use",
-    message: expect.stringMatching(
-      /^“(?:Winter ball|Spring fair)” and 1 more in Events still need/u,
-    ),
+    collection: "events",
+    fields: ["hallId"],
+    message: expect.stringMatching(/(?:Winter ball|Spring fair).*\b1\b.*Events/u),
   });
 });

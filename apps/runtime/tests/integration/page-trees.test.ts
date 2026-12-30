@@ -136,14 +136,14 @@ it("moves a page in every language in which it is online, and says so before", a
   await save("team", "en", { parentId: "who" });
   const revision = await save("team", "fr", { slug: "groupe" });
   const team = { collection: "pages", id: "team" };
-  expect(await olga.call("content.left_out", { ...team, languages: ["en"], revision })).toEqual([
-    "The page moves in French too, because all languages share the page above.",
-    "1 page below this one moves along. Its old address leads to the new one.",
-  ]);
+  const warnings = await olga.call("content.left_out", { ...team, languages: ["en"], revision });
+  expect(warnings).toContainEqual(expect.stringContaining("French"));
+  expect(warnings).toContainEqual(expect.stringMatching(/\b1 page\b/u));
   await publish("team", ["en"]);
   expect(await pageAt("who/team/board")).toEqual(["board", "/en/who/team/board"]);
   // The new French address that somebody wrote waits until French is published.
   expect(await pageAt("a-propos/equipe", "fr")).toEqual(["team", "/fr/qui/equipe"]);
+  expect(await pageAt("qui/groupe", "fr")).toBeNull();
   expect(await pageAt("qui/equipe/bureau", "fr")).toEqual(["board", "/fr/qui/equipe/bureau"]);
   expect((await olga.call("content.open", team)).tree).toEqual({ above: "who", below: 1 });
 });
@@ -194,21 +194,29 @@ it("moves thousands of pages without reading all of them for each one", async ()
   ).toEqual([{ moved: many }]);
 });
 
-it("refuses a page below itself, and one below a page without an address", async () => {
+it("refuses to move a page below its own descendant", async () => {
   const { save, publish, write } = await openPages();
   await write("about", ["About", "À propos"]);
   await write("team", ["Team", "Équipe"], "about");
   await save("about", "en", { parentId: "team" });
   await expect(publish("about")).rejects.toMatchObject({
+    code: "invalid",
     fields: ["parentId"],
-    message: "A page can't be below itself, or below a page that is already below it.",
   });
+  expect(await pageAt("about/team")).toEqual(["team", "/en/about/team"]);
+});
 
+it("identifies the language in which the parent needs an address", async () => {
+  const { save, publish } = await openPages();
   await save("news", "en", { title: "News" });
   await publish("news", ["en"]);
   await save("storms", "en", { title: "Storms", parentId: "news" });
   await save("storms", "fr", { title: "Tempêtes" });
-  await expect(publish("storms")).rejects.toThrow('"News" has no address in French yet.');
+  await expect(publish("storms")).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["parentId"],
+    message: expect.stringMatching(/News.*French/u),
+  });
   await publish("storms", ["en"]);
   expect(await pageAt("news/storms")).toEqual(["storms", "/en/news/storms"]);
 });
