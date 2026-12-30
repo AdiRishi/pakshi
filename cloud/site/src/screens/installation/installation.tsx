@@ -35,6 +35,7 @@ import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
+import { words as peopleWords } from "../people/words";
 import { words as siteWords } from "../site/words";
 import { orRefuseForm, orSay } from "../use-do";
 import { words } from "./words";
@@ -191,6 +192,8 @@ function useOpenSteps(): readonly ("people" | "site")[] {
 function FirstSteps() {
   const text = useWords(words);
   const { versions } = route.useLoaderData();
+  const people = useWords(peopleWords);
+  const { teams } = useMe();
   const steps = useOpenSteps();
   if (!steps.length) return null;
   const hasPeople = !steps.includes("people");
@@ -217,9 +220,15 @@ function FirstSteps() {
         <Row
           icon={<Globe />}
           title={text.firstSite}
-          detail={text.firstSiteWhy}
+          detail={teams.length ? text.firstSiteWhy : people.firstTeam}
           state={hasSite ? done : open}
-          actions={hasSite ? [] : [{ label: text.toNewSite, link: <Link to="/sites/new" /> }]}
+          actions={
+            hasSite
+              ? []
+              : teams.length
+                ? [{ label: text.toNewSite, link: <Link to="/sites/new" /> }]
+                : [{ label: people.toTeams, link: <Link to="/teams" /> }]
+          }
         />
       </Rows>
     </Section>

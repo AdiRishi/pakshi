@@ -16,6 +16,7 @@ import type { SiteBindings } from "pakshi/worker";
 import { afterAll, afterEach, assert, expect, inject, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 
+import { sendCode } from "../src/blocks/sign-in-actions";
 import { allowComputer } from "../src/command/logins";
 import { findNewRuntimes } from "../src/installation/runtimes";
 import { tryRuntime } from "../src/installation/upgrades";
@@ -129,6 +130,12 @@ export const outside = (happens: {
   readonly webhooks?: readonly { provider: string; account: string; url: string }[];
   readonly history?: Date;
 }) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
+
+export async function signInCode(visitor: TestVisitor, email: string) {
+  expect(await visitor.run(() => sendCode({ email }))).toMatchObject({ ok: true });
+  const sent = (await local.emails()).findLast(({ to }) => to === email);
+  return sent?.text.match(/\d{4} \d{4}/u)?.[0];
+}
 
 /** Lets the visitor's computer in, as `pakshi login` does, and gives its command. */
 export async function login(visitor: TestVisitor, computer: string) {

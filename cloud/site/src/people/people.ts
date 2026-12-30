@@ -165,18 +165,16 @@ export async function listTeams(accountId: string) {
   ]);
   if (administrator) {
     const all = await site.system.data.teams.all({ orderBy: { name: "asc" } });
-    return all.map(({ id, name }) => ({ id, name, role: "administrator" as const }));
+    const teams = all.map(({ id, name }) => ({ id, name, role: "administrator" as const }));
+    return { teams, isAdministrator: true };
   }
-  return memberships
+  const teams = memberships
     .filter(hasTeamRole)
     .flatMap(({ team, role }) => (team ? [{ id: team.id, name: team.name, role }] : []))
     .toSorted((a, b) => a.name.localeCompare(b.name));
+  return { teams, isAdministrator: false };
 }
 
-/**
- * Puts whoever comes for the first time into the team, as long as there is only one. Later, a lead
- * chooses who belongs where. `false` for somebody who was removed and comes back as a new person.
- */
 export async function arrive({ id: accountId }: { readonly id: string }) {
   // The account that a page gets doesn't have the fields that are hidden from its owner.
   const account = await site.system.accounts.get({ id: accountId });
@@ -187,16 +185,6 @@ export async function arrive({ id: accountId }: { readonly id: string }) {
     return true;
   }
   if (await keepOut(account)) return false;
-  const [{ items: teams }, known] = await Promise.all([
-    site.system.data.teams.list({ limit: 2 }),
-    site.system.data.memberships.count({ where: { accountId } }),
-  ]);
-  const [team] = teams;
-  if (team && teams.length === 1 && !known)
-    await site.system.data.memberships.upsert(
-      { accountId, teamId: team.id },
-      { role: "developer" },
-    );
   await site.system.accounts.update(accountId, { hasArrived: true });
   return true;
 }

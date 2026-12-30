@@ -3,7 +3,6 @@ import { action, field, query } from "pakshi";
 
 import { orRefuse, refusals } from "../command/answers";
 import { listPeople } from "../people/list";
-import { listAllLeads } from "../people/members";
 import { listTeams, openTeamFor } from "../people/people";
 import { sitesDomain } from "../platform";
 import { guessPlace } from "../projects/guess-place";
@@ -21,7 +20,7 @@ export const readSites = query({
     state: field.select({ options: siteStates, optional: true }),
     cursor: field.text({ optional: true }),
   },
-  run: async ({ input, account }) => listSites(await listTeams(account.id), input),
+  run: async ({ input, account }) => listSites((await listTeams(account.id)).teams, input),
 });
 
 const mostFound = 8;
@@ -31,12 +30,11 @@ export const findAnything = query({
   signedIn: true,
   input: { search: field.text() },
   run: async ({ input: { search }, account }) => {
-    const teams = await listTeams(account.id);
-    const looksAfterAll = teams.some(({ role }) => role === "administrator");
+    const { teams, isAdministrator } = await listTeams(account.id);
     const all = { isWaiting: false, team: null, state: null, cursor: null };
     const [{ items }, { people }] = await Promise.all([
       listSites(teams, { ...all, search }),
-      looksAfterAll ? listPeople() : { people: [] },
+      isAdministrator ? listPeople() : { people: [] },
     ]);
     const typed = search.trim().toLowerCase();
     return {
@@ -53,10 +51,8 @@ export const findAnything = query({
 export const openSites = query({
   signedIn: true,
   run: async ({ account }) => {
-    const teams = await listTeams(account.id);
+    const { teams } = await listTeams(account.id);
     return {
-      /** Who can add somebody who is in no team yet. */
-      leads: teams.length ? [] : await listAllLeads(),
       /** Sites that other teams want to give to one that this person leads. */
       offers: await listOffers(teams),
     };
@@ -65,11 +61,15 @@ export const openSites = query({
 
 export const openNewSite = query({
   signedIn: true,
-  run: () => ({
-    sitesDomain: sitesDomain(),
-    /** `null` if nobody knows. Then they choose one themselves. */
-    place: guessPlace(),
-  }),
+  run: async ({ account }) => {
+    const { teams } = await listTeams(account.id);
+    return {
+      teams: teams.filter(({ role }) => role !== "developer"),
+      sitesDomain: sitesDomain(),
+      /** `null` if nobody knows. Then they choose one themselves. */
+      place: guessPlace(),
+    };
+  },
 });
 
 export const createSite = action({

@@ -53,6 +53,8 @@ export function Teams() {
             end: `${text.members(people)}, ${text.sites(sites)}`,
           }))}
         />
+      ) : isAdministrator ? (
+        <Empty title={text.firstTeam}>{text.firstTeamWhy}</Empty>
       ) : (
         <Empty title={text.inNoTeam}>{text.inNoTeamWhy}</Empty>
       )}

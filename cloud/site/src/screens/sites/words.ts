@@ -34,8 +34,6 @@ export const words = inLanguages({
     none: "No site here yet",
     noneLead: "A site is one website, with its own data and its own Studio.",
     noneDeveloper: "A lead of your team can make one.",
-    noTeam: "You aren't in a team yet",
-    noTeamWhy: (leads: string) => `These people can add you: ${leads}`,
     offer: (site: string, team: string) => `${site} is offered to your team ${team}`,
     offerWhy: (by: string, from: string) =>
       `${by} offers it. You lead that team, so you can accept or decline. Until then it stays in ${from}.`,
@@ -87,8 +85,6 @@ export const words = inLanguages({
     none: "Aucun site ici pour l'instant",
     noneLead: "Un site est un site web, avec ses propres données et son propre Studio.",
     noneDeveloper: "Un responsable de votre équipe peut en créer un.",
-    noTeam: "Vous n'êtes pas encore dans une équipe",
-    noTeamWhy: (leads) => `Ces personnes peuvent vous ajouter : ${leads}`,
     offer: (site, team) => `${site} est proposé à votre équipe ${team}`,
     offerWhy: (by, from) =>
       `${by} le propose. Vous êtes responsable de cette équipe, donc vous pouvez accepter ou refuser. D'ici là, il reste dans ${from}.`,

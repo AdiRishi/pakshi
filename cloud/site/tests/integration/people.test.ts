@@ -1,7 +1,7 @@
 import { LeadNeeded, LoginNeeded, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { checkCode, sendCode } from "../../src/blocks/sign-in-actions";
+import { checkCode } from "../../src/blocks/sign-in-actions";
 import { addKey } from "../../src/command/keys";
 import { openDoor } from "../../src/data/data";
 import { addMember, inviteAnybody } from "../../src/pages/people";
@@ -22,6 +22,7 @@ import {
   login,
   named,
   openInstallation,
+  signInCode,
   sitesOf,
 } from "../cloud";
 
@@ -41,6 +42,7 @@ it("names the first administrator once, and lets another one in later", async ()
   await visitor.run(begin);
   await expect(by()).rejects.toThrow("Only an administrator");
   await bea.run(() => setAdministrator(second, id, true));
+  expect(await by()).toMatchObject({ actor: { email: named } });
 });
 
 it("lets a developer deploy, a lead do everything in the team, and nobody else anything", async () => {
@@ -78,14 +80,9 @@ it("lets an outside colleague sign in only after an administrator invites them",
     code: "refused",
   });
 
-  const signInCode = async () => {
-    expect(await friend.run(() => sendCode({ email }))).toMatchObject({ ok: true });
-    const sent = (await local.emails()).findLast(({ to }) => to === email);
-    return sent?.text.match(/\d{4} \d{4}/u)?.[0];
-  };
-  expect(await signInCode()).toBeUndefined();
+  expect(await signInCode(friend, email)).toBeUndefined();
   expect(await ada.run(() => inviteAnybody(invitation))).toMatchObject({ ok: true });
-  const code = await signInCode();
+  const code = await signInCode(friend, email);
   expect.assert(code);
   await friend.run(() => checkCode({ code, returnTo: "/sites" }));
   expect(await sitesOf(friend)).toEqual(["cara-site"]);
