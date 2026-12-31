@@ -4,13 +4,20 @@ export const migrations: Migrations = [
   [
     /* Emails that may not be sent a second time. Those with a name of their own are never
        forgotten, and only the hash of that is here, because it can have a person in it. */
-    `CREATE TABLE email_once (key TEXT PRIMARY KEY, forget_at INTEGER, destination TEXT) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE email_once (key TEXT PRIMARY KEY, communication TEXT NOT NULL,
+      forget_at INTEGER, destination TEXT) STRICT, WITHOUT ROWID`,
     `CREATE INDEX email_once_forget_at ON email_once (forget_at) WHERE forget_at IS NOT NULL`,
     `CREATE TABLE email_deliveries (
-      id TEXT PRIMARY KEY, job TEXT NOT NULL, template TEXT, language TEXT, test INTEGER NOT NULL,
+      sequence INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, communication TEXT NOT NULL,
+      job TEXT NOT NULL, template TEXT, language TEXT, test INTEGER NOT NULL,
       queued_at INTEGER NOT NULL, skipped_at INTEGER, brand TEXT NOT NULL) STRICT`,
-    `CREATE INDEX email_deliveries_time ON email_deliveries (queued_at)`,
-    `CREATE INDEX email_deliveries_template ON email_deliveries (template, queued_at)`,
+    `CREATE INDEX email_deliveries_time ON email_deliveries (queued_at, sequence)`,
+    `CREATE INDEX email_deliveries_template ON email_deliveries (template, queued_at, sequence)`,
+    `CREATE INDEX email_deliveries_communication ON email_deliveries (communication, queued_at, sequence)`,
+    `CREATE TABLE email_sources (
+      delivery TEXT PRIMARY KEY REFERENCES email_deliveries (id) ON DELETE CASCADE,
+      collection TEXT NOT NULL, record TEXT NOT NULL, field TEXT) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX email_sources_record ON email_sources (collection, record)`,
     `CREATE TABLE email_attempts (
       number INTEGER PRIMARY KEY, delivery TEXT NOT NULL REFERENCES email_deliveries (id) ON DELETE CASCADE,
       sender TEXT NOT NULL, updated_at INTEGER NOT NULL, state TEXT NOT NULL,

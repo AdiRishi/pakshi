@@ -21,6 +21,7 @@ const namesOf = (attachments: readonly Attachment[] = []) => attachments.map(({ 
 /** For the tests of a module that sends emails: `keep` gets each one, and nothing is saved or sent. */
 export const pretendEmail = (keep: (email: Written) => void) =>
   Layer.succeed(Email, {
+    forgetSources: () => [],
     send: ({ to, subject, parts, once, attachments }) =>
       Effect.sync(() =>
         keep({

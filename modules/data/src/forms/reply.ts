@@ -1,7 +1,7 @@
 import { readerOf, type Reader } from "@repo/definition/texts";
 import { inboxOf, isEmailAddress } from "@repo/definition/values";
 import { Email, withAddresses, writeNamedReply } from "@repo/email";
-import { keyOf, textOf } from "@repo/fields";
+import { textOf } from "@repo/fields";
 import { job } from "@repo/module/contract";
 import { Call, Database, Jobs, Limits, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -65,7 +65,7 @@ export const reply = Effect.fn("data.reply")(function* ({
   );
   if (!row) return;
   const stored = storedIn(form, row);
-  const to = textOf(stored[keyOf(address.name, address.field)]);
+  const to = textOf(stored[address.key]);
   if (!isEmailAddress(to)) return;
   const limit = { name: ["form-reply", inboxOf(to)], most: mostADay, minutes: 24 * 60 };
   if (!(yield* (yield* Limits).take([limit])))
@@ -82,6 +82,7 @@ export const reply = Effect.fn("data.reply")(function* ({
   yield* (yield* Email).send({
     to,
     ...letter,
+    source: { collection: name, id, field: address.key },
     subject: /[\p{L}\p{N}]/u.test(letter.subject) ? letter.subject : definition.name,
     once: `data:reply:${id}`,
     secret: false,

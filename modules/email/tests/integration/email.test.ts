@@ -20,6 +20,115 @@ it("sends one reminder across concurrent requests and lets an extension reuse it
   ]);
 });
 
+it("keeps one communication per staff send across retries and identical wording", async () => {
+  const staff = ["ash", "jo"].map((name) => ({
+    email: `${name}@school.example`,
+    language: null,
+    permissions: ["people.read"] as const,
+  }));
+  const site = await openSite({ staff });
+  const letter = { to: { staff: "people.read" } } as const;
+  await site.send(letter, { run: "class-1" });
+  const first = await site.asStaff("email.history", {}, asEditor);
+  const [one, two] = first;
+  assert.isDefined(one);
+  assert.isDefined(two);
+  expect(one.communication).toEqual(expect.any(String));
+  expect(two.communication).toBe(one.communication);
+  expect(one.id).not.toBe(two.id);
+  expect(one.communication).not.toBe(one.id);
+  await site.send(letter, { run: "class-1" });
+  await site.send(letter, { run: "class-2" });
+  await site.deliverAll();
+  const history = await site.asStaff("email.history", {}, asEditor);
+  expect(history).toHaveLength(4);
+  expect(new Set(history.map((row) => row.communication)).size).toBe(2);
+  const selected = { communication: one.communication };
+  expect(await site.asStaff("email.history", selected, asEditor)).toMatchObject([
+    { id: one.id, state: "captured" },
+    { id: two.id, state: "captured" },
+  ]);
+  expect(await site.asStaff("email.summary", selected, asEditor)).toEqual([
+    { state: "captured", count: 2 },
+  ]);
+});
+
+it("finds a refusal behind 100 acceptances queued at the same time", async () => {
+  const staff = Array.from({ length: 101 }, (_, i) => ({
+    email: `reader${i}@school.example`,
+    language: null,
+    permissions: ["people.read"] as const,
+  }));
+  const site = await openSite({
+    staff,
+    clock: { now: Date.UTC(2027, 0, 4, 9) },
+    binding: {
+      send: async ({ to }) => {
+        if (to === "reader0@school.example")
+          throw Object.assign(new Error("Suppressed"), { code: "E_RECIPIENT_SUPPRESSED" });
+      },
+    },
+  });
+  await site.send({ to: { staff: "people.read" } });
+  await site.deliverAll();
+  const page = await site.asStaff("email.history", {}, asEditor);
+  expect(page).toHaveLength(100);
+  expect(page.every(({ state }) => state === "accepted")).toBe(true);
+  const last = page.at(-1);
+  assert.isDefined(last);
+  const selection = { communication: last.communication };
+  const problems = await site.asStaff("email.history", { ...selection, problems: true }, asEditor);
+  expect(problems).toMatchObject([{ state: "refused", trouble: "reader" }]);
+  const before = { queuedAt: last.queuedAt, sequence: last.sequence };
+  expect(await site.asStaff("email.history", { ...selection, before }, asEditor)).toEqual(problems);
+  expect(await site.asStaff("email.summary", selection, asEditor)).toEqual([
+    { state: "accepted", count: 100 },
+    { state: "refused", count: 1 },
+  ]);
+  expect(await site.asStaff("email.summary", { ...selection, problems: true }, asEditor)).toEqual([
+    { state: "refused", count: 1 },
+  ]);
+});
+
+it("expires quiet history after 31 days without losing active mail or permanent claims", async () => {
+  const clock = { now: Date.UTC(2027, 0, 4, 9) };
+  const sent: EmailMessageBuilder[] = [];
+  const site = await openSite({
+    clock,
+    binding: {
+      send: async (email) => {
+        sent.push(email);
+      },
+    },
+  });
+  const receipt = { to: "ash@school.example", once: "receipt:4" };
+  await site.send(receipt);
+  await site.deliverAll();
+  const reminder = { to: "jo@school.example" };
+  const run = { run: "class-reminder" };
+  await site.send(reminder, run);
+  await site.send({ to: "mira@school.example" });
+  clock.now += 31 * 86_400_000;
+  await site.runJob("email.tidy", {});
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "queued" },
+    { state: "queued" },
+    { state: "accepted" },
+  ]);
+  clock.now++;
+  await site.runJob("email.tidy", {});
+  expect(await site.asStaff("email.history", {}, asEditor)).toEqual([]);
+  expect(await site.asStaff("email.summary", {}, asEditor)).toEqual([]);
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({ state: "unused" });
+  await site.send(receipt);
+  await site.send(reminder, run);
+  await site.deliverAll();
+  expect(sent).toHaveLength(3);
+  expect(sent.map(({ to }) => to)).toEqual(
+    expect.arrayContaining(["ash@school.example", "jo@school.example", "mira@school.example"]),
+  );
+});
+
 it("counts only the confirmations when a parent books three children", async () => {
   const site = await openSite({
     staff: [{ email: "desk@school.example", language: null, permissions: ["people.read"] }],
@@ -154,7 +263,10 @@ it("retries a busy provider but waits for staff after a mailbox is suppressed", 
   code = "E_RECIPIENT_SUPPRESSED";
   clock.now += 20_000;
   await site.deliverAll();
-  expect(await history()).toMatchObject([{ state: "refused", attempts: 2, trouble: "reader" }]);
+  const [refused] = await site.asStaff("email.history", { problems: true }, asEditor);
+  assert.isDefined(refused);
+  expect(refused).toMatchObject({ state: "refused", attempts: 2, trouble: "reader" });
+  expect(JSON.stringify(refused)).not.toContain("asha@home.example");
   code = undefined;
   clock.now += 86_400_000;
   await site.deliverAll();
@@ -163,7 +275,16 @@ it("retries a busy provider but waits for staff after a mailbox is suppressed", 
   expect(problem?.failedJobs?.canRunAgain).toBe(true);
   await site.runAgain(problem?.failedJobs?.ids ?? []);
   await site.deliverAll();
-  expect(await history()).toMatchObject([{ state: "accepted", attempts: 3, trouble: null }]);
+  expect(await history()).toMatchObject([
+    {
+      id: refused.id,
+      communication: refused.communication,
+      state: "accepted",
+      attempts: 3,
+      trouble: null,
+    },
+  ]);
+  expect(await site.asStaff("email.history", { problems: true }, asEditor)).toEqual([]);
   expect(await site.problems()).toEqual([]);
   expect(sent).toMatchObject([
     {

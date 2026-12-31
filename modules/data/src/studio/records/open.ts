@@ -1,7 +1,10 @@
-import { Database, staffRefusal } from "@repo/module/runtime";
+import { permissionOn } from "@repo/definition";
+import type { EmailSource } from "@repo/email";
+import { Call, Database, mayDo, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { RecordName } from "../../contract/records.ts";
+import { addressField } from "../../forms/reply-values.ts";
 import { readSaved } from "../../reading/rows.ts";
 import { identifier } from "../../schema/text.ts";
 import { forStaff } from "../../texts/staff/index.ts";
@@ -41,3 +44,18 @@ export const openRecord = Effect.fn("records.open")(function* ({
 /** The answer to a call that has just changed it. */
 export const recordAfter = (name: RecordName) =>
   Effect.map(openRecord(name), ({ record }) => record);
+
+export const canReadEmailSource = Effect.fnUntraced(
+  function* (source: EmailSource) {
+    const { collection, field } = source;
+    if (!mayDo((yield* Call).staff, permissionOn(collection, "read"))) return false;
+    if (field !== null) {
+      const { seen } = yield* findForRecords(collection);
+      if (addressField(seen)?.key !== field) return false;
+    }
+    const { record } = yield* openRecord(source);
+    return record.deletedAt === null;
+  },
+  Effect.catchTag("Refusal", () => Effect.succeed(false)),
+  Effect.orDie,
+);

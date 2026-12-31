@@ -11,6 +11,7 @@ import {
   hash,
   type Limits,
   type Module,
+  nightly,
   Refusal,
   type ShownEmail as ShownKind,
   type Site,
@@ -24,9 +25,11 @@ import { changing } from "./changing/operations.ts";
 import { emailThing, logoThing } from "./changing/things.ts";
 import { email } from "./contract/index.ts";
 import type { Delivery } from "./delivery/delivery.ts";
-import { history } from "./delivery/history.ts";
+import { history, summary } from "./delivery/history.ts";
 import { deliver, deliverJob, ShownEmail, uncertainDelivery } from "./delivery/jobs.ts";
+import { type CanReadSource, sourceFor } from "./delivery/source.ts";
 import { standing } from "./delivery/standing.ts";
+import { tidy, tidyJob } from "./delivery/tidy.ts";
 import { Email } from "./email.ts";
 import { namedLetter } from "./named.ts";
 import { countVisitorEmail } from "./sending/limits.ts";
@@ -38,7 +41,9 @@ import { forStaff } from "./texts/staff/index.ts";
 const readEmail = Schema.decodeUnknownSync(ShownEmail);
 
 /** An email about an email could fail for the same reason, and most of these are a wrong address. */
-const explainJob: ExplainJob = (_, payload) => {
+const explainJob: ExplainJob = (name, payload) => {
+  if (name === tidyJob._tag)
+    return { isQuiet: true, needs: "settings.edit", title: forStaff.said("job.tidy") };
   const { to, subject, staffPermission } = readEmail(payload);
   if (subject !== undefined)
     return {
@@ -101,6 +106,7 @@ type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site | Sta
 /** `emails` are those of all modules, for the page on which staff change their words. */
 export const emailModule = <Services>(
   emails: () => readonly ShownKind<Services>[],
+  canReadSource: CanReadSource<Services> = () => Effect.succeed(false),
 ): Module<Needed | Services> =>
   defineModule(email, {
     migrations,
@@ -108,12 +114,15 @@ export const emailModule = <Services>(
       send,
       send_named: send,
       history,
+      summary,
+      source: sourceFor(canReadSource),
       standing: () => standing,
       ...changing(emails),
       logo: () => readLogo,
       set_logo: setLogo,
     },
-    jobs: [doing(deliverJob, deliver)],
+    jobs: [doing(deliverJob, deliver), doing(tidyJob, tidy)],
+    schedules: (site) => [nightly(tidyJob, site)],
     things: { email: emailThing(emails), email_logo: logoThing },
     explainJob,
     explainMany: {

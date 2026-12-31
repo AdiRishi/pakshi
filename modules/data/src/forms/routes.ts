@@ -2,6 +2,7 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { inputsOf, labelOf, sentByVisitors } from "@repo/definition";
 import { write } from "@repo/definition/texts";
 import { formInputs } from "@repo/definition/wire";
+import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import {
   Call,
@@ -34,6 +35,7 @@ type Services =
   | CurrentAccount
   | Collections
   | Events
+  | Email
   | Jobs
   | Limits
   | Modules

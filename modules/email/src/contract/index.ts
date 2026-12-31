@@ -45,12 +45,22 @@ const draft = {
   texts: Schema.optionalKey(Texts),
 };
 
+const position = { queuedAt: Schema.Int, sequence: Schema.Int };
+const selection = {
+  /** A template revision. */
+  id: optional,
+  communication: optional,
+  /** Only refusals, failures and uncertain outcomes. */
+  problems: Schema.optionalKey(Schema.Boolean),
+};
+
 export const DeliveryRecord = Schema.Struct({
+  ...position,
+  communication: Schema.String,
   id: Schema.String,
   template: Schema.NullOr(Schema.String),
   language: Schema.NullOr(Schema.String),
   test: Schema.Boolean,
-  queuedAt: Schema.Int,
   updatedAt: Schema.Int,
   attempts: Schema.Int,
   trouble: Schema.NullOr(Schema.Literals(["sender", "reader", "service"])),
@@ -64,6 +74,11 @@ export const DeliveryRecord = Schema.Struct({
     "skipped",
     "uncertain",
   ]),
+});
+
+export const DeliveryCount = Schema.Struct({
+  state: DeliveryRecord.fields.state,
+  count: Schema.Int,
 });
 
 export const email = contract("email", {
@@ -101,9 +116,27 @@ export const email = contract("email", {
       thing: "sent_email",
     }),
     history: operation({
-      says: "The latest 100 deliveries, optionally for one template revision. Acceptance does not confirm receipt.",
-      input: { id: Schema.optionalKey(Schema.String) },
+      says: "Up to 100 deliveries, newest first. Acceptance does not confirm receipt.",
+      input: {
+        ...selection,
+        /** The last delivery on the preceding page. */
+        before: Schema.optionalKey(Schema.Struct(position)),
+      },
       output: Schema.Array(DeliveryRecord),
+      who: settings,
+      reads: true,
+    }),
+    summary: operation({
+      says: "The number of deliveries in each current state across all matching pages.",
+      input: selection,
+      output: Schema.Array(DeliveryCount),
+      who: settings,
+      reads: true,
+    }),
+    source: operation({
+      says: "The source record of a delivery, or null if it is unavailable to this reader.",
+      input: { delivery: Schema.String },
+      output: Schema.NullOr(Schema.Struct({ collection: Schema.String, id: Schema.String })),
       who: settings,
       reads: true,
     }),

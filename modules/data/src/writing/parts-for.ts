@@ -1,5 +1,6 @@
 import { access } from "@repo/access/contract";
 import { pointingOf } from "@repo/accounts";
+import { Email } from "@repo/email";
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { ask, Call, Database, forgetThings, rowsOf } from "@repo/module/runtime";
@@ -115,6 +116,7 @@ export const partsFor = Effect.fnUntraced(function* (
     if (!deletions.some(({ forever }) => forever)) return [];
     const { sql } = yield* Database;
     const files = yield* Files;
+    const email = yield* Email;
     const erased = eraseRecords(collections, followed.names);
     const idsOf = (name: string) => sql.unsafe<object>(`SELECT id FROM ${erasedOf(name)}`);
     const uses = yield* Effect.forEach(erased, ({ collection: { name } }) =>
@@ -128,6 +130,7 @@ export const partsFor = Effect.fnUntraced(function* (
     return [
       ...erased.flatMap(({ steps }) => steps.map(run)),
       ...uses.flat(),
+      ...erased.flatMap(({ collection: { name } }) => email.forgetSources(name, idsOf(name))),
       ...lines.flat(),
       ...erased.map(({ last }) => run(last)),
       { look: forgetHeld(erased.map(({ collection }) => collection.name)) },

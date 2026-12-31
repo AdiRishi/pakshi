@@ -20,6 +20,7 @@ import { currentBrand } from "../changing/brand.ts";
 import { readOwnTexts } from "../changing/texts.ts";
 import { remember } from "../delivery/history.ts";
 import { deliverJob } from "../delivery/jobs.ts";
+import { expiredClaim } from "../delivery/tidy.ts";
 import { Email, type NewEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -33,7 +34,10 @@ const notNow = new Refusal({
   says: forVisitors.said("notNow"),
 });
 
-type Sending = Pick<NewEmail, "once" | "secret" | "attachments" | "template" | "test">;
+type Sending = Pick<
+  NewEmail,
+  "once" | "secret" | "attachments" | "template" | "test" | "source"
+> & { readonly communication?: string };
 interface Name {
   readonly key: string;
   readonly forgetAt: number | null;
@@ -73,11 +77,14 @@ const make = Effect.gen(function* () {
   });
 
   /** Takes the name, unless an email has it already. */
-  const claim = Effect.fnUntraced(function* ({ key, forgetAt, destination = null }: Name) {
-    yield* sql`DELETE FROM email_once WHERE forget_at < ${yield* Clock.currentTimeMillis}`;
-    const taken =
-      yield* sql`INSERT INTO email_once (key, forget_at, destination) VALUES (${key}, ${forgetAt}, ${destination})
-      ON CONFLICT DO NOTHING RETURNING key`;
+  const claim = Effect.fnUntraced(function* (
+    { key, forgetAt, destination = null }: Name,
+    communication: string,
+  ) {
+    const taken = yield* sql`INSERT INTO email_once (key, communication, forget_at, destination)
+      VALUES (${key}, ${communication}, ${forgetAt}, ${destination})
+      ON CONFLICT (key) DO UPDATE SET communication = excluded.communication, forget_at = excluded.forget_at
+      WHERE ${expiredClaim(sql, yield* Clock.currentTimeMillis)} RETURNING key`;
     if (taken.length) return true;
     if (destination !== null) {
       const changed =
@@ -117,20 +124,24 @@ const make = Effect.gen(function* () {
       }));
       const saved = yield* transaction(
         Effect.gen(function* () {
-          if (name && !(yield* claim(name))) return [];
+          const communication = sending.communication ?? crypto.randomUUID();
+          if (name && !(yield* claim(name, communication))) return [];
           const queued = yield* Clock.currentTimeMillis;
           const snapshot = JSON.stringify(yield* brand);
-          yield* sql`DELETE FROM email_deliveries WHERE queued_at < ${queued - remember}
-            AND NOT EXISTS (SELECT 1 FROM pakshi_jobs WHERE id = email_deliveries.job)`;
+          const record = (yield* Call).pressedBy?.record;
+          const source = sending.source ?? (record && { ...record, field: null });
           const saved = [];
           for (const one of deliveries) {
             const job = secret
               ? yield* jobs.saveSecret(deliverJob, one, { to: one.to })
               : jobId(deliverJob, one.id);
             if (!secret) yield* yield* jobs.save(deliverJob, one, { key: one.id });
-            yield* sql`INSERT INTO email_deliveries (id, job, template, language, test, queued_at, brand)
-              VALUES (${one.id}, ${job}, ${sending.template ?? null}, ${one.language},
+            yield* sql`INSERT INTO email_deliveries (id, communication, job, template, language, test, queued_at, brand)
+              VALUES (${one.id}, ${communication}, ${job}, ${sending.template ?? null}, ${one.language},
                 ${Number(sending.test ?? false)}, ${queued}, ${snapshot})`;
+            if (source)
+              yield* sql`INSERT INTO email_sources (delivery, collection, record, field)
+                VALUES (${one.id}, ${source.collection}, ${source.id}, ${source.field})`;
             saved.push(job);
           }
           return saved;
@@ -147,6 +158,9 @@ const make = Effect.gen(function* () {
   );
 
   return Email.of({
+    forgetSources: (collection, ids) => [
+      sql<object>`DELETE FROM email_sources WHERE collection = ${collection} AND record IN (${ids})`,
+    ],
     send: Effect.fn("Email.send")(function* (email) {
       yield* checkSite;
       const { to } = email;
