@@ -3,3 +3,12 @@ export { hostedUsage, type UsagePeriod } from "./usage/period.ts";
 export { readUsage, UsageRangeInvalid } from "./usage/read.ts";
 export { usageModule } from "./usage/tables.ts";
 export { recordUsage, refreshFailed } from "./usage/write.ts";
+export { estimateUsage, recordPrice, type ListPrice } from "./usage/prices.ts";
+export {
+  readProvider,
+  recordProvider,
+  type ProviderCharge,
+  type ProviderKey,
+  type ProviderObservation,
+} from "./usage/provider.ts";
+export { allocateCharge } from "./usage/allocation.ts";

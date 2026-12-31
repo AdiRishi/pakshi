@@ -8,6 +8,7 @@ import { rowsOf } from "../database/rows.ts";
 import { measurements, type Meter, type Reading } from "./catalog.ts";
 import { midnightAfter, sourceOf, type UsagePeriod } from "./period.ts";
 import { lastRestore, storedReading } from "./tables.ts";
+import { nonnegative } from "./values.ts";
 
 const previous = rowsOf(Schema.Struct(storedReading));
 
@@ -22,14 +23,12 @@ function match(
       AND preview = ${source.preview} AND producer = ${source.producer} AND meter = ${meter} AND since = ${since}`;
 }
 
-const quantity = Schema.is(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)));
-
 function values(reading: Reading, period: UsagePeriod) {
   const { meter, version, observedAt, coverage } = reading;
   if (
     !Object.hasOwn(measurements, meter) ||
-    !quantity(version) ||
-    !quantity(observedAt) ||
+    !nonnegative(version) ||
+    !nonnegative(observedAt) ||
     observedAt < period.until ||
     period.until > midnightAfter(period.since)
   )
@@ -43,14 +42,14 @@ function values(reading: Reading, period: UsagePeriod) {
     partial: Number(coverage === "partial"),
   };
   if ("total" in reading)
-    return definition.aggregation === "total" && quantity(reading.total)
+    return definition.aggregation === "total" && nonnegative(reading.total)
       ? { ...base, quantity: reading.total, peak: null, byte_ms: null }
       : null;
   const { current, peak, byteMilliseconds } = reading;
   if (
     definition.aggregation !== "gauge" ||
-    !quantity(current) ||
-    !quantity(peak) ||
+    !nonnegative(current) ||
+    !nonnegative(peak) ||
     current > peak ||
     (byteMilliseconds !== null &&
       (coverage !== "complete" ||
@@ -87,7 +86,7 @@ export const recordUsage = Effect.fn("recordUsage")(function* (
       restore &&
       since < restore.restored_at &&
       (reconciled?.restoreId !== restore.id ||
-        !quantity(reconciled.lastVersion) ||
+        !nonnegative(reconciled.lastVersion) ||
         next.version <= reconciled.lastVersion ||
         next.observed_at < restore.restored_at)
     )
@@ -108,7 +107,7 @@ export const refreshFailed = Effect.fn("refreshFailed")(function* (
   at: number,
 ) {
   const source = sourceOf(period);
-  if (!source || period.until > midnightAfter(period.since) || !quantity(at)) return;
+  if (!source || period.until > midnightAfter(period.since) || !nonnegative(at)) return;
   const { sql } = yield* Database;
   yield* sql`UPDATE pakshi_usage SET failed_at = ${at}
     WHERE ${match(sql, source, meter, period.since)}

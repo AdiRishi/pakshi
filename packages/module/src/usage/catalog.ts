@@ -62,7 +62,7 @@ export const measurements = {
   },
 } as const satisfies Record<string, Measurement>;
 
-type Catalog = typeof measurements;
+export type Catalog = typeof measurements;
 export type Meter = keyof Catalog;
 
 export type Reading = {

@@ -1,33 +1,20 @@
-import { siteObjectName } from "@repo/definition/hosting";
 import { migrate } from "@repo/module/host";
-import { Database } from "@repo/module/runtime";
 import {
+  estimateUsage,
   hostedUsage,
   readUsage,
+  recordPrice,
   recordUsage,
   refreshFailed,
   usageModule,
   type UsagePeriod,
 } from "@repo/module/usage";
-import { runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
 import { openSite, siteOf } from "../support/studio.ts";
+import { host, installation, restart, run, site } from "../support/usage.ts";
 import { backupInfo } from "./deployer.ts";
-
-const site = () => env.OBJECT.getByName(siteObjectName);
-const installation = () => env.OBJECT.getByName("installation");
-const restart = (object: ReturnType<typeof site>) =>
-  expect(runInDurableObject(object, (_, state) => state.abort("Restart"))).rejects.toThrow(
-    "Restart",
-  );
-const run = <A, E>(work: Effect.Effect<A, E, Database>, object = site()) =>
-  runInDurableObject(object, (_, { storage }) =>
-    Effect.runPromise(Effect.provide(work, Database.layer(storage))),
-  );
 
 const midnight = Date.UTC(2026, 11, 26);
 const day = 86_400_000;
@@ -195,7 +182,6 @@ it("leaves a restore gap until a fresh local reading supersedes the last accepte
 });
 
 it("keeps late usage with its original owner and keeps retired previews apart from live work", async () => {
-  const host = <A, E>(work: Effect.Effect<A, E, Database>) => run(work, installation());
   await host(migrate([usageModule], null));
   const scope = {
     installation: "public",
@@ -232,4 +218,91 @@ it("keeps late usage with its original owner and keeps retired previews apart fr
   expect(await report(preview)).toMatchObject({ total: 12 });
   const other = hostedUsage({ ...initial, installation: "other" }, retired);
   expect(await report(other)).toMatchObject({ total: null, coverage: "unavailable" });
+});
+
+const price = {
+  meter: "search.remote",
+  unit: "requests",
+  currency: "USD",
+  effectiveAt: midnight,
+  version: "winter",
+  perUnit: "0.00075",
+} as const;
+
+it("prices each day's corrected usage at the rate in effect that day", async () => {
+  await openSite(siteOf({}));
+  await run(recordUsage(first, search(3)));
+  await run(recordUsage(second, search(7, 1, second.until)));
+  expect(await run(recordPrice(price))).toBe("saved");
+  const later = { ...price, effectiveAt: tomorrow, version: "spring", perUnit: "0.001" };
+  expect(await run(recordPrice(later))).toBe("saved");
+  await restart(site());
+  expect(await run(recordPrice(price))).toBe("replay");
+  expect(await run(recordPrice({ ...price, perUnit: "0.99" }))).toBe("conflict");
+  expect(await run(recordPrice({ ...later, version: "other" }))).toBe("conflict");
+  await run(recordUsage(second, search(2, 2, second.until + 1)));
+  expect(await run(estimateUsage("search.remote", [both], "USD"))).toMatchObject({
+    usage: { total: 5, coverage: "complete" },
+    estimate: {
+      kind: "listPriceBeforeAllowances",
+      amount: "0.00425",
+      currency: "USD",
+      unit: "requests",
+      lines: [
+        { effectiveAt: midnight, version: "winter", perUnit: "0.00075", quantity: 3n },
+        { effectiveAt: tomorrow, version: "spring", perUnit: "0.001", quantity: 2n },
+      ],
+    },
+  });
+});
+
+it("keeps unknown usage and unpriced quantities distinct from zero", async () => {
+  await openSite(siteOf({}));
+  const estimate = () => run(estimateUsage("search.remote", [first], "USD"));
+  await run(recordPrice(price));
+  expect(await estimate()).toMatchObject({ usage: { coverage: "unavailable" }, estimate: null });
+  await run(recordUsage(first, search(0)));
+  expect(await estimate()).toMatchObject({ estimate: { amount: "0" } });
+  await run(recordUsage(first, search(5, 2)));
+  expect(await run(estimateUsage("search.remote", [first], "AUD"))).toMatchObject({
+    usage: { total: 5 },
+    estimate: null,
+  });
+  await run(refreshFailed(first, "search.remote", tomorrow + 5));
+  expect(await estimate()).toMatchObject({
+    usage: { observedAt: tomorrow },
+    estimate: { coverage: "stale", amount: "0.00375" },
+  });
+  await run(recordPrice({ ...price, version: "midday", effectiveAt: noon, perUnit: "0.01" }));
+  expect(await estimate()).toMatchObject({ usage: { total: 5 }, estimate: null });
+});
+
+it("prices only the covered storage integral, even beyond safe integer precision", async () => {
+  await openSite(siteOf({}));
+  const inventory = { ...first, producer: "inventory" } as const;
+  const sample = {
+    meter: "files.stored",
+    unit: "bytes",
+    current: 100_000_000,
+    peak: 200_000_000,
+    version: 1,
+    observedAt: tomorrow,
+    coverage: "complete",
+    byteMilliseconds: null,
+  } as const;
+  const estimate = () => run(estimateUsage("files.stored", [inventory], "USD"));
+  await run(
+    recordPrice({
+      ...price,
+      meter: "files.stored",
+      unit: "byteMilliseconds",
+      perUnit: "0.000000000000001",
+    }),
+  );
+  await run(recordUsage(inventory, sample));
+  expect((await estimate()).estimate).toBeNull();
+  await run(
+    recordUsage(inventory, { ...sample, version: 2, byteMilliseconds: 9_007_199_254_740_993n }),
+  );
+  expect((await estimate()).estimate).toMatchObject({ amount: "9.007199254740993" });
 });
