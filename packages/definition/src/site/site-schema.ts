@@ -227,6 +227,15 @@ const EmailMessage = structOf<SiteEmailMessage>()({
   when: Name,
   revision: Schema.Int.check(Schema.isGreaterThan(0)),
   example: EmailValues,
+  layout: optional(
+    Schema.Array(
+      Schema.Union([
+        Schema.Literals(["heading", "opening", "note"]),
+        Schema.Struct({ facts: Schema.NonEmptyArray(Name) }),
+        Schema.Struct({ table: Names, total: Name }),
+      ]),
+    ),
+  ),
   editable: Schema.Array(Schema.Literals(["subject", "heading", "opening", "note"])),
   defaults: Schema.Record(
     Name,

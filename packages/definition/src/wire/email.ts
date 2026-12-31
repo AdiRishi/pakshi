@@ -95,12 +95,12 @@ export interface EmailDefaults {
   readonly heading: string;
   readonly opening: string;
   readonly note?: string;
-  /** Values that always appear below the editable words, each with its label in this language. */
+  /** Values that appear even if staff change the wording, each with its label in this language. */
   readonly facts: Readonly<Record<string, string>>;
 }
 
 /** A message in email.messages. Its name stays the same across revisions. */
-export interface SiteEmailMessage {
+export interface SiteEmailMessage<Fact extends string = string> {
   readonly title: string;
   /** What triggers this email, for staff. */
   readonly when: string;
@@ -109,6 +109,14 @@ export interface SiteEmailMessage {
   /** A fictional example for preview. Each value declares a required string or number. */
   readonly example: Readonly<Record<string, string | number>>;
   readonly editable: readonly Exclude<keyof EmailDefaults, "facts">[];
+  /** Place each sentence and fact once. Without a layout, the facts follow the wording. */
+  readonly layout?: readonly (
+    | "heading"
+    | "opening"
+    | "note"
+    | { readonly facts: readonly [Fact, ...Fact[]] }
+    | { readonly table: readonly Fact[]; readonly total: Fact }
+  )[];
   /** By language. Write {name} for a value in the example. Include the site's first language. */
   readonly defaults: Readonly<Record<string, EmailDefaults>>;
 }

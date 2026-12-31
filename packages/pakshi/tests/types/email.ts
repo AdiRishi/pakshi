@@ -73,3 +73,37 @@ defineSite({
   data: { bookings: form({ fields, reply: "missing" }) },
   email: { from, messages: { confirmation } },
 });
+
+const receipt = {
+  ...confirmation,
+  example: { ...confirmation.example, amount: "AUD 120" },
+  defaults: { en: { ...en, facts: { seats: "Seats", amount: "Paid" } } },
+  layout: ["heading", { table: ["seats"], total: "amount" }, "opening"],
+} as const;
+const classes = defineSite({ ...school, email: { from, messages: { receipt } } });
+await classes.system.email.send({
+  ...request,
+  message: "receipt",
+  values: { ...values, amount: "AUD 60" },
+});
+// @ts-expect-error The protected total is required on every receipt.
+await classes.system.email.send({ ...request, message: "receipt" });
+
+const typo = {
+  ...receipt,
+  layout: ["heading", "opening", { table: ["seats"], total: "ammount" }],
+} as const;
+// @ts-expect-error The total must name a translated fact.
+defineSite({ ...school, email: { from, messages: { typo } } });
+const greeting = {
+  ...confirmation,
+  layout: ["heading", "opening", { facts: ["student", "seats"] }],
+} as const;
+// @ts-expect-error A substitution without a fact label cannot appear as a row.
+defineSite({ ...school, email: { from, messages: { greeting } } });
+defineSite({
+  ...school,
+  // @ts-expect-error A visitor cannot supply a trusted total.
+  data: { bookings: form({ fields: { ...fields, amount: field.text() }, reply: "receipt" }) },
+  email: { from, messages: { receipt } },
+});

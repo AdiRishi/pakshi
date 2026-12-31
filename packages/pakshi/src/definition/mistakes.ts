@@ -107,7 +107,7 @@ type Across<D, C, HasAccounts, L extends string, HasEmail, HasShop, Messages, Ex
       | (C extends { reply: infer Name extends string }
           ? Name extends Messages
             ? never
-            : `The reply "${Name}" needs a message with that name in email.messages.`
+            : `The reply "${Name}" needs a message with that name and no total in email.messages.`
           : never)
       | (C extends { notifies: true }
           ? HasEmail extends true
@@ -289,10 +289,20 @@ type Option<S, K, O, Written> = [K, O] extends ["accounts", "fields"]
 type UsedIn<Copy> = Copy extends EmailDefaults
   ? Places<Extract<Copy[keyof Copy], string>> | keyof Copy["facts"]
   : never;
+type ReplyNames<M> = {
+  [Name in keyof M]: M[Name] extends { layout: readonly (infer Part)[] }
+    ? Extract<Part, { table: unknown }> extends never
+      ? Name
+      : never
+    : Name;
+}[keyof M];
+
 type CheckedEmail<M> = M extends SiteEmailMessage
   ? Exclude<UsedIn<M["defaults"][keyof M["defaults"]]>, keyof M["example"]> extends infer Unknown
     ? [Unknown] extends [never]
-      ? M
+      ? M extends SiteEmailMessage<keyof M["defaults"][keyof M["defaults"]]["facts"] & string>
+        ? M
+        : Problem<"Use only facts declared in every translation of this email in its layout.">
       : Problem<`This email uses "${Unknown & string}". Declare it in example.`>
     : never
   : M;
@@ -328,7 +338,7 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
       LanguagesOf<S>,
       S extends { email: object } ? true : false,
       S extends { shop: object } ? true : false,
-      S extends { email: { messages: infer M } } ? keyof M : never
+      S extends { email: { messages: infer M } } ? ReplyNames<M> : never
     >
   : K extends "accounts" | "payments" | "shop" | "pages" | "email"
     ? Options<S, K>
