@@ -57,7 +57,7 @@ interface Beginning {
   readonly id: string;
   readonly staffId: string;
   readonly operation: string;
-  readonly input: Json;
+  readonly input: Schema.JsonObject;
   readonly selection: Selection;
   readonly chosen: Chosen;
   readonly many: Many;
@@ -78,7 +78,8 @@ const isOther = (before: number, now: number) =>
 export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
   const { id, staffId, operation, input, selection, chosen, many } = beginning;
   const { sql } = yield* Database;
-  const { from, where, order, addedAt, eligible } = chosen;
+  const { from, where, order, addedAt } = chosen;
+  const eligible = chosen.eligible?.(operation, input);
   const { version = "NULL", changedAt = "0" } = (many.reads && chosen.reads) || chosen;
   const found = sql.unsafe<object>(
     `SELECT ${chosen.id} AS id, ${rowKey(order)} AS key, ${version} AS version, ${addedAt} AS added_at,

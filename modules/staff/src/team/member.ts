@@ -75,6 +75,17 @@ const accessOf = Effect.fnUntraced(function* (id: string) {
   return { roles, assignments };
 }, transaction);
 
+const readRole = rowsOf(Schema.Struct({ role: Schema.String }));
+
+/** A workflow can outlive the session that started it. Only the original member can authorize it. */
+export const actionInitiator = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Database;
+  const [member] = yield* readRole(sql`SELECT role FROM staff_users WHERE id = ${id}`);
+  if (!member) return yield* staffRefusal("not_allowed", forStaff.said("member.gone"));
+  const { roles, assignments } = yield* accessOf(id);
+  return { id, assignments, permissions: yield* permissionsOfRole(roles, member.role) };
+}, transaction);
+
 /** Who is signed in with this browser, or `null`. It asks the database every time. */
 export const readMember = Effect.gen(function* () {
   const { ask, language } = yield* Browser;

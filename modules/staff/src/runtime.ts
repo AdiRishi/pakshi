@@ -9,7 +9,7 @@ export {
 export { signInDeveloper } from "./sign-in/developer.ts";
 export { previewStudio } from "./team/invitations.ts";
 export { advanceOwnership, inviteFirstOwner } from "./team/first-owner.ts";
-export { readStaff } from "./team/member.ts";
+export { actionInitiator, readStaff } from "./team/member.ts";
 export { removeAddresses } from "./team/remove-addresses.ts";
 export { staffAddressesServiceLayer } from "./team/staff-addresses.ts";
 export { refuseAssigned } from "./team/assignments.ts";

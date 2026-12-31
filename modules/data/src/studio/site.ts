@@ -21,6 +21,7 @@ import {
   Call,
   checkRights,
   mayDo,
+  mayWork,
   seesAmounts,
   Site,
   staffRefusal,
@@ -58,7 +59,9 @@ export const openStudio = Effect.fn("studio.open")(function* () {
   const all = yield* Collections.forStaff;
   const whole = yield* Collections.all;
   const theirs = [...all.values()].filter(
-    (collection) => isForStaff(collection) && has(permissionOn(collection.name, "read")),
+    (collection) =>
+      isForStaff(collection) &&
+      mayWork(staff, permissionOn(collection.name, "read"), collection.staffScope?.directory),
   );
 
   const currency = shopCurrency(payments);
@@ -216,7 +219,7 @@ export const openStudioPage = Effect.fn("studio.page")(function* ({ name }: { na
 function canDo(collection: Collection, has: (needs: Needs) => boolean) {
   const { name } = collection;
   const { create, change, delete: remove, changeQuestions } = allowed(collection);
-  const edits = has(permissionOn(name, "edit"));
+  const edits = !collection.staffScope && has(permissionOn(name, "edit"));
   return {
     create: create && edits,
     change: change && edits,

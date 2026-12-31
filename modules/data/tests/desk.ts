@@ -39,7 +39,23 @@ const definition = siteOf(
     handlers: {
       events: [{ event: "request.saved", name: "Notify" }],
       jobs: [],
-      actions: [],
+      actions: [
+        {
+          collection: "requests",
+          name: "approve",
+          label: "Approve",
+          needs: "requests.approve",
+          when: { approved: false },
+          input: {},
+        },
+        {
+          collection: "requests",
+          name: "confirm",
+          label: "Confirm",
+          needs: ["requests.approve", "appointments.read"],
+          input: {},
+        },
+      ],
       reports: [],
       workflows: [],
     },
@@ -69,6 +85,7 @@ export const first = Date.parse("2027-01-01T00:00:00Z");
 export async function openDesk(
   storage?: Parameters<typeof openSite>[1],
   duringCheck?: () => Promise<void>,
+  handle?: (request: Request) => Promise<Response>,
 ) {
   const desk = await openSite(
     duringCheck
@@ -78,7 +95,8 @@ export async function openDesk(
     [staffModule],
     {
       site: {
-        send: async () => {
+        send: async (request) => {
+          if (handle) return handle(request);
           await duringCheck?.();
           return Response.json({ ok: [null] });
         },
@@ -168,5 +186,5 @@ export async function openDesk(
     { target: "mel", role: "reader" },
   ]);
   const ana = await signInAs("ana");
-  return { desk, ask, signInAs, ana, assign, admin };
+  return { desk, ask, signInAs, ana, assign, admin, definition };
 }

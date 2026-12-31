@@ -1,4 +1,4 @@
-import { onlyLooks } from "@repo/data/runtime";
+import { actionCaller, onlyLooks } from "@repo/data/runtime";
 import { PressedBySchema } from "@repo/definition/schema";
 import {
   appUserHeader,
@@ -118,9 +118,8 @@ const isChangeInQuery = ({ call, actor, inQuery = false }: typeof SiteMessage.Ty
   inQuery && actor === "visitor" && !openInPreview.has(call);
 
 /**
- * The code of a button has the rights of the business. Only what asks for a code each time, such as
- * giving money back, also needs that whoever pressed may do it and has sent one. The dialog for a code
- * comes before the code of a button runs, so here it is too late for that.
+ * actionCaller checks the original member's access to the action. Operations such as a refund also
+ * require their own permission and a code. Studio must ask for the code before the button runs.
  */
 const refuseForStaff = Effect.fnUntraced(function* (operation: string, input: Json) {
   const { pressedBy } = yield* Call;
@@ -177,7 +176,10 @@ export const siteRoutes = HttpRouter.add(
             ? around(call, input, answer(call, input), { together: message.pressedBy.press })
             : answer(call, input),
         ),
-      ).pipe(Effect.catchTag("Refusal", answerRefusal)),
+      ).pipe(
+        Effect.provideServiceEffect(Call, actionCaller(call, reads.has(call))),
+        Effect.catchTag("Refusal", answerRefusal),
+      ),
     );
     return HttpServerResponse.jsonUnsafe(
       body,

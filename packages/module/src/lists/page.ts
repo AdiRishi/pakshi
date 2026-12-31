@@ -90,7 +90,7 @@ export interface HowMuch {
 }
 
 export interface PageAsked extends HowMuch {
-  readonly columns: string;
+  readonly columns: string | Condition;
   /** A list with a revision per row can compare snapshots without relying on the read time. */
   readonly selectionRevision?: string;
   /** The table, with a name for it if the rest uses one. */
@@ -123,7 +123,7 @@ export const inOrder = (order: readonly Order[]) =>
  * its rows with `checkRows`.
  */
 export const readPage = ({
-  columns,
+  columns: selected,
   selectionRevision,
   from,
   where,
@@ -139,6 +139,8 @@ export const readPage = ({
 }: PageAsked) =>
   Effect.gen(function* () {
     const { sql, batch } = yield* Database;
+    const { text: columns, values: bound } =
+      typeof selected === "string" ? { text: selected, values: [] } : selected;
     const query = yield* fingerprint(list);
     const whole: Part = { text: "1", values: [], order };
     const after =
@@ -151,7 +153,7 @@ export const readPage = ({
             ),
           );
     const parts = after
-      ? partsAfter(order, after, { scanOnce, filterBindings: where.values.length })
+      ? partsAfter(order, after, { scanOnce, filterBindings: bound.length + where.values.length })
       : [whole];
     const keys = order.map(({ value }, index) => `${value} AS key${index}`).join(", ");
     const reading = parts.map((part) => {
@@ -160,13 +162,13 @@ export const readPage = ({
       const ordered = `ORDER BY ${inOrder(part.order)}`;
       const some = `LIMIT ${limit + 1} OFFSET ${skip}`;
       const select = `SELECT ${columns}, ${keys} FROM ${from} WHERE ${wanted}`;
-      if (!skip) return sql.unsafe<object>(`${select} ${ordered} ${some}`, values);
+      if (!skip) return sql.unsafe<object>(`${select} ${ordered} ${some}`, [...bound, ...values]);
       // Anybody can ask for page 1,000,000, and SQLite would read each whole row before it.
       const last = order.at(-1)?.value ?? "NULL";
       return sql.unsafe<object>(
         `${select} AND ${last} IN (SELECT ${last} FROM ${from} WHERE ${wanted} ${ordered} ${some})
           ${ordered}`,
-        [...values, ...values],
+        [...bound, ...values, ...values],
       );
     });
     const identity = rowKey(order);

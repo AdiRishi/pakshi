@@ -24,10 +24,8 @@ export interface Visitor {
   readonly address: string | null;
 }
 
-export interface Staff extends StaffRights {
+export interface StaffAccess extends StaffRights {
   readonly id: string;
-  readonly name: string;
-  readonly email: string;
   /** One entry per role held in a directory. The target IDs stay in SQLite. */
   readonly assignments?: readonly {
     readonly directory: string;
@@ -36,6 +34,11 @@ export interface Staff extends StaffRights {
     readonly revision: string;
     readonly all: boolean;
   }[];
+}
+
+export interface Staff extends StaffAccess {
+  readonly name: string;
+  readonly email: string;
   /** The role in Studio, including the one an owner is looking at. Imports have none. */
   readonly role?: string;
   /** The one that they use Studio in. */
@@ -70,6 +73,8 @@ export class Call extends Context.Service<
     readonly staff: Staff | null;
     /** What the member of staff may do whose button runs the site's code that asks. */
     readonly pressedBy: PressedBy | null;
+    /** Resolved in this Runtime call. Never serialized with the press. */
+    readonly initiator?: StaffAccess;
     /**
      * Names the event or the job that this is a part of. It stays the same when that runs again
      * after a failure, so that nothing happens twice. `null` for a visitor and in Studio.

@@ -14,6 +14,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
+import { checkAction } from "../actions/resume.ts";
 import { checkRecord, rowOf } from "../checks/records.ts";
 import type { DataInput, Row } from "../contract/index.ts";
 import { emit } from "../emit.ts";
@@ -22,7 +23,7 @@ import { currenciesFor } from "../reading/currencies.ts";
 import { rightsTo } from "../reading/opened.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, readSaved, type SavedRow } from "../reading/rows.ts";
-import { staffSelection } from "../reading/scope.ts";
+import { seenIn, staffSelection } from "../reading/scope.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
@@ -73,6 +74,10 @@ export const write = Effect.fnUntraced(function* (
       message: `A batch can have ${mostAtOnce} changes, events and account checks, and this one has ${size}.`,
       fix: "Split it into several batches.",
     });
+  const { pressedBy, initiator } = yield* Call;
+  const record = pressedBy?.record;
+  if (record?.scope && changes.length !== 1)
+    return yield* staffRefusal("not_allowed", forStaff.said("onlySite"));
   const collections = yield* Collections.all;
   const ready = yield* Effect.forEach(changes, (change) =>
     Effect.flatMap(findCollection(change.collection), (collection) =>
@@ -112,6 +117,7 @@ export const write = Effect.fnUntraced(function* (
             message: "An account is no longer active or its verified address changed.",
           });
       }
+      if (record?.scope && initiator) yield* checkAction(record, initiator);
       yield* destinations;
       yield* carryOut([...parts, ...events.flat()]);
       yield* also;
@@ -127,7 +133,8 @@ export const write = Effect.fnUntraced(function* (
   const shown = new Map<SavedRow, Row>();
   for (const [collection, all] of Map.groupBy(rows, ([{ collection }]) => collection)) {
     const own = all.flatMap(([, found]) => found);
-    (yield* presentSaved(collection, own, withPrivate)).forEach(
+    const view = record?.scope ? yield* seenIn(collection, { language: null }) : collection;
+    (yield* presentSaved(view, own, withPrivate)).forEach(
       (row, at) => own[at] && shown.set(own[at], row),
     );
   }

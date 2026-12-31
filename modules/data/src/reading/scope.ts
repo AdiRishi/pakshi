@@ -1,7 +1,7 @@
 import { CurrentAccount } from "@repo/accounts";
-import { permissionOn } from "@repo/definition";
+import { type Permission, permissionOn } from "@repo/definition";
 import type { Scalar } from "@repo/fields";
-import { assignedRoles, Call, Refusal, seesAmounts, type Staff } from "@repo/module/runtime";
+import { assignedRoles, Call, Refusal, seesAmounts, type StaffAccess } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
@@ -30,12 +30,16 @@ export const isStaffWork = ({ staff, pressedBy, actor }: Call["Service"]) =>
 export function staffSelection(
   { name, staffScope }: Collection,
   row: string | { readonly target: string },
-  staff: Staff | null,
-  verb: "read" | "edit" = "read",
+  staff: StaffAccess | null,
+  needs: "read" | "edit" | readonly Permission[] = "read",
 ): Condition {
   if (!staffScope) return all;
   const { directory } = staffScope;
-  const roles = assignedRoles(staff, directory, permissionOn(name, verb));
+  const roles = assignedRoles(
+    staff,
+    directory,
+    typeof needs === "string" ? permissionOn(name, needs) : needs,
+  );
   const [first] = roles;
   if (!staff || !first) return none;
   const value = typeof row === "string" ? storedValue(staffScope, row) : "?";
@@ -112,7 +116,7 @@ export const readableTo = Effect.fnUntraced(function* (
   const { definition } = collection;
   const call = yield* Call;
   if (collection.staffScope && isStaffWork(call))
-    return staffSelection(collection, table, call.staff);
+    return staffSelection(collection, table, call.staff ?? call.initiator ?? null);
   // A private link bypasses visitor ownership, never a staff assignment.
   if (byLink || isContent(definition) || collection.latest || call.actor !== "visitor") return all;
   const people = readersOf(collection, table);
@@ -194,7 +198,8 @@ export const seenIn = Effect.fnUntraced(function* (
   const version = yield* versionOf(collection, isLatest);
   if (version.staffScope) {
     const call = yield* Call;
-    if (call.staff) return forStaffOf(version, seesAmounts(call));
+    const staff = call.staff ?? call.initiator;
+    if (staff) return forStaffOf(version, seesAmounts({ staff, release: call.release }));
   }
   if (!isContent(collection.definition)) return version;
   const { source: everyLanguage } = collection;

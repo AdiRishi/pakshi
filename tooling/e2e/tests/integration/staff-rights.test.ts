@@ -62,10 +62,12 @@ site.action("bookings", "cancel-later", {
   run: ({ record }) => giveBackLater.start({ bookingId: record.id }, { id: record.id }),
 });
 
+const beforeConfirmation = new Map<string, () => Promise<void>>();
 const confirmLater = site.workflow("confirm", {
   input: { bookingId: field.text() },
   run: ({ input, step }) =>
     step.do("confirm it", async () => {
+      await beforeConfirmation.get(input.bookingId)?.();
       await site.system.data.bookings.update(input.bookingId, { name: "Asha, confirmed" });
     }),
 });
@@ -334,4 +336,27 @@ it("checks the rehearsal grant again when a reviewer submits an open confirmatio
   expect(await open()).toMatchObject({ version, values: { approved: false }, actions: [] });
   await expect(studio.call("reports.run", report)).rejects.toMatchObject(denied);
   await expect(studio.call("tiles.run", tile)).rejects.toMatchObject(denied);
+});
+
+it("checks the original action permission when its workflow uses site.system", async () => {
+  const { bookingId: id } = await sellBooking();
+  const role = { id: "scheduler", label: "Scheduler" };
+  await owner.call("staff.save_role", { ...role, can: ["bookings.edit"] });
+  const scheduler = await openAs(role.id);
+  const booking = { collection: "bookings", id };
+  beforeConfirmation.set(id, async () => {
+    await owner.call("staff.save_role", { ...role, can: ["bookings.read"] });
+    beforeConfirmation.delete(id);
+  });
+  await scheduler.call("records.run_action", {
+    ...booking,
+    action: "confirm",
+    language: "en-GB",
+    input: {},
+  });
+  await local.advance("1 minutes");
+  expect((await scheduler.call("staff.me", {})).permissions).toEqual(["bookings.read"]);
+  expect((await owner.call("records.open", booking)).record.values).toMatchObject({
+    name: "Asha, seen",
+  });
 });

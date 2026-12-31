@@ -48,8 +48,9 @@ const readRecords = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { definition } = (yield* Call).release;
+  const columns = yield* recordColumns(collection, true);
   const rows = yield* readSaved(
-    sql`SELECT ${sql.literal(yield* recordColumns(collection, true))} FROM ${sql(collection.table)} e
+    sql`SELECT ${sql.unsafe(columns.text, columns.values)} FROM ${sql(collection.table)} e
       WHERE ${isOneOf(sql, "e.id", ids)} AND e.held_until IS NULL`,
   );
   const fields = fieldsOf(collection.definition);
