@@ -636,7 +636,10 @@ it("refuses a form reply that could expose private or staff answers or reach the
     revision: 1,
     editable: [],
     example: { notes: "Message", decision: "Yes", places: "two" },
-    defaults: { en: { subject: "Received", heading: "Thanks", opening: "Hello", facts: {} } },
+    optional: ["notes"],
+    defaults: {
+      en: { subject: "Received", heading: "Thanks", opening: "Hello", facts: { notes: "Notes" } },
+    },
   };
   const form = { made: "form", fields, reply: "received" } as const;
   const problems = checkDefinition(
@@ -856,6 +859,24 @@ it("refuses a form reply with a total even when all its answers are public", () 
 
 const action = { labels: { en: "View booking" }, exampleUrl: "https://school.example/sample" };
 const linked = { ...receipt, action, layout: [...receipt.layout, "button"] } as const;
+
+it("allows optional rows but refuses unknown facts, repeats and optional totals", () => {
+  const read = Schema.decodeUnknownSync(SiteDefinitionSchema, strictly);
+  const site = siteOf({}, receipts({ ...linked, optional: ["seats"] }));
+  expect(read(site)).toEqual(site);
+  expect(checkDefinition(site)).toEqual([]);
+  for (const optional of [["missing"], ["seats", "seats"], ["amount"]]) {
+    expect(checkDefinition(siteOf({}, receipts({ ...linked, optional })))).toEqual([
+      expect.stringContaining("optional"),
+    ]);
+  }
+});
+
+it("rejects wording that depends on an optional row", () => {
+  const defaults = { en: { ...receipt.defaults.en, opening: "Booked {seats} seats" } };
+  const site = siteOf({}, receipts({ ...receipt, defaults, optional: ["seats"] }));
+  expect(checkDefinition(site)).toEqual([expect.stringMatching(/opening.*\{seats\}/u)]);
+});
 
 it("accepts a protected button only once and only with an action", () => {
   const read = Schema.decodeUnknownSync(SiteDefinitionSchema, strictly);

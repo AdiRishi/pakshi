@@ -15,6 +15,16 @@ type Reachable<To> = [To] extends [NonNullable<To>]
 
 type ValueOf<Example> = Example extends number ? number : string;
 
+type Values<M extends SiteEmailMessage> = {
+  [Key in keyof M["example"]]: ValueOf<M["example"][Key]>;
+};
+
+type NamedValues<M extends SiteEmailMessage> = M extends {
+  optional: readonly (infer Key extends keyof M["example"])[];
+}
+  ? Omit<Values<M>, Key> & Partial<Pick<Values<M>, Key>>
+  : Values<M>;
+
 type Destination<M> = M extends { action: object }
   ? {
       /** The real HTTPS address for this button. Never use a link that grants access by itself. */
@@ -29,9 +39,7 @@ type Named<Messages extends Readonly<Record<string, SiteEmailMessage>>, Locale e
     once: string;
     /** Defaults to the page language, or the first site language in a handler. */
     language?: Locale;
-    values: {
-      [Key in keyof Messages[Name]["example"]]: ValueOf<Messages[Name]["example"][Key]>;
-    };
+    values: NamedValues<Messages[Name]>;
     replyTo?: string;
     unsubscribe?: string;
     subject?: never;

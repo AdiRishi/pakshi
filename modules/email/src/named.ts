@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { emailUrl } from "@repo/definition/check";
+import { emailLabels, emailUrl } from "@repo/definition/check";
 import { readerOf, type Reader } from "@repo/definition/texts";
 import type { SiteEmailMessage } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
@@ -16,7 +16,6 @@ function template(name: string, message: SiteEmailMessage, definition: SiteDefin
   const { title, when, editable, example, revision, defaults } = message;
   const first = definition.languages[0];
   const languages = definition.languages.filter((tag) => Object.hasOwn(defaults, tag));
-  const base = defaults[first]!;
   return {
     // Staff edits belong to one revision. A stale editor must not save into its replacement.
     id: `site.${name}@${revision}`,
@@ -26,7 +25,7 @@ function template(name: string, message: SiteEmailMessage, definition: SiteDefin
     languages,
     readerFor: (language) => readerOf(languages.includes(language) ? language : first, definition),
     canChange: editable,
-    labels: { ...Object.fromEntries(Object.keys(example).map((key) => [key, key])), ...base.facts },
+    labels: emailLabels(message, first),
     texts: {},
     message,
     example: () =>
@@ -108,18 +107,19 @@ export const namedLetter = Effect.fnUntraced(function* ({
   const { definition } = (yield* Call).release;
   if (!definition.languages.includes(language))
     return yield* invalid("language", "Choose a language of this site.");
-  const { example, action } = kind.message;
+  const { example, optional, action } = kind.message;
   if (!action && actionUrl !== undefined)
     return yield* invalid("actionUrl", "This message has no button.");
   const url = actionUrl === undefined ? undefined : emailUrl(actionUrl);
   if (action && !url)
     return yield* invalid("actionUrl", "Use a whole HTTPS address without a username or password.");
   for (const [key, sample] of Object.entries(example)) {
+    if (optional?.includes(key) && !Object.hasOwn(values, key)) continue;
     const value = values[key];
     if (typeof value !== typeof sample || (typeof value === "string" && !value.trim()))
       return yield* invalid(`values.${key}`, `Provide a ${typeof sample} for ${key}.`);
   }
-  if (Object.keys(values).length !== Object.keys(example).length)
+  if (Object.keys(values).some((key) => !Object.hasOwn(example, key)))
     return yield* invalid("values", "Only include values declared in the message example.");
   const reader = kind.readerFor(language);
   const own = yield* readOwnTexts(kind, reader.tag);

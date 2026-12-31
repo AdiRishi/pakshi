@@ -26,16 +26,16 @@ function messageParts(
 ): readonly EmailPart[] {
   const { facts } = defaults[reader.tag]!;
   const row = (key: string): EmailRow => [facts[key]!, fillIn(`{${key}}`, values, reader)];
+  const rows = (keys: readonly string[]) =>
+    keys.filter((key) => Object.hasOwn(values, key) && values[key] !== "").map(row);
   const order = layout ?? (["heading", "opening", "note", { facts: Object.keys(facts) }] as const);
   return order.flatMap((part): readonly EmailPart[] => {
     if (typeof part === "string") return words[part];
     if ("facts" in part) {
-      const rows = part.facts
-        .filter((key) => Object.hasOwn(values, key) && values[key] !== "")
-        .map(row);
-      return rows.length ? [{ facts: rows }] : [];
+      const present = rows(part.facts);
+      return present.length ? [{ facts: present }] : [];
     }
-    return [{ table: part.table.map(row), total: row(part.total) }];
+    return [{ table: rows(part.table), total: row(part.total) }];
   });
 }
 

@@ -286,9 +286,8 @@ type Option<S, K, O, Written> = [K, O] extends ["accounts", "fields"]
           ? { readonly [Name in keyof Written]: CheckedEmail<Written[Name]> }
           : Written;
 
-type UsedIn<Copy> = Copy extends EmailDefaults
-  ? Places<Extract<Copy[keyof Copy], string>> | keyof Copy["facts"]
-  : never;
+type Tokens<Copy> = Copy extends EmailDefaults ? Places<Extract<Copy[keyof Copy], string>> : never;
+type UsedIn<Copy> = Copy extends EmailDefaults ? Tokens<Copy> | keyof Copy["facts"] : never;
 type ReplyNames<M> = {
   [Name in keyof M]: M[Name] extends { action: object }
     ? never
@@ -328,12 +327,30 @@ type CheckedAction<M extends SiteEmailMessage> = M extends { action: { labels: i
     ? M
     : Problem<'Declare an action for the "button" in this layout.'>;
 
+type Repeated<Keys> = Keys extends readonly [infer Key, ...infer Rest]
+  ? Key extends Rest[number]
+    ? Key
+    : Repeated<Rest>
+  : never;
+
+type RequiredIn<M extends SiteEmailMessage> =
+  | Extract<NonNullable<M["layout"]>[number], { total: string }>["total"]
+  | Tokens<M["defaults"][keyof M["defaults"]]>;
+
+type CheckedRows<M extends SiteEmailMessage> = M extends { optional: readonly string[] }
+  ? [Repeated<M["optional"]>] extends [never]
+    ? Extract<M["optional"][number], RequiredIn<M>> extends never
+      ? CheckedAction<M>
+      : Problem<"Totals and placeholders need required values.">
+    : Problem<"List each optional fact once.">
+  : CheckedAction<M>;
+
 type CheckedEmail<M> = M extends SiteEmailMessage
   ? Exclude<UsedIn<M["defaults"][keyof M["defaults"]]>, keyof M["example"]> extends infer Unknown
     ? [Unknown] extends [never]
       ? M extends SiteEmailMessage<keyof M["defaults"][keyof M["defaults"]]["facts"] & string>
-        ? CheckedAction<M>
-        : Problem<"Use only facts declared in every translation of this email in its layout.">
+        ? CheckedRows<M>
+        : Problem<"Use only facts declared in every translation in layout and optional.">
       : Problem<`This email uses "${Unknown & string}". Declare it in example.`>
     : never
   : M;

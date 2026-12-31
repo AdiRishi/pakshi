@@ -22,18 +22,19 @@ export const site = defineSite({
         when: "Reception confirms an appointment.",
         revision: 1,
         editable: ["opening"],
-        example: { time: "14 May at 10 am" },
+        example: { time: "14 May at 10 am", room: "Suite 3" },
+        optional: ["room"],
         action: {
           labels: { "en-GB": "View booking" },
           exampleUrl: "https://portal.harbour.example/bookings/sample",
         },
-        layout: ["heading", "opening", { facts: ["time"] }, "button"],
+        layout: ["heading", "opening", { facts: ["time", "room"] }, "button"],
         defaults: {
           "en-GB": {
             subject: "Booking confirmed",
             heading: "Your appointment",
             opening: "Please arrive ten minutes early.",
-            facts: { time: "When" },
+            facts: { time: "When", room: "Room" },
           },
         },
       },
@@ -141,16 +142,20 @@ When reception confirms a booking, call this function with the saved booking det
 ```ts title="src/confirm.ts"
 import { site } from "./site";
 
-export function confirmBooking(id: string, to: string, time: string) {
+export function confirmBooking(id: string, to: string, time: string, room?: string) {
   return site.system.email.send({
     to,
     message: "booking.confirmed",
     once: "confirmed:" + id,
-    values: { time },
+    values: room === undefined ? { time } : { time, room },
     actionUrl: `https://portal.harbour.example/bookings/${encodeURIComponent(id)}`,
   });
 }
 ```
+
+For a phone appointment, omit `room`. Pakshi leaves out the whole row in HTML and plain text. Studio still shows the example room in previews. If you supply a room, use a nonblank string.
+
+List each optional row once in `optional`. Give it an example and a label in every translation. You can use optional rows in `facts` and `table`. Totals and placeholders such as `{time}` always need required values.
 
 Declare `action` and place `"button"` once in `layout`. Give each message translation a nonempty, plain label without placeholders. Staff can change the greeting while the button and appointment time stay in place. Automatic form replies cannot use a message with an action.
 

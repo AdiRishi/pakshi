@@ -372,11 +372,66 @@ it("falls back only where a release removed a token in published copy", async ()
   });
 });
 
-it("keeps the French greeting in its slot and the queued receipt in its original order", async () => {
+it("retires staff placeholders when a row becomes optional", async () => {
+  const site = await openSite();
+  await site.publishMessages(messages);
+  const id = await confirmationId(site);
+  const subject = { from: null, to: "Reserved {seats} seats" };
+  const opening = { from: null, to: "Welcome {student}" };
+  await site.asStaff("email.change", { id, texts: { en: { subject, opening } } }, asEditor);
+  await site.publishMessages({ "booking.confirmed": { ...confirmation, optional: ["seats"] } });
+  expect(await site.asStaff("email.open", { id }, asEditor)).toMatchObject({
+    values: [{ name: "student" }],
+    languages: [{ outdated: ["subject"] }, { outdated: [] }],
+  });
+  expect(
+    await site.ask("email.change", { id, texts: { en: { subject } } }, asEditor),
+  ).toMatchObject({
+    refused: { code: "invalid" },
+  });
+  await site.ask("email.send_named", { ...booking, language: "en", values: { student: "Ada" } });
+  expect(await site.emails()).toMatchObject([
+    { subject: "You're booked", text: expect.stringContaining("Welcome Ada") },
+  ]);
+});
+
+it("omits absent table rows but still requires the total and validates supplied details", async () => {
+  const site = await openSite();
+  await site.publishMessages({
+    "booking.confirmed": {
+      ...confirmation,
+      example: { ...confirmation.example, room: "A" },
+      optional: ["room"],
+      defaults: {
+        en: { ...confirmation.defaults.en, facts: { room: "Room", seats: "Total seats" } },
+      },
+      layout: ["heading", "opening", { table: ["room"], total: "seats" }],
+    },
+  });
+  for (const values of [
+    { student: "Ada" },
+    { seats: 1 },
+    { ...booking.values, hall: "A" },
+    { ...booking.values, room: " " },
+    { ...booking.values, room: 2 },
+  ]) {
+    expect(await site.ask("email.send_named", { ...booking, values })).toMatchObject({
+      refused: { code: "invalid" },
+    });
+  }
+  await site.ask("email.send_named", booking);
+  const [letter] = await site.emails();
+  expect(letter?.text).toContain("Hi Ada\n\nTotal seats: 1");
+  expect(letter?.html).toContain("Total seats");
+  expect(letter?.html).not.toMatch(/Room|\{room\}/u);
+});
+
+it("keeps the French greeting and receipt order with or without a room", async () => {
   const site = await openSite();
   const receipt = {
     ...confirmation,
     action: linked.action,
+    optional: ["room"],
     example: { ...confirmation.example, amount: "120 EUR", room: "A" },
     layout: [
       "heading",
@@ -416,8 +471,10 @@ it("keeps the French greeting in its slot and the queued receipt in its original
   );
   expect(preview.html).toContain('href="https://school.example/bookings/sample"');
   await site.asStaff("email.send_to_myself", draft, asEditor);
-  const values = { student: "<Ada>", seats: 1, room: "B", amount: "60 EUR" };
-  await site.ask("email.send_named", { ...booking, values, actionUrl });
+  const values = { student: "<Ada>", seats: 1, amount: "60 EUR" };
+  expect(await site.ask("email.send_named", { ...booking, values, actionUrl })).toEqual({
+    ok: null,
+  });
   await site.publishMessages({
     "booking.confirmed": {
       ...receipt,
@@ -433,19 +490,22 @@ it("keeps the French greeting in its slot and the queued receipt in its original
   });
   await site.ask("email.send_named", {
     ...booking,
-    values,
+    values: { ...values, room: "B" },
     once: "booking-18",
     actionUrl: "https://school.example/bookings/18",
   });
   const inbox = await site.emails();
+  expect(inbox[1]?.html).not.toMatch(/Salle|\{room\}/u);
   expect(JSON.stringify(inbox.slice(1))).not.toContain(linked.action.exampleUrl);
   expect(inbox).toMatchObject([
     { to: asEditor.staff.email, text: preview.text, html: preview.html },
     {
       text: expect.stringContaining(
-        "Places: 1\nMontant payé: 60 EUR\n\nBienvenue <Ada>\n\nVoir la réservation\nhttps://school.example/bookings/17\n\nSalle\nB",
+        "Places: 1\nMontant payé: 60 EUR\n\nBienvenue <Ada>\n\nVoir la réservation\nhttps://school.example/bookings/17\n\nApportez un tablier.",
       ),
-      html: expect.stringMatching(/60 EUR.*Bienvenue &lt;Ada&gt;.*Voir la réservation.*Salle/su),
+      html: expect.stringMatching(
+        /60 EUR.*Bienvenue &lt;Ada&gt;.*Voir la réservation.*Apportez un tablier/su,
+      ),
     },
     {
       text: expect.stringContaining(

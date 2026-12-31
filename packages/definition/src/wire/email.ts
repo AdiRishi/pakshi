@@ -106,8 +106,10 @@ export interface SiteEmailMessage<Fact extends string = string> {
   readonly when: string;
   /** Increase this when earlier staff edits should no longer apply. */
   readonly revision: number;
-  /** A fictional example for preview. Each value declares a required string or number. */
+  /** A fictional example for preview. Each value declares a string or number, required by default. */
   readonly example: Readonly<Record<string, string | number>>;
+  /** Omit these rows when their values are absent. Totals and placeholders always need values. */
+  readonly optional?: readonly Fact[];
   readonly editable: readonly Exclude<keyof EmailDefaults, "facts">[];
   /** A fixed button label per translation. Only previews and tests use the fictional address. */
   readonly action?: {
@@ -123,6 +125,6 @@ export interface SiteEmailMessage<Fact extends string = string> {
     | { readonly facts: readonly [Fact, ...Fact[]] }
     | { readonly table: readonly Fact[]; readonly total: Fact }
   )[];
-  /** By language. Write {name} for a value in the example. Include the site's first language. */
+  /** By language. Write {name} for a required value in the example. Include the site's first language. */
   readonly defaults: Readonly<Record<string, EmailDefaults>>;
 }

@@ -34,7 +34,7 @@ await email.send({ ...request, language: "fr", to: { staff: "people.read" } });
 await email.send({ ...request, message: "receipt" });
 // @ts-expect-error A retry needs a stable key.
 await email.send({ message: "confirmation", to, values });
-// @ts-expect-error Every fact needs a value.
+// @ts-expect-error The confirmation requires a seat count.
 await email.send({ ...request, values: { student: "Sam" } });
 // @ts-expect-error The example declares seats as a number.
 await email.send({ ...request, values: { student: "Sam", seats: "three" } });
@@ -149,3 +149,35 @@ defineSite({ ...school, email: { from, messages: { placeholder } } });
 const blank = { ...linked, action: { ...linked.action, labels: { en: "   " } } } as const;
 // @ts-expect-error A blank label would hide the button.
 defineSite({ ...school, email: { from, messages: { blank } } });
+
+const flexible = { ...receipt, optional: ["seats"] } as const;
+const events = defineSite({ ...school, email: { from, messages: { flexible } } });
+const paid = {
+  ...request,
+  message: "flexible",
+  values: { student: "Sam", amount: "AUD 60" },
+} as const;
+await events.system.email.send(paid);
+await events.system.email.send({ ...paid, values: { ...paid.values, seats: 2 } });
+// @ts-expect-error Optional seats still have to be a number.
+await events.system.email.send({ ...paid, values: { ...paid.values, seats: "two" } });
+// @ts-expect-error Omitting the seats does not make the total optional.
+await events.system.email.send({ ...paid, values: { student: "Sam" } });
+
+const total = { ...receipt, optional: ["amount"] } as const;
+// @ts-expect-error A total must always be present.
+defineSite({ ...school, email: { from, messages: { total } } });
+const duplicate = { ...receipt, optional: ["seats", "seats"] } as const;
+// @ts-expect-error List each optional row once.
+defineSite({ ...school, email: { from, messages: { duplicate } } });
+const unlabelled = { ...receipt, optional: ["student"] } as const;
+// @ts-expect-error A value without a row is never optional.
+defineSite({ ...school, email: { from, messages: { unlabelled } } });
+const simple = { ...confirmation, optional: ["seats"] } as const;
+defineSite({ ...school, email: { from, messages: { simple } } });
+const prose = {
+  ...simple,
+  defaults: { en, fr: { ...en, subject: "{seats} places" } },
+} as const;
+// @ts-expect-error A translation cannot depend on an optional row.
+defineSite({ ...school, email: { from, messages: { prose } } });
