@@ -16,8 +16,9 @@ import { UserPlus } from "lucide-react";
 import { useState } from "react";
 
 import { api } from "../../api.ts";
+import { emailStandingQuery } from "../../emails/data.ts";
 import { useWords } from "../../i18n/words.ts";
-import { useMe } from "../../shell/me.ts";
+import { useHasSecondStep, useMe } from "../../shell/me.ts";
 import { useBackToSettings } from "../back.tsx";
 import { words as settingsWords } from "../words.ts";
 import { words as assignmentWords } from "./assignments/words.ts";
@@ -52,6 +53,9 @@ export function TeamPage() {
   const back = useBackToSettings();
   const me = useMe();
   const query = useQuery(teamQuery);
+  const canVerify = useHasSecondStep() && !me.isLooking;
+  const email = useQuery({ ...emailStandingQuery, enabled: canVerify });
+  const canMakeLink = canVerify && email.isSuccess && email.data.from === null;
   const { data: access } = useQuery({ ...accessQuery(me.id), enabled: !me.isLooking });
   const refresh = useRefreshTeam();
   const [view, setView] = useState(() => openView(all));
@@ -113,21 +117,22 @@ export function TeamPage() {
     },
   ];
 
+  const passwordLink = (member: Member): Action => ({
+    label: text.passwordLink,
+    onAction: async () => {
+      const link = await api.call("staff.make_password_link", { id: member.id });
+      setOpen({
+        kind: "link",
+        link,
+        title: text.passwordFor(member.name),
+        why: text.passwordWhy(member.name, member.hasAuthenticator),
+      });
+    },
+  });
   const ofMember = (member: Member): readonly (readonly Action[])[] => [
     [
       { label: text.changeRole, onAction: () => setOpen({ kind: "role", member }) },
-      {
-        label: text.passwordLink,
-        onAction: async () => {
-          const link = await api.call("staff.make_password_link", { id: member.id });
-          setOpen({
-            kind: "link",
-            link,
-            title: text.passwordFor(member.name),
-            why: text.passwordWhy,
-          });
-        },
-      },
+      ...(canMakeLink ? [passwordLink(member)] : []),
     ],
     [
       {

@@ -48,7 +48,12 @@ export const words = inLanguages({
     copyLink: "Copy the link",
     passwordLink: "Make a link for a new password",
     passwordFor: (name: string) => `A new password for ${name}`,
-    passwordWhy: "Give them this link. It's shown only once.",
+    passwordWhy: (name: string, hasAuthenticator: boolean) => {
+      const handoff = `Send this link to ${name} in a private message. You'll only see it once.`;
+      return hasAuthenticator
+        ? `${handoff} They'll still need a code from their authenticator app or a recovery code.`
+        : handoff;
+    },
 
     changeRole: "Change role…",
     roleOf: (name: string) => `What can ${name} do?`,
@@ -161,7 +166,12 @@ export const words = inLanguages({
     copyLink: "Copier le lien",
     passwordLink: "Créer un lien pour un nouveau mot de passe",
     passwordFor: (name) => `Un nouveau mot de passe pour ${name}`,
-    passwordWhy: "Donnez-lui ce lien. Il ne s'affiche qu'une fois.",
+    passwordWhy: (name, hasAuthenticator) => {
+      const handoff = `Envoyez ce lien à ${name} par message privé. Il ne s'affiche qu'une fois.`;
+      return hasAuthenticator
+        ? `${handoff} Il faudra toujours un code de l'application d'authentification ou un code de secours.`
+        : handoff;
+    },
 
     changeRole: "Changer le rôle…",
     roleOf: (name) => `Que peut faire ${name} ?`,
