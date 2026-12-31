@@ -108,7 +108,7 @@ site.action("classes", "call-off", {
   },
 });
 
-site.action("lessons", "cancel", {
+export const cancel = site.action("lessons", "cancel", {
   label: "Cancel and give the money back",
   needs: "payments.refund",
   input: { why: field.text({ multiline: true, label: "What should I tell them?" }) },
@@ -129,7 +129,7 @@ site.action("lessons", "cancel", {
   },
 });
 
-site.action("openHours", "repeat", {
+export const repeat = site.action("openHours", "repeat", {
   label: "Repeat every week",
   needs: "openHours.edit",
   input: { weeks: field.number({ min: 1, max: 12, default: 4, label: "For how many weeks?" }) },

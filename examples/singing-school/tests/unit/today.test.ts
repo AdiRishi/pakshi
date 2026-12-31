@@ -42,3 +42,19 @@ it("keeps the original and revised times of one class separately selectable", ()
   ]);
   expect(classes[0]?.id).not.toBe(classes[1]?.id);
 });
+
+it("refuses to offer an attendance change when an older register omits the current mark", () => {
+  const rows = [
+    {
+      class: "choir",
+      title: "Choir",
+      minutes: 60,
+      places: 8,
+      calledOff: false,
+      starts: { $date: "2026-12-01T13:00:00.000Z" },
+      student: "Lina",
+      booking: "lina",
+    },
+  ];
+  expect(() => classesIn({ rows, titles: [], isCut: false })).toThrow(/incomplete/);
+});

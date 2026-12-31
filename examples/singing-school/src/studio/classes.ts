@@ -1,31 +1,32 @@
-import type { StudioProps } from "pakshi/studio";
-import * as z from "zod/mini";
+import type { Report } from "pakshi/studio";
 
-type Report = NonNullable<ReturnType<StudioProps["useReport"]>["data"]>;
-
-const row = z.object({
-  class: z.string(),
-  title: z.string(),
-  starts: z.pipe(
-    z.object({ $date: z.string() }),
-    z.transform(({ $date }) => new Date($date)),
-  ),
-  minutes: z.number(),
-  places: z.number(),
-  calledOff: z.boolean(),
-  booking: z.nullish(z.string()),
-  student: z.nullish(z.string()),
-  bookedBy: z.nullish(z.string()),
-  timeZone: z.nullish(z.string()),
-  present: z.boolean(),
-  payment: z.nullish(z.enum(["Paid", "Member", "Refunded"])),
-  paidMinorUnits: z.nullish(z.number()),
-  currency: z.nullish(z.string()),
-});
+function meeting(row: Report<"today">["rows"][number]) {
+  const { class: id, starts, title, minutes, places, calledOff, present } = row;
+  if (
+    typeof id !== "string" ||
+    typeof starts?.$date !== "string" ||
+    typeof title !== "string" ||
+    typeof minutes !== "number" ||
+    typeof places !== "number" ||
+    typeof calledOff !== "boolean" ||
+    typeof present !== "boolean"
+  )
+    throw new Error("The register is incomplete. Reload Studio.");
+  return {
+    ...row,
+    class: id,
+    starts: new Date(starts.$date),
+    title,
+    minutes,
+    places,
+    calledOff,
+    present,
+  };
+}
 
 /** Bookings keep their time when staff move a class, so one class can meet twice today. */
-export const classesIn = ({ rows }: Report) =>
-  [...Map.groupBy(z.array(row).parse(rows), (one) => `${one.class}:${+one.starts}`)]
+export const classesIn = ({ rows }: Report<"today">) =>
+  [...Map.groupBy(rows.map(meeting), (one) => `${one.class}:${+one.starts}`)]
     .flatMap(([id, [first, ...others]]) => {
       if (!first) return [];
       const { title, starts, minutes, places, calledOff } = first;
