@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { report } from "../progress.ts";
-import type { Moment } from "../site/asking/runtime-client.ts";
+import type { Moment, RestoreSource } from "../site/asking/runtime-client.ts";
 import { type KnownError, NotTakenBack, RestoreRefused } from "./errors.ts";
 import { type AskDatabase, readAs } from "./progress.ts";
 import { readStaffRevision } from "./staff.ts";
@@ -30,6 +30,7 @@ const decodeDefinition = Schema.decodeEffect(Schema.fromJsonString(SiteDefinitio
 interface RuntimeToRewind<E, R> {
   readonly status: Effect.Effect<{ readonly runtimes: { readonly live: string } }, E, R>;
   readonly about: Effect.Effect<typeof AboutRuntime.Type, E, R>;
+  readonly restoreSource: Effect.Effect<RestoreSource, E, R>;
   readonly prepare: (definition: SiteDefinition) => Effect.Effect<number, E, R>;
   readonly switchRuntime: (to: string) => Effect.Effect<unknown, E, R>;
   readonly askDatabase: AskDatabase<E, R>;
@@ -65,11 +66,24 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
   },
 ) {
   const today = (yield* open().status).runtimes.live;
-  const { about, prepare, switchRuntime, askDatabase, momentNow, renewKey, goTo } = open(today);
-  const staff = Effect.flatMap(about, ({ migrations }) =>
-    readStaffRevision(migrations, askDatabase),
-  );
-  const currentStaff = yield* staff;
+  const { about, restoreSource, prepare, switchRuntime, askDatabase, momentNow, renewKey, goTo } =
+    open(today);
+  const access = Effect.gen(function* () {
+    const { migrations, rules } = yield* about;
+    const staff = yield* readStaffRevision(migrations, askDatabase);
+    if (!("accounts" in migrations) && !("access" in migrations))
+      return { staff, rules, grants: null, blocks: null };
+    const { accessRevision, blockRevision } = yield* restoreSource;
+    if ("accounts" in migrations && blockRevision === undefined) {
+      const [people] = yield* askDatabase([{ sql: "SELECT 1 FROM accounts LIMIT 1" }]);
+      if (people?.length)
+        return yield* new RestoreRefused({
+          reason: "Pakshi couldn't check account blocks. Update the Runtime and retry the rewind.",
+        });
+    }
+    return { staff, rules, grants: accessRevision, blocks: blockRevision ?? null };
+  });
+  const current = yield* access;
   const [before] = yield* askDatabase([
     {
       sql: `SELECT number, definition, prepared_at, live_at, name FROM pakshi_releases ORDER BY number`,
@@ -98,14 +112,19 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
           () => Effect.void,
         ),
       );
-    if ((yield* staff) !== currentStaff)
+    const { staff, grants, blocks, rules } = yield* access;
+    if (staff !== current.staff)
       return yield* new RestoreRefused({
         reason:
           "Studio access has changed since that time. Choose a later time so the rewind keeps current staff access and ownership.",
       });
+    if (grants !== current.grants || blocks !== current.blocks)
+      return yield* new RestoreRefused({
+        reason:
+          "Account access has changed since that time. Choose a later time so the rewind keeps current grants and account blocks.",
+      });
     // Somebody has renewed the key since, maybe because another person had the old one.
     if ((yield* momentNow).key !== key) yield* renewKey({ duringRewind: true });
-    const { rules } = yield* about;
     yield* askDatabase([
       { sql: `DELETE FROM pakshi_releases` },
       ...releases.map((params) => ({

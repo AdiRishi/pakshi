@@ -45,9 +45,6 @@ export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
   return {
     about: aboutRuntime(asker),
     erased: ask("check erasures", ({ backup }) => backup.erased({ query: {} })),
-    restoreSource: ask("check erasures and access", ({ backup }) =>
-      backup.erased({ query: { restore: "true" } }),
-    ),
     /** The files that the site's records name now. */
     listFiles: ask("list the site's files", ({ backup }) => backup.listFiles()),
     /** What the bucket has at these keys, including any recorded checksums. */
@@ -79,11 +76,15 @@ export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
 }
 export type BackupCalls<E, R> = ReturnType<typeof backupCalls<E, R>>;
 export type DatabaseCalls<E, R> = ReturnType<typeof databaseCalls<E, R>>;
+export type RestoreSource = Effect.Success<DatabaseCalls<never, never>["restoreSource"]>;
 
 /** What a restore and a rewind do with the site's database, which only its object can open. */
 export function databaseCalls<E, R>(door: RuntimeDoor<E, R>) {
   const { ask } = runtimeAsker(door);
   return {
+    restoreSource: ask("check erasures and access", ({ backup }) =>
+      backup.erased({ query: { restore: "true" } }),
+    ),
     /** Runs all statements as one transaction, and gives the rows of each. */
     askDatabase: (statements: readonly DatabaseStatement[]) =>
       ask("use the site's database", ({ database }) =>

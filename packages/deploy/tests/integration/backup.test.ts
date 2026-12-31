@@ -471,6 +471,95 @@ async function openRewindableShop() {
   return { ...shop, at, before };
 }
 
+async function openPrivateShop() {
+  const shop = await openBusyShop(5);
+  shop.sql.exec(`
+    INSERT INTO pakshi_migrations VALUES ('accounts', 1, 'accounts'), ('access', 1, 'access');
+    CREATE TABLE accounts (id TEXT PRIMARY KEY, blocked_at INTEGER, name TEXT, fields TEXT);
+    CREATE TABLE accounts_blocked_inboxes (inbox TEXT, account_id TEXT);
+    INSERT INTO accounts VALUES ('asha', NULL, NULL, '{"family:reference:families":"rao"}');
+    CREATE TABLE access_grants (account_id TEXT, collection TEXT, entry TEXT, kind TEXT,
+      source TEXT, since INTEGER, until INTEGER, closes_at INTEGER, closes_because TEXT, ended INTEGER);
+    INSERT INTO access_grants VALUES ('asha', 'courses', 'pottery', 'gift', 'staff',
+      1, NULL, NULL, 'expired', 0);
+    CREATE TABLE access_shared (through TEXT, holder TEXT, collection TEXT, entry TEXT,
+      since INTEGER, until INTEGER, closes_because TEXT);
+    INSERT INTO access_shared VALUES ('families', 'rao', 'courses', 'drawing', 1, NULL, 'expired');
+  `);
+  const at = new Date("2027-01-01T09:00Z");
+  const before = contentOf(shop.sql);
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
+  doBusiness(shop.sql, 1);
+  return { ...shop, at, before };
+}
+
+it.for([
+  {
+    change: "blocking an account",
+    sql: `UPDATE accounts SET blocked_at = 2;
+      INSERT INTO accounts_blocked_inboxes VALUES ('asha@shop.example', 'asha')`,
+    kept: "accounts WHERE blocked_at = 2",
+  },
+  {
+    change: "withdrawing a gift",
+    sql: "UPDATE access_grants SET closes_at = 2, closes_because = 'removed', ended = 1",
+    kept: "access_grants WHERE ended = 1",
+  },
+  {
+    change: "removing a family member with shared access",
+    sql: "UPDATE accounts SET fields = '{}'",
+    kept: "accounts WHERE fields = '{}'",
+  },
+])("keeps today's records when a rewind would undo $change", async ({ sql, kept }) => {
+  const shop = await openPrivateShop();
+  shop.sql.exec(sql);
+  const today = contentOf(shop.sql);
+  await expect(shop.rewind(shop.at)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  expect(count(shop.sql, kept)).toBe(1);
+  expect(contentOf(shop.sql)).toBe(today);
+  expect(await shop.status()).toMatchObject({ unfinished: false });
+});
+
+it("needs evidence of account blocks only when the site has people", async () => {
+  const shop = await openBusyShop(5);
+  shop.sql.exec(`INSERT INTO pakshi_migrations VALUES ('accounts', 1, 'accounts');
+    CREATE TABLE accounts (id TEXT PRIMARY KEY, blocked_at INTEGER)`);
+  const at = new Date("2027-01-01T09:00Z");
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
+  const owner = openShop({
+    ...shop.account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      // Earlier Runtimes ignored the restore query and omitted the block revision.
+      if (url.pathname !== "/deploy/backup/erased") return shop.account.fetch(request);
+      url.search = "";
+      return shop.account.fetch(url, { headers: request.headers });
+    },
+  });
+  const before = contentOf(shop.sql);
+  doBusiness(shop.sql, 1);
+  await owner.rewind(at);
+  expect(contentOf(shop.sql)).toBe(before);
+
+  shop.sql.exec("INSERT INTO accounts VALUES ('asha', 2)");
+  await expect(owner.rewind(at)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  expect(count(shop.sql, "accounts WHERE blocked_at = 2")).toBe(1);
+  expect(await shop.status()).toMatchObject({ unfinished: false });
+});
+
+it("rewinds bookings and profile edits when private access is unchanged", async () => {
+  const shop = await openPrivateShop();
+  shop.sql.exec("UPDATE accounts SET name = 'Asha'");
+  const today = contentOf(shop.sql);
+  const undo = await shop.rewind(shop.at);
+  expect(contentOf(shop.sql)).toBe(shop.before);
+  expect(shop.sql.prepare("SELECT name FROM accounts").get()).toEqual({ name: null });
+  await followUndo(shop, undo);
+  expect(contentOf(shop.sql)).toBe(today);
+  expect(shop.sql.prepare("SELECT name FROM accounts").get()).toEqual({ name: "Asha" });
+});
+
 async function openStaffShop(build = buildOf("shop")) {
   const shop = await openBusyShop(5, build, "capable");
   shop.sql.exec(`

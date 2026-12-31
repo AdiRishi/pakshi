@@ -398,6 +398,36 @@ it.each(
   expect(await walks.page()).toMatchObject({ page: "new storefront", release: 2 });
 });
 
+it("keeps a later account block and bookings when a hosted rewind is refused", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("hosted"));
+  const { cloud, account, project } = walks;
+  const [database] = account.databases.values();
+  if (!database) throw new Error("The project has no database.");
+  const { sql } = database;
+  fillShop(sql, account.files, 5, siteOf("shop").definition, "try-walks-id");
+  sql.exec(`INSERT INTO pakshi_migrations VALUES ('accounts', 1, 'accounts');
+    CREATE TABLE accounts (id TEXT PRIMARY KEY, blocked_at INTEGER);
+    CREATE TABLE accounts_blocked_inboxes (inbox TEXT, account_id TEXT);
+    INSERT INTO accounts VALUES ('asha', NULL)`);
+  const at = new Date("2026-12-25T09:00Z");
+  noteState(database, at.getTime());
+  sql.exec("UPDATE accounts SET blocked_at = 2");
+  doBusiness(sql, 1);
+  const today = contentOf(sql);
+  const { bookmark } = foundBy(await cloud.findMoment(project, at));
+  const result = await cloud.rewind(project, {
+    id: "r1",
+    at,
+    bookmark,
+    note: async () => {},
+    report: async () => {},
+  });
+  expect(result).toMatchObject({ status: "done", problem: expect.stringMatching(/access/i) });
+  expect(sql.prepare("SELECT blocked_at FROM accounts").get()).toEqual({ blocked_at: 2 });
+  expect(contentOf(sql)).toBe(today);
+});
+
 it("goes on until today's records are back after a rewind that failed", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("hosted"));
