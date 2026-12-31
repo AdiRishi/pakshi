@@ -17,6 +17,26 @@ export const site = defineSite({
   email: {
     from: "Harbour Clinic <desk@harbour.example>",
     messages: {
+      "booking.confirmed": {
+        title: "Booking confirmed",
+        when: "Reception confirms an appointment.",
+        revision: 1,
+        editable: ["opening"],
+        example: { time: "14 May at 10 am" },
+        action: {
+          labels: { "en-GB": "View booking" },
+          exampleUrl: "https://portal.harbour.example/bookings/sample",
+        },
+        layout: ["heading", "opening", { facts: ["time"] }, "button"],
+        defaults: {
+          "en-GB": {
+            subject: "Booking confirmed",
+            heading: "Your appointment",
+            opening: "Please arrive ten minutes early.",
+            facts: { time: "When" },
+          },
+        },
+      },
       "enquiry.received": {
         title: "Enquiry received",
         when: "A visitor submits an enquiry.",
@@ -113,6 +133,28 @@ it("confirms the enquiry once and alerts reception", async () => {
   );
 });
 ```
+
+## Link to a confirmed booking
+
+When reception confirms a booking, call this function with the saved booking details. Replace the example portal with a page that checks the signed-in reader's access. Build the address yourself. Never take it from a form answer.
+
+```ts title="src/confirm.ts"
+import { site } from "./site";
+
+export function confirmBooking(id: string, to: string, time: string) {
+  return site.system.email.send({
+    to,
+    message: "booking.confirmed",
+    once: "confirmed:" + id,
+    values: { time },
+    actionUrl: `https://portal.harbour.example/bookings/${encodeURIComponent(id)}`,
+  });
+}
+```
+
+Declare `action` and place `"button"` once in `layout`. Give each message translation a nonempty, plain label without placeholders. Staff can change the greeting while the button and appointment time stay in place. Automatic form replies cannot use a message with an action.
+
+Use a fictional HTTPS address for `exampleUrl`. Studio uses it for previews and sends tests only to the staff member who requested them. Real sends require `actionUrl` for a message with an action and reject it otherwise. Use ordinary HTTPS links. A secret bearer link grants access to whoever has it. Send those separately with `secret: true`.
 
 ## Hand the wording to staff
 
