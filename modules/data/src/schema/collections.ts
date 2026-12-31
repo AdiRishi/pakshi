@@ -1,6 +1,7 @@
 import { RecordSelection } from "@repo/accounts";
 import type { SiteDefinition } from "@repo/definition";
 import {
+  ActivityRecords,
   Call,
   Database,
   loadRelease,
@@ -16,6 +17,7 @@ import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { linkedIds } from "../reading/scope.ts";
+import { activityRecords } from "../studio/activity.ts";
 import {
   collectionOf,
   isForStaff,
@@ -159,7 +161,21 @@ export class Collections extends Context.Service<
         if (!target) return yield* Effect.die(new Error(`Missing collection ${name}`));
         return linkedIds(target, yield* Call, kind);
       });
-      return Context.make(Collections, service).pipe(Context.add(RecordSelection, select));
+      const histories = new WeakMap<SiteDefinition, ReturnType<typeof activityRecords>>();
+      return Context.make(Collections, service).pipe(
+        Context.add(RecordSelection, select),
+        Context.add(
+          ActivityRecords,
+          Effect.gen(function* () {
+            const { definition } = (yield* Call).release;
+            const cached = histories.get(definition);
+            if (cached) return cached;
+            const history = activityRecords(yield* service.forStaff, definition);
+            histories.set(definition, history);
+            return history;
+          }),
+        ),
+      );
     }),
   );
 }

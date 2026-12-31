@@ -1,4 +1,5 @@
-import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
+import { labelOf } from "@repo/definition";
+import { SaidSchema } from "@repo/definition/schema";
 import { type Said, write } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
 import { type KeptValue, LoggedChange } from "@repo/module/host";
@@ -16,6 +17,7 @@ import * as Schema from "effect/Schema";
 
 import { forStaff } from "../texts/staff/index.ts";
 import type { activity } from "./contract.ts";
+import { visibleActivity } from "./visible.ts";
 
 const Text = Schema.NullOr(Schema.String);
 
@@ -32,7 +34,7 @@ const Line = Schema.Struct({
   collection: Text,
   thing_id: Text,
   thing_name: Schema.NullOr(Schema.fromJsonString(SaidSchema)),
-  needs: Schema.NullOr(Schema.fromJsonString(Schema.Array(PermissionSchema))),
+  may_read: Schema.BooleanFromBit,
   changes: Schema.fromJsonString(Schema.Array(LoggedChange)),
   has_failed: Schema.BooleanFromBit,
   together: Text,
@@ -57,23 +59,21 @@ const whatIsGone = ({
 
 export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof activity, "list">) {
   const { sql } = yield* Database;
-  const { staff } = yield* Call;
+  const { staff, release } = yield* Call;
   const reader = yield* staffReader;
   const valueFor = (value: KeptValue) =>
     value instanceof Object && "$says" in value ? write(value.$says, reader) : value;
   const { limit, cursor, total: counts, ...asked } = input;
   const { thing, together, line, kinds, from, until } = asked;
-  const allowed = JSON.stringify(staff?.permissions ?? []);
-  // A search must not tell that there is something which this person may not see.
-  const isTheirs = sql`(needs IS NULL OR NOT EXISTS (SELECT 1 FROM json_each(needs)
-    WHERE value NOT IN (SELECT value FROM json_each(${allowed}))))`;
+  const { tables, inherited, omitChange } = yield* visibleActivity;
+  const [prefix, bindings] = tables.compile();
   const words = (input.search ?? "").split(/\s+/u).filter(Boolean);
   const wanted = sql.and([
     // What somebody did to many at once is one line, until somebody asks for one thing or for all of it.
     thing || together !== undefined || line !== undefined
       ? sql`1`
-      : sql`(together IS NULL OR number = (SELECT max(number) FROM pakshi_activity others
-          WHERE others.together = pakshi_activity.together))`,
+      : sql`(together IS NULL OR number = (SELECT max(number) FROM activity others
+          WHERE others.together = activity.together))`,
     ...(together === undefined ? [] : [sql`together = ${together}`]),
     ...(input.staff === undefined ? [] : [sql`staff_id = ${input.staff}`]),
     ...(kinds ? [sql.in("kind", kinds)] : []),
@@ -81,26 +81,27 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
     ...(thing
       ? [
           sql`kind = ${thing.kind} AND collection IS ${thing.collection} AND thing_id = ${thing.id}
-            AND ${isTheirs}`,
+            AND may_read`,
         ]
       : []),
     ...(from === undefined ? [] : [sql`at >= ${from}`]),
     ...(until === undefined ? [] : [sql`at < ${until}`]),
     ...words.slice(0, mostWords).map(
       // SQLite makes both of them small, because it does that to fewer letters than JavaScript.
-      (word) => sql`(instr(lower(coalesce(staff_name, '')), lower(${word})) > 0 OR (${isTheirs}
-        AND instr(lower(coalesce(json_extract(thing_name, '$'), '')), lower(${word})) > 0))`,
+      (word) => sql`(instr(lower(coalesce(staff_name, '')), lower(${word})) > 0 OR (may_read
+        AND instr(lower(coalesce(json_extract(shown_name, '$'), '')), lower(${word})) > 0))`,
     ),
   ]);
   const [text, values] = sql`${wanted}`.compile();
   const { rows, nextCursor, total, seen } = yield* readPage({
-    columns: `id, at, staff_id, staff_name, operation, did, note, by_button, kind, collection, thing_id, thing_name,
-      needs, changes, has_failed, together, iif(together IS NULL, 1, (SELECT count(*)
-        FROM pakshi_activity others WHERE others.together = pakshi_activity.together)) AS as_many,
-      coalesce((SELECT later.is_gone FROM pakshi_activity later WHERE later.kind = pakshi_activity.kind
-        AND later.collection IS pakshi_activity.collection AND later.thing_id = pakshi_activity.thing_id
+    with: { text: prefix, values: bindings },
+    columns: `id, at, staff_id, staff_name, operation, did, note, by_button, kind, collection, thing_id, shown_name AS thing_name,
+      may_read, shown_changes AS changes, has_failed, together, iif(together IS NULL, 1, (SELECT count(*)
+        FROM activity others WHERE others.together = activity.together)) AS as_many,
+      coalesce((SELECT later.is_gone FROM activity later WHERE later.kind = activity.kind
+        AND later.collection IS activity.collection AND later.thing_id = activity.thing_id
         ORDER BY later.number DESC LIMIT 1), 0) AS is_gone`,
-    from: "pakshi_activity",
+    from: "activity",
     where: { text, values },
     order: [{ value: "number", is: "number", direction: "desc" }],
     limit: yield* checkLimit(limit),
@@ -110,8 +111,15 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
   });
   return {
     items: (yield* readLines(rows)).map((line) => {
-      const mayRead = line.needs === null || mayDo(staff, line.needs);
-      const thing: Said = line.thing_name ?? whatIsGone(line);
+      const mayRead = line.may_read;
+      const thing: Said =
+        line.thing_name ??
+        (line.kind === "entry" &&
+        line.collection &&
+        !line.is_gone &&
+        inherited?.includes(line.collection)
+          ? labelOf(line.collection, release.definition.collections[line.collection] ?? {})
+          : whatIsGone(line));
       const what = { key: line.did, values: { thing, note: line.note ?? "" } };
       const says: Said = !mayRead
         ? forStaff.said("log.hidden")
@@ -139,7 +147,11 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
               },
         changes: mayRead
           ? line.changes
-              .filter(({ needs }) => needs === undefined || mayDo(staff, needs))
+              .filter(
+                ({ needs, name }) =>
+                  (needs === undefined || mayDo(staff, needs)) &&
+                  !omitChange?.(line.kind, name, line.collection),
+              )
               .map(({ label, of, entry = null, before, after, isForgotten = false }) => ({
                 label: of === undefined ? write(label, reader) : `${write(label, reader)} (${of})`,
                 entry,
@@ -158,14 +170,15 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
 
 const readPeople = rowsOf(Schema.Struct({ id: Schema.String, name: Schema.String }));
 
-/** It steps from one to the next in the index, and never reads all lines of anybody. */
+/** Step between staff IDs in the index and use each person's latest visible name. */
 export const peopleInActivity = Effect.gen(function* () {
   const { sql } = yield* Database;
-  return yield* readPeople(sql`WITH RECURSIVE one (id) AS (
-      SELECT min(staff_id) FROM pakshi_activity
-      UNION ALL SELECT (SELECT min(staff_id) FROM pakshi_activity WHERE staff_id > one.id)
+  const { tables } = yield* visibleActivity;
+  return yield* readPeople(sql`WITH RECURSIVE ${tables}, one (id) AS (
+      SELECT min(staff_id) FROM activity
+      UNION ALL SELECT (SELECT min(staff_id) FROM activity WHERE staff_id > one.id)
         FROM one WHERE one.id IS NOT NULL)
-    SELECT id, coalesce((SELECT staff_name FROM pakshi_activity
+    SELECT id, coalesce((SELECT staff_name FROM activity
       WHERE staff_id = one.id ORDER BY number DESC LIMIT 1), '') AS name
     FROM one WHERE id IS NOT NULL ORDER BY name`);
 });

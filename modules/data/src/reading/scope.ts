@@ -32,18 +32,37 @@ const none: Condition = { text: "0", values: [] };
 export const isStaffWork = ({ staff, pressedBy, actor }: Call["Service"]) =>
   staff !== null || pressedBy !== null || actor === "staff";
 
-/** Every statement checks the current assignments, role revision and live directory records. */
+type StaffTarget =
+  | string
+  | { readonly target: string }
+  | { readonly directoryId: string }
+  | { readonly all: true };
+
+type StaffNeeds = "read" | "edit" | readonly Permission[];
+
 export function staffSelection(
-  { name, staffScope }: Collection,
-  row:
-    | string
-    | { readonly target: string }
-    | { readonly directoryId: string }
-    | { readonly all: true },
+  collection: Collection,
+  row: StaffTarget,
   staff: StaffAccess | null,
-  needs: "read" | "edit" | readonly Permission[] = "read",
+  needs: StaffNeeds = "read",
 ): Condition {
-  if (!staffScope) return all;
+  const values: Scalar[] = [];
+  const text = staffCondition(collection, row, staff, needs, (value) => {
+    values.push(value);
+    return "?";
+  });
+  return { text, values };
+}
+
+/** Every statement checks the current assignments, role revision and live directory records. */
+export function staffCondition(
+  { name, staffScope }: Collection,
+  row: StaffTarget | { readonly record: string },
+  staff: StaffAccess | null,
+  needs: StaffNeeds,
+  bind: (value: string) => string,
+): string {
+  if (!staffScope) return "1";
   const { directory } = staffScope;
   const roles = assignedRoles(
     staff,
@@ -51,36 +70,31 @@ export function staffSelection(
     typeof needs === "string" ? permissionOn(name, needs) : needs,
   );
   const [first] = roles;
-  if (!staff || !first) return none;
-  const assigned = `a.staff_id = ? AND a.directory = ? AND a.role IN (SELECT value FROM json_each(?))
-        AND (SELECT access_revision FROM staff_setup) = ?`;
-  const values = [
-    staff.id,
-    directory,
-    JSON.stringify(roles.map((one) => one.role)),
-    first.revision,
-  ];
+  if (!staff || !first) return "0";
+  const roleIds = JSON.stringify(roles.map((one) => one.role));
+  const assigned =
+    () => `a.staff_id = ${bind(staff.id)} AND a.directory = ${bind(directory)} AND a.role IN (SELECT value FROM json_each(${bind(roleIds)}))
+        AND (SELECT access_revision FROM staff_setup) = ${bind(first.revision)}`;
   if (typeof row !== "string" && "all" in row)
     return first.all
-      ? {
-          text: `EXISTS (SELECT 1 FROM staff_assignments a WHERE a.target IS NULL AND ${assigned})`,
-          values,
-        }
-      : none;
+      ? `EXISTS (SELECT 1 FROM staff_assignments a WHERE a.target IS NULL AND ${assigned()})`
+      : "0";
+  const point = typeof row !== "string" && "record" in row;
+  const source = point ? row.record : row;
   const value =
-    typeof row === "string"
-      ? storedValue(staffScope, row)
-      : "directoryId" in row
-        ? row.directoryId
-        : "?";
+    typeof source === "string"
+      ? storedValue(staffScope, source)
+      : "directoryId" in source
+        ? source.directoryId
+        : bind(source.target);
   const targets = identifier(tableOf(directory, { made: "records" }));
   const join = first.all ? "a.target IS NULL" : "d.id = a.target";
-  return {
-    text: `${value} IN (
-      SELECT d.id FROM staff_assignments a JOIN ${targets} d ON ${join}
-      WHERE ${assigned} AND d.deleted_at IS NULL AND d.held_until IS NULL)`,
-    values: typeof row !== "string" && "target" in row ? [row.target, ...values] : values,
-  };
+  const eligible = `FROM staff_assignments a JOIN ${targets} d ON ${join}
+      WHERE ${assigned()} AND d.deleted_at IS NULL AND d.held_until IS NULL`;
+  // For a known record, look up its directory row even when All covers the entire directory.
+  if (point) return `EXISTS (SELECT 1 ${eligible} AND d.id = ${value})`;
+  return `${value} IN (
+      SELECT d.id ${eligible})`;
 }
 
 export function selectionFor(

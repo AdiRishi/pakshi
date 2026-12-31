@@ -790,3 +790,125 @@ it("drops deleted choices but keeps unassigned choices when a draft list is edit
     requestIds: ["dance", "drama"],
   });
 });
+
+const reminderHistory = {
+  cursor: null,
+  search: null,
+  total: true,
+  thing: { kind: "entry", ...visible },
+};
+
+it("keeps an unscoped edit without exposing an old inherited name or reference changes", async () => {
+  const { desk, ask, owner, assign } = await linkedDesk();
+  const { record } = await desk.staff("records.open", visible, owner);
+  expect(
+    await ask("records.change", {
+      ...visible,
+      version: record.version,
+      values: {
+        requestId: "dance",
+        requestIds: ["dance"],
+        followUps: [{ id: "call", requestId: "dance", note: "Tomorrow" }],
+        note: "Posted",
+      },
+    }),
+  ).toHaveProperty("ok");
+  await assign("asha", [sydney]);
+  const history = await ask("activity.list", reminderHistory);
+  expect(history).toMatchObject({
+    ok: { total: 1, items: [{ thing: visible, changes: [{ label: "Note", after: "Posted" }] }] },
+  });
+  expect(JSON.stringify(history)).not.toMatch(/dance|Perth/iu);
+  expect(await ask("activity.list", { ...reminderHistory, search: "dance" })).toMatchObject({
+    ok: { items: [], total: 0 },
+  });
+});
+
+it("filters grant links and account field changes independently of the person's history", async () => {
+  const { desk, ask, owner, assign } = await linkedDesk();
+  const id = await desk.account("jo");
+  const { version } = await desk.people("accounts.open", { id }, owner);
+  expect(
+    await ask("accounts.change", { id, version, values: { requestIds: ["art", "dance"] } }),
+  ).toHaveProperty("ok");
+  for (const request of ["art", "dance"])
+    expect(
+      await ask("access.give", { accountId: id, opens: { requests: request }, until: null }),
+    ).toEqual({ ok: null });
+  await assign("asha", [sydney]);
+  const history = await ask("activity.list", {
+    cursor: null,
+    search: null,
+    thing: { kind: "person", collection: null, id },
+  });
+  expect(history).toMatchObject({
+    ok: {
+      items: [
+        { operation: "access.give", changes: [] },
+        { operation: "access.give", changes: [{ entry: { collection: "requests", id: "art" } }] },
+        { operation: "accounts.change", changes: [] },
+      ],
+    },
+  });
+  expect(JSON.stringify(history)).not.toContain("dance");
+});
+
+it("does not reveal a saved title when the site stops using its reference field", async () => {
+  const { desk, ask, owner, definition } = await linkedDesk();
+  const { record } = await desk.staff("records.open", visible, owner);
+  expect(
+    await ask("records.change", {
+      ...visible,
+      version: record.version,
+      values: { requestId: "dance", note: "Posted" },
+    }),
+  ).toHaveProperty("ok");
+  await desk.release({
+    ...definition,
+    collections: {
+      ...definition.collections,
+      reminders: collection("records", { note: { kind: "text", optional: true } }),
+    },
+  });
+  const history = await ask("activity.list", reminderHistory);
+  expect(history).toMatchObject({ ok: { items: [{ thing: visible }] } });
+  expect(JSON.stringify(history)).not.toMatch(/dance|Perth/iu);
+  expect(await ask("activity.list", { ...reminderHistory, search: "dance" })).toMatchObject({
+    ok: { total: 0 },
+  });
+});
+
+it("withholds inherited names and changes saved before the target had assignments", async () => {
+  const { desk, ask, definition, signInAs } = await openDesk();
+  const requests = definition.collections["requests"];
+  assert.isDefined(requests);
+  const records = { ...requests };
+  delete records.staffScope;
+  const reminders = collection("records", { requestId });
+  await desk.release({
+    ...definition,
+    collections: { ...definition.collections, requests: records, reminders },
+  });
+  const owner = await signInAs("asha");
+  expect(await ask("records.create", { ...visible, values: { requestId: "art" } })).toHaveProperty(
+    "ok",
+  );
+  const {
+    record: { version },
+  } = await desk.staff("records.open", visible, owner);
+  expect(
+    await ask("records.change", { ...visible, version, values: { requestId: "drama" } }),
+  ).toHaveProperty("ok");
+  expect(await ask("activity.list", { ...reminderHistory, search: "drama" })).toMatchObject({
+    ok: { total: 1 },
+  });
+  await desk.release({ ...definition, collections: { ...definition.collections, reminders } });
+  expect(await ask("activity.list", { ...reminderHistory, search: "drama" })).toMatchObject({
+    ok: { total: 0 },
+  });
+  const history = await ask("activity.list", reminderHistory);
+  expect(history).toMatchObject({
+    ok: { total: 2, items: [{ thing: visible, changes: [] }, { thing: visible }] },
+  });
+  expect(JSON.stringify(history)).not.toMatch(/drama|Melbourne/iu);
+});

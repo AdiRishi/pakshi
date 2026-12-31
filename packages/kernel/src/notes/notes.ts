@@ -9,6 +9,7 @@ import {
   type ReadThing,
   rowsOf,
   staffRefusal,
+  transaction,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -67,10 +68,16 @@ export const notesModule = <Services>(
   });
   /** The thing, for whoever may see it. Nobody else hears whether it has notes. */
   const find = Effect.fnUntraced(function* (about: About) {
-    const { staff } = yield* Call;
+    const { staff, release } = yield* Call;
     const thing = yield* read(about);
     if (!thing || !staff) return yield* staffRefusal("not_found", forStaff.said("note.nothing"));
-    yield* checkRights(staff, thing.needs);
+    // The entry reader has already checked the saved record against its assignment.
+    if (
+      thing.kind !== "entry" ||
+      !thing.collection ||
+      !release.definition.collections[thing.collection]?.staffScope
+    )
+      yield* checkRights(staff, thing.needs);
     return { thing, staff };
   });
 
@@ -132,7 +139,10 @@ export const notesModule = <Services>(
   });
 
   return {
-    ...defineModule(notes, { migrations: [], handlers: { list, write, delete: remove } }),
+    ...defineModule(notes, {
+      migrations: [],
+      handlers: { list: (input) => transaction(list(input)), write, delete: remove },
+    }),
     texts: "kernel.staff",
     things: { noted },
   };

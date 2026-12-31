@@ -68,6 +68,12 @@ export function titleOf(
   return own && { own };
 }
 
+export function inheritsScopedTitle(collections: ShownCollections, collection: ShownCollection) {
+  let source = titleOf(collections, collection)?.of;
+  while (source && !source.collection.staffScope) source = source.title.of;
+  return source !== undefined;
+}
+
 /**
  * Selects what `titleReader` reads. `alias` is a row of the collection, and `language` is the one in
  * which to read content that it points at.
