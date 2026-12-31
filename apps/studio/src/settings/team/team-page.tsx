@@ -4,6 +4,7 @@ import {
   Notice,
   openView,
   Page,
+  TextLink,
   toast,
   useFormat,
   type Action,
@@ -19,7 +20,8 @@ import { useWords } from "../../i18n/words.ts";
 import { useMe } from "../../shell/me.ts";
 import { useBackToSettings } from "../back.tsx";
 import { words as settingsWords } from "../words.ts";
-import { teamQuery, useRefreshTeam, type Team } from "./data.ts";
+import { words as assignmentWords } from "./assignments/words.ts";
+import { accessQuery, teamQuery, useRefreshTeam, type Team } from "./data.ts";
 import { InviteDialog, LinkDialog, RoleDialog, type NewLink } from "./dialogs.tsx";
 import { ReleaseDialog } from "./release/number-dialog.tsx";
 import { words as releaseWords } from "./release/words.ts";
@@ -45,10 +47,12 @@ export function TeamPage() {
   const text = useWords(words);
   const { nobodyGets, nobodyGetsWhy, yourAccount } = useWords(settingsWords);
   const { choose } = useWords(releaseWords);
+  const { assignments } = useWords(assignmentWords);
   const { momentInside } = useFormat();
   const back = useBackToSettings();
   const me = useMe();
   const query = useQuery(teamQuery);
+  const { data: access } = useQuery({ ...accessQuery(me.id), enabled: !me.isLooking });
   const refresh = useRefreshTeam();
   const [view, setView] = useState(() => openView(all));
   const navigate = useNavigate();
@@ -66,6 +70,21 @@ export function TeamPage() {
   ];
   const columns: Column<Row>[] = [
     { name: "role", label: text.role, cell: ({ role }) => role.label },
+    // Most sites have no records that depend on an assignment.
+    ...(access?.directories.length
+      ? [
+          {
+            name: "assignments",
+            label: assignments,
+            cell: (row: Row) =>
+              "member" in row && (
+                <TextLink link={<Link to="/settings/team/$id" params={{ id: row.id }} />}>
+                  {assignments} <span className="sr-only">{row.member.name}</span>
+                </TextLink>
+              ),
+          },
+        ]
+      : []),
     {
       name: "email",
       label: text.email,

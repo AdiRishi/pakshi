@@ -1,0 +1,103 @@
+import { inLanguages } from "../../../i18n/words.ts";
+
+export const words = inLanguages({
+  en: {
+    names: (names: readonly string[]) => new Intl.ListFormat("en").format(names),
+    assignments: "Assignments",
+    ownOnly: "You can only see assignments with your own role",
+    ownOnlyWhy: "Go back to your own Studio to see and change them.",
+
+    siteRole: "Role on the site",
+    siteRoleWhy: (collections: string) => `It doesn't open ${collections}. Assignments do.`,
+    changeRole: "Change role…",
+
+    in: (directory: string) => `Assignments in ${directory}`,
+    decide: (collections: string) => `They decide who can open ${collections}.`,
+    change: "Change…",
+    none: "No assignments",
+    noneWhy: (name: string, collections: string) => `${name} can't open ${collections}.`,
+    ownersToo: "An owner needs an assignment too.",
+    all: (directory: string) => `Everything in ${directory}, also what is added later`,
+
+    allowed: "What this allows",
+    closed: (collections: string) => `Doesn't open ${collections}.`,
+
+    title: (name: string, directory: string) => `Assignments for ${name} in ${directory}`,
+    own: "You're changing your own access. The activity log shows this change.",
+    worksWith: (name: string) => `What does ${name} work with?`,
+    nothing: (directory: string) => `Nothing in ${directory}`,
+    some: "Only what you choose",
+    someHint: "Each one has a role of its own.",
+    everything: (directory: string) => `Everything in ${directory}`,
+    everythingHint: "Also what is added later.",
+    chosen: (directory: string) => `Chosen in ${directory}`,
+    add: "Add…",
+    remove: (title: string) => `Remove ${title}`,
+    roleFor: (title: string) => `Role for ${title}`,
+    roleForAll: "Role for all of them",
+    chooseOne: "Add at least one, or choose “Nothing”.",
+    chooseRole: "Choose a role.",
+    allTitle: (directory: string) => `Everything in ${directory}, now and later`,
+    allWhy: (name: string) =>
+      `When somebody adds one, ${name} can work with its records at once, and nobody is asked.`,
+    save: "Save assignments",
+    covers: (collections: string) => `Applies to ${collections} as soon as you save.`,
+    takesAway: (name: string, collections: string) =>
+      `As soon as you save, ${name} can't open ${collections}.`,
+    saved: (name: string) => `The assignments for ${name} are saved`,
+    stale: "Your change isn't saved",
+    nowNone: (name: string) => `${name} has no assignments here now.`,
+    nowHas: (name: string, what: string) => `${name} has this now: ${what}.`,
+    withRole: (what: string, role: string) => `${what} (${role})`,
+  },
+  fr: {
+    names: (names) => new Intl.ListFormat("fr").format(names),
+    assignments: "Affectations",
+    ownOnly: "Vous ne pouvez voir les affectations qu'avec votre propre rôle",
+    ownOnlyWhy: "Revenez à votre propre Studio pour les voir et les changer.",
+
+    siteRole: "Rôle sur le site",
+    siteRoleWhy: (collections) =>
+      `Il n'ouvre pas ces enregistrements : ${collections}. Les affectations le font.`,
+    changeRole: "Changer le rôle…",
+
+    in: (directory) => `Affectations dans ${directory}`,
+    decide: (collections) => `Elles décident qui peut ouvrir : ${collections}.`,
+    change: "Modifier…",
+    none: "Aucune affectation",
+    noneWhy: (name, collections) => `${name} ne peut pas ouvrir : ${collections}.`,
+    ownersToo: "Un propriétaire a aussi besoin d'une affectation.",
+    all: (directory) => `Tout dans ${directory}, aussi ce qui s'ajoute plus tard`,
+
+    allowed: "Ce que cela permet",
+    closed: (collections) => `N'ouvre pas : ${collections}.`,
+
+    title: (name, directory) => `Affectations pour ${name} dans ${directory}`,
+    own: "Vous changez votre propre accès. Le journal d'activité montre ce changement.",
+    worksWith: (name) => `Avec quoi travaille ${name} ?`,
+    nothing: (directory) => `Rien dans ${directory}`,
+    some: "Seulement ce que vous choisissez",
+    someHint: "Chaque choix a son propre rôle.",
+    everything: (directory) => `Tout dans ${directory}`,
+    everythingHint: "Aussi ce qui s'ajoute plus tard.",
+    chosen: (directory) => `Choisis dans ${directory}`,
+    add: "Ajouter…",
+    remove: (title) => `Retirer ${title}`,
+    roleFor: (title) => `Rôle pour ${title}`,
+    roleForAll: "Rôle pour l'ensemble",
+    chooseOne: "Ajoutez au moins un élément, ou choisissez « Rien ».",
+    chooseRole: "Choisissez un rôle.",
+    allTitle: (directory) => `Tout dans ${directory}, maintenant et plus tard`,
+    allWhy: (name) =>
+      `Quand quelqu'un ajoute un élément, ${name} peut aussitôt travailler avec ses enregistrements, sans autre décision.`,
+    save: "Enregistrer les affectations",
+    covers: (collections) => `S'applique dès que vous enregistrez à : ${collections}.`,
+    takesAway: (name, collections) =>
+      `Dès que vous enregistrez, ${name} ne peut plus ouvrir : ${collections}.`,
+    saved: (name) => `Les affectations pour ${name} sont enregistrées`,
+    stale: "Votre changement n'est pas enregistré",
+    nowNone: (name) => `${name} n'a plus d'affectation ici.`,
+    nowHas: (name, what) => `Affectations actuelles pour ${name} : ${what}.`,
+    withRole: (what, role) => `${what} (${role})`,
+  },
+});
