@@ -499,16 +499,7 @@ it("keeps today's records when a rewind would reopen Studio setup", async () => 
   expect(await shop.status()).toMatchObject({ unfinished: false });
 });
 
-it.for([
-  { change: "revoking one target", sql: "DELETE FROM staff_assignments WHERE target = 'sydney'" },
-  { change: "revoking All", sql: "DELETE FROM staff_assignments WHERE target IS NULL" },
-  {
-    change: "downgrading an assigned role",
-    sql: `UPDATE staff_roles SET can = '["requests.read"]'`,
-  },
-  { change: "removing a member", sql: "DELETE FROM staff_users WHERE id = 'ben'" },
-  { change: "changing the directory without changing grants", sql: null },
-])("keeps today's records when rewinding would undo $change", async ({ sql }) => {
+async function openScopedShop() {
   const directory = {
     made: "records",
     label: "Offices",
@@ -532,26 +523,109 @@ it.for([
     });
   const shop = await openStaffShop(release("branches"));
   shop.sql.exec(`
+    INSERT INTO pakshi_migrations VALUES ('staff', 2, 'policy'), ('data', 2, 'membership');
+    CREATE TABLE staff_active_scopes (collection TEXT PRIMARY KEY, key TEXT, directory TEXT);
+    INSERT INTO staff_active_scopes VALUES ('requests', 'office:reference:branches', 'branches'),
+      ('bookings', 'office:reference:branches', 'branches'),
+      ('appointments', 'office:reference:agencies', 'agencies');
+    CREATE TABLE pakshi_scope_membership (
+      collection TEXT, key TEXT, revision TEXT, wanted_at INTEGER, PRIMARY KEY (collection, key));
+    INSERT INTO pakshi_scope_membership SELECT collection, key, 'initial', 0 FROM staff_active_scopes;
+    INSERT INTO pakshi_scope_membership VALUES ('branches', 'id', 'syd-per', 0),
+      ('agencies', 'id', 'none', 0), ('requests', 'future:reference:branches', 'unrelated', 0);
+    CREATE TABLE records_branches (id TEXT PRIMARY KEY, deleted_at INTEGER, held_until INTEGER);
+    CREATE TABLE records_agencies (id TEXT PRIMARY KEY, deleted_at INTEGER, held_until INTEGER);
+    INSERT INTO records_branches (id) VALUES ('sydney'), ('perth');
+    CREATE TABLE records_requests (id TEXT PRIMARY KEY, "office:reference:branches" TEXT);
+    INSERT INTO records_requests VALUES ('one', 'sydney');
+    CREATE TRIGGER moved AFTER UPDATE OF "office:reference:branches" ON records_requests BEGIN
+      UPDATE pakshi_scope_membership SET revision = 'moved'
+        WHERE collection = 'requests' AND key = 'office:reference:branches';
+    END;
+    CREATE TABLE staff_scope_reviews (digest TEXT PRIMARY KEY, reviewer TEXT);
+    INSERT INTO staff_scope_reviews VALUES ('earlier', 'ana');
     UPDATE staff_setup SET initialized_at = 1800000000000;
     INSERT INTO staff_users VALUES ('ana', 'owner'), ('ben', 'manager');
     INSERT INTO staff_roles VALUES ('reviewer', '["requests.read","requests.edit"]');
     INSERT INTO staff_assignments VALUES ('ana', 'branches', 'sydney', 'reviewer'),
       ('ben', 'branches', NULL, 'reviewer');
   `);
+  return { ...shop, release };
+}
+
+it.for([
+  { change: "revoking one target", sql: "DELETE FROM staff_assignments WHERE target = 'sydney'" },
+  { change: "revoking All", sql: "DELETE FROM staff_assignments WHERE target IS NULL" },
+  {
+    change: "downgrading an assigned role",
+    sql: `UPDATE staff_roles SET can = '["requests.read"]'`,
+  },
+  { change: "removing a member", sql: "DELETE FROM staff_users WHERE id = 'ben'" },
+  {
+    change: "moving a request between two live offices",
+    sql: `UPDATE records_requests SET "office:reference:branches" = 'perth'`,
+  },
+  {
+    change: "replacing a directory record under the same ID",
+    sql: "UPDATE pakshi_scope_membership SET revision = 'recreated' WHERE collection = 'branches'",
+  },
+  {
+    change: "losing the active restriction",
+    sql: "DELETE FROM staff_active_scopes WHERE collection = 'requests'",
+  },
+  {
+    change: "losing the source membership watch",
+    sql: "DELETE FROM pakshi_scope_membership WHERE collection = 'bookings'",
+  },
+  { change: "changing the directory without changing grants", sql: null },
+])("keeps today's records when rewinding would undo $change", async ({ sql }) => {
+  const shop = await openScopedShop();
   const at = new Date("2027-01-01T09:00Z");
   noteState(findDatabase(shop.account, "shop"), at.getTime());
   if (sql === null) {
-    const next = release("agencies");
+    const next = shop.release("agencies");
     await shop.deploy(next, "second");
     shop.sql
       .prepare("INSERT INTO pakshi_releases VALUES (2, ?, 1, 1, NULL)")
       .run(JSON.stringify(next.definition));
+    shop.sql
+      .exec(`UPDATE staff_active_scopes SET key = 'office:reference:agencies', directory = 'agencies'
+      WHERE collection = 'requests';
+      INSERT INTO pakshi_scope_membership VALUES ('requests', 'office:reference:agencies', 'next', 1)`);
   } else shop.sql.exec(sql);
   doBusiness(shop.sql, 1);
   const today = contentOf(shop.sql);
   await expect(shop.rewind(at)).rejects.toMatchObject({ _tag: "RestoreRefused" });
   expect(contentOf(shop.sql)).toBe(today);
   expect(await shop.status()).toMatchObject({ unfinished: false });
+});
+
+it("keeps the site open when both times have the same incorrect stored reference", async () => {
+  const shop = await openScopedShop();
+  shop.sql.exec(
+    `UPDATE staff_active_scopes SET key = 'future:reference:branches' WHERE collection = 'requests'`,
+  );
+  const at = new Date("2027-01-01T09:00Z");
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
+  doBusiness(shop.sql, 1);
+  const today = contentOf(shop.sql);
+  await expect(shop.rewind(at)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  expect(contentOf(shop.sql)).toBe(today);
+  expect(await shop.status()).toMatchObject({ unfinished: false });
+});
+
+it("rewinds across unrelated membership changes without reviving a review", async () => {
+  const shop = await openScopedShop();
+  const at = new Date("2027-01-01T09:00Z");
+  const before = contentOf(shop.sql);
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
+  shop.sql
+    .exec(`UPDATE pakshi_scope_membership SET revision = 'later' WHERE key = 'future:reference:branches';
+    DELETE FROM staff_scope_reviews`);
+  doBusiness(shop.sql, 1);
+  await shop.rewind(at);
+  expect(contentOf(shop.sql)).toBe(before);
+  expect(count(shop.sql, "staff_scope_reviews")).toBe(0);
 });
 
 it("rewinds bookings and signs everyone out while keeping the current release and Runtime", async () => {

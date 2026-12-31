@@ -2,6 +2,8 @@ export { foldText } from "./fields/fold-text.ts";
 export type { LeftBehind, UnusedValues } from "./site/left-behind.ts";
 export {
   isOptional,
+  nameInSql,
+  referenceKey,
   replyAddress,
   replyFields,
   sentByVisitors,

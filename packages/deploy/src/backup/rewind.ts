@@ -2,12 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { SiteDefinition } from "@repo/definition";
 import type { AboutRuntime } from "@repo/definition/deployment-api";
-import {
-  readStaffGrantsSql,
-  restoredTable,
-  rewindingTable,
-  quoted,
-} from "@repo/definition/hosting";
+import { restoredTable, rewindingTable, quoted } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -17,6 +12,7 @@ import { report } from "../progress.ts";
 import type { Moment } from "../site/asking/runtime-client.ts";
 import { type KnownError, NotTakenBack, RestoreRefused } from "./errors.ts";
 import { type AskDatabase, readAs } from "./progress.ts";
+import { readStaffRevision } from "./staff.ts";
 
 const readReleases = readAs(
   Schema.Tuple([
@@ -70,11 +66,9 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
 ) {
   const today = (yield* open().status).runtimes.live;
   const { about, prepare, switchRuntime, askDatabase, momentNow, renewKey, goTo } = open(today);
-  const staff = Effect.gen(function* () {
-    if (!("staff" in (yield* about).migrations)) return null;
-    const [rows] = yield* askDatabase([{ sql: readStaffGrantsSql }]);
-    return JSON.stringify(rows);
-  });
+  const staff = Effect.flatMap(about, ({ migrations }) =>
+    readStaffRevision(migrations, askDatabase),
+  );
   const currentStaff = yield* staff;
   const [before] = yield* askDatabase([
     {

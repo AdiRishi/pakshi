@@ -2,9 +2,10 @@ import {
   type CollectionDefinition,
   type FieldDefinition,
   type Fields,
+  nameInSql,
   sentByVisitors,
 } from "@repo/definition";
-import { holdsMoney, holdsMany, keyOf, nameFromSql, nameInSql, storageKind } from "@repo/fields";
+import { holdsMoney, holdsMany, keyOf, nameFromSql, storageKind } from "@repo/fields";
 
 import { identifier, literal } from "./text.ts";
 

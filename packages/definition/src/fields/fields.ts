@@ -21,6 +21,13 @@ export const sentByVisitors = (fields: Fields): Fields =>
 /** The name under which the values of a field are kept, which stays when the field is renamed. */
 export const storedName = (name: string, { renamedFrom = name }: FieldDefinition) => renamedFrom;
 
+/** SQLite doesn't tell `courseId` from `courseid`, so capitals are written as `_`. */
+export const nameInSql = (name: string) =>
+  name.replaceAll("_", "__").replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`);
+
+export const referenceKey = (name: string, to: string, many = false) =>
+  `${nameInSql(name)}:${many ? "references" : "reference"}:${to}`;
+
 /** Fields without `optional` in their options can never be empty. */
 export const isOptional = (field: FieldDefinition) =>
   "optional" in field && field.optional === true;

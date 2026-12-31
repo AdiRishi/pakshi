@@ -1,5 +1,5 @@
-import type { SiteDefinition } from "@repo/definition";
-import { nameInSql, scopeBindings, scopeChanges, type ScopeBinding } from "@repo/fields";
+import { nameInSql, type SiteDefinition } from "@repo/definition";
+import { scopeBindings, scopeChanges, type ScopeBinding } from "@repo/fields";
 import { Database, Refusal, rowsOf, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

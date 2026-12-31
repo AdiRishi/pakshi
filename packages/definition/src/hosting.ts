@@ -79,6 +79,7 @@ export {
   readMigrationsSql,
   readSchemaSql,
   readStaffGrantsSql,
+  readStaffScopesSql,
   accessRevision,
   blockRevision,
   staffRevision,

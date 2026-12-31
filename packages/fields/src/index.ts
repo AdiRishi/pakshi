@@ -65,7 +65,7 @@ export {
   directoriesOf,
   storageKind,
 } from "./stored/scopes.ts";
-export { keyOf, nameFromSql, nameInSql } from "./stored/keys.ts";
+export { keyOf, nameFromSql } from "./stored/keys.ts";
 export { forPeople, saidAt, saidTo } from "./checking/for-people.ts";
 export { type Problem, inside, itemLabel, problemAt, refuseProblems } from "./checking/problems.ts";
 export { forDeveloper, sayTo, type Reason } from "./checking/reasons.ts";

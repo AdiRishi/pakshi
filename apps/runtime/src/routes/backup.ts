@@ -8,6 +8,7 @@ import {
   blockRevision,
   ownFolder,
   readStaffGrantsSql,
+  readStaffScopesSql,
   staffRevision,
 } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
@@ -103,10 +104,13 @@ export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls)
               .toArray()
               .map(({ id }) => "files/" + id)
           : [];
-        const grants = tables.has("staff_users")
-          ? sql.exec<{ entry: string }>(readStaffGrantsSql).toArray()
-          : [];
         const entries = (statement: string) => sql.exec<{ entry: string }>(statement);
+        const grants = tables.has("staff_users")
+          ? [
+              ...entries(readStaffGrantsSql),
+              ...entries(readStaffScopesSql(tables.has("staff_active_scopes"))),
+            ]
+          : [];
         return {
           source: source ?? null,
           accessRevision:
@@ -117,7 +121,9 @@ export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls)
             tables.has("accounts") && {
               blockRevision: blockRevision(entries, createHash("sha256")),
             }),
-          staffRevision: yield* Effect.promise(() => staffRevision(grants)),
+          staffRevision: yield* Effect.promise(() =>
+            staffRevision(grants.map(({ entry }) => entry)),
+          ),
           accounts: yield* Effect.orDie(erasedIds),
           files,
         };

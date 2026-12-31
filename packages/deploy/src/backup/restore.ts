@@ -5,11 +5,9 @@ import type { Migrations } from "@repo/definition/deployment-api";
 import {
   accessRevision,
   blockRevision,
-  readStaffGrantsSql,
   restoredTable,
   restoringTable,
   quoted,
-  staffRevision,
 } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -38,6 +36,7 @@ import {
 } from "./folder.ts";
 import { type AskDatabase, readAs, readProgress } from "./progress.ts";
 import { checkRestoreSource, type ReadRestoreSource } from "./restore-source.ts";
+import { readStaffRevision } from "./staff.ts";
 import {
   indexStatements,
   insertRows,
@@ -281,17 +280,22 @@ export const openBackup = Effect.fn("openBackup")(
         .prepare(sql)
         .iterate()
         .map((row) => readEntry(row));
-    const revision =
-      "staff" in about.migrations
-        ? yield* Effect.tryPromise({
-            try: () => staffRevision([...read(readStaffGrantsSql)]),
-            catch: () =>
-              new RestoreRefused({
-                reason:
-                  "Pakshi couldn't read staff access in this backup. Make a new backup of the original site.",
-              }),
-          })
-        : null;
+    const revision = yield* readStaffRevision(about.migrations, (statements) =>
+      Effect.try({
+        try: () =>
+          statements.map(({ sql, params = [] }) =>
+            local
+              .prepare(sql)
+              .all(...params)
+              .map((row) => [readEntry(row).entry]),
+          ),
+        catch: () =>
+          new RestoreRefused({
+            reason:
+              "Pakshi couldn't read staff access in this backup. Make a new backup of the original site.",
+          }),
+      }),
+    );
     const access = yield* Effect.try({
       try: () => ({
         accessRevision:
