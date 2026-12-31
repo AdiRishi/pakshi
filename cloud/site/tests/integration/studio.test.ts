@@ -45,7 +45,24 @@ it("keeps a live site with the sender until Studio confirms the ownership change
   expect(await take()).toMatchObject({ ok: false });
   expect(await sender.status()).toMatchObject({ name: offer.name });
   restore();
+
+  const send = globalThis.fetch;
+  let advanced = false;
+  const reconnect = intercept(async (request) => {
+    if (!request.url.includes("/deploy/studio-ownership")) return;
+    const reply = await send(request);
+    advanced ||= reply.ok;
+    return new Response(null, { status: 503 });
+  });
+  expect(await take()).toMatchObject({ ok: false });
+  reconnect();
+  expect(advanced).toBe(true);
+  expect(await sender.assignment({ ownership: 0 })).toMatchObject({ until: null });
+  expect(await sender.assignment({ ownership: 1 })).toBeNull();
   expect(await take()).toMatchObject({ ok: true });
+  expect(await sender.assignment({ ownership: 1 })).toMatchObject({
+    organizationId: recipient.organizationId,
+  });
 });
 
 const setup = ({ visitor, params }: Invited) =>
@@ -219,11 +236,19 @@ it("recovers after a withdrawal during the Runtime call and fences the new nomin
     });
   });
   expect(await recipient.visitor.run(() => takeSite(original))).toMatchObject({ ok: false });
+  expect(await sender.assignment({ ownership: 0 })).toMatchObject({
+    organizationId: sender.organizationId,
+    until: null,
+  });
   expect(await nominate(sender.visitor, target, second)).toMatchObject({
     value: { status: "queued" },
   });
   const replacement = await offer();
   expect(await recipient.visitor.run(() => takeSite(replacement))).toMatchObject({ ok: true });
+  expect(await sender.assignment({ ownership: 1 })).toBeNull();
+  const moved = await sender.assignment({ ownership: 2 });
+  expect(moved).toMatchObject({ organizationId: recipient.organizationId, until: null });
+  expect(await sender.assignment({ ownership: 0 })).toMatchObject({ until: moved?.since });
   expect(await nominate(sender.visitor, target, second)).toMatchObject({ ok: false });
   expect(await nominate(recipient.visitor, target, second)).toMatchObject({ ok: false });
   const received = await recipient.visitor.run(() => openStudioSetup({ name: target.name }));
@@ -278,9 +303,15 @@ it("finishes closing old data access after an interrupted cleanup", async () => 
   );
   expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
   restore();
+  const moved = await sender.assignment({ ownership: 1 });
+  expect(moved).toMatchObject({ organizationId: recipient.organizationId, until: null });
   expect(await backup()).toBe(200);
   await local.advance("1 minute");
   expect(await backup()).toBe(404);
+  expect(await sender.assignment({ ownership: 1 })).toMatchObject({
+    since: moved?.since,
+    until: null,
+  });
 });
 
 it("keeps a queued nomination when a simultaneous move cannot acquire the project", async () => {
@@ -331,6 +362,7 @@ it("lets a current owner resume the same offer after the first recipient loses a
   });
   expect(await visitor.run(() => takeSite(offer))).toMatchObject({ ok: false });
   expect(await sender.status()).toMatchObject({ name: offer.name });
+  expect(await sender.assignment({ ownership: 1 })).toBeNull();
   const resume = () => colleague.visitor.run(() => takeSite(offer));
   expect(await resume()).toMatchObject({ ok: true });
   const target = await colleague.visitor.run(() => openStudioSetup({ name: offer.name }));

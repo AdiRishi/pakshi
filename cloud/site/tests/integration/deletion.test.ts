@@ -25,6 +25,7 @@ it("takes a deleted project offline at once, and its data after a week", async (
   await visitor.run(() => cancelDeletion(project));
   await local.advance("0 minutes");
   expect(await tom.page()).toBe("one");
+  expect(await tom.assignment({ ownership: 0 })).toMatchObject({ until: null });
 
   const day = 86_400_000;
   expect(Math.round(((await remove()).getTime() - Date.now()) / day)).toBe(7);
@@ -39,6 +40,10 @@ it("takes a deleted project offline at once, and its data after a week", async (
   // The job runs once an hour, and it can run just before the data may go.
   await local.advance("62 minutes");
   await expect(tom.status()).rejects.toThrow(NoProject);
+  const retired = await tom.assignment({ ownership: 0 });
+  expect.assert(retired?.until);
+  expect(await tom.assignment({ at: retired.since })).toMatchObject({ organizationId });
+  expect(await tom.assignment({ at: retired.until })).toBeNull();
   const told = (await local.emails()).filter(({ subject }) => subject.includes("is deleted"));
   expect(told).toEqual([
     expect.objectContaining({

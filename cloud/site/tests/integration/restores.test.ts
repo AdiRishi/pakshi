@@ -215,6 +215,8 @@ it("recovers a missing site and a newer release after an installation restore", 
   await vikram.deploy("two");
   await goBackTo(vikram, old);
   const { visitor, projectId } = wanda;
+  const original = await wanda.assignment({ ownership: 0 });
+  expect.assert(original);
   await visitor.run(async () => {
     await site.system.data.projects.update(projectId, {
       wantedBuildId: null,
@@ -222,6 +224,7 @@ it("recovers a missing site and a newer release after an installation restore", 
       refusedBuildId: null,
     });
     await site.system.data.projects.delete(projectId, { forever: true });
+    await site.system.data.projectOwnerships.delete(original.id, { forever: true });
     await site.system.data.lastTime.update("only", { time: new Date("2026-12-01T09:00Z") });
   });
 
@@ -252,6 +255,11 @@ it("recovers a missing site and a newer release after an installation restore", 
       adoptSite({ organization: wanda.organizationId, name: "wanda-site", id: projectId }),
     ),
   ).toMatchObject({ ok: true });
+  expect(await wanda.assignment({ ownership: 0 })).toMatchObject({
+    organizationId: wanda.organizationId,
+    until: null,
+  });
+  expect(await wanda.assignment({ at: original.since })).toBeNull();
   await give(wanda.visitor, wanda.params.project, ["site.read", "releases.deploy"]);
   expect(await wanda.status()).toMatchObject({ live: { release: 1 } });
   await wanda.deploy("two");

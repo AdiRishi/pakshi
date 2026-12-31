@@ -5,6 +5,7 @@ import { endDeed } from "../deeds/note";
 import { listOwners } from "../people/members";
 import { mainAddressOf } from "../platform";
 import { site } from "../site";
+import { endOwnership } from "./ownership";
 import type { Project } from "./projects";
 
 /** Whoever deleted it, or the owners if that person has left. */
@@ -34,6 +35,7 @@ export async function forget(projectId: string, webhooks: LeftWebhooks) {
         once: `deleted:${projectId}:${email}`,
       });
   await site.system.batch((data) => {
+    endOwnership(data, project, site.now());
     // Its builds and rewinds go with it, and nothing may point at them then.
     data.projects.update(projectId, {
       wantedBuildId: null,

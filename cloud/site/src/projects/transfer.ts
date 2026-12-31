@@ -10,6 +10,7 @@ import { type Asked, findStanding, onlyWhileConnected, onlyWith } from "../peopl
 import { authorize, type By, hasChanged, save } from "../people/save";
 import { foundIn, openPlatform, limitTo } from "../platform";
 import { site } from "../site";
+import { beginOwnership, endOwnership } from "./ownership";
 import { retiringPreviews } from "./previews";
 import { openToChange } from "./projects";
 import { emailDeclined, emailMoved, emailOffer } from "./transfer-emails";
@@ -224,13 +225,16 @@ async function moveProject(
   ]);
   const cleanup = crypto.randomUUID();
   await saveMove((data) => {
+    const at = site.now();
+    const owner = { organizationId: organization.id, ownership: nextOwnership };
     previews.save(data, {
-      organizationId: organization.id,
-      ownership: nextOwnership,
+      ...owner,
       nextOwnership: null,
       studioOwnership: null,
       ...noOffer,
     });
+    endOwnership(data, project, at);
+    beginOwnership(data, { id, ...owner }, at);
     for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
     data.transferCleanups.create({ projectId: id, ownership }, { id: cleanup });
     noteIn(data, actor, {
