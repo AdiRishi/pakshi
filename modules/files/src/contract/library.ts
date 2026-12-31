@@ -79,6 +79,13 @@ export const library = {
     who,
     reads: true,
   }),
+  lookup: operation({
+    says: "The current library files this person can see, without earlier versions.",
+    input: { ids: Schema.Array(Schema.String), sight: Sight },
+    output: Schema.Array(Medium),
+    who,
+    reads: true,
+  }),
   open: operation({
     says: "One file of the library, with what it was in the last 30 days, the latest first.",
     input: { id: Schema.String, sight: Sight },

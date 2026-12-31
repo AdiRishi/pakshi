@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import type { files } from "../contract/index.ts";
 import { Addresses } from "../serving/addresses.ts";
 import { keepFormer, restorable } from "../storing/clean-up.ts";
-import { columns, findFormer, findRow, isUsed, Row, seenBy, showing } from "./rows.ts";
+import { columns, findFormer, findRow, findRows, isUsed, Row, seenBy, showing } from "./rows.ts";
 
 type Wanted = InputOf<typeof files, "list">;
 type Opening = InputOf<typeof files, "open">;
@@ -86,6 +86,13 @@ export const list = Effect.fn("files.list")(function* ({
       + (SELECT coalesce(sum(bytes), 0) FROM files_former WHERE ${yield* restorable(sql)}) AS bytes`);
   const present = yield* showing;
   return { ...found, items: (yield* checkFiles(rows)).map(present), size };
+});
+
+export const lookup = Effect.fn("files.lookup")(function* ({
+  ids,
+  sight,
+}: InputOf<typeof files, "lookup">) {
+  return (yield* findRows(ids, sight)).map(yield* showing);
 });
 
 export const open = Effect.fn("files.open")(function* ({ id, sight }: Opening) {

@@ -40,6 +40,8 @@ export const en = {
   "draft.changed": "Someone changed or discarded this draft. Reopen it or save a new draft.",
   "draft.language": "Choose a language of this site.",
   "draft.paragraph": "Write something in this paragraph or remove it.",
+  "draft.picture": "Choose a PNG, JPEG or GIF of up to 1 MB from Media, or remove the picture.",
+  "draft.alt": "Describe the picture for people who cannot see it.",
   "change.sample": "Example",
   "change.latest": "Latest order if available",
   "change.onlySample": "Choose an example without customer data for a test email.",

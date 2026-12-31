@@ -115,7 +115,17 @@ export const EmailRecipientSchema = Schema.Union([
 const Heading = Schema.Struct({ heading: Schema.String });
 const Paragraph = Schema.Struct({ text: Schema.String });
 const Button = Schema.Struct({ button: EmailLink });
-export const EmailDraftPartSchema = Schema.Union([Heading, Paragraph, Button]);
+const DraftPicture = Schema.Struct({
+  /** Null on open when the selected picture is no longer available to this person. */
+  picture: Schema.NullOr(
+    Schema.Struct({
+      /** The ID in Media, or null while choosing a picture. */
+      file: Schema.NullOr(Schema.String.check(Schema.isUUID())),
+      alt: Schema.String,
+    }),
+  ),
+});
+export const EmailDraftPartSchema = Schema.Union([Heading, Paragraph, Button, DraftPicture]);
 const designParts = [
   Heading,
   Button,

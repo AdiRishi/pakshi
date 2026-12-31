@@ -45,6 +45,9 @@ export const fr = translation<typeof en>()({
     "Quelqu'un a modifié ou supprimé ce brouillon. Rouvrez-le ou enregistrez un nouveau brouillon.",
   "draft.language": "Choisissez une langue du site.",
   "draft.paragraph": "Écrivez du texte dans ce paragraphe ou supprimez-le.",
+  "draft.picture":
+    "Choisissez une image PNG, JPEG ou GIF de 1 Mo au plus dans les médias ou retirez l'image.",
+  "draft.alt": "Décrivez l'image pour les personnes qui ne peuvent pas la voir.",
   "change.sample": "Exemple",
   "change.latest": "Dernière commande si disponible",
   "change.onlySample": "Choisissez un exemple sans données client pour un envoi test.",

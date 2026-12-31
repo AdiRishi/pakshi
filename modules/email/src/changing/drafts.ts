@@ -1,3 +1,4 @@
+import { Files } from "@repo/files";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -7,7 +8,9 @@ import * as Schema from "effect/Schema";
 import { DraftSummary, type email, SavedDraft } from "../contract/index.ts";
 import { fitsEmail, subjectOf } from "../sending/check.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { draftPictures, type ReadMedia, unavailable } from "./pictures.ts";
 
+const collection = "pakshi/email-draft";
 const readSummaries = rowsOf(DraftSummary);
 const readDrafts = rowsOf(
   Schema.Struct({
@@ -41,43 +44,50 @@ export const drafts = Effect.fn("email.drafts")(function* ({
   return rows.map((row) => ({ ...row, subject: subjectOf(row.subject) }));
 });
 
-export const openDraft = Effect.fn("email.openDraft")(function* ({
-  id,
-}: InputOf<typeof email, "open_draft">) {
-  const { sql } = yield* Database;
-  const [draft] = yield* readDrafts(sql`SELECT id, revision, created_by AS createdBy,
-    updated_by AS updatedBy, updated_at AS updatedAt, document FROM email_drafts WHERE id = ${id}`);
-  if (!draft) return yield* staffRefusal("not_found", forStaff.said("draft.missing"));
-  return draft;
-});
+export const openDraft = <Services>(readMedia: ReadMedia<Services>) =>
+  Effect.fn("email.openDraft")(function* ({ id }: InputOf<typeof email, "open_draft">) {
+    const { sql } = yield* Database;
+    const [draft] = yield* readDrafts(sql`SELECT id, revision, created_by AS createdBy,
+      updated_by AS updatedBy, updated_at AS updatedAt, document FROM email_drafts WHERE id = ${id}`);
+    if (!draft) return yield* staffRefusal("not_found", forStaff.said("draft.missing"));
+    const { available } = yield* draftPictures(readMedia, draft.document);
+    const parts = draft.document.parts.map((part) => (available(part) ? part : { picture: null }));
+    return { ...draft, document: { ...draft.document, parts } };
+  });
 
 const changed = () => staffRefusal("condition", forStaff.said("draft.changed"));
 
-export const saveDraft = Effect.fn("email.saveDraft")(function* ({
-  expected,
-  document,
-}: InputOf<typeof email, "save_draft">) {
-  const { staff } = yield* Call;
-  if (!staff) return yield* staffRefusal("invalid", forStaff.said("change.nobody"));
-  yield* checkDraft(document);
-  const { sql } = yield* Database;
-  const revision = crypto.randomUUID();
-  const row = {
-    revision,
-    document: JSON.stringify(document),
-    updated_by: staff.id,
-    updated_at: yield* Clock.currentTimeMillis,
-  };
-  if (expected === null) {
-    const id = crypto.randomUUID();
-    yield* sql`INSERT INTO email_drafts ${sql.insert({ id, created_by: staff.id, ...row })}`;
+export const saveDraft = <Services>(readMedia: ReadMedia<Services>) =>
+  Effect.fn("email.saveDraft")(function* ({
+    expected,
+    document,
+  }: InputOf<typeof email, "save_draft">) {
+    const { staff } = yield* Call;
+    if (!staff) return yield* staffRefusal("invalid", forStaff.said("change.nobody"));
+    yield* checkDraft(document);
+    const { paths, available } = yield* draftPictures(readMedia, document);
+    const missing = document.parts.findIndex((part) => !available(part));
+    if (missing !== -1) return yield* unavailable(missing);
+    const { sql } = yield* Database;
+    const revision = crypto.randomUUID();
+    const row = {
+      revision,
+      document: JSON.stringify(document),
+      updated_by: staff.id,
+      updated_at: yield* Clock.currentTimeMillis,
+    };
+    const id = expected?.id ?? crypto.randomUUID();
+    if (expected === null) {
+      yield* sql`INSERT INTO email_drafts ${sql.insert({ id, created_by: staff.id, ...row })}`;
+    } else {
+      const [saved] = yield* sql`UPDATE email_drafts SET ${sql.update(row)}
+        WHERE id = ${id} AND revision = ${expected.revision} RETURNING id`;
+      if (!saved) return yield* changed();
+    }
+    const files = yield* Files;
+    yield* Effect.all(files.use({ collection, id }, [...paths.keys()]));
     return { id, revision };
-  }
-  const [saved] = yield* sql`UPDATE email_drafts SET ${sql.update(row)}
-    WHERE id = ${expected.id} AND revision = ${expected.revision} RETURNING id`;
-  if (!saved) return yield* changed();
-  return { id: expected.id, revision };
-});
+  });
 
 export const discardDraft = Effect.fn("email.discardDraft")(function* ({
   id,
@@ -87,4 +97,5 @@ export const discardDraft = Effect.fn("email.discardDraft")(function* ({
   const [removed] =
     yield* sql`DELETE FROM email_drafts WHERE id = ${id} AND revision = ${revision} RETURNING id`;
   if (!removed) return yield* changed();
+  yield* (yield* Files).forget(collection, [id]);
 });

@@ -32,16 +32,21 @@ export const seenBy = ({ theirs, others }: Sight) => {
 const everything = { text: "1", values: [] };
 
 const readRows = rowsOf(Row);
-/** Finds a file of the library, or refuses. Without a sight, whoever asks has checked it. */
-export const findRow = Effect.fnUntraced(function* (id: string, sight?: Sight) {
+export const findRows = Effect.fnUntraced(function* (ids: readonly string[], sight?: Sight) {
   const { sql } = yield* Database;
   const seen = sight ? seenBy(sight) : everything;
-  const [row] = yield* readRows(
-    sql.unsafe(`SELECT ${columns} FROM files f WHERE f.id = ? AND f.in_library AND ${seen.text}`, [
-      id,
-      ...seen.values,
-    ]),
+  return yield* readRows(
+    sql.unsafe(
+      `SELECT ${columns} FROM files f WHERE f.id IN (SELECT value FROM json_each(?))
+        AND f.in_library AND ${seen.text}`,
+      [JSON.stringify(ids), ...seen.values],
+    ),
   );
+});
+
+/** Finds a file of the library, or refuses. Without a sight, whoever asks has checked it. */
+export const findRow = Effect.fnUntraced(function* (id: string, sight?: Sight) {
+  const [row] = yield* findRows([id], sight);
   return row ?? (yield* staffRefusal("not_found", forStaff.said("media.gone")));
 });
 

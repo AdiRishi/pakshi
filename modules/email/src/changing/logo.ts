@@ -4,10 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { forStaff } from "../texts/staff/index.ts";
-
-/** What every mail program shows. Outlook and Gmail leave out an SVG, and Outlook a WebP. */
-const shownEverywhere = new Set(["image/png", "image/jpeg", "image/gif"]);
-const megabyte = 1_000_000;
+import { isEmailPicture } from "./pictures.ts";
 
 /** The file above the emails, if there is one. */
 export const readFile = rowsOf(Schema.Struct({ file: Schema.String }));
@@ -34,8 +31,7 @@ export const setLogo = Effect.fn("email.setLogo")(function* ({
   const files = yield* Files;
   if (file !== null) {
     const picture = (yield* Effect.orDie(files.describe([file], { private: false }))).get(file);
-    // Only a picture that Pakshi has read has a size. The type of any other file is what somebody says.
-    if (!picture?.width || !shownEverywhere.has(picture.type) || picture.bytes > megabyte)
+    if (!picture || !isEmailPicture(picture))
       return yield* staffRefusal("invalid", forStaff.said("logo.wrong"), { fields: ["file"] });
   }
   yield* Effect.orDie(sql`DELETE FROM email_logo`);

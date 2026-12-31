@@ -24,6 +24,12 @@ it("rejects forged authors, unsupported content and oversized documents without 
     { expected: null, id: expected.id },
     { document: { ...document, to: "reader@home.example" } },
     { document: { ...document, language: "fr" } },
+    {
+      document: {
+        ...document,
+        parts: [{ picture: { file: null, alt: "Map", url: "https://images.example/map.png" } }],
+      },
+    },
     { document: { ...document, parts: [{ text: "Hello", html: "<b>Hello</b>" }] } },
     { document: { ...document, parts: Array.from({ length: 101 }, () => ({ text: "" })) } },
     { document: { ...document, parts: [{ text: "é".repeat(50_000) }] } },

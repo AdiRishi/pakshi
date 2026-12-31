@@ -273,7 +273,7 @@ export const email = contract("email", {
       reads: true,
     }),
     save_draft: operation({
-      says: "Creates a shared draft or replaces the revision that staff opened. The text can be unfinished.",
+      says: "Creates a shared draft or replaces the revision that staff opened. Saved pictures cannot be replaced or deleted in Media. The draft can be unfinished.",
       input: {
         /** Use null to create. A changed or discarded revision gives `condition`. */
         expected: Schema.NullOr(DraftRevision),
@@ -291,7 +291,7 @@ export const email = contract("email", {
       thing: "email_draft",
     }),
     preview_draft: operation({
-      says: "Shows a one-off email in a site language without saving or sending it.",
+      says: "Shows a one-off email without saving or sending it. Each picture needs a description.",
       input: DraftDocument.fields,
       output: Schema.Struct(preview),
       who: settings,

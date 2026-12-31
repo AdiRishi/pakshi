@@ -1,6 +1,7 @@
 import type { Reader } from "@repo/definition/texts";
+import type { SiteEmailPart } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { staffRefusal } from "@repo/module/runtime";
+import { Site, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { email } from "../contract/index.ts";
@@ -11,6 +12,7 @@ import { composeEmail, type Letter } from "../writing/compose.tsx";
 import { type OwnTexts, type Template, writeEmail } from "../writing/write.ts";
 import { currentBrand } from "./brand.ts";
 import { checkDraft } from "./drafts.ts";
+import { draftPictures, type ReadMedia, unavailable } from "./pictures.ts";
 import { readOwnTexts } from "./texts.ts";
 
 const render = Effect.fnUntraced(function* (letter: Letter) {
@@ -18,22 +20,36 @@ const render = Effect.fnUntraced(function* (letter: Letter) {
   return yield* Effect.promise(() => composeEmail(letter, sender));
 });
 
-export const previewDraft = Effect.fn("email.previewDraft")(function* (
-  draft: InputOf<typeof email, "preview_draft">,
-) {
-  const { language, subject, parts } = draft;
-  yield* checkDraft(draft);
-  const empty = parts.findIndex((part) => "text" in part && !part.text.trim());
-  if (empty !== -1)
-    return yield* staffRefusal("invalid", forStaff.said("draft.paragraph"), {
-      fields: [`parts.${empty}`],
-    });
-  const letter = yield* checkLetter(
-    { subject, language, parts: yield* siteParts(parts), look: "site" },
-    "parts",
-  );
-  return yield* render(letter);
-});
+export const previewDraft = <Services>(readMedia: ReadMedia<Services>) =>
+  Effect.fn("email.previewDraft")(function* (draft: InputOf<typeof email, "preview_draft">) {
+    const { language, subject } = draft;
+    yield* checkDraft(draft);
+    const { paths } = yield* draftPictures(readMedia, draft);
+    const { address } = yield* Site;
+    const parts: SiteEmailPart[] = [];
+    for (const [index, part] of draft.parts.entries()) {
+      if ("text" in part && !part.text.trim())
+        return yield* staffRefusal("invalid", forStaff.said("draft.paragraph"), {
+          fields: [`parts.${index}`],
+        });
+      if ("picture" in part) {
+        const { picture } = part;
+        if (!picture?.file) return yield* unavailable(index);
+        const path = paths.get(picture.file);
+        if (!path) return yield* unavailable(index);
+        if (!picture.alt.trim())
+          return yield* staffRefusal("invalid", forStaff.said("draft.alt"), {
+            fields: [`parts.${index}`],
+          });
+        parts.push({ picture: { alt: picture.alt, url: new URL(path, address).href } });
+      } else parts.push(part);
+    }
+    const letter = yield* checkLetter(
+      { subject, language, parts: yield* siteParts(parts), look: "site" },
+      "parts",
+    );
+    return yield* render(letter);
+  });
 
 /** An email as somebody could get it now. Without `own`, it has the words that staff have saved. */
 export const drawEmail = Effect.fnUntraced(function* <Services>(

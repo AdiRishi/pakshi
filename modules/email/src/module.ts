@@ -24,6 +24,7 @@ import { discardDraft, drafts, openDraft, saveDraft } from "./changing/drafts.ts
 import { previewDraft } from "./changing/draw.ts";
 import { readLogo, setLogo } from "./changing/logo.ts";
 import { changing } from "./changing/operations.ts";
+import type { ReadMedia } from "./changing/pictures.ts";
 import { draftThing, emailThing, logoThing } from "./changing/things.ts";
 import { email } from "./contract/index.ts";
 import { shortenRetention } from "./delivery/archive.ts";
@@ -110,6 +111,7 @@ type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site | Sta
 export const emailModule = <Services>(
   emails: () => readonly ShownKind<Services>[],
   canReadSource: CanReadSource<Services> = () => Effect.succeed(false),
+  readMedia: ReadMedia<Services> = () => Effect.succeed([]),
 ): Module<Needed | Services> =>
   defineModule(email, {
     migrations,
@@ -129,10 +131,10 @@ export const emailModule = <Services>(
       standing: () => standing,
       ...changing(emails),
       drafts,
-      open_draft: openDraft,
-      save_draft: saveDraft,
+      open_draft: openDraft(readMedia),
+      save_draft: saveDraft(readMedia),
       discard_draft: discardDraft,
-      preview_draft: previewDraft,
+      preview_draft: previewDraft(readMedia),
       logo: () => readLogo,
       set_logo: setLogo,
     },

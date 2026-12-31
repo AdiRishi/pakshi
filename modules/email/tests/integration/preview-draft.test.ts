@@ -55,7 +55,7 @@ it("points to the unfinished part or field, even with other valid text", async (
   }
 });
 
-it("refuses recipients, HTML instructions and pictures in a staff draft", async () => {
+it("refuses recipients, HTML instructions and picture URLs in a staff draft", async () => {
   const site = await openSite();
   for (const change of [
     { to: "reader@home.example" },
