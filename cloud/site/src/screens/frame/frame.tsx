@@ -67,10 +67,9 @@ export function Frame({ children }: { readonly children: ReactNode }) {
 
 /** Where somebody can go from everywhere. */
 function usePlaces(): readonly (Place & { readonly to: string })[] {
-  const { isAdministrator, hasOrganizations, organizations, waiting, offers } = useMe();
+  const { isAdministrator, canCreateOrganization, hasOrganizations, waiting, offers } = useMe();
   const text = useWords(words);
   const { pathname } = useLocation();
-  const [only] = organizations;
   const place = (to: string, one: Omit<Place, "isHere">) => ({
     to,
     isHere: pathname.startsWith(to),
@@ -92,7 +91,7 @@ function usePlaces(): readonly (Place & { readonly to: string })[] {
           }),
         ]
       : []),
-    ...(isAdministrator || hasOrganizations
+    ...(canCreateOrganization || hasOrganizations
       ? [
           place("/organizations", {
             label: text.organizations,
@@ -100,15 +99,7 @@ function usePlaces(): readonly (Place & { readonly to: string })[] {
             icon: <UsersRound aria-hidden />,
           }),
         ]
-      : only
-        ? [
-            place(`/organizations/${only.id}`, {
-              label: text.people,
-              link: <Link to="/organizations/$id" params={{ id: only.id }} />,
-              icon: <Users aria-hidden />,
-            }),
-          ]
-        : []),
+      : []),
     ...(isAdministrator
       ? [
           place("/activity", {

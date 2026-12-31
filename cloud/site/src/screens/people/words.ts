@@ -23,6 +23,8 @@ export const words = inLanguages({
     outsidersEmpty: "There are no external people",
     nobody: "No one matches this name or address",
     search: "Search by name or address",
+    publicRegistration:
+      "Anyone can sign in and create an organization. People join an existing organization only when they accept an invitation.",
     rules: (domains: readonly string[]) =>
       `Anyone with an address at ${new Intl.ListFormat("en", { type: "disjunction" }).format(domains)} can sign in. Everyone else needs an invitation.`,
     withGoogle:
@@ -240,6 +242,8 @@ export const words = inLanguages({
     outsidersEmpty: "Il n'y a personne d'externe",
     nobody: "Aucune personne ne correspond à ce nom ou à cette adresse",
     search: "Chercher par nom ou adresse",
+    publicRegistration:
+      "Tout le monde peut se connecter et créer une organisation. Pour rejoindre une organisation existante, il faut accepter une invitation.",
     rules: (domains) =>
       `Toute personne qui a une adresse chez ${new Intl.ListFormat("fr", { type: "disjunction" }).format(domains)} peut se connecter. Les autres ont besoin d'une invitation.`,
     withGoogle: "Avec Google, c'est l'organisation du compte Google qui décide, et non l'adresse.",

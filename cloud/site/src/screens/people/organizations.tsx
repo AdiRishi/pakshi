@@ -13,11 +13,11 @@ import { words } from "./words";
 
 const route = getRouteApi("/_app/organizations/");
 
-/** The organizations that somebody is in. An administrator has all of them here, and makes new ones. */
+/** The organizations that somebody is in. An administrator sees all of them. */
 export function Organizations() {
   const text = useWords(words);
   const organizations = route.useLoaderData();
-  const { isAdministrator } = useMe();
+  const { canCreateOrganization } = useMe();
   const [isMaking, setIsMaking] = useState(false);
   const { run } = useAction(newOrganization);
   const form = useForm({
@@ -29,7 +29,7 @@ export function Organizations() {
     <Page
       title={text.organizations}
       facts={text.organizationsWhy}
-      {...(isAdministrator && {
+      {...(canCreateOrganization && {
         mainAction: {
           label: text.newOrganization,
           icon: <Plus aria-hidden />,
@@ -51,7 +51,7 @@ export function Organizations() {
             end: `${text.members(people)}, ${text.sites(sites)}`,
           }))}
         />
-      ) : isAdministrator ? (
+      ) : canCreateOrganization ? (
         <Empty title={text.firstOrganization}>{text.firstOrganizationWhy}</Empty>
       ) : (
         <Empty title={text.inNoOrganization}>{text.inNoOrganizationWhy}</Empty>

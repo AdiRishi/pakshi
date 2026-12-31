@@ -110,6 +110,7 @@ export const words = inLanguages({
     addresses: "Site addresses",
     emails: "This console sends email from",
     whoSignsIn: "Who can sign in",
+    publicRegistration: "Anyone can sign in and create organizations",
     domains: (domains: readonly string[]) =>
       `Anyone with an address at ${new Intl.ListFormat("en", { type: "disjunction" }).format(domains)}, and people who are invited`,
     signIn: "Sign-in methods",
@@ -254,6 +255,7 @@ export const words = inLanguages({
     addresses: "Adresses des sites",
     emails: "Cette console envoie ses e-mails depuis",
     whoSignsIn: "Qui peut se connecter",
+    publicRegistration: "Tout le monde peut se connecter et créer des organisations",
     domains: (domains) =>
       `Toute personne avec une adresse chez ${new Intl.ListFormat("fr", { type: "disjunction" }).format(domains)}, et les personnes invitées`,
     signIn: "Méthodes de connexion",

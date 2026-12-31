@@ -1,3 +1,4 @@
+import { isOpenTo } from "@repo/definition";
 import {
   type Column,
   DataTable,
@@ -30,11 +31,11 @@ type Person = Awaited<ReturnType<typeof openPeople>>["people"][number];
 export function People() {
   const text = useWords(words);
   const { id: me } = useMe();
-  const { people, domains, hasGoogle } = route.useLoaderData();
+  const { people, join, hasGoogle } = route.useLoaderData();
   const [isInviting, setIsInviting] = useState(false);
   const navigate = route.useNavigate();
   const view = toView(route.useSearch(), "all");
-  const isOutsider = ({ email }: Person) => !domains.some((domain) => email.endsWith(`@${domain}`));
+  const isOutsider = ({ email }: Person) => !isOpenTo(join, email);
   const isNew = ({ organizations, isAdministrator }: Person) =>
     !organizations.length && !isAdministrator;
 
@@ -62,7 +63,9 @@ export function People() {
       count: people.filter(isNew).length,
       empty: { title: text.newOnesEmpty },
     },
-    { id: "outside", name: text.outsiders, view: {}, empty: { title: text.outsidersEmpty } },
+    ...(join === "anyone"
+      ? []
+      : [{ id: "outside", name: text.outsiders, view: {}, empty: { title: text.outsidersEmpty } }]),
   ];
   const columns: readonly Column<Person>[] = [
     {
@@ -104,7 +107,11 @@ export function People() {
   return (
     <Page
       title={text.people}
-      facts={`${text.rules(domains)}${hasGoogle ? ` ${text.withGoogle}` : ""}`}
+      facts={
+        join === "anyone"
+          ? text.publicRegistration
+          : `${text.rules(join.domains)}${hasGoogle ? ` ${text.withGoogle}` : ""}`
+      }
       mainAction={{
         label: text.invite,
         icon: <UserPlus aria-hidden />,

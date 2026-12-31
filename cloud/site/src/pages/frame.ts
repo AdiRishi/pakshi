@@ -1,5 +1,5 @@
 import { projectAccess } from "@repo/cloud-contract";
-import { installationSettings } from "@repo/cloud-contract/installation-settings";
+import { consoleJoin, installationSettings } from "@repo/cloud-contract/installation-settings";
 import { getRequest } from "@tanstack/react-start/server";
 import { action, field, query } from "pakshi";
 
@@ -59,6 +59,7 @@ export const openFrame = query({
       language: languageOf(account.language),
       isAdministrator,
       hasOrganizations: organizations.length > 0,
+      canCreateOrganization: isAdministrator || consoleJoin === "anyone",
       canCreateSite: owned.size > 0,
       organizations: organizations.map(({ id, name }) => ({
         id,

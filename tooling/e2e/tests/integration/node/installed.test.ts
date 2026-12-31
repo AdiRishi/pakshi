@@ -19,6 +19,7 @@ import { Miniflare } from "miniflare";
 import { aroundAll, assert, it } from "vitest";
 import zod from "zod/package.json" with { type: "json" };
 
+import { createOrganization } from "../../../scripts/organization";
 import { openBuiltSite } from "./built-site";
 import { type OnCleanup, siteEnv as env, startDevWithCleanup, workspace } from "./dev-server";
 import { openExample } from "./example";
@@ -283,6 +284,111 @@ async function hostedWorker(path: string) {
   };
 }
 
+async function checkRegistration({
+  address,
+  runtime,
+  name,
+  prefix,
+  publicRegistration,
+  onTestFinished,
+}: Pick<Awaited<ReturnType<typeof openBuiltSite>>, "address" | "runtime"> & {
+  name: string;
+  prefix: string;
+  publicRegistration: boolean;
+  onTestFinished: OnCleanup;
+}) {
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const askForCode = async (email: string) => {
+    const tab = await browser.newPage();
+    await tab.goto(`${address}/sites`);
+    await tab.getByLabel("Email address").fill(email);
+    const before = (await runtime.emails()).length;
+    await tab.getByRole("button", { name: "Email me a code" }).click();
+    await tab.getByLabel("Code", { exact: true }).waitFor();
+    await runtime.settle();
+    const mail = (await runtime.emails(before)).find(({ to }) => to === email);
+    assert(mail);
+    return { tab, code: mail.subject.match(/^\d{4} \d{4}/u)?.[0] };
+  };
+  const signIn = async (email: string) => {
+    const { tab, code } = await askForCode(email);
+    assert(code);
+    await tab.getByLabel("Code", { exact: true }).fill(code);
+    await tab.getByRole("button", { name: "Sign in" }).click();
+    await expect(tab).toHaveURL(`${address}/sites`);
+    return tab;
+  };
+  const outsider = "mei@elsewhere.example";
+  if (publicRegistration) {
+    const owner = await signIn(outsider);
+    await owner.getByRole("link", { name: "Open Organizations" }).click();
+    await expect(owner.getByText("Create an organization for your first site")).toBeVisible();
+    await expect(owner.getByRole("link", { name: "Installation" })).toHaveCount(0);
+    const guest = "kai@another.example";
+    for (const organization of ["Music", "Sport"]) {
+      await owner.goto(`${address}/organizations`);
+      await createOrganization(owner, organization);
+      await owner.getByRole("button", { name: "Invite somebody" }).click();
+      const dialog = owner.getByRole("dialog");
+      await dialog.getByLabel("Email address").fill(guest);
+      await dialog.getByRole("button", { name: "Invite" }).click();
+      await expect(owner.getByRole("list", { name: "Organization invitations" })).toContainText(
+        guest,
+      );
+    }
+    await owner.goto(`${address}/installation`);
+    await expect(owner.getByRole("heading", { name: "This page isn't here" })).toBeVisible();
+
+    const invited = await signIn(guest);
+    await expect(invited.getByRole("link", { name: "Open Organizations" })).toBeVisible();
+    await invited.getByRole("button", { name: "Accept: Music" }).click();
+    await expect(invited.getByRole("button", { name: "Accept: Music" })).toHaveCount(0);
+    const again = await signIn(guest);
+    await expect(again.getByRole("button", { name: "Accept: Sport" })).toBeVisible();
+    await again.goto(`${address}/organizations`);
+    const memberships = again.getByRole("list", { name: "Organizations" });
+    await expect(memberships.getByRole("listitem")).toHaveCount(1);
+    await expect(memberships).toContainText("Music");
+    await expect(again.getByRole("button", { name: "New organization" })).toBeVisible();
+
+    const admin = await signIn(`ada@${prefix}.example`);
+    await admin.goto(`${address}/installation`);
+    await expect(admin.getByText("Anyone can sign in and create organizations")).toBeVisible();
+    await admin.goto(`${address}/people`);
+    await expect(admin.getByText(/Anyone can sign in and create an organization/u)).toBeVisible();
+    await admin.getByRole("link", { name: guest }).click();
+    await admin.getByRole("button", { name: "More actions" }).click();
+    await admin.getByRole("menuitem", { name: `Remove from ${name}` }).click();
+    await admin.getByRole("button", { name: `Remove from ${name}` }).click();
+    await expect(admin.getByText(`By ada@${prefix}.example`)).toBeVisible();
+    await again.reload();
+    await expect(again.getByLabel("Email address")).toBeVisible();
+    expect((await askForCode(guest)).code).toBeUndefined();
+
+    await admin.goto(`${address}/people`);
+    await admin.getByRole("button", { name: "Invite somebody" }).click();
+    const restore = admin.getByRole("dialog");
+    await restore.getByLabel("Email address").fill(guest);
+    await restore.getByRole("radio", { name: "No access yet" }).check();
+    await restore.getByRole("button", { name: "Invite" }).click();
+    await expect(restore).toBeHidden();
+    const restored = await signIn(guest);
+    await restored.getByRole("link", { name: "Open Organizations" }).click();
+    await expect(restored.getByText("Create an organization for your first site")).toBeVisible();
+    await createOrganization(restored, "Garden");
+  } else {
+    expect((await askForCode(outsider)).code).toBeUndefined();
+    const colleague = await signIn("kai@acme.co.uk");
+    await expect(
+      colleague.getByText("Ask an owner or an administrator to invite you."),
+    ).toBeVisible();
+    await colleague.goto(`${address}/organizations`);
+    await expect(colleague.getByText("You aren't in an organization yet")).toBeVisible();
+    await expect(colleague.getByRole("button", { name: "New organization" })).toHaveCount(0);
+  }
+}
+
 it.for([
   {
     prefix: "acme",
@@ -294,7 +400,7 @@ it.for([
   {
     prefix: "arts",
     name: 'L\'Art "Bleu" `${Paris}`',
-    domains: ["arts.example"],
+    domains: "anyone",
     email: "mail@post.arts.example",
     look: { accent: "#125678", background: "#ffffff", text: "#111111" },
   },
@@ -351,7 +457,7 @@ it.for([
     expect(definition).toEqual(JSON.parse(await readFile(join(output, "definition.json"), "utf8")));
     expect(definition).toMatchObject({
       name: `Pakshi at ${name}`,
-      accounts: { join: { domains }, signInWith: ["email"] },
+      accounts: { join: domains === "anyone" ? "anyone" : { domains }, signInWith: ["email"] },
       email: { from: `Pakshi at ${name} <${email}>` },
       pages: { look },
     });
@@ -366,6 +472,15 @@ it.for([
         html: expect.stringContaining(look.background),
       }),
     );
+
+    await checkRegistration({
+      address,
+      runtime,
+      name,
+      prefix,
+      publicRegistration: domains === "anyone",
+      onTestFinished,
+    });
 
     const workers = new Miniflare({
       cf: false,

@@ -292,7 +292,7 @@ function OrganizationSites() {
 
 /** Whoever is new stands there to choose. Everybody else is typed. */
 function Add({ onClose }: { readonly onClose: () => void }) {
-  const { id, newcomers, isAdministrator } = route.useLoaderData();
+  const { id, newcomers, isAdministrator, publicRegistration } = route.useLoaderData();
   const text = useWords(words);
   const { run } = useAction(addMember);
   const form = useForm<{
@@ -320,7 +320,11 @@ function Add({ onClose }: { readonly onClose: () => void }) {
       onOpenChange={onClose}
       needsPerson={{
         kind: "allow",
-        consequence: isAdministrator ? text.addWhyAdministrator : text.addWhy,
+        consequence: publicRegistration
+          ? text.addToWhy
+          : isAdministrator
+            ? text.addWhyAdministrator
+            : text.addWhy,
       }}
     >
       {newcomers.length > 0 && (

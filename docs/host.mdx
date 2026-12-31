@@ -12,7 +12,11 @@ Use Node 26 and an empty folder. Check charges and confirm the account ID with t
 1. Choose an active zone such as `acme-sites.com`. Dedicate it to Pakshi. The installer adds wildcard routing. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2 and Email Service.
 2. Decide whether organizations need their own customer domains. The default requires Cloudflare for SaaS on the dedicated zone. For addresses only under `acme-sites.com`, use `--without-customer-domains`. You can't change this choice on upgrade. A subdomain installation always excludes customer domains and needs wildcard certificate coverage below that subdomain.
 3. Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every host command. Use 1 to 17 lowercase letters or digits. Record the name, account ID, zone and installed package version.
-4. Choose the first administrator and allowed email domains. People with an allowed address can sign in. An organization owner or administrator can then invite them. After they accept, an organization owner grants permissions for each site.
+4. Choose the first administrator. Registration is private by default. Supply the email domains whose users can sign in. Administrators can invite people from other domains. Only administrators can create organizations.
+
+For a **new public installation**, add `--public-registration`. Anyone who verifies an email address can sign in, create organizations and host sites at your expense. This choice is independent of customer domains. Review your limits and costs before you enable it. Repeat installs and upgrades keep the original registration policy. The flag cannot open an existing private installation.
+
+Signing in creates no memberships. A person can accept each invitation separately. Creating an organization makes that person its first owner. Neither action grants installation or Studio administration rights.
 
 The installation name determines which resources Pakshi manages. For example, `--name acme` creates `acme-engine`, `acme-edge`, `acme-directory` and `acme-builds`. Pakshi records the installation in `pakshi-host-acme-state`, a Worker with a Durable Object and two named secrets. Its state is shared with this host's optional reporting resources. Other installations have separate state Workers.
 
@@ -27,8 +31,8 @@ npx @pakshi/cli host --without-customer-domains
 ```
 
 1. Enter the one-time code in your browser. If the browser doesn't open, visit the printed Cloudflare address. Approve the requested permissions. Pakshi uses a temporary profile.
-2. Enter the hosting domain without `https://`, the console display name, comma-separated sign-in domains and the first administrator's email. Pakshi uses the display name on the sign-in page and in the email sender name.
-3. Check the account ID, zone, console address and administrator. Type the installation name from `--name` to confirm. The default is `pakshi`. Save the exact Engine token name printed during installation.
+2. Enter the hosting domain without `https://`, the console display name, comma-separated sign-in domains and the first administrator's email. Public registration skips the sign-in domains. Pakshi uses the display name on the sign-in page and in the email sender name.
+3. Check the account ID, zone, console address, registration policy and administrator. Type the installation name from `--name` to confirm. The default is `pakshi`. Save the exact Engine token name printed during installation.
 4. Open the private file the installer names. Follow its single-use link and delete the file. At `https://pakshi.acme-sites.com` with your domain, open **Installation**. Check the first Pakshi version and sender domain. Add a second administrator through **People**.
 5. [Create an organization and a site](./organizations.mdx). Verify that a member can sign in by email and [create a preview](./deploy.mdx). Use host-only cookies with the `__Host-` prefix in site code. Sites share a parent domain.
 
@@ -38,7 +42,7 @@ The Engine's account token can edit Workers Scripts, Workers R2 Storage, AI Sear
 
 Supply an account token as `CLOUDFLARE_API_TOKEN` through a secret manager. **On first install, Pakshi saves this token as the Engine secret.** Give it the Engine permissions and the installation permissions above, with SSL and Certificates only for customer domains. Token provisioning isn't required.
 
-Set `CLOUDFLARE_ACCOUNT_ID`. For a new installation, supply the four answers in step 2 and the installation name on standard input, one per line. An update of a completed installation with a token can run without confirmation.
+Set `CLOUDFLARE_ACCOUNT_ID`. For a new installation, supply the answers in step 2 and the installation name on standard input, one per line. An update of a completed installation with a token can run without confirmation.
 
 ## Approve Runtime modules
 

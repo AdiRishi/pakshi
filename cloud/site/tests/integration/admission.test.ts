@@ -36,6 +36,11 @@ it("keeps the only organization's site private after a colleague accepts the inv
     sites: [],
     people: [],
   });
+  expect(await visitor.run(() => newOrganization({ name: "Private studio" }))).toMatchObject({
+    ok: false,
+    code: "refused",
+  });
+  expect(await visitor.run(() => openOrganizations())).toEqual([]);
   const page = await draw(visitor, "/sites");
   expect(page.text).toContain("Ask an owner or an administrator");
   expect(page.text).not.toContain(named);

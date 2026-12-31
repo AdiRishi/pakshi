@@ -1,4 +1,4 @@
-import { installationSettings } from "@repo/cloud-contract/installation-settings";
+import { consoleJoin, installationSettings } from "@repo/cloud-contract/installation-settings";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { action, field, query } from "pakshi";
 
@@ -50,7 +50,7 @@ export const openInstallation = query({
       online: live.map(({ name }) => name),
       sitesDomain: sitesDomain(),
       emailsFrom: installationSettings.email,
-      domains: installationSettings.domains,
+      join: consoleJoin,
       signInWith: installationSettings.signInWith,
       versions: versions.map((version) => ({
         id: version.id,

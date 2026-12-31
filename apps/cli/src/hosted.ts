@@ -3,7 +3,10 @@ import { join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { Installation } from "@repo/cloud-contract/installation";
-import { installationSettings as template } from "@repo/cloud-contract/installation-settings";
+import {
+  installationSettings as template,
+  templateDomain,
+} from "@repo/cloud-contract/installation-settings";
 import { packRuntime } from "@repo/cloud-contract/runtime";
 import * as Effect from "effect/Effect";
 
@@ -19,26 +22,23 @@ const insideString = (value: string) =>
     .replaceAll("$", "\\u0024");
 
 async function fillWebsite(site: string, installationSettings: InstallationSettings) {
-  const marks = new Map([
+  const marks = new Map<string, string>([
     [template.name, insideString(installationSettings.name)],
     [template.email, insideString(installationSettings.email)],
     [template.look.accent, insideString(installationSettings.look.accent)],
     [template.look.background, insideString(installationSettings.look.background)],
     [template.look.text, insideString(installationSettings.look.text)],
-    ...['"', "'", "`"].map(
-      (quote) =>
-        [
-          quote + template.domains[0] + quote,
-          JSON.stringify(installationSettings.domains).slice(1, -1),
-        ] as const,
-    ),
   ]);
-  const pattern = new RegExp([...marks.keys()].map((mark) => RegExp.escape(mark)).join("|"), "gu");
+  const { domains } = installationSettings;
+  const replacement = JSON.stringify(domains === "anyone" ? domains : { domains });
+  const rule = String.raw`\{\s*"?domains"?\s*:\s*\[\s*["'\x60]${RegExp.escape(templateDomain)}["'\x60]\s*\]\s*\}`;
+  const names = Array.from(marks.keys(), (mark) => RegExp.escape(mark));
+  const pattern = new RegExp([rule, ...names].join("|"), "gu");
   for (const name of await readdir(site, { recursive: true })) {
     if (name !== "definition.json" && !name.endsWith(".js")) continue;
     const file = join(site, name);
     const source = await readFile(file, "utf8");
-    const filled = source.replace(pattern, (mark) => marks.get(mark) ?? mark);
+    const filled = source.replace(pattern, (mark) => marks.get(mark) ?? replacement);
     if (source !== filled) await writeFile(file, filled);
   }
 }

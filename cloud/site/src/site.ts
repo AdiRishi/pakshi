@@ -1,5 +1,5 @@
 import { projectAccess, ProjectDomain, sitePermissions } from "@repo/cloud-contract";
-import { installationSettings } from "@repo/cloud-contract/installation-settings";
+import { consoleJoin, installationSettings } from "@repo/cloud-contract/installation-settings";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { organizationRoles } from "@repo/cloud-contract/organization-roles";
 import { mostPreviews } from "@repo/cloud-projects/rules";
@@ -43,7 +43,7 @@ export const site = defineSite({
   languages: ["en", "fr"],
   email: { from: `${consoleTitle} <${installationSettings.email}>` },
   accounts: {
-    join: { domains: installationSettings.domains },
+    join: consoleJoin,
     signInWith: installationSettings.signInWith,
     fields: {
       hasArrived: field.boolean({ visitor: "hidden" }),
