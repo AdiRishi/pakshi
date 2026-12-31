@@ -1,3 +1,4 @@
+import { whichReleasePath } from "@repo/definition/hosting";
 import { payloadVersion, runHandler } from "@repo/module/host";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
 import { rows } from "../support/database.ts";
-import { handlersSeen, jobAttempts, openSite, siteOf } from "../support/studio.ts";
+import { handlersSeen, jobAttempts, onSite, openSite, siteOf } from "../support/studio.ts";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2040-01-03T12:00:00Z") }));
 afterEach(() => vi.useRealTimers());
@@ -96,6 +97,39 @@ it("delivers a restored job due at the epoch on the next alarm", async () => {
   expect(await alarm()).toBeLessThan(Date.now() + 60_000);
   await wake();
   expect(await jobAttempts()).toEqual([{ handler: "job:often", run: "ever" }]);
+});
+
+it("checks only the blocked jobs that a release would wake", async () => {
+  await goLive(siteOf({}));
+  const { post, get } = await openDeployer();
+  const prepare = async (definition: typeof often) => {
+    const result = await post("/deploy/prepare", JSON.stringify(definition));
+    return (await result.json<{ release: number }>()).release;
+  };
+  const activate = (release: number) => post("/deploy/activate", JSON.stringify({ release }));
+  const earlier = await prepare(siteOf({}));
+  const compatible = await prepare(often);
+  const missing = await prepare(siteOf({}));
+  await rows(
+    `INSERT INTO pakshi_jobs (id, name, payload_version, payload, revision, state, release)
+      VALUES ('held', 'site.run', ?, '{"handler":"job:often","input":{}}', 'r', 'blocked_release', ?)`,
+    siteJobVersion,
+    compatible,
+  );
+
+  expect((await activate(earlier)).status).toBe(200);
+  const probe = await onSite(whichReleasePath, undefined, missing);
+  expect(probe.status).toBe(422);
+  expect(await probe.json()).toMatchObject({
+    release: missing,
+    refused: expect.stringContaining("job:often"),
+  });
+  expect((await activate(missing)).status).toBe(422);
+  expect(await (await get("/deploy/status")).json()).toMatchObject({ live: earlier });
+
+  expect((await activate(compatible)).status).toBe(200);
+  await wake();
+  expect(await jobAttempts()).toEqual([{ handler: "job:often", run: "held" }]);
 });
 
 it("delivers every overdue job once even while visitors keep arriving", async () => {

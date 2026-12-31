@@ -208,8 +208,8 @@ it("gives everybody the same Runtime after a rewind", async (context) => {
   expect(await ask(release)).toBe("third");
 });
 
-it("reports a late delivery after rollback when the next release still lacks its module", async (context) => {
-  const { activate, ask, settle, works, prepare, staff, before, added } = await addModule(context, {
+it("holds a late delivery after rollback until the next release can run it", async (context) => {
+  const { activate, ask, settle, works, prepare, before, added } = await addModule(context, {
     manualJobs: true,
   });
   await activate(added);
@@ -218,15 +218,13 @@ it("reports a late delivery after rollback when the next release still lacks its
   await settle();
 
   const next = await prepare("first", false);
-  expect(await works(next)).toBe(true);
-  await activate(next);
+  expect(await works(next)).toBe(false);
+  await expect(activate(next)).rejects.toThrow(/422.*acme-follow.tell/u);
   await settle();
-  const problem = (await staff.call("attention.list", {})).find((item) => item.failedJobs);
-  assert.isDefined(problem?.failedJobs);
-  expect(problem.detail).toContain("acme-follow.tell");
+  expect(await ask(added, "deliveries")).toEqual([]);
+
   const repaired = await prepare("second", true);
   await activate(repaired);
-  await staff.call("jobs.run_again", { ids: problem.failedJobs.ids });
   await settle();
   expect(await ask(repaired, "deliveries")).toEqual([{ runtime: "second", release: repaired }]);
 });
