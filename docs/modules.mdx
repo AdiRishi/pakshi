@@ -40,4 +40,44 @@ This query answers a question on a page. To change the delivery choices at check
 
 - For a shared calculation, export a TypeScript function. Keep the query in the site.
 - For a package with its own records, jobs, or events in site code, use `defineExtension` from `@pakshi/module`. Register it under `extensions` in `defineSite`. Its `setup` receives a client scoped to its own collections. The site calls the returned methods through `site.extensions`.
-- For custom SQL migrations or a package that supplies its own staff action, [write a trusted Runtime module](./module-actions.mdx). The installation operator must approve the Runtime code. A standalone owner controls that decision.
+- For custom SQL migrations or a staff action that runs inside the Runtime, [write a trusted Runtime module](./module-actions.mdx). The installation operator must approve the Runtime code. A standalone owner controls that decision.
+
+## Give an extension its own staff permission
+
+Reuse a built-in permission when it covers the work. If a reviewer can approve a rehearsal without editing the booking, declare a separate permission in `defineExtension`. Give it the label that owners should see under **Settings**, **Roles**.
+
+Install the same version of `@pakshi/module` as the site's `pakshi` package. Create `src/rehearsals.ts`.
+
+```ts title="src/rehearsals.ts"
+import { defineExtension } from "@pakshi/module";
+import { field, records } from "pakshi";
+
+export const rehearsals = defineExtension({
+  id: "rehearsals",
+  permissions: { "bookings.approve": "Approve rehearsals" },
+  data: {
+    bookings: records({
+      fields: { singer: field.text(), approved: field.boolean({ default: false, staff: "read" }) },
+    }),
+  },
+  setup(own) {
+    own.action("bookings", "approve", {
+      label: "Approve rehearsal",
+      needs: "bookings.approve",
+      when: { approved: false },
+      async run({ record }) {
+        await own.system.data.bookings.update(
+          record.id,
+          { approved: true },
+          { if: { version: record.version, approved: false } },
+        );
+      },
+    });
+    return {};
+  },
+});
+```
+
+Inside the extension, use the same local name in `needs` and `staff.can("bookings.approve")`. An array in `needs` requires every permission. The top-level `needs` on `defineExtension` lists required site features such as `"payments"`.
+
+A site can install this package with `extensions: { practice: rehearsals({}) }`. A [starting role](./roles.mdx) for reviewers would use `can: ["rehearsals/bookings.read", "rehearsals/bookings.approve"]`. The prefix comes from the permanent extension ID. Renaming `practice` or changing the label preserves the grant. Removing the permission in a release removes it from saved roles, even if a later release brings the permission back.

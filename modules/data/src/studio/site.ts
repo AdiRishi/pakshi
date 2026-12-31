@@ -27,7 +27,7 @@ import {
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { actionsOn } from "../actions/actions.ts";
+import { allowedActions } from "../actions/actions.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -117,11 +117,14 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         views: definition.views ?? [],
         moderated: isModerated(collection),
         can: canDo(collection, has),
-        actions: actionsOn(collection, handlers).flatMap(
-          ({ name, label, confirm = null, needs, input }) =>
-            has(needs)
-              ? [{ name, label, confirm, needsCode: permissionsOf(needs).some(asksForCode), input }]
-              : [],
+        actions: allowedActions(collection, handlers, staff).map(
+          ({ name, label, confirm = null, needs, input }) => ({
+            name,
+            label,
+            confirm,
+            needsCode: permissionsOf(needs).some(asksForCode),
+            input,
+          }),
         ),
       };
     }),

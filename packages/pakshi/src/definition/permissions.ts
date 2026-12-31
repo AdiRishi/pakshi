@@ -2,7 +2,7 @@ import type { ModulePermission, PartPermission } from "@repo/definition";
 import type { Problem } from "@repo/module/site";
 
 import type { AddedModule, ModulePermissionOf } from "./added-module.ts";
-import type { SiteDefinition } from "./site-definition.ts";
+import type { Extension, SiteDefinition } from "./site-definition.ts";
 
 type NamesOf<D, Shape> = {
   [N in keyof D]: D[N] extends Shape ? N : never;
@@ -14,6 +14,15 @@ export type StudioCollection<D> = Exclude<keyof D & string, NamesOf<D, { staff: 
 
 type InstalledPermission<M> = M extends AddedModule<infer C> ? ModulePermissionOf<C> : never;
 
+type ExtensionGrant<X> =
+  X extends Extension<unknown, unknown, string, infer Grant>
+    ? Extract<Grant, `${string}/${string}.${string}`>
+    : never;
+
+export type CollectionPermission<D> =
+  | `${StudioCollection<D>}.${"read" | "edit"}`
+  | `${ContentIn<D> | NamesOf<D, { moderated: true }>}.publish`;
+
 type PermissionsFor<Part extends string> = Extract<PartPermission, `${Part}.${string}`>;
 
 /**
@@ -24,14 +33,19 @@ type PermissionsFor<Part extends string> = Extract<PartPermission, `${Part}.${st
  * "staff.edit".
  */
 export type PermissionOf<S extends SiteDefinition> =
-  | `${StudioCollection<S["data"]>}.${"read" | "edit"}`
-  | `${ContentIn<S["data"]> | NamesOf<S["data"], { moderated: true }>}.publish`
+  | CollectionPermission<S["data"]>
   | ([ContentIn<S["data"]>] extends [never] ? never : PermissionsFor<"website">)
   | PermissionsFor<"people" | "activity" | "settings" | "staff">
   | (S["payments"] extends object ? PermissionsFor<"payments"> : never)
   | (S["shop"] extends object ? PermissionsFor<"orders" | "products" | "prices" | "stock"> : never)
+  | ExtensionGrant<NonNullable<S["extensions"]>[keyof S["extensions"]]>
   | InstalledPermission<NonNullable<S["modules"]>[keyof S["modules"]]>
   | (keyof S["permissions"] & string);
+
+export type StaffNeeds<S extends SiteDefinition> =
+  | "any staff"
+  | PermissionOf<S>
+  | readonly PermissionOf<S>[];
 
 /** What to write for a name that isn't a permission. Studio's own words for one are a likely guess. */
 type NotAPermission<N> = N extends "money" | "money.see" | "money.read"
@@ -49,10 +63,20 @@ export type NeedsOf<S extends SiteDefinition, N> = N extends "any staff"
     ? { readonly [I in keyof N]: OneNeed<S, N[I]> }
     : OneNeed<S, N>;
 
+export type ExtensionPermissionCheck<D, P> = {
+  readonly [Name in keyof P]: Name extends PartPermission | CollectionPermission<D>
+    ? Problem<`Pakshi already supplies "${Name}". Use it in needs without declaring it.`>
+    : Name extends `${string}/${string}` | ModulePermission
+      ? Problem<"Declare a local permission, as in tickets.approve.">
+      : P[Name];
+};
+
 export type PermissionCheck<P> = {
-  readonly [Name in keyof P]: Name extends ModulePermission
-    ? Problem<`Only an installed module can declare "${Name}". Remove it from the site's permissions.`>
-    : P[Name];
+  readonly [Name in keyof P]: Name extends `${string}/${string}`
+    ? Problem<`Only an extension can declare "${Name}". Remove it from the site's permissions.`>
+    : Name extends ModulePermission
+      ? Problem<`Only an installed module can declare "${Name}". Remove it from the site's permissions.`>
+      : P[Name];
 };
 
 /** Every name in a role is a permission of this site. An owner's own can't be given away. */

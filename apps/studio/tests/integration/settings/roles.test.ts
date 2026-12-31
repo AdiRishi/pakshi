@@ -19,7 +19,10 @@ const roles: Answer<"staff.roles"> = {
     { ...member.role, help: null, can: ["orders.read"], lost: [], people: 2 },
     { id: "backup", label: "Backup", help: null, can: ["orders.read"], lost: [], people: 0 },
   ],
-  permissions: [{ name: "orders.read", label: "Read orders", comesWith: [] }],
+  permissions: [
+    { name: "orders.read", label: "Read orders", comesWith: [] },
+    { name: "rehearsals/bookings.approve", label: "Approve rehearsals", comesWith: [] },
+  ],
 };
 
 function open(path: string, team: Promise<Response>) {
@@ -75,4 +78,16 @@ it("distinguishes an empty role from a member and an invitation while names load
     }),
   );
   expect(await within(list).findByText("Mira, lee@example.test")).toBeTruthy();
+});
+
+it("offers the extension's approval label without adding it to an existing role", async () => {
+  open("settings/roles/backup", Promise.resolve(Response.json({ ok: [] })));
+  const approval = await screen.findByRole(
+    "checkbox",
+    { name: "Approve rehearsals" },
+    { timeout: 4000 },
+  );
+  expect(approval.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(approval);
+  expect(approval.getAttribute("aria-checked")).toBe("true");
 });

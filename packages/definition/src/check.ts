@@ -28,6 +28,7 @@ export { checkProvider, checkProviders } from "./check/payments.ts";
 export { menusWithoutLanguage } from "./check/menus.ts";
 export { includedName } from "./check/included-name.ts";
 export { isFontNames } from "./check/look.ts";
+export { checkPermissions } from "./check/permissions.ts";
 export { checkSchedule } from "./check/schedule.ts";
 
 /** A site knows its handlers only once their files have run. */

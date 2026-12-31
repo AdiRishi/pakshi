@@ -7,8 +7,17 @@ import type { AddedModules } from "./added-module.ts";
 declare const parts: unique symbol;
 declare const collects: unique symbol;
 /** A feature by another author. Their package exports a function that makes one. */
-export interface Extension<Methods, Events = {}, Needs extends string = string> {
-  readonly [parts]?: { readonly methods: Methods; readonly events: Events };
+export interface Extension<
+  Methods,
+  Events = {},
+  Needs extends string = string,
+  Grants extends string = string,
+> {
+  readonly [parts]?: {
+    readonly methods: Methods;
+    readonly events: Events;
+    readonly grants: Grants;
+  };
   readonly needs: readonly Needs[];
 }
 

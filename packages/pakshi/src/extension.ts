@@ -12,6 +12,7 @@ export {
   addedModuleFrom,
 } from "./definition/added-module.ts";
 export { extensionFrom, type ExtensionParts } from "./definition/extension-parts.ts";
+export type { CollectionPermission, ExtensionPermissionCheck } from "./definition/permissions.ts";
 export type { DataCheck, EventCheck } from "./definition/mistakes.ts";
 export { defineCourier, type NewCourier } from "./definition/courier.ts";
 export type { Courier, Extension, PaymentProvider } from "./definition/site-definition.ts";

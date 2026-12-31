@@ -3,7 +3,7 @@ import { decode, filesIn, findFiles } from "@repo/fields";
 import { Call, mayDo, rightsBehind } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { fittingColumn, fittingIn } from "../../actions/actions.ts";
+import { allowedActions, fittingColumn, fittingIn } from "../../actions/actions.ts";
 import { waitingIn } from "../../conditions/waiting.ts";
 import type { SavedRecord } from "../../contract/staff/records.ts";
 import { columnsOf, moderationOf, storedIn, type SavedRow } from "../../reading/rows.ts";
@@ -20,10 +20,12 @@ export const recordColumns = Effect.fnUntraced(function* (
   const collections = yield* Collections.forStaff;
   // Whether a button fits is the site's own filter, which may look at what staff don't see.
   const asWritten = (yield* Collections.all).get(collection.name) ?? collection;
-  const { handlers, languages } = (yield* Call).release.definition;
+  const { release, staff } = yield* Call;
+  const { handlers, languages } = release.definition;
+  const actions = allowedActions(asWritten, handlers, staff);
   return `${columnsOf(collection, "e", whole)}, e.deleted_at,
     ${titleColumn(collections, collection, "e", languages[0])} AS title,
-    CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(asWritten, handlers, "e")} END AS fitting,
+    CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(asWritten, actions, "e")} END AS fitting,
     ${waitingIn(asWritten, "e") ?? "0"} AS is_waiting`;
 });
 

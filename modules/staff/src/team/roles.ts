@@ -1,4 +1,5 @@
 import {
+  extensionPermissions,
   labelOf,
   type Permission,
   permissionsIn,
@@ -9,6 +10,7 @@ import {
 } from "@repo/definition";
 import { PermissionSchema } from "@repo/definition/schema";
 import { type Reader, type Said, write } from "@repo/definition/texts";
+import { ownerOf } from "@repo/definition/wire";
 import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -36,8 +38,9 @@ const owner: Omit<Role, "can"> = {
 /** The roles that a site starts with, for what it has. An owner can change and delete them. */
 function readyRoles(site: SiteDefinition): readonly Role[] {
   const all = [...permissionsIn(site).keys()];
+  const extensions = extensionPermissions(site);
   const grants = {
-    manager: all.filter((one) => one !== "settings.edit"),
+    manager: all.filter((one) => one !== "settings.edit" && !extensions.has(one)),
     packer: ["orders.fulfil", "stock.edit"],
     editor: ["website.publish", "products.publish"],
     writer: ["website.edit", "products.edit"],
@@ -150,13 +153,16 @@ const ours = [
 const verbs = ["read", "edit", "publish"] as const;
 
 /** The sentence that an owner reads when they compose a role. */
-export function describePermission(
-  { collections, permissions = {}, modules = {} }: SiteDefinition,
-  name: Permission,
-): Said {
+export function describePermission(site: SiteDefinition, name: Permission): Said {
+  const { collections, permissions = {}, modules = {} } = site;
   const known = ours.find((one) => one === name);
   if (known) return forStaff.said(`can.${known}`);
   if (permissions[name] !== undefined) return permissions[name];
+  const { extension, name: local } = ownerOf(name);
+  if (extension !== null) {
+    const label = site.extensions?.find(({ id }) => id === extension)?.permissions[local];
+    if (label !== undefined) return label;
+  }
   for (const module of Object.values(modules)) {
     const label = module.permissions?.[name];
     if (label !== undefined) return label;

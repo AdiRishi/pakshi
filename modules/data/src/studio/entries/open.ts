@@ -1,10 +1,10 @@
 import type { Json } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles } from "@repo/fields";
-import { Call, Database, mayDo, rowsOf, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { actionsOn, fittingColumn } from "../../actions/actions.ts";
+import { allowedActions, fittingColumn } from "../../actions/actions.ts";
 import { withoutHidden } from "../../conditions/hidden.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { readTree } from "../../publishing/below.ts";
@@ -165,9 +165,9 @@ const fittingActions = Effect.fnUntraced(function* (collection: Collection, id: 
   const { sql } = yield* Database;
   const { staff, release } = yield* Call;
   const { handlers } = release.definition;
-  const actions = actionsOn(collection, handlers).filter(({ needs }) => mayDo(staff, needs));
+  const actions = allowedActions(collection, handlers, staff);
   if (!actions.length) return [];
   return yield* readFitting(sql`
-    SELECT e.language, ${sql.literal(fittingColumn(collection, { ...handlers, actions }, "e"))} AS fitting
+    SELECT e.language, ${sql.literal(fittingColumn(collection, actions, "e"))} AS fitting
     FROM ${sql(collection.table)} e WHERE e.id = ${id}`);
 });

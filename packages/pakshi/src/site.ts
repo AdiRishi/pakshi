@@ -22,7 +22,12 @@ import type { BatchOptions } from "./data/batch.ts";
 import type { BatchClient, DataClient } from "./data/client-types.ts";
 import type { ModuleClient } from "./definition/added-module.ts";
 import type { FieldsBeside } from "./definition/mistakes.ts";
-import type { NeedsOf, PermissionOf, StudioCollection } from "./definition/permissions.ts";
+import type {
+  NeedsOf,
+  PermissionOf,
+  StaffNeeds,
+  StudioCollection,
+} from "./definition/permissions.ts";
 import type { Extension, Language, SiteDefinition } from "./definition/site-definition.ts";
 import type { Access, AccessSystem } from "./features/access.ts";
 import type { Accounts, AccountsSystem, PersonOf } from "./features/accounts.ts";
@@ -200,7 +205,7 @@ export interface Site<S extends SiteDefinition>
     const N extends StudioCollection<S["data"]>,
     const I extends Fields = {},
     const W extends WhereOf<S["data"][N]> = WhereOf<S["data"][N]>,
-    const P extends string | readonly string[] = "any staff",
+    const P extends string | readonly string[] = StaffNeeds<S>,
   >(
     collection: N,
     name: string,
@@ -269,7 +274,7 @@ export interface Site<S extends SiteDefinition>
    * `needs` controls access to the report. If the site takes payments, Pakshi hides amounts from
    * staff who lack "payments.read".
    */
-  report<const F extends Fields, const P extends string | readonly string[] = "any staff">(
+  report<const F extends Fields, const P extends string | readonly string[] = StaffNeeds<S>>(
     name: string,
     options: {
       label: string;
@@ -287,7 +292,7 @@ export interface Site<S extends SiteDefinition>
    * `to` says which list, report or Studio page it leads to. `needs` says who sees it. An amount stays hidden from
    * whoever lacks "payments.read".
    */
-  tile<const P extends string | readonly string[] = "any staff">(
+  tile<const P extends string | readonly string[] = StaffNeeds<S>>(
     name: string,
     options: {
       label: string;

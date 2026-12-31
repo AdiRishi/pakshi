@@ -1,8 +1,9 @@
 import { defineExtension } from "@pakshi/module";
 import { publish, saveDraft } from "@repo/data";
+import { fromPakshi } from "@repo/definition/hosting";
 import { Site } from "@repo/module/runtime";
 import { content, defineSite, field, money, records } from "pakshi";
-import { endHandlers, startHandlers } from "pakshi/worker";
+import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
 import { expect, it, type TestContext } from "vitest";
 
 import { openTheatre } from "../support/theatre.ts";
@@ -235,4 +236,77 @@ it("publishes under the extension's own collection name and sends the quoted pri
   await theatre.during(publish({ ...show, revision, languages: ["en-GB"] }));
   await theatre.deliver();
   expect(offers).toEqual([["shows", 10000, undefined]]);
+});
+
+it("keeps approval under the permanent extension ID when the site changes its key", async () => {
+  const reviews = defineExtension({
+    id: "reviews",
+    permissions: { "tickets.approve": "Approve tickets" },
+    data: {
+      tickets: records({ fields: { approved: field.boolean({ default: false, staff: "read" }) } }),
+    },
+    setup(own) {
+      own.action("tickets", "approve", {
+        label: "Approve",
+        needs: "tickets.approve",
+        when: { approved: false },
+        async run({ record }) {
+          await own.system.data.tickets.update(record.id, { approved: true });
+        },
+      });
+      return {};
+    },
+  });
+  for (const key of ["desk", "office"]) {
+    const site = defineSite({
+      ...kiln,
+      extensions: { [key]: reviews({}) },
+      roles: {
+        usher: { label: "Usher", can: ["reviews/tickets.read", "reviews/tickets.approve"] },
+      },
+    });
+    const worker = createSiteWorker({ site, handler: { fetch: () => new Response() } });
+    const response = await worker.fetch(
+      new Request("https://kiln.example/pakshi/definition"),
+      { PAKSHI: { fetch: async () => new Response() } },
+      fromPakshi,
+    );
+    expect(await response.json()).toMatchObject({
+      handlers: { actions: [{ name: "reviews/approve", needs: ["reviews/tickets.approve"] }] },
+    });
+  }
+});
+
+it("refuses two installations of the same extension ID", () => {
+  const install = defineExtension({ id: "reviews", data: {}, setup: () => ({}) });
+  expect(() =>
+    defineSite({
+      ...kiln,
+      extensions: { desk: install({}), office: install({}) },
+    }),
+  ).toThrow(/reviews.*twice/u);
+});
+
+it("rejects an undeclared local need even when the site has a matching name", () => {
+  const reviews = defineExtension({
+    id: "reviews",
+    data: {},
+    setup(own) {
+      own.tile("queue", {
+        label: "Queue",
+        // @ts-expect-error An unchecked package can miss a permission declaration.
+        needs: "tickets.approve",
+        run: () => ({ value: 0 }),
+      });
+      return {};
+    },
+  });
+  const site = defineSite({
+    ...kiln,
+    permissions: { "tickets.approve": "Approve tickets" },
+    extensions: { desk: reviews({}) },
+  });
+  expect(() => createSiteWorker({ site, handler: { fetch: () => new Response() } })).toThrow(
+    /reviews\/queue.*reviews\/tickets.approve/u,
+  );
 });
