@@ -281,7 +281,10 @@ const everybody = createRoute({
   getParentRoute: () => team,
   path: "/",
   // Somebody invites a colleague, which they can begin from anywhere.
-  validateSearch: z.object({ invites: z.catch(z.optional(z.literal(true)), undefined) }),
+  validateSearch: z.object({
+    invites: z.catch(z.optional(z.literal([true, "owner"])), undefined),
+    recovery: z.catch(z.optional(z.literal(true)), undefined),
+  }),
   component: lazyPage(() => import("./team/team-page.tsx"), "TeamPage"),
 });
 

@@ -13,9 +13,11 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 
-import { api, type Answer, type Question } from "../../api.ts";
+import { api, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { rolesQuery, useRefreshTeam, type Team } from "./data.ts";
+import { SecondStep } from "../../money/second-step.tsx";
+import { ownerRole, rolesQuery, useRefreshTeam, type Team } from "./data.ts";
+import { recoveryWords } from "./recovery-words.ts";
 import { words } from "./words.ts";
 
 /** A link that somebody has to pass on, with whom it is for. */
@@ -47,18 +49,19 @@ function RoleField(field: FormField<string | null>) {
 }
 
 interface InviteDialogProps {
-  /** An invitation that ran out or got lost. */
-  again?: Question<"staff.invite"> | undefined;
+  email: string;
+  role: string | null;
   /** Shows the link, on a site that sends no emails. */
   onLink: (link: NewLink) => void;
   onClose: () => void;
 }
 
-export function InviteDialog({ again, onLink, onClose }: InviteDialogProps) {
+export function InviteDialog({ email, role, onLink, onClose }: InviteDialogProps) {
   const text = useWords(words);
+  const { powers } = useWords(recoveryWords);
   const refresh = useRefreshTeam();
-  const form = useForm<{ email: string; role: string | null }>({
-    saved: { email: again?.email ?? "", role: again?.role ?? null },
+  const form = useForm({
+    saved: { email, role },
     required: ["email", "role"],
     save: async ({ email, role }) => {
       try {
@@ -74,7 +77,7 @@ export function InviteDialog({ again, onLink, onClose }: InviteDialogProps) {
       }
     },
   });
-  return (
+  const dialog = (
     <FormDialog
       isOpen
       onOpenChange={(isOpen) => {
@@ -83,12 +86,16 @@ export function InviteDialog({ again, onLink, onClose }: InviteDialogProps) {
       form={form}
       title={text.invite}
       submit={text.send}
-      needsPerson={{ kind: "send", consequence: text.inviteWhy }}
+      needsPerson={{
+        kind: "send",
+        consequence: form.values.role === ownerRole ? powers : text.inviteWhy,
+      }}
     >
       <TextField label={text.theirEmail} type="email" {...form.field("email")} />
       <RoleField {...form.field("role")} />
     </FormDialog>
   );
+  return role === ownerRole ? <SecondStep onClose={onClose}>{dialog}</SecondStep> : dialog;
 }
 
 export function RoleDialog({

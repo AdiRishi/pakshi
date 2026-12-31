@@ -250,3 +250,17 @@ it("keeps directory owner grants out of site administration and other profiles",
   expect((await browser.get("staff.me")).permissions).toEqual(before.permissions);
   expect(await browser.call("staff.list")).toEqual(refused("not_allowed"));
 });
+
+it("reports only the caller's unused recovery codes, including when the last is spent", async () => {
+  const { owner, hire } = await openStudio();
+  const { browser } = await hire("manager", "Mira");
+  const status = () => owner.call("staff.recovery_options");
+  expect(await status()).toEqual({ ok: "no_app" });
+  const app = await connectApp(owner);
+  expect(await browser.call("staff.recovery_options")).toEqual({ ok: "no_app" });
+  for (const code of app.recoveryCodes) {
+    expect(await status()).toEqual({ ok: "available" });
+    expect(await owner.call("shop.refund", {}, code)).toEqual({ ok: null });
+  }
+  expect(await status()).toEqual({ ok: "exhausted" });
+});

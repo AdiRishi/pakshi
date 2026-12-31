@@ -50,7 +50,12 @@ export const signIn = contract("sign_in", {
     read_invitation: operation({
       says: "What the page behind an invitation shows.",
       input: { token },
-      output: Schema.Struct({ email: Schema.String, role: RoleName }),
+      output: Schema.Struct({
+        email: Schema.String,
+        role: RoleName,
+        /** Only the first owner's invitation starts setup. */
+        setup: Schema.NullOr(Schema.Struct({ sendsEmails: Schema.Boolean })),
+      }),
       who,
       reads: true,
     }),

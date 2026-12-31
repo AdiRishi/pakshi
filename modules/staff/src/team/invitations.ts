@@ -144,9 +144,13 @@ export const openInvitation = Effect.fnUntraced(function* (token: string) {
 export const readInvitation = Effect.fnUntraced(function* ({
   token,
 }: InputOf<typeof signIn, "read_invitation">) {
-  const { email, role } = yield* openInvitation(token);
+  const { email, role, first } = yield* openInvitation(token);
   const reader = yield* readerFor((yield* Browser).language);
-  return { email, role: { id: role.id, label: write(role.label, reader) } };
+  return {
+    email,
+    role: { id: role.id, label: write(role.label, reader) },
+    setup: first ? { sendsEmails: (yield* Call).release.definition.email !== undefined } : null,
+  };
 });
 
 /** Makes the account, uses the link up and signs in. */

@@ -1,5 +1,14 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { CheckField, PasswordField, StepForm, TextField, TextLink, useForm, useUi } from "@repo/ui";
+import {
+  CheckField,
+  Notice,
+  PasswordField,
+  StepForm,
+  TextField,
+  TextLink,
+  useForm,
+  useUi,
+} from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type ComponentProps } from "react";
@@ -16,10 +25,10 @@ import { words } from "./words.ts";
 function useEnter() {
   const client = useQueryClient();
   const navigate = useNavigate();
-  return async () => {
+  return async (home = false) => {
     client.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== meQuery.queryKey[0] });
     await client.query({ ...meQuery, staleTime: 0 });
-    await navigate({ to: "/", replace: true });
+    await navigate({ to: "/", replace: true, search: home ? { home: true } : {} });
   };
 }
 
@@ -60,14 +69,15 @@ export function AcceptInvitation() {
     check: ({ password }) => (isLongEnough(password) ? {} : { password: text.passwordHint }),
     save: async (values) => {
       await api.signIn("sign_in.accept_invitation", { token, ...values });
-      await enter();
+      await enter(Boolean(invitation.data?.setup));
     },
   });
   if (invitation.error) return <LinkOver error={invitation.error} />;
   if (!invitation.data) return null;
-  const { email, role } = invitation.data;
+  const { email, role, setup } = invitation.data;
   return (
     <SignInFrame title={text.welcome} why={text.yourRole(role.label)}>
+      {setup && !setup.sendsEmails && <Notice tone="waiting">{text.noResetEmail}</Notice>}
       <StepForm form={form} submit={text.join}>
         <Username email={email} />
         <TextField label={text.name} autoComplete="name" {...form.field("name")} />

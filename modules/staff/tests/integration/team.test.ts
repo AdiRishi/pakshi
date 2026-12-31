@@ -30,7 +30,7 @@ it("lets only one browser join with the replacement invitation and its new role"
   const page = openBrowser();
   for (let load = 0; load < 2; load++)
     expect(await page.signIn("sign_in.read_invitation", { token: tokenOf(url) })).toMatchObject({
-      ok: { email: "mira@birds.example", role: { id: "editor" } },
+      ok: { email: "mira@birds.example", role: { id: "editor" }, setup: null },
     });
   const answers = await Promise.all([openBrowser().accept(url), openBrowser().accept(url)]);
   expect(answers).toContainEqual({ ok: null });
@@ -348,6 +348,11 @@ it("requires the current invitation to replace a nomination and accepts it once"
   });
   expect(await openBrowser().accept(first.url)).toEqual(refused("not_found"));
   const browsers = [openBrowser(), openBrowser()];
+  expect(
+    await openBrowser().signIn("sign_in.read_invitation", { token: tokenOf(next.url) }),
+  ).toMatchObject({
+    ok: { setup: { sendsEmails: false } },
+  });
   const results = await Promise.all(browsers.map((browser) => browser.accept(next.url)));
   expect(results).toContainEqual({ ok: null });
   expect(results).toContainEqual(refused("not_found"));
@@ -385,7 +390,7 @@ it("sends only the nominee a setup link and invalidates it across ownership chan
   assert.isDefined(url);
   const browser = openBrowser();
   expect(await browser.signIn("sign_in.read_invitation", { token: tokenOf(url) })).toMatchObject({
-    ok: { email },
+    ok: { email, setup: { sendsEmails: true } },
   });
   await advance(1);
   await advance(2);

@@ -41,6 +41,13 @@ export function peopleWith(team: Team | undefined, { id, people }: Role) {
 /** The one that can do everything, and that nobody can change. */
 export const ownerRole = "owner";
 
+export function otherOwner(team: Team, id: string) {
+  const owners = team.members.filter(({ role }) => role.id === ownerRole);
+  if (!owners.some((owner) => owner.id === id)) return undefined;
+  if (owners.length > 1) return "accepted";
+  return team.invitations.some(({ role }) => role.id === ownerRole) ? "pending" : "none";
+}
+
 /** Gives a function that reads the team, its roles and assignments again. Each shows some of the others. */
 export function useRefreshTeam() {
   const client = useQueryClient();

@@ -27,6 +27,16 @@ export const me = Effect.map(Member, (member) => ({
   needsAuthenticator: needsAuthenticator(member.permissions),
 }));
 
+export const recoveryOptions = Effect.gen(function* () {
+  const { id, hasAuthenticator } = yield* Member;
+  if (!hasAuthenticator) return "no_app" as const;
+  const { ask } = yield* Browser;
+  return yield* ask(async (api) => {
+    const { backupCodes } = await api.viewBackupCodes({ body: { userId: id } });
+    return { response: backupCodes.length > 0 ? "available" : "exhausted" } as const;
+  }).pipe(Effect.orDie);
+});
+
 export const signOut = Effect.gen(function* () {
   const { ask } = yield* Browser;
   yield* ask((api, headers) => api.signOut({ headers, returnHeaders: true })).pipe(Effect.orDie);

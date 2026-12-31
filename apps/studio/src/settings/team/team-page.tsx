@@ -22,8 +22,16 @@ import { useHasSecondStep, useMe } from "../../shell/me.ts";
 import { useBackToSettings } from "../back.tsx";
 import { words as settingsWords } from "../words.ts";
 import { words as assignmentWords } from "./assignments/words.ts";
-import { accessQuery, teamQuery, useRefreshTeam, type Team } from "./data.ts";
+import {
+  accessQuery,
+  otherOwner,
+  ownerRole,
+  teamQuery,
+  useRefreshTeam,
+  type Team,
+} from "./data.ts";
 import { InviteDialog, LinkDialog, RoleDialog, type NewLink } from "./dialogs.tsx";
+import { RecoveryOptions } from "./recovery-options.tsx";
 import { ReleaseDialog } from "./release/number-dialog.tsx";
 import { words as releaseWords } from "./release/words.ts";
 import { words } from "./words.ts";
@@ -52,7 +60,8 @@ export function TeamPage() {
   const { momentInside } = useFormat();
   const back = useBackToSettings();
   const me = useMe();
-  const query = useQuery(teamQuery);
+  const { invites, recovery } = getRouteApi("/studio/settings/team/").useSearch();
+  const query = useQuery({ ...teamQuery, staleTime: 0 });
   const canVerify = useHasSecondStep() && !me.isLooking;
   const email = useQuery({ ...emailStandingQuery, enabled: canVerify });
   const canMakeLink = canVerify && email.isSuccess && email.data.from === null;
@@ -60,7 +69,7 @@ export function TeamPage() {
   const refresh = useRefreshTeam();
   const [view, setView] = useState(() => openView(all));
   const navigate = useNavigate();
-  const { invites } = getRouteApi("/studio/settings/team/").useSearch();
+  const other = recovery && !me.isLooking && query.isSuccess && otherOwner(query.data, me.id);
   const [chosen, setOpen] = useState<Open>();
   const open = chosen ?? (invites && ({ kind: "invite" } satisfies Open));
   function close() {
@@ -223,6 +232,7 @@ export function TeamPage() {
         onAction: () => navigate({ to: "/settings/team", search: { invites: true } }),
       }}
     >
+      {other && <RecoveryOptions other={other} />}
       {query.data && !query.data.members.some(({ getsEmails }) => getsEmails) && (
         <Notice
           tone="waiting"
@@ -261,7 +271,8 @@ export function TeamPage() {
       />
       {open?.kind === "invite" && (
         <InviteDialog
-          again={open.again && { email: open.again.email, role: open.again.role.id }}
+          email={open.again?.email ?? ""}
+          role={open.again?.role.id ?? (invites === ownerRole ? ownerRole : null)}
           onLink={(link) => setOpen({ kind: "link", ...link })}
           onClose={close}
         />

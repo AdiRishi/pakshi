@@ -17,6 +17,9 @@ import { lazy, Suspense } from "react";
 import { ask } from "../api.ts";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
+import { otherOwner, ownerRole, teamQuery } from "../settings/team/data.ts";
+import { recoveryWords } from "../settings/team/recovery-words.ts";
+import { useMe } from "../shell/me.ts";
 import { linkTo, useFirstPage, useMayOpen, useMenuItems, usePageNames } from "../shell/menu.tsx";
 import { loadPart } from "../shell/part.ts";
 import { linkToPlace } from "../shell/places.ts";
@@ -41,6 +44,8 @@ export function HomePage() {
 function Home() {
   const { language, timeZone } = useUi();
   const names = usePageNames();
+  const me = useMe();
+  const mayOpen = useMayOpen();
   const query = useInfiniteQuery(attentionQuery);
   const more = query.hasNextPage
     ? async () => {
@@ -55,8 +60,29 @@ function Home() {
   });
   return (
     <Page title={names.home} facts={day.charAt(0).toLocaleUpperCase(language) + day.slice(1)}>
+      {!me.isLooking && me.role.id === ownerRole && mayOpen("/settings/team") && (
+        <OwnerReminder id={me.id} />
+      )}
       <Loaded from={query}>{(items) => <Overview items={items} more={more} />}</Loaded>
     </Page>
+  );
+}
+
+function OwnerReminder({ id }: { id: string }) {
+  const text = useWords(recoveryWords);
+  const team = useQuery({ ...teamQuery, staleTime: 0, refetchInterval: 60_000 });
+  const other = team.isSuccess && otherOwner(team.data, id);
+  if (!other || other === "accepted") return null;
+  return (
+    <Notice
+      title={text.alone}
+      actions={[
+        { label: text.invite, link: <Link to="/settings/team" search={{ invites: ownerRole }} /> },
+        { label: text.review, link: <Link to="/settings/team" search={{ recovery: true }} /> },
+      ]}
+    >
+      {other === "pending" ? text.pending : text.why} {text.powers}
+    </Notice>
   );
 }
 

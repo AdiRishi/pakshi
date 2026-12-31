@@ -14,7 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { api, type Answer } from "../api.ts";
-import { emailsQuery, emailStandingQuery } from "../emails/data.ts";
+import { canTryEmail, emailsQuery, emailStandingQuery } from "../emails/data.ts";
 import { words as emailWords } from "../emails/words.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
@@ -80,9 +80,7 @@ function Emails() {
   const client = useQueryClient();
   // One that they have just sent themselves takes a few seconds.
   const query = useQuery({ ...emailStandingQuery, refetchInterval: 5000 });
-  const { data: { from, state } = {} } = query;
-  // Only one that goes out shows that they do.
-  const canTry = Boolean(from) && state !== "missing" && state !== "pretend";
+  const canTry = query.isSuccess && canTryEmail(query.data);
   const tryOne = async () => {
     const [first] = await client.query(emailsQuery);
     if (!first) return;

@@ -29,6 +29,8 @@ export const words = inLanguages({
     linkOverWhy: "It was used already, or it's too old. Ask for a new one.",
     notLoaded: "This couldn't be loaded",
     welcome: "Welcome",
+    noResetEmail:
+      "This site can't email you a password reset link. Keep your password safe. Until another owner joins, nobody on the team can make a link for you.",
     yourRole: (role: string) => `You join as: ${role}.`,
     name: "Your name",
     choosePassword: "Choose a password",
@@ -71,6 +73,8 @@ export const words = inLanguages({
     linkOverWhy: "Il a déjà servi, ou il est trop ancien. Demandez-en un nouveau.",
     notLoaded: "Impossible de charger cette page",
     welcome: "Bienvenue",
+    noResetEmail:
+      "Ce site ne peut pas vous envoyer de lien pour changer de mot de passe. Gardez votre mot de passe en lieu sûr. Seul un autre propriétaire pourra créer un lien pour vous.",
     yourRole: (role: string) => `Vous rejoignez l'équipe avec ce rôle : ${role}.`,
     name: "Votre nom",
     choosePassword: "Choisissez un mot de passe",
