@@ -226,3 +226,27 @@ it("reserves assignment lists and changes for owners and logs their own grants",
     },
   ]);
 });
+
+it("keeps directory owner grants out of site administration and other profiles", async () => {
+  const { owner, ownersCode, hire } = await openStudio();
+  const { browser, id } = await hire("packer", "Ana");
+  const ben = await hire("packer", "Ben");
+  const before = await browser.get("staff.me");
+  const { revision } = await owner.get("staff.assignments", { id });
+  await owner.get(
+    "staff.save_assignments",
+    {
+      id,
+      revision,
+      directory: "sightings",
+      assignments: [{ target: null, role: "owner" }],
+    },
+    await ownersCode(),
+  );
+  expect((await owner.get("staff.assignments", { id })).assignments).toEqual([
+    { directory: "sightings", target: null, role: "owner" },
+  ]);
+  expect((await owner.get("staff.assignments", { id: ben.id })).assignments).toEqual([]);
+  expect((await browser.get("staff.me")).permissions).toEqual(before.permissions);
+  expect(await browser.call("staff.list")).toEqual(refused("not_allowed"));
+});

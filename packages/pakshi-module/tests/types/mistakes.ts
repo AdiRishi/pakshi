@@ -144,3 +144,16 @@ defineExtension({
   },
   setup: () => ({}),
 });
+
+defineExtension({
+  id: "desk",
+  data: {
+    branches: records({ fields: { name: field.text() } }),
+    // @ts-expect-error Only the site can declare staffScope.
+    requests: records({
+      fields: { branchId: field.reference({ to: "branches" }) },
+      staffScope: "branchId",
+    }),
+  },
+  setup: () => ({}),
+});

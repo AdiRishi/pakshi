@@ -62,7 +62,7 @@ import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
 import { foldEmails } from "./schema/emails.ts";
 import { leavesBehind } from "./schema/left-behind.ts";
-import { prepare, rememberOutgoingPaths } from "./schema/prepare.ts";
+import { prepare, rememberOutgoingPaths, scopeRemarks } from "./schema/prepare.ts";
 import { dataMigrations } from "./schema/tables.ts";
 import { sitemapRoutes } from "./sitemap/routes.ts";
 import { dataAttention, findWaiting } from "./studio/attention.ts";
@@ -223,7 +223,9 @@ export const dataModule: Module<Services> = {
     return before ? yield* rememberOutgoingPaths(before) : [];
   }),
   leavesBehind,
-  remarks: menuRemarks,
+  remarks: Effect.fnUntraced(function* (live, next) {
+    return [...(yield* menuRemarks(live, next)), ...(yield* scopeRemarks(live, next))];
+  }),
   finds: findCollections,
   chooses: {
     "records.list": choosing(RecordsAsked, chooseRecords),

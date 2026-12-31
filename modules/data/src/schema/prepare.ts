@@ -69,6 +69,54 @@ const layout = Effect.gen(function* () {
   return { known, tables, live: yield* releaseIdentity("live") };
 });
 
+const readAffected = rowsOf(Schema.Struct({ total: Schema.Int, missing: Schema.Int }));
+
+/** A preview counts affected records without adding storage or changing the release checks. */
+export const scopeRemarks = Effect.fn("data.scopeRemarks")(
+  function* (live: SiteDefinition, next: SiteDefinition) {
+    const names = new Set(
+      [live, next].flatMap(({ collections }) =>
+        Object.keys(collections).filter((name) => collections[name]?.staffScope !== undefined),
+      ),
+    );
+    if (!names.size) return [];
+    const { sql } = yield* Database;
+    const { known, tables } = yield* layout;
+    const open = (site: SiteDefinition) =>
+      openCollections(site, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
+    const before = open(live);
+    const after = open(next);
+    const remarks: string[] = [];
+    for (const name of names) {
+      const old = before.get(name);
+      const current = after.get(name);
+      const scope = current?.staffScope;
+      if (old?.staffScope?.key === scope?.key) continue;
+      const table = scope ? current?.table : old?.table;
+      const target = scope && after.get(scope.directory);
+      const missing =
+        scope && target && tables.has(target.table)
+          ? sql`NOT EXISTS (SELECT 1 FROM ${sql(target.table)} d WHERE d.id = ${sql.literal(storedValue(scope, "e"))}
+            AND d.deleted_at IS NULL AND d.held_until IS NULL)`
+          : sql`1`;
+      const [counts] =
+        table && tables.has(table)
+          ? yield* readAffected(sql`SELECT count(*) AS total, count(*) FILTER (WHERE ${missing}) AS missing
+            FROM ${sql(table)} e WHERE e.deleted_at IS NULL`)
+          : [];
+      const total = counts?.total ?? 0;
+      const affected = total === 1 ? "1 record" : `${total} records`;
+      remarks.push(
+        scope
+          ? `${name}.${scope.name} would determine staff access through ${scope.directory} for ${affected}. ${counts?.missing ?? 0} ${counts?.missing === 1 ? "lacks" : "lack"} a live destination.`
+          : `Removing staffScope from ${name} would change staff access to ${affected}.`,
+      );
+    }
+    return remarks;
+  },
+  Effect.catchTag("SqlError", Effect.die),
+);
+
 const planFor = Effect.fnUntraced(function* (next: SiteDefinition) {
   const base = yield* layout;
   const { known, tables, live } = base;

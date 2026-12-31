@@ -91,6 +91,14 @@ Worker line numbers can refer to transformed code. In Node, you can also select 
 
 The folder filters skip tests elsewhere, including most example site tests and the Runtime's deployment and preview tests. Use `pnpm test` for the whole suite.
 
+When `siteFormat` or `commandVersion` changes, rebuild both [compatibility fixtures](tooling/e2e/scripts/build-earlier.ts). The saved command checks the site format before deployment. Keep the saved sites for every format the Runtime still accepts.
+
+```sh
+pnpm compile --filter=@repo/e2e...
+pnpm --filter @repo/e2e exec node scripts/build-earlier.ts
+pnpm test:files earlier.test.ts
+```
+
 The root test commands run up to two Turbo tasks at once. Each package can start several Vitest workers, servers or browsers. Override the limit with `pnpm test --concurrency=4` or set `TURBO_CONCURRENCY` for all three commands.
 
 On a busy machine, `VITEST_MAX_WORKERS=1 pnpm test` limits each package to one Vitest worker. The variable also works with `test:files` and `test:case`. Vitest gives it precedence over `--maxWorkers` and package settings.

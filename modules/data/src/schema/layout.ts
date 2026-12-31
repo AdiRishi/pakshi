@@ -115,6 +115,7 @@ export interface Collection {
   /** `source` has a draft in it that nobody else sees. */
   readonly isPreview?: true;
   readonly fields: ReadonlyMap<string, StoredField>;
+  readonly staffScope?: StoredField & { readonly directory: string };
   /** The columns of what Pakshi keeps for every entry or record, by their public names. */
   readonly system: ReadonlyMap<string, string>;
   /**
@@ -164,18 +165,25 @@ export function openCollection(
   mainLanguage: string,
 ): Collection {
   const table = tableOf(name, definition);
-  const fields = Object.entries(fieldsOf(definition)).map(([field, value]) => {
-    const key = keyOf(field, value);
-    const place = columnTypeOf(value) === null ? "more" : placeOf(table, key);
-    return [field, { name: field, field: value, key, place }] as const;
-  });
+  const fields = new Map(
+    Object.entries(fieldsOf(definition)).map(([field, value]) => {
+      const key = keyOf(field, value);
+      const place = columnTypeOf(value) === null ? "more" : placeOf(table, key);
+      return [field, { name: field, field: value, key, place }] as const;
+    }),
+  );
+  const scope = definition.staffScope && fields.get(definition.staffScope);
   const collection: Collection = {
     mainLanguage,
     name,
     definition,
     table,
     source: identifier(table),
-    fields: new Map(fields),
+    fields,
+    ...(scope &&
+      scope.field.kind === "reference" && {
+        staffScope: { ...scope, directory: scope.field.to },
+      }),
     system: new Map(Object.entries(systemColumns[isContent(definition) ? "content" : "records"])),
   };
   if (!definition.moderated) return collection;

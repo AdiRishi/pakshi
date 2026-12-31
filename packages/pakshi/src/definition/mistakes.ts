@@ -78,9 +78,24 @@ type NamesPerson<F> = {
 }[keyof F];
 /** Without the fields that can't exist, which their builder has reported already. */
 type Possible<F> = { [K in keyof F as [F[K]] extends [never] ? never : K]: F[K] };
-type Across<D, C, HasAccounts, L extends string, HasEmail, HasShop, Messages> =
+type BadScope<D, C, F, Extension> = C extends { staffScope: infer K extends keyof F }
+  ? Extension extends true
+    ? "Only the site can declare staffScope."
+    : F[K] extends ReferenceField<infer To>
+      ? To extends keyof D
+        ? D[To] extends { made: "records"; owned: false; moderated: false; staff: "edit" | "read" }
+          ? D[To] extends { staffScope: string }
+            ? `The staff directory "${To}" cannot have its own staffScope.`
+            : never
+          : `Use unmoderated, staff-visible records without an owner for the staff directory "${To}".`
+        : `staffScope must point to records in data. "${To}" is not a directory.`
+      : never
+  : never;
+
+type Across<D, C, HasAccounts, L extends string, HasEmail, HasShop, Messages, Extension> =
   C extends Collection<Collection["made"], infer F, readonly Rule[], infer O, infer Q>
     ? | BadReference<D, Possible<F>, HasShop>
+      | BadScope<D, C, F, Extension>
       | BadMax<D, F, Q>
       | BadDefault<Possible<F>, L>
       | (O extends true
@@ -108,12 +123,13 @@ export type DataCheck<
   HasEmail = true,
   HasShop = false,
   Messages = string,
+  Extension = false,
 > = {
-  readonly [N in keyof D]: [Across<D, D[N], HasAccounts, L, HasEmail, HasShop, Messages>] extends [
-    never,
-  ]
+  readonly [N in keyof D]: [
+    Across<D, D[N], HasAccounts, L, HasEmail, HasShop, Messages, Extension>,
+  ] extends [never]
     ? D[N]
-    : Problem<Across<D, D[N], HasAccounts, L, HasEmail, HasShop, Messages>>;
+    : Problem<Across<D, D[N], HasAccounts, L, HasEmail, HasShop, Messages, Extension>>;
 };
 
 /** The fields of something that isn't a collection, such as what staff fill in before a button runs. */

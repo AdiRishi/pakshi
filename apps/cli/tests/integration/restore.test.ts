@@ -15,12 +15,7 @@ import {
 import { deploymentCalls, runtimeAsker } from "@repo/deploy/shared";
 import { freePort, runtimeWorker, simulatedRuntime } from "@repo/local";
 import { connectToRuntime } from "@repo/local/runtime-client";
-import {
-  createStaffClient,
-  type Input,
-  type StaffCall,
-  type StaffClient,
-} from "@repo/staff-client";
+import { createStaffClient, type StaffClient } from "@repo/staff-client";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import type * as Layer from "effect/Layer";
@@ -761,7 +756,7 @@ it("restores a delivered cash order and stock without bringing back the erased g
   });
 });
 
-it("restores individual and All assignments and refuses later revocation or role changes", async ({
+it("retires assignments without a directory on restore and detects source access changes", async ({
   onTestFinished,
 }) => {
   const source = await registeredSchool(onTestFinished, classes);
@@ -770,34 +765,38 @@ it("restores individual and All assignments and refuses later revocation or role
   const role = { id: "guide", label: "Guide" };
   await staff.call("staff.save_role", { ...role, can: ["courses.edit"] });
   await staff.call("records.create", { collection: "courses", id: "art", values: { name: "Art" } });
-  const list = (from: StaffClient) => from.call("staff.assignments", { id });
-  const assign = async (
-    directory: string,
-    assignments: Input<StaffCall, "staff.save_assignments">["assignments"],
-  ) =>
-    staff.call("staff.save_assignments", {
-      id,
-      directory,
-      assignments,
-      revision: (await list(staff)).revision,
-    });
-  await assign("courses", [{ target: "art", role: "guide" }]);
-  await assign("families", [{ target: null, role: "manager" }]);
+  // A backup can contain grants from a definition that no longer controls these records.
+  await run(
+    source.deploy.askDatabase([
+      {
+        sql: `INSERT INTO staff_assignments (staff_id, directory, target, role)
+      VALUES (?, 'courses', 'art', 'guide'), (?, 'families', NULL, 'manager')`,
+        params: [id, id],
+      },
+    ]),
+  );
   const backup = await downloadNight(onTestFinished, source, await source.night());
   const verified = await run(checkRestoreSource(backup.about, () => source.deploy.restoreSource));
   const copy = await openSchool(onTestFinished, classes);
   await run(fillSite(copy.deploy, backup, verified.erased));
   await run(verified.recheck);
   await copy.activate();
-  expect((await list(copy.staff)).assignments).toEqual([
-    { directory: "courses", target: "art", role: "guide" },
-    { directory: "families", target: null, role: "manager" },
-  ]);
+  expect(await copy.staff.call("staff.assignments", { id })).toMatchObject({
+    directories: [],
+    assignments: [],
+  });
+  expect(
+    await run(copy.deploy.askDatabase([{ sql: "SELECT role FROM staff_assignments" }])),
+  ).toEqual([[]]);
   await staff.call("staff.save_role", { ...role, can: ["courses.read"] });
   await expect(run(verified.recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
   await staff.call("staff.save_role", { ...role, can: ["courses.edit"] });
   await run(verified.recheck);
-  await assign("families", []);
+  await run(
+    source.deploy.askDatabase([
+      { sql: "DELETE FROM staff_assignments WHERE directory = 'families'" },
+    ]),
+  );
   await expect(run(verified.recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
 });
 
@@ -811,15 +810,24 @@ it("refuses a restore after the site downgrades a role used only by assignments"
   const source = await registeredSchool(onTestFinished, withRole("courses.edit"));
   const { staff } = source;
   const { id } = await staff.call("staff.me", {});
-  const { revision } = await staff.call("staff.assignments", { id });
-  await staff.call("staff.save_assignments", {
-    id,
-    revision,
-    directory: "courses",
-    assignments: [{ target: null, role: "tutor" }],
-  });
+  await run(
+    source.deploy.askDatabase([
+      {
+        sql: "INSERT INTO staff_assignments (staff_id, directory, target, role) VALUES (?, 'courses', NULL, 'tutor')",
+        params: [id],
+      },
+    ]),
+  );
   const backup = await downloadNight(onTestFinished, source, await source.night());
   const verified = await run(checkRestoreSource(backup.about, () => source.deploy.restoreSource));
-  await source.runtime.use(withRole("courses.read"));
+  // Change just the source permissions, without an activation retiring the grant.
+  await run(
+    source.deploy.askDatabase([
+      {
+        sql: "UPDATE pakshi_releases SET definition = ? WHERE live_at IS NOT NULL",
+        params: [JSON.stringify(withRole("courses.read"))],
+      },
+    ]),
+  );
   await expect(run(verified.recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
 });

@@ -77,10 +77,16 @@ export const team = contract("staff", {
       thing: "member",
     }),
     assignments: operation({
-      says: "Lists a member's assignments separately from their site role.",
+      says: "Lists a member's assignments and the collections each directory controls.",
       input: { id: Schema.NonEmptyString },
       output: Schema.Struct({
         revision: Schema.String,
+        directories: Schema.Array(
+          Schema.Struct({
+            directory: Schema.NonEmptyString,
+            collections: Schema.Array(Schema.NonEmptyString),
+          }),
+        ),
         assignments: Schema.Array(StoredAssignment),
       }),
       who: owners,

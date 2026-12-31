@@ -11,6 +11,7 @@ import {
   siteFormat,
 } from "@repo/definition";
 import { formInputs } from "@repo/definition/wire";
+import type { Email } from "@repo/email";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import { filesLayer, filesModule } from "@repo/files/runtime";
@@ -24,6 +25,7 @@ import {
   type Module,
   type Modules,
   type SiteStorage,
+  type Studio,
   type Visitor,
 } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
@@ -120,7 +122,7 @@ export async function openSite(
   first: SiteDefinition,
   storage?: (real: SiteStorage) => SiteStorage,
   /** Hears what the module tells others. */
-  others: readonly Module<Database | Modules>[] = [],
+  others: readonly Module<Database | Modules | Email | Studio>[] = [],
   options: Pick<Parameters<typeof openModules>[0], "site" | "onFailedJob"> = {},
 ) {
   const clock = { now: Date.parse("2027-01-01T00:00:00Z") };
@@ -215,6 +217,7 @@ export async function openSite(
       }
     },
     during,
+    asking: site.asking,
     call,
     staff: site.asking<DataStaffCall>(),
     importing: site.asking<ImportCall>(),

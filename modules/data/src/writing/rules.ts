@@ -260,7 +260,7 @@ export function referenceRules(
       const [source, id] = holdsMany(reference)
         ? [`${from}, json_each(${value}) one`, "one.value"]
         : [from, value];
-      const missing = `NOT EXISTS (SELECT 1 FROM ${pointable(collection, target)} AND o.id = ${id}${own})`;
+      const missing = `NOT EXISTS (SELECT 1 FROM ${pointable(collection, target, literal(field))} AND o.id = ${id}${own})`;
       return [
         {
           refusal: new Refusal({

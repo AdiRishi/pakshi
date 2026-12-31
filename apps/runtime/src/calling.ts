@@ -9,6 +9,7 @@ import {
   CurrentWork,
   type Database,
   note,
+  Refusal,
   type Release,
   type Staff,
   type Visitor,
@@ -60,6 +61,13 @@ const readRelease = Effect.fnUntraced(function* (asked: number | "live") {
   const known = releases.get(number);
   if (known?.preparedAt === preparedAt) return known.release;
   const release = yield* findRelease(number);
+  // A prepared release can already receive calls through its own binding, before activation.
+  if (Object.values(release.definition.collections).some((one) => one.staffScope !== undefined))
+    return yield* new Refusal({
+      code: "invalid",
+      message:
+        "This Runtime cannot serve or activate staffScope until it enforces assignments and supports staff review.",
+    });
   releases.set(number, { release, preparedAt });
   return release;
 });

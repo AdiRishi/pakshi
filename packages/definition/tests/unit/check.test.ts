@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { checkDefinition, checkProvider } from "../../src/check.ts";
 import {
   siteFormat,
+  refuseFormat,
   type CollectionDefinition,
   type FieldDefinition,
   type SiteDefinition,
@@ -645,5 +646,77 @@ it("rejects a built tile that takes another extension's permission", () => {
   );
   expect(checkDefinition(built)).toContainEqual(
     expect.stringMatching(/opera\/pending.*choir\/bookings.approve/u),
+  );
+});
+
+const branches = records({ name: text });
+const branchId = { kind: "reference", to: "branches" } as const;
+const requests = { ...records({ branchId }), staffScope: "branchId" };
+
+it("keeps staffScope when reading a built site", () => {
+  const parsed = parseSiteDefinition(JSON.stringify(siteOf({ requests, branches })));
+  expect(refuseFormat(parsed.format, { oldest: 5, newest: 5 })).toMatch(/newer version/u);
+  expect(parsed.collections.requests?.staffScope).toBe("branchId");
+  expect(checkDefinition(parsed)).toEqual([]);
+});
+
+it.each([
+  { staffScope: "missingId" },
+  { fields: { branchId: text } },
+  { fields: { branchId: { ...branchId, optional: true } } },
+  { fields: { branchId: { ...branchId, many: true } } },
+  { fields: { branchId: { ...branchId, whenDeleted: "delete" } } },
+  { fields: { group: { kind: "group", fields: { branchId } } }, staffScope: "group.branchId" },
+  { showIf: { branchId: { active: true } } },
+  { owned: true, whenAccountDeleted: "delete" },
+  { moderated: true },
+  { made: "form" },
+  { made: "content" },
+  { made: "single" },
+  { staff: "hidden" },
+] as const)("rejects an invalid scope on requests, %j", (options) => {
+  const site = siteOf({ requests: { ...requests, ...options }, branches });
+  expect(checkDefinition(site)).toContainEqual(expect.stringContaining("requests.staffScope"));
+});
+
+it.each(["accounts", "shop/products", "crm/requests"])("refuses staffScope on %s", (name) => {
+  expect(checkDefinition(siteOf({ [name]: requests, branches }))).toContainEqual(
+    expect.stringContaining(`${name}.staffScope`),
+  );
+});
+
+it.each([
+  ["branches", {}],
+  ["requests", {}],
+  ["shop/products", { "shop/products": branches }],
+  ["crm/branches", { "crm/branches": branches }],
+  ["accounts", { accounts: branches }],
+  ["branches", { branches: classes }],
+  ["branches", { branches: { ...branches, made: "form" } }],
+  ["branches", { branches: { ...branches, moderated: { except: [] } } }],
+  ["branches", { branches: { ...branches, staff: "hidden" } }],
+  ["branches", { branches: { ...branches, owned: true, whenAccountDeleted: "keep" } }],
+  [
+    "branches",
+    { branches: { ...requests, fields: { branchId: { ...branchId, to: "requests" } } } },
+  ],
+  [
+    "branches",
+    {
+      branches: { ...requests, fields: { branchId: { ...branchId, to: "regions" } } },
+      regions: branches,
+    },
+  ],
+] as const)("refuses an unsupported staff directory %s in %j", (to, others) => {
+  const site = siteOf({
+    ...others,
+    requests: { ...requests, fields: { branchId: { ...branchId, to } } },
+  });
+  expect(checkDefinition(site)).toContainEqual(expect.stringContaining("requests.staffScope"));
+});
+
+it("refuses to describe staffScope in a format that could ignore it", () => {
+  expect(checkDefinition(siteOf({ requests, branches }, { format: 5 }))).toContainEqual(
+    expect.stringContaining("staffScope"),
   );
 });

@@ -9,14 +9,17 @@ import { isContent, storedValue, type Collection } from "./layout.ts";
 import { identifier, literal } from "./text.ts";
 
 /** What a reference may point at. Staff can point at an entry that isn't published yet. */
-export function pointable(from: Collection, target: Collection) {
+export function pointable(from: Collection, target: Collection, field: string) {
   const table = identifier(target.table);
   if (isContent(target.definition))
     return isContent(from.definition)
       ? `pakshi_entries o WHERE o.collection = ${literal(target.name)} AND o.deleted_at IS NULL`
       : `${table} o WHERE 1`;
-  // Records that one payment holds can point at each other.
-  const isMine = isContent(from.definition) ? "" : " OR me.held_until IS NOT NULL";
+  // A directory must already be live, even when a single payment holds both records.
+  const scope = from.staffScope;
+  const ordinary =
+    scope?.directory === target.name ? ` AND ${field} <> ${literal(scope.name)}` : "";
+  const isMine = isContent(from.definition) ? "" : ` OR (me.held_until IS NOT NULL${ordinary})`;
   return `${table} o WHERE o.deleted_at IS NULL AND (o.held_until IS NULL${isMine})`;
 }
 
@@ -63,7 +66,7 @@ export const checkReferences = Effect.fnUntraced(function* (
   for (const [to, group] of Map.groupBy(references, (ref) => ref.to)) {
     const target = collections.get(to);
     if (!target) continue;
-    const source = sql.literal(pointable(from, target));
+    const source = sql.literal(pointable(from, target, "me.field"));
     for (let i = 0; i < group.length; i += 128) {
       const part = group.slice(i, i + 128);
       const ids = part.map(({ id, held, field }) => [id, held ? 1 : null, field]);
