@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 
-import type { RestoreSource } from "../site/asking/runtime-client.ts";
+import type { BackupCalls } from "../site/asking/runtime-client.ts";
 import { type KnownError, RestoreRefused } from "./errors.ts";
 import type { OpenedBackup } from "./restore.ts";
 
@@ -16,8 +16,9 @@ type Source = Pick<
   | "files"
   | "missing"
 >;
+type Current = Effect.Success<BackupCalls<never, never>["restoreSource"]>;
 
-export type ReadRestoreSource<E, R> = (source: Source) => Effect.Effect<RestoreSource, E, R>;
+export type ReadRestoreSource<E, R> = (source: Source) => Effect.Effect<Current, E, R>;
 
 const changed = (before: readonly string[], after: readonly string[]) =>
   new Set(before).symmetricDifference(new Set(after)).size > 0;

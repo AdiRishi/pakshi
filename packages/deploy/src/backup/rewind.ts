@@ -9,9 +9,10 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { report } from "../progress.ts";
-import type { Moment, RestoreSource } from "../site/asking/runtime-client.ts";
+import type { Moment } from "../site/asking/runtime-client.ts";
 import { type KnownError, NotTakenBack, RestoreRefused } from "./errors.ts";
 import { type AskDatabase, readAs } from "./progress.ts";
+import { checkRewindAccess } from "./rewind-access.ts";
 import { readStaffRevision } from "./staff.ts";
 
 const readReleases = readAs(
@@ -28,14 +29,17 @@ const decodeDefinition = Schema.decodeEffect(Schema.fromJsonString(SiteDefinitio
 
 /** What a rewind asks a version of the Runtime, which alone can open the site's database. */
 interface RuntimeToRewind<E, R> {
-  readonly status: Effect.Effect<{ readonly runtimes: { readonly live: string } }, E, R>;
+  readonly status: Effect.Effect<
+    { readonly live: number | null; readonly runtimes: { readonly live: string } },
+    E,
+    R
+  >;
   readonly about: Effect.Effect<typeof AboutRuntime.Type, E, R>;
-  readonly restoreSource: Effect.Effect<RestoreSource, E, R>;
   readonly prepare: (definition: SiteDefinition) => Effect.Effect<number, E, R>;
   readonly switchRuntime: (to: string) => Effect.Effect<unknown, E, R>;
   readonly askDatabase: AskDatabase<E, R>;
   /** `key` names the one that the site signs with. */
-  readonly momentNow: Effect.Effect<{ readonly key: string }, E, R>;
+  readonly momentNow: Effect.Effect<{ readonly key: string; readonly at: number }, E, R>;
   readonly renewKey: (when: { readonly duringRewind: true }) => Effect.Effect<void, E, R>;
   readonly goTo: (bookmark: string, wayBack: Moment | null) => Effect.Effect<void, E, R>;
 }
@@ -65,32 +69,23 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
     readonly wayBack: Moment;
   },
 ) {
-  const today = (yield* open().status).runtimes.live;
-  const { about, restoreSource, prepare, switchRuntime, askDatabase, momentNow, renewKey, goTo } =
-    open(today);
-  const access = Effect.gen(function* () {
-    const { migrations, rules } = yield* about;
-    const staff = yield* readStaffRevision(migrations, askDatabase);
-    if (!("accounts" in migrations) && !("access" in migrations))
-      return { staff, rules, grants: null, blocks: null };
-    const { accessRevision, blockRevision } = yield* restoreSource;
-    if ("accounts" in migrations && blockRevision === undefined) {
-      const [people] = yield* askDatabase([{ sql: "SELECT 1 FROM accounts LIMIT 1" }]);
-      if (people?.length)
-        return yield* new RestoreRefused({
-          reason: "Pakshi couldn't check account blocks. Update the Runtime and retry the rewind.",
-        });
-    }
-    return { staff, rules, grants: accessRevision, blocks: blockRevision ?? null };
-  });
-  const current = yield* access;
+  const {
+    live: release,
+    runtimes: { live: today },
+  } = yield* open().status;
+  const { about, prepare, switchRuntime, askDatabase, momentNow, renewKey, goTo } = open(today);
+  const { migrations } = yield* about;
+  const currentStaff = yield* readStaffRevision(migrations, askDatabase);
   const [before] = yield* askDatabase([
     {
       sql: `SELECT number, definition, prepared_at, live_at, name FROM pakshi_releases ORDER BY number`,
     },
   ]);
   const releases = yield* readReleases(before);
-  const { key } = yield* momentNow;
+  const live = releases.filter(([number]) => number === release);
+  const definition = live[0] && (yield* decodeDefinition(live[0][1]).pipe(Effect.orDie));
+  const { key, at: now } = yield* momentNow;
+  const checkAccess = yield* checkRewindAccess(askDatabase, migrations, definition, now);
 
   const work = Effect.gen(function* () {
     yield* report("Taking the records back to the earlier time");
@@ -100,7 +95,6 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
     yield* report("Bringing them up to date with the site");
     const known = (yield* readNumbers(rows)).flat();
     const later = releases.filter(([number]) => !known.includes(number));
-    const live = releases.filter(([, , , liveAt]) => liveAt !== null).slice(-1);
     // Always the last one that was live, because it also runs the migrations of the live Runtime.
     for (const [, definition, , liveAt] of new Set([...later, ...live]))
       yield* decodeDefinition(definition).pipe(
@@ -112,17 +106,13 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
           () => Effect.void,
         ),
       );
-    const { staff, grants, blocks, rules } = yield* access;
-    if (staff !== current.staff)
+    const { migrations: earlier, rules } = yield* about;
+    if ((yield* readStaffRevision(earlier, askDatabase)) !== currentStaff)
       return yield* new RestoreRefused({
         reason:
           "Studio access has changed since that time. Choose a later time so the rewind keeps current staff access and ownership.",
       });
-    if (grants !== current.grants || blocks !== current.blocks)
-      return yield* new RestoreRefused({
-        reason:
-          "Account access has changed since that time. Choose a later time so the rewind keeps current grants and account blocks.",
-      });
+    yield* checkAccess(earlier);
     // Somebody has renewed the key since, maybe because another person had the old one.
     if ((yield* momentNow).key !== key) yield* renewKey({ duringRewind: true });
     yield* askDatabase([

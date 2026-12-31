@@ -50,6 +50,14 @@ A rewind keeps the current code and removes later records, including orders and 
 4. Everyone signs in again. Check staff and account access, erasures and private links. A recent erasure may still be waiting for its separate copy in the bucket. Compare payments, refunds, orders, invoices, stock and courier purchases against independent records before reopening.
 5. If you must undo the rewind, keep writes paused and use the saved command. Check the records again before resuming.
 
+### If a rewind or undo would restore access
+
+Pakshi refuses a rewind that would reopen private access, extend it or lift an account block. **The same check applies to undo.** For example, rewinding to Monday can remove access to a course bought on Tuesday. Undo would reopen that course, so Pakshi refuses it.
+
+Keep writes paused. Check the buyer, course, payment, refunds and paid period against the provider's records. If the owner confirms the buyer still has access rights, open the buyer under **People** in Studio. Choose [**Give access**](./access.mdx#end-one-grant-at-a-time) for that course only. For a limited term, set **Last day** to the verified end date. Ask the buyer to check access before reopening.
+
+This creates a gift without charging the buyer. It doesn't recreate the purchase or follow later refunds or renewals. Record the correction and review the gift when the payment or subscription changes.
+
 ## Remove a site
 
 Wait until any move and its source checks are complete. Get the owner's approval for permanent deletion and agree which records to keep. Verify any required copy first. For a temporary closure on Pakshi Cloud, an owner can choose **Take offline** under **Settings**. This ends previews but keeps the data.

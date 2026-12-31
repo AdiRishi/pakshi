@@ -1,13 +1,11 @@
-import { createHash, hash, randomUUID } from "node:crypto";
+import { hash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { acceptedFormats, hasStaffScope, type SiteDefinition } from "@repo/definition";
 import { FirstOwner, StudioOwnership } from "@repo/definition/deployment-api";
 import {
-  accessRevision,
   activatePath,
   addedModulesFile,
-  blockRevision,
   createRewinding,
   type DeployerPurpose,
   deployerFileOf,
@@ -263,31 +261,16 @@ export async function fakeRuntime(
           ? shopRules.files.flatMap((sql) => database.sql.prepare(sql).all())
           : [],
       );
-    case "/deploy/backup/erased": {
-      const restore = searchParams.get("restore") === "true";
-      const readEntry = Schema.decodeUnknownSync(Schema.Struct({ entry: Schema.String }));
-      const entries = (sql: string) =>
-        database.sql
-          .prepare(sql)
-          .iterate()
-          .map((row) => readEntry(row));
+    case "/deploy/backup/erased":
       return Response.json({
         source: hasTable(database, "pakshi_backups")
           ? (database.sql.prepare("SELECT source FROM pakshi_backups").get()?.["source"] ?? null)
           : null,
         staffRevision: null,
-        accessRevision:
-          restore && hasTable(database, "access_grants")
-            ? accessRevision(entries, createHash("sha256"))
-            : null,
-        ...(restore &&
-          hasTable(database, "accounts") && {
-            blockRevision: blockRevision(entries, createHash("sha256")),
-          }),
+        accessRevision: null,
         accounts: [],
         files: [],
       });
-    }
     case "/deploy/files/known": {
       const keys = await Schema.decodeUnknownPromise(Schema.Array(Schema.String))(
         await request.json(),
