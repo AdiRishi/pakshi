@@ -8,8 +8,10 @@ import {
   recordPrice,
   recordProvider,
   recordUsage,
+  refreshFailed,
   usageModule,
 } from "@repo/module/usage";
+import { runInDurableObject } from "cloudflare:test";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
@@ -165,6 +167,122 @@ const scan = (period: ReturnType<typeof sitePeriod>, total: number, version = 1)
   );
 const allocate = (periods: ReturnType<typeof sitePeriod>[], at = observedAt) =>
   host(allocateCharge(charge, "analytics.scanned", periods, at));
+
+const january = Date.UTC(2026, 0, 1);
+const february = Date.UTC(2026, 1, 1);
+const transfer = february - day;
+const otherSites = Array.from({ length: 12 }, (_, i) => `shop-${i}`);
+const newOwner = sitePeriod("clay", transfer, february, 2);
+const month = [
+  sitePeriod("clay", january, transfer),
+  ...otherSites.map((id) => sitePeriod(id, january, february)),
+  newOwner,
+];
+
+it("prices 13 sites over 31 days and allocates the account charge once across a transfer", async () => {
+  await host(migrate([usageModule], null));
+  const days = Array.from({ length: 31 }, (_, i) => january + i * day);
+  await runInDurableObject(installation(), (_, { storage }) => {
+    storage.sql.exec(
+      `INSERT INTO pakshi_usage (installation, project, organization, ownership, preview,
+        producer, meter, since, until, version, observed_at, partial, quantity)
+      SELECT 'public', project.value, 'studio-0', 0, '', 'reporting', 'analytics.scanned',
+        date.value, date.value + ?, 1, date.value + ?, 0, ?
+      FROM json_each(?) project CROSS JOIN json_each(?) date
+      WHERE project.value != 'clay' OR date.value < ?`,
+      day,
+      day,
+      gb,
+      JSON.stringify(["clay", ...otherSites]),
+      JSON.stringify(days),
+      transfer,
+    );
+  });
+  const meter = "analytics.scanned";
+  const rate = { meter, unit: "bytes", currency: "USD" } as const;
+  await host(
+    recordPrice({ ...rate, version: "a", effectiveAt: january, perUnit: "0.00000000001" }),
+  );
+  await host(
+    recordPrice({ ...rate, version: "b", effectiveAt: transfer, perUnit: "0.00000000002" }),
+  );
+  const billing = { since: january, until: february, observedAt: february };
+  await host(recordProvider({ ...scanned, ...billing, quantity: 500 * gb }));
+  await host(recordProvider({ ...bill, ...billing, amount: "0.99" }));
+  const shares = () => host(allocateCharge({ ...charge, ...billing }, meter, month, february + 1));
+  const estimate = () => host(estimateUsage(meter, month, "USD"));
+  expect(await host(readUsage(meter, month))).toMatchObject({
+    coverage: "partial",
+    total: 402 * gb,
+  });
+  expect((await estimate()).estimate).toBeNull();
+  expect(await shares()).toBeNull();
+
+  await host(
+    recordUsage(newOwner, {
+      meter,
+      unit: "bytes",
+      version: 1,
+      observedAt: february,
+      coverage: "complete",
+      total: gb,
+    }),
+  );
+  expect(await estimate()).toMatchObject({
+    usage: { coverage: "complete", total: 403 * gb, observedAt: january + day },
+    estimate: { amount: "4.16" },
+  });
+  const allocation = await shares();
+  expect(allocation?.shares).toHaveLength(13);
+  expect(allocation).toMatchObject({
+    shares: expect.arrayContaining([
+      expect.objectContaining({ projectId: "clay", quantity: 31 * gb, amount: "0.06" }),
+    ]),
+    unassigned: "0.21",
+  });
+
+  await host(refreshFailed(newOwner, meter, february + 1));
+  expect((await estimate()).estimate).toMatchObject({ amount: "4.16", coverage: "stale" });
+  expect(await shares()).toBeNull();
+});
+
+it("rejects an overlapping owner even when other sites separate the two assignments", async () => {
+  await host(migrate([usageModule], null));
+  const overlap = sitePeriod("clay", transfer - day, transfer, 3);
+  await expect(host(readUsage("analytics.scanned", [...month, overlap]))).rejects.toMatchObject({
+    _tag: "UsageRangeInvalid",
+    reason: "overlap",
+  });
+});
+
+it("allows a split day for each of 75 sites in a month and rejects larger reports", async () => {
+  await host(migrate([usageModule], null));
+  const noon = january + day / 2;
+  const periods = Array.from({ length: 75 }, (_, i) => `shop-${i}`).flatMap((id) => [
+    sitePeriod(id, january, noon),
+    sitePeriod(id, noon, february, 2),
+  ]);
+  expect(await host(readUsage("analytics.scanned", periods))).toMatchObject({
+    coverage: "unavailable",
+  });
+  periods.push(sitePeriod("extra", january, january + day));
+  await expect(host(readUsage("analytics.scanned", periods))).rejects.toMatchObject({
+    _tag: "UsageRangeInvalid",
+    reason: "tooManyDays",
+  });
+});
+
+it("keeps the 400 day limit for one site across owners", async () => {
+  await host(migrate([usageModule], null));
+  const periods = [
+    sitePeriod("clay", january, february),
+    sitePeriod("clay", february, february + 370 * day, 2),
+  ];
+  await expect(host(readUsage("analytics.scanned", periods))).rejects.toMatchObject({
+    _tag: "UsageRangeInvalid",
+    reason: "tooManyDays",
+  });
+});
 
 it("explains only the sites' shares of a 50 GB account charge after its shared allowance", async () => {
   await host(migrate([usageModule], null));

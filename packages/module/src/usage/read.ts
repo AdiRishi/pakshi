@@ -1,7 +1,8 @@
+import { chunksOf } from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Database } from "../database/database.ts";
+import { Database, transaction } from "../database/database.ts";
 import { rowsOf } from "../database/rows.ts";
 import { measurements, type Meter } from "./catalog.ts";
 import { midnightAfter, sourceOf, type UsagePeriod } from "./period.ts";
@@ -13,6 +14,10 @@ export class UsageRangeInvalid extends Schema.TaggedError<
 >("@repo/module/UsageRangeInvalid")("UsageRangeInvalid", {
   reason: Schema.Literals(["overlap", "tooManyDays", "overflow"]),
 }) {}
+
+const batchSize = 400;
+// A 31-day month for 25 sites and 50 previews, with one extra split per environment.
+const maxIntervals = 75 * 32;
 
 const summaries = rowsOf(
   Schema.Struct({
@@ -35,10 +40,11 @@ export const usageRows = Effect.fnUntraced(function* (
   periods: readonly UsagePeriod[],
   freshSince: number = 0,
 ) {
+  if (periods.length > maxIntervals) return yield* new UsageRangeInvalid({ reason: "tooManyDays" });
   const definition = measurements[meter];
   const days = [];
   let incomplete = false;
-  const ends = new Map<string, number>();
+  const ranges = new Map<string, { until: number; count: number }>();
   for (const period of periods.toSorted((a, b) => a.since - b.since)) {
     const source = sourceOf(period);
     if (!source || source.producer !== definition.producer) {
@@ -47,24 +53,32 @@ export const usageRows = Effect.fnUntraced(function* (
     }
     // Peaks from concurrent inventories need synchronized samples.
     const series = definition.aggregation === "gauge" ? meter : seriesOf(source);
-    if (period.since < (ends.get(series) ?? 0))
+    const previous = ranges.get(series);
+    if (previous && period.since < previous.until)
       return yield* new UsageRangeInvalid({ reason: "overlap" });
-    ends.set(series, period.until);
+    let count = previous?.count ?? 0;
     for (let since = period.since; since < period.until; since = midnightAfter(since)) {
-      if (days.length >= 400) return yield* new UsageRangeInvalid({ reason: "tooManyDays" });
+      if (days.length >= maxIntervals || count >= batchSize)
+        return yield* new UsageRangeInvalid({ reason: "tooManyDays" });
+      count++;
       days.push({ ...source, since, until: Math.min(midnightAfter(since), period.until) });
     }
+    ranges.set(series, { until: period.until, count });
   }
   const { sql } = yield* Database;
-  const rows = yield* summaries(sql`SELECT u.installation, u.project, u.preview,
+  const rows = [];
+  for (const batch of chunksOf(days, batchSize)) {
+    const found = yield* summaries(sql`SELECT u.installation, u.project, u.preview,
       u.since, u.until, u.version, d.value ->> 'until' AS expected,
       u.observed_at, u.partial, u.failed_at, u.quantity, u.peak, u.byte_ms
-    FROM json_each(${JSON.stringify(days)}) d CROSS JOIN pakshi_usage u
+    FROM json_each(${JSON.stringify(batch)}) d CROSS JOIN pakshi_usage u
     WHERE u.installation = d.value ->> 'installation' AND u.project = d.value ->> 'project'
       AND u.organization = d.value ->> 'organization' AND u.ownership = d.value ->> 'ownership'
       AND u.preview = d.value ->> 'preview' AND u.producer = d.value ->> 'producer'
-      AND u.meter = ${meter} AND u.since = d.value ->> 'since' AND u.until <= d.value ->> 'until'
-    ORDER BY u.since`);
+      AND u.meter = ${meter} AND u.since = d.value ->> 'since' AND u.until <= d.value ->> 'until'`);
+    rows.push(...found);
+  }
+  rows.sort((a, b) => a.since - b.since);
   const restore = periods.some(({ scope }) => scope === "local") ? yield* lastRestore : undefined;
   const reported = new Set(rows.map((row) => row.since));
   const gap =
@@ -121,7 +135,8 @@ export const usageRows = Effect.fnUntraced(function* (
 
 /**
  * Give the authorized, non-overlapping intervals expected from each source, including missing days.
- * Read up to 400 daily intervals per call. A single daily interval also gives a restored producer its last accepted version.
+ * Read up to 400 daily intervals per series and 2,400 in total.
+ * A single daily interval also gives a restored producer its last accepted version.
  */
 export const readUsage = Effect.fn("readUsage")(function* (
   meter: Meter,
@@ -129,4 +144,4 @@ export const readUsage = Effect.fn("readUsage")(function* (
   freshSince: number = 0,
 ) {
   return (yield* usageRows(meter, periods, freshSince)).usage;
-});
+}, transaction);

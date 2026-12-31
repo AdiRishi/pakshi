@@ -28,13 +28,13 @@ function pricedUnit(meter: Meter): ListPrice["unit"] {
   return definition.aggregation === "gauge" ? "byteMilliseconds" : definition.unit;
 }
 
-const rates = rowsOf(
-  Schema.Struct({
-    version: Schema.String,
-    effectiveAt: Schema.Int,
-    perUnit: Schema.NullOr(Schema.String),
-  }),
-);
+const rateFields = {
+  version: Schema.String,
+  effectiveAt: Schema.Int,
+  perUnit: Schema.NullOr(Schema.String),
+};
+const rates = rowsOf(Schema.Struct(rateFields));
+const intervalRates = rowsOf(Schema.Struct({ ...rateFields, until: Schema.Int }));
 
 export const recordPrice = Effect.fn("recordPrice")(function* (price: ListPrice) {
   const { meter, unit, currency, version, effectiveAt, perUnit } = price;
@@ -69,13 +69,19 @@ export const estimateUsage = Effect.fn("estimateUsage")(function* (
   const unknown = { usage, estimate: null };
   if (usage.coverage === "unavailable" || usage.coverage === "partial") return unknown;
   const { sql } = yield* Database;
-  const schedule = yield* rates(sql`SELECT version, effectiveAt, perUnit FROM pakshi_usage_prices
-    WHERE meter = ${meter} AND currency = ${currency} AND unit = ${pricedUnit(meter)}
-    ORDER BY effectiveAt`);
+  const ends = [...new Set(rows.map((row) => row.until))];
+  const schedule =
+    yield* intervalRates(sql`SELECT d.value AS until, p.version, p.effectiveAt, p.perUnit
+    FROM json_each(${JSON.stringify(ends)}) d CROSS JOIN pakshi_usage_prices p
+    WHERE p.meter = ${meter} AND p.currency = ${currency} AND p.unit = ${pricedUnit(meter)}
+      AND p.effectiveAt = (SELECT effectiveAt FROM pakshi_usage_prices
+        WHERE meter = ${meter} AND currency = ${currency} AND effectiveAt < d.value
+        ORDER BY effectiveAt DESC LIMIT 1)`);
+  const byEnd = new Map(schedule.map((rate) => [rate.until, rate]));
   const lines = [];
   const amounts = [];
   for (const row of rows) {
-    const rate = schedule.findLast(({ effectiveAt }) => effectiveAt < row.until);
+    const rate = byEnd.get(row.until);
     if (!rate || rate.perUnit === null || rate.effectiveAt > row.since) return unknown;
     const value = usage.aggregation === "total" ? row.quantity : row.byte_ms;
     if (value === null) return unknown;
