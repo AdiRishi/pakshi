@@ -305,7 +305,7 @@ it("reserves team management for owners and protects the owner role", async () =
 });
 
 it("lets an owner issue a single-use password reset on a site without email", async () => {
-  const { owner, hire, openBrowser, ownersCode } = await openStudio({ sendsEmails: false });
+  const { owner, hire, openBrowser, ownersCode, emails } = await openStudio({ sendsEmails: false });
   const { browser, email, id } = await hire("packer", "Ravi");
   const { url } = await owner.get("staff.make_password_link", { id }, await ownersCode());
   const token = tokenOf(url);
@@ -319,6 +319,7 @@ it("lets an owner issue a single-use password reset on a site without email", as
   expect(await fresh.signIn("sign_in.set_password", { token, password: next })).toEqual(
     refused("not_found"),
   );
+  expect(await emails()).toEqual([]);
 });
 
 it("keeps first setup closed for existing staff and after the last owner leaves", async () => {

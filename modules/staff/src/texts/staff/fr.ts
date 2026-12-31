@@ -98,6 +98,10 @@ export const fr = translation<typeof en>()({
     "Quelqu'un a demandé un nouveau mot de passe pour votre compte chez {site}. Si c'était vous, choisissez-en un dans l'heure.",
   "mail.passwordCare":
     "Si ce n'était pas vous, vous pouvez ignorer cet e-mail. Votre mot de passe ne change pas.",
+  "mail.passwordReset": "Votre mot de passe Studio pour {site} a été réinitialisé",
+  "mail.passwordResetHeading": "Votre mot de passe Studio a été réinitialisé",
+  "mail.passwordResetText":
+    "Nous avons fermé toutes vos sessions précédentes. Si vous n'avez pas réinitialisé votre mot de passe, réinitialisez-le sans attendre depuis la page de connexion à Studio et prévenez un propriétaire du site.",
   "email.guessed": "Quelqu'un devine des codes",
   "email.guessedWhen": "Après dix codes faux de suite.",
   "email.invited": "Invitation à Studio",
@@ -106,6 +110,8 @@ export const fr = translation<typeof en>()({
   "email.ownerWhen": "Lors de l’invitation du premier propriétaire.",
   "email.password": "Nouveau mot de passe",
   "email.passwordWhen": "Quand un collègue demande un nouveau mot de passe.",
+  "email.passwordReset": "Confirmation de réinitialisation du mot de passe",
+  "email.passwordResetWhen": "Quand un collègue réinitialise son mot de passe.",
   "value.site": "Nom du site",
   "value.minutes": "Minutes",
   "value.name": "Qui a invité",

@@ -20,7 +20,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Browser } from "../browser/browser.ts";
 import type { signIn, team } from "../contract/index.ts";
-import { passwordEmail } from "../emails.ts";
+import { passwordEmail, passwordResetEmail } from "../emails.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { copiedPasswordLinkLasts, emailedPasswordLinkLasts, linkIsOver, linkTo } from "./links.ts";
 import { checkNewPassword, newHash, replacePassword } from "./password.ts";
@@ -121,8 +121,19 @@ export const setPassword = Effect.fnUntraced(function* ({
 }: InputOf<typeof signIn, "set_password">) {
   yield* checkNewPassword(password);
   const next = yield* newHash;
-  const use = Effect.tap(openLink(token), ({ id }) => replacePassword(id, next));
-  const { email } = yield* transaction(use);
+  const use = Effect.gen(function* () {
+    const { id, email } = yield* openLink(token);
+    yield* replacePassword(id, next);
+    const { definition } = (yield* Call).release;
+    if (definition.email)
+      yield* (yield* Email).tellStaff(passwordResetEmail, () => ({ site: definition.name }), {
+        to: email,
+        otherwise: (yield* Browser).language,
+        secret: false,
+      });
+    return email;
+  });
+  const email = yield* transaction(use);
   return yield* signInWithPassword(email, password);
 });
 

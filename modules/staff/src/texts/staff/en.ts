@@ -84,6 +84,10 @@ export const en = {
   "mail.passwordText":
     "Somebody asked for a new password for your account at {site}. If it was you, choose one within an hour.",
   "mail.passwordCare": "If it wasn't you, you can ignore this email. Your password stays as it is.",
+  "mail.passwordReset": "Your Studio password for {site} was reset",
+  "mail.passwordResetHeading": "Your Studio password was reset",
+  "mail.passwordResetText":
+    "We signed you out of all previous sessions. If you didn't reset your password, reset it now from the Studio sign-in page and tell a site owner.",
   "email.guessed": "Somebody guesses codes",
   "email.guessedWhen": "After ten wrong codes in a row.",
   "email.invited": "Invitation to Studio",
@@ -92,6 +96,8 @@ export const en = {
   "email.ownerWhen": "When someone invites the first owner.",
   "email.password": "New password",
   "email.passwordWhen": "When a colleague asks for a new password.",
+  "email.passwordReset": "Password reset confirmation",
+  "email.passwordResetWhen": "When a colleague resets their password.",
   "value.site": "Name of the site",
   "value.minutes": "Minutes",
   "value.name": "Who invited",

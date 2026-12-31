@@ -2,7 +2,7 @@ import { getMigrations } from "better-auth/db/migration";
 import { assert, expect, it } from "vitest";
 
 import { openAuth } from "../../src/sign-in/better-auth.ts";
-import { connectApp, openStaffSite, openStudio, refused, tokenOf } from "../studio.ts";
+import { connectApp, openStaffSite, openStudio, password, refused, tokenOf } from "../studio.ts";
 
 const email = "owner@birds.example";
 
@@ -62,6 +62,38 @@ it("doesn't say whether an address has an account", async () => {
   expect((await emails()).map(({ to }) => to)).toEqual([email]);
 });
 
+function resetToken(text: string) {
+  const url = /https:\/\/studio\.example\/studio\/new-password#\S+/u.exec(text)?.[0];
+  assert.isDefined(url);
+  return tokenOf(url);
+}
+
+it("notifies the member of a password reset before they enter a second factor", async () => {
+  const { owner, emails, openBrowser } = await openStudio();
+  await connectApp(owner);
+  const visitor = openBrowser();
+  await visitor.signIn("sign_in.forgot_password", { email });
+  const [link] = await emails();
+  assert.isDefined(link);
+  const token = resetToken(link.text);
+  const next = "another long password";
+  expect(await visitor.signIn("sign_in.set_password", { token, password: next })).toEqual({
+    ok: { needsCode: true },
+  });
+  expect(await visitor.call("staff.me")).toEqual(refused("signed_out"));
+
+  const [, notice] = await emails();
+  assert.isDefined(notice);
+  expect(notice).toMatchObject({
+    to: email,
+    purpose: "notice",
+    subject: "Your Studio password for Rare birds was reset",
+  });
+  const content = [notice.subject, notice.text, notice.html].join("\n");
+  for (const secret of [password, next, token]) expect(content).not.toContain(secret);
+  expect(content).not.toContain("https://studio.example/studio/");
+});
+
 it("sends a single-use reset in the owner's Studio language and ends earlier sessions", async () => {
   const { owner, emails, openBrowser } = await openStudio();
   await owner.get("staff.choose_language", { language: "fr" });
@@ -71,9 +103,7 @@ it("sends a single-use reset in the owner's Studio language and ends earlier ses
   assert.isDefined(sent);
   expect(sent.to).toBe(email);
   expect(sent.html).toContain('lang="fr"');
-  const url = /https:\/\/studio\.example\/studio\/new-password#\S+/u.exec(sent.text)?.[0];
-  assert.isDefined(url);
-  const token = tokenOf(url);
+  const token = resetToken(sent.text);
   expect(await visitor.signIn("sign_in.set_password", { token, password: "short" })).toEqual(
     refused("invalid"),
   );
@@ -87,6 +117,10 @@ it("sends a single-use reset in the owner's Studio language and ends earlier ses
   expect(await visitor.signIn("sign_in.set_password", { token, password: next })).toEqual(
     refused("not_found"),
   );
+  expect(await emails()).toMatchObject([
+    { purpose: "code" },
+    { to: email, purpose: "notice", html: expect.stringContaining('lang="fr"') },
+  ]);
 });
 
 it("Better Auth needs no schema changes on a newly installed staff module", async () => {
