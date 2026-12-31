@@ -4,6 +4,7 @@ import {
   activityModule,
   activateRelease,
   addRelease,
+  allBackupRules,
   deliver,
   findRelease,
   jobsModule,
@@ -204,12 +205,15 @@ async function startModules<Services, E>(
 
   // Module tests choose their own dependencies, including ones absent from the site definition.
   const selected = modules.map((module) => Struct.omit(module, ["installWhen"]));
-  await run(
-    migrate(
-      [releasesModule, jobsModule, limitsModule, activityModule, webhooksModule, ...selected],
-      definition,
-    ),
-  );
+  const installed = [
+    releasesModule,
+    jobsModule,
+    limitsModule,
+    activityModule,
+    webhooksModule,
+    ...selected,
+  ];
+  await run(migrate(installed, definition));
 
   /**
    * Puts the jobs that are due into `queue`, where a test sees them and does them one by one. `false`
@@ -354,8 +358,9 @@ async function startModules<Services, E>(
     context,
     inObject,
     queue,
-    backUp: async (except: readonly string[]) => {
-      const restore = await backUpSite(inObject, now, except);
+    backUp: async (except: readonly string[], { runAfterwards = false } = {}) => {
+      const afterwards = runAfterwards ? allBackupRules(installed).afterwards : [];
+      const restore = await backUpSite(inObject, now, except, afterwards);
       return async () => {
         queue.length = 0;
         await restore();

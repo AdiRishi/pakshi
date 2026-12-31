@@ -7,6 +7,7 @@ import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { invoices } from "@repo/invoices/contract";
 import { calls, type CallsOf } from "@repo/module/contract";
+import { jobId, payloadVersion } from "@repo/module/host";
 import {
   Database,
   doing,
@@ -127,6 +128,15 @@ export const shopModule: Module<
   id: "shop",
   installWhen: (site) => !!site.shop,
   migrations,
+  backup: {
+    afterwards: [
+      // Restore removes due and attempted jobs. Keep any later retry already scheduled.
+      `INSERT INTO pakshi_jobs (id, name, payload, payload_version, due_at, revision)
+        SELECT '${jobId(recordTaxJob, "")}' || operation, '${recordTaxJob._tag}', json_object('operation', operation),
+          '${payloadVersion(recordTaxJob.payloadSchema)}', coalesce(retry_at, 0), 'afterwards'
+        FROM shop_tax_recordings WHERE reference IS NULL ON CONFLICT (id) DO NOTHING`,
+    ],
+  },
   calls: ShopCalls,
   staff: ShopStaffCalls,
   ...orders,

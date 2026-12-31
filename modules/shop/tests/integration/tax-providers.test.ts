@@ -527,13 +527,15 @@ it("recovers lost sale and partial credit replies after split payment, corrected
   expect(writes).toHaveLength(1);
   expect(await shop.attention()).toMatchObject([{ title: expect.stringContaining("postcode") }]);
   settings.POSTCODE_KEY = "sample";
-  const restore = await shop.backUp();
+  shop.elapse(5 * minute);
+  const restore = await shop.backUp({ runAfterwards: true });
   await shop.advance(60 * minute);
   expect(await evidence()).toMatchObject({
     recordings: [{ reference: "sale-1" }, { reference: "credit-1" }],
   });
   await restore();
-  await shop.advance(60 * minute);
+  // The credit can run first and wait one retry interval for the sale.
+  await shop.advance(2 * 60 * minute);
   expect(writes).toMatchObject([
     {},
     {
@@ -569,10 +571,14 @@ it("reuses the operation and frozen amounts only after the provider confirms abs
   const shirt = await addProduct(shop, { sizes: { S: [12000, 1] } });
   const { pay } = await businessCheckout(shop, shirt.ids["S"]!, "post");
   const order = await pay();
-  await shop.advance(2 * minute);
+  await shop.advance(minute);
   expect(sales).toMatchObject([{ action: "record", input: { number: "INV-0001" } }]);
   const [original] = sales;
+  const restore = await shop.backUp({ runAfterwards: true });
   absent = true;
+  await restore();
+  await shop.advance(minute / 2);
+  expect(sales).toEqual([original]);
   await shop.advance(5 * minute);
   expect(sales).toEqual([original, original]);
   expect(await shop.staff("taxes.of_order", { order })).toMatchObject({

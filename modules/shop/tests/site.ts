@@ -454,7 +454,7 @@ export async function openShop({
     settle,
     runJob: site.runJob,
     /** Copies the site's database, and gives back what puts the copy in its place. The bank forgets nothing. */
-    backUp: () => site.backUp(["pretend_bank"]),
+    backUp: (options?: { runAfterwards?: boolean }) => site.backUp(["pretend_bank"], options),
     /** What Studio's first page says about the shop. */
     attention: async () => {
       const items = await during(shopModule.attention ?? Effect.succeed([]));
@@ -464,6 +464,10 @@ export async function openShop({
     waits: async () => {
       const items = await during(shopModule.waits ?? Effect.succeed([]));
       return items.map(({ title, count }) => ({ title: inEnglish(title), count }));
+    },
+    /** Let jobs fall due without running them. */
+    elapse: (time: number) => {
+      clock.now += time;
     },
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff,
