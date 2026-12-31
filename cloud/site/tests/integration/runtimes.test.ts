@@ -4,7 +4,7 @@ import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { giveRuntime, tryRuntime } from "../../src/installation/upgrades";
 import { openInstallation as overview } from "../../src/pages/installation";
-import { openSite } from "../../src/pages/site";
+import { keepCurrent, openSite } from "../../src/pages/site";
 import { openPlatform } from "../../src/platform";
 import { site } from "../../src/site";
 import {
@@ -140,12 +140,79 @@ it("keeps a failed trial site on its working Runtime when publication is interru
   await tryOn(trial.id, press);
   await local.advance("2 minutes");
   expect((await view(press)).upgrade).toMatchObject({ version: trial.name, isTried: true });
+  const failed = {
+    name: "press-site",
+    current: working,
+    reason: expect.stringContaining("This version is broken."),
+  };
+  expect((await release(trial.name))?.sites).toMatchObject([{ ...failed, status: "reverted" }]);
   resume();
   await interruptRelease(trial.id);
   await local.advance("2 minutes");
   expect(await findRuntime(press)).toBe(working);
   expect((await view(press)).upgrade).toMatchObject({ version: trial.name, isTried: false });
-  expect(await release(trial.name)).toMatchObject({ skipped: 1, problem: null });
+  expect(await release(trial.name)).toMatchObject({
+    skipped: 1,
+    problem: null,
+    sites: [{ ...failed, status: "skipped" }],
+  });
+});
+
+it("shows the site that reverted alongside four updates even when the rollout continues", async () => {
+  const library = await invite("library");
+  const museum = await invite("museum");
+  const others = [await invite("opera"), await invite("radiohall"), await invite("theatre")];
+  for (const project of [library, museum, ...others]) await project.deploy("one");
+  const working = await findRuntime(museum);
+  expect(working).toBe(cloud.engine.version);
+  const target = "2.2.0-mixed";
+  await publish(library, target);
+  await local.advance("1 minute");
+  const { id } = await openRuntime(library, target);
+  await tryOn(id, library);
+  await local.advance("1 minute");
+  await give(id);
+  expect((await release(target))?.sites).toMatchObject([
+    { name: "library-site", current: target, status: "updated" },
+    { name: "museum-site", current: working, status: "waiting" },
+    { name: "opera-site", status: "waiting" },
+    { name: "radiohall-site", status: "waiting" },
+    { name: "theatre-site", status: "waiting" },
+  ]);
+
+  const reason = "Two exhibitions have the same booking code.";
+  intercept(({ url }) =>
+    url.includes("museum-site--studio.") && url.endsWith("/deploy/activate")
+      ? Response.json({ refused: reason }, { status: 422 })
+      : undefined,
+  );
+  await local.advance("3 minutes");
+  expect(await release(target)).toMatchObject({
+    isForAll: true,
+    isStopped: false,
+    withIt: 4,
+    waiting: 0,
+    sites: [
+      { name: "library-site", current: target, status: "updated" },
+      {
+        name: "museum-site",
+        current: working,
+        status: "reverted",
+        reason: expect.stringContaining(reason),
+      },
+      { name: "opera-site", current: target, status: "updated" },
+      { name: "radiohall-site", current: target, status: "updated" },
+      { name: "theatre-site", current: target, status: "updated" },
+    ],
+  });
+  expect(await Promise.all([library, ...others].map(findRuntime))).toEqual([
+    target,
+    target,
+    target,
+    target,
+  ]);
+  expect(await findRuntime(museum)).toBe(working);
+  expect(await museum.page()).toBe("one");
 });
 
 it("resumes a Runtime upgrade if the engine stops before answering", async () => {
@@ -162,6 +229,14 @@ it("resumes a Runtime upgrade if the engine stops before answering", async () =>
   };
   Object.assign(env, { ENGINE: { ...ENGINE, converge } });
   await tryOn(id, livia);
+  await local.advance("0 minutes");
+  expect((await release("2.1.0-good"))?.sites).toMatchObject([
+    {
+      status: "waiting",
+      reason: expect.stringContaining("tries again"),
+      trouble: "The engine stopped.",
+    },
+  ]);
   await local.advance("2 minutes");
   expect(await view(livia)).toMatchObject({
     runtime: "2.1.0-good",
@@ -169,6 +244,118 @@ it("resumes a Runtime upgrade if the engine stops before answering", async () =>
     working: null,
   });
   expect(await livia.page()).toBe("one");
+});
+
+it("reports an outdated console record separately from rollout progress", async () => {
+  const store = await invite("market");
+  await store.deploy("one");
+  await store.deploy("two");
+  const target = "3.1.0-restore";
+  await publish(store, target);
+  await local.advance("1 minute");
+  await ada.run(() => site.system.data.projects.update(store.projectId, { newestRelease: 1 }));
+  await give((await openRuntime(store, target)).id);
+  await local.advance("2 minutes");
+  expect((await release(target))?.sites).toMatchObject([
+    { name: "market-site", status: "waiting", reason: null, trouble: "record-differs" },
+  ]);
+});
+
+it("explains a skipped trial when the owner's deployment takes over and is refused", async () => {
+  const club = await invite("club");
+  await club.deploy("one");
+  const build = await club.upload("two");
+  const target = "3.2.0-trial";
+  await publish(club, target);
+  await local.advance("1 minute");
+  const problem = "Two members have the same number.";
+  let unavailable = true;
+  const resume = intercept(({ url, headers }) => {
+    if (!url.endsWith("/deploy/prepare") || headers.get("Pakshi-Version") !== target)
+      return undefined;
+    return unavailable
+      ? new Response("Unavailable", { status: 503 })
+      : Response.json({ refused: problem }, { status: 422 });
+  });
+  await tryOn((await openRuntime(club, target)).id, club);
+  await local.advance("0 minutes");
+  expect((await release(target))?.sites).toMatchObject([{ status: "waiting" }]);
+  unavailable = false;
+  await club.want(build);
+  await local.advance("0 minutes");
+  resume();
+  expect((await release(target))?.sites).toMatchObject([
+    {
+      name: "club-site",
+      current: cloud.engine.version,
+      status: "skipped",
+      reason: expect.stringContaining(problem),
+      trouble: null,
+    },
+  ]);
+  expect(await club.page()).toBe("one");
+  const name = club.params.project;
+  const commit = (await club.status()).refused?.commit ?? null;
+  expect(await club.visitor.run(() => keepCurrent({ name, build, commit }))).toMatchObject({
+    ok: true,
+  });
+  expect((await release(target))?.sites).toMatchObject([
+    {
+      current: cloud.engine.version,
+      status: "skipped",
+      reason: "The site kept its current Runtime.",
+    },
+  ]);
+  await club.deploy("two");
+  expect((await release(target))?.sites).toMatchObject([
+    { current: target, status: "updated", reason: null, trouble: null },
+  ]);
+});
+
+it("keeps an unconfirmed trial switch pending until the platform confirms the Runtime", async () => {
+  const venue = await invite("venue");
+  await venue.deploy("one");
+  const current = await findRuntime(venue);
+  const target = "2.3.0-trial";
+  await publish(venue, target);
+  await local.advance("1 minute");
+  const resume = intercept(({ url, method }) =>
+    method === "PUT" && url.includes("/namespaces/sites/scripts/")
+      ? new Response("Bad gateway", { status: 502 })
+      : undefined,
+  );
+  await tryOn((await openRuntime(venue, target)).id, venue);
+  await local.advance("0 minutes");
+  expect((await release(target))?.sites).toMatchObject([
+    {
+      name: "venue-site",
+      current,
+      status: "waiting",
+      reason: expect.stringContaining("didn't confirm the switch"),
+    },
+  ]);
+  resume();
+  await local.advance("2 minutes");
+  expect((await release(target))?.sites).toMatchObject([
+    { name: "venue-site", current: target, status: "updated", reason: null },
+  ]);
+});
+
+it("keeps the default and an active trial visible after newer Runtimes are published", async () => {
+  const garden = await invite("garden");
+  await garden.deploy("one");
+  const target = "2.4.0-trial";
+  await publish(garden, target);
+  await local.advance("1 minute");
+  await tryOn((await openRuntime(garden, target)).id, garden);
+  await local.advance("1 minute");
+  for (let i = 0; i < 20; i++) await publish(garden, `2.5.0-build.${i}`);
+  await local.advance("1 minute");
+  expect(await release(cloud.engine.version)).toMatchObject({ isForAll: true, sites: [] });
+  expect(await release(target)).toMatchObject({
+    isForAll: false,
+    sites: [{ name: "garden-site", current: target, status: "updated" }],
+  });
 });
 
 it("leaves a project as it was if a Runtime doesn't work, and stops after some failures", async () => {

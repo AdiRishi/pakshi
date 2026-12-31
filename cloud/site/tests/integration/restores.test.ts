@@ -307,6 +307,15 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
   );
   expect(await readWorker(status)).not.toBe(current);
   await visitor.run(markDifferences);
+  const rolloutSite = async () =>
+    (await visitor.run(() => overview())).versions
+      .find(({ isForAll }) => isForAll)
+      ?.sites.find((row) => row.name === name);
+  expect(await rolloutSite()).toMatchObject({
+    status: "updated",
+    reason: null,
+    trouble: "runtime-differs",
+  });
   const differences = async () => {
     const answer = await visitor.run(() => compareNow());
     if (!answer.ok) throw new Error(answer.message);
@@ -321,6 +330,7 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
   await local.advance("0 minutes");
   expect(await readWorker(status)).toBe(current);
   expect(await differences()).toEqual([]);
+  expect(await rolloutSite()).toMatchObject({ status: "updated", trouble: null });
 
   expect((await send(late.url, { method: "DELETE", headers: late.headers })).ok).toBe(true);
   await visitor.run(markDifferences);
