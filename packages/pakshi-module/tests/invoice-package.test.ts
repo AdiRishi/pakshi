@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { runWithProvider } from "./support/packed-provider.ts";
 
-it("recovers a registration through an independently packed provider on a direct payment site", async () => {
+it("preserves the goods limit when a packed invoice provider registers a direct payment", async () => {
   const output = await runWithProvider(
     "registry.ts",
     "document-registry",
@@ -18,7 +18,14 @@ it("recovers a registration through an independently packed provider on a direct
     const worker = createSiteWorker({ site, handler: { fetch: () => new Response() } });
     const env = { PAKSHI: { fetch: async () => new Response() } };
     const submission = "workshop";
-    const document = { number: "I-17", buyer: { kind: "business", name: "Wool" } };
+    const document = {
+      number: "I-17",
+      buyer: { kind: "business", name: "Wool" },
+      registration: {
+        place: "GB", ratesOf: { country: "GB", region: "" },
+        goodsUpTo: { $money: [13500, "GBP"] }, taxNumber: null,
+      },
+    };
     const results = [];
     for (const request of [{ submission }, { submission, document }, { submission }]) {
       const body = JSON.stringify({
@@ -34,6 +41,6 @@ it("recovers a registration through an independently packed provider on a direct
   expect(JSON.parse(output)).toEqual([
     { ok: { status: "absent" } },
     { ok: { status: "pending" } },
-    { ok: { status: "accepted", registration: { number: "R-I-17", code: "Wool" } } },
+    { ok: { status: "accepted", registration: { number: "R-I-17", code: "Wool:13500:GBP" } } },
   ]);
 }, 30_000);

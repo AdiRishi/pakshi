@@ -11,9 +11,11 @@ export const registry = defineInvoiceProvider({
       throw new Error("Wrong account");
     if (document.buyer.kind === "individual")
       return { status: "rejected", reason: "Business only" };
+    const limit = document.registration?.goodsUpTo;
+    const code = limit ? [document.buyer.name, ...limit.$money].join(":") : document.buyer.name;
     records.set(submission, {
       status: "accepted",
-      registration: { number: `R-${document.number}`, code: document.buyer.name },
+      registration: { number: `R-${document.number}`, code },
     });
     throw new Error("Lost reply");
   },

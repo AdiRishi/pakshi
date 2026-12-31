@@ -57,11 +57,11 @@ export class HandlerRegistry {
   ) {
     if (name.includes("/"))
       throw new Error(`"${name}" can't name a handler. Write it without a slash.`);
-    // Webhook bodies can contain ordinary JSON that looks like a Pakshi wire value.
+    // Webhooks preserve arbitrary JSON. Invoice providers receive the issued document with wire amounts.
     const raw =
       kind === "webhook" ||
       kind === "webhookCheck" ||
-      (kind === "provider" && name.startsWith("webhooks."));
+      (kind === "provider" && (name.startsWith("webhooks.") || name.startsWith("invoice.")));
     this.#set(
       kind,
       handlerName(kind, name, extension),
