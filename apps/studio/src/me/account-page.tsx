@@ -54,7 +54,9 @@ export function AccountPage() {
                   <Mark tone={me.hasAuthenticator ? "good" : "neutral"}>
                     {me.hasAuthenticator ? text.isOn : text.isOff}
                   </Mark>
-                  <p className="text-muted-foreground text-pretty">{text.phoneCodeWhy}</p>
+                  <p className="text-muted-foreground text-pretty">
+                    {me.hasAuthenticator ? text.replacePhone : text.phoneCodeWhy}
+                  </p>
                   {me.hasAuthenticator ? (
                     <div className="flex flex-wrap gap-2">
                       <Button label={text.newCodes} onAction={() => setOpen("codes")} />

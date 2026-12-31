@@ -1,4 +1,4 @@
-import { Button, PasswordField, StepForm, TextField, useForm } from "@repo/ui";
+import { Button, Disclosure, PasswordField, StepForm, TextField, useForm } from "@repo/ui";
 import { useState } from "react";
 
 import { api } from "../api.ts";
@@ -44,6 +44,7 @@ interface CodeFormProps {
 
 export function CodeForm({ onSignedIn, onStartAgain }: CodeFormProps) {
   const text = useWords(words);
+  const [showHelp, setShowHelp] = useState(false);
   const form = useForm({
     saved: { code: "" },
     required: ["code"],
@@ -62,6 +63,10 @@ export function CodeForm({ onSignedIn, onStartAgain }: CodeFormProps) {
           {...form.field("code")}
         />
       </StepForm>
+      <Disclosure title={text.lostPhone} isOpen={showHelp} onOpenChange={setShowHelp}>
+        <p className="text-pretty">{text.recover}</p>
+        <p className="mt-2 text-pretty">{text.lastCode}</p>
+      </Disclosure>
       <Button variant="quiet" label={text.startAgain} onAction={onStartAgain} />
     </>
   );
