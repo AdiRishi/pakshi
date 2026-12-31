@@ -4,6 +4,12 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   "access.changed": "Les accès de l'équipe ont changé. Actualisez la page et réessayez.",
+  "did.staff.replace": "A envoyé une invitation de remplacement à {thing}",
+  "did.sign_in.accept_invitation": "{thing} a accepté une invitation de remplacement",
+  "log.previous": "Identifiant du membre précédent",
+  "log.invitation": "Identifiant de l'invitation",
+  "member.reviewInvitation": "Vérifiez ou annulez d'abord l'invitation en attente.",
+  "member.replaceSelf": "Seul un autre propriétaire peut remplacer votre compte.",
   "did.staff.approve_scope": "A approuvé les accès aux enregistrements pour {thing}",
   "review.release": "la version {release}",
   "review.approved": "Approuvé",

@@ -108,7 +108,7 @@ export function openStudio() {
 }
 export type Studio = ReturnType<typeof openStudio>;
 
-async function join(url: string, name: string) {
+export async function join(url: string, name: string) {
   const studio = openStudio();
   await studio.signIn("sign_in.accept_invitation", {
     token: new URL(url).hash.slice(1),

@@ -1,5 +1,11 @@
 export const en = {
   "access.changed": "Staff access changed. Refresh and try again.",
+  "did.staff.replace": "Issued a replacement invitation to {thing}",
+  "did.sign_in.accept_invitation": "{thing} accepted a replacement invitation",
+  "log.previous": "Previous member ID",
+  "log.invitation": "Invitation ID",
+  "member.reviewInvitation": "Review or cancel the pending invitation first.",
+  "member.replaceSelf": "Only another owner can replace your membership.",
   "did.staff.approve_scope": "Approved record access for {thing}",
   "review.release": "release {release}",
   "review.approved": "Approved",

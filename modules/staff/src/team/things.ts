@@ -5,8 +5,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { Assignment } from "../contract/team.ts";
+import { StoredAssignment } from "../contract/team.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import type { Replacement } from "./assignments.ts";
 import { describePermission, permissionsOfRole, readRoles } from "./roles.ts";
 
 const Row = Schema.Struct({
@@ -66,7 +67,7 @@ export const memberThing: ReadThing<Database, Thing | null> = Effect.fnUntraced(
 const readGrant = Schema.decodeUnknownOption(
   Schema.Struct({ id: Schema.String, directory: Schema.String }),
 );
-const readAssigned = rowsOf(Assignment);
+const readAssigned = rowsOf(StoredAssignment);
 
 export const assignmentThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
   const asked = Option.getOrUndefined(readGrant(input));
@@ -75,24 +76,48 @@ export const assignmentThing: ReadThing<Database> = Effect.fnUntraced(function* 
   const member = yield* memberThing({ id });
   if (!member) return null;
   const { sql } = yield* Database;
-  const assigned = yield* readAssigned(sql`SELECT target, role FROM staff_assignments
+  const assigned = yield* readAssigned(sql`SELECT directory, target, role FROM staff_assignments
     WHERE staff_id = ${id} AND directory = ${directory} ORDER BY target`);
   return {
     ...member,
-    fields: Object.fromEntries(
-      assigned.map(({ target, role }) => [
-        JSON.stringify([directory, target]),
-        {
-          label:
-            target === null
-              ? forStaff.said("assignments.all", { directory })
-              : `${directory}/${target}`,
-          value: role,
-        },
-      ]),
-    ),
+    fields: assignmentFields(assigned),
   };
 });
+
+function assignmentFields(assignments: readonly (typeof StoredAssignment.Type)[]) {
+  return Object.fromEntries(
+    assignments.map(({ directory, target, role }) => [
+      JSON.stringify([directory, target]),
+      {
+        label:
+          target === null
+            ? forStaff.said("assignments.all", { directory })
+            : `${directory}/${target}`,
+        value: role,
+      },
+    ]),
+  );
+}
+
+export function replacementThing(
+  invitation: string,
+  email: string,
+  role: string,
+  { previous, assignments }: typeof Replacement.Type,
+): Thing {
+  return {
+    kind: "member",
+    id: invitation,
+    name: email,
+    needs: "staff.edit",
+    fields: {
+      previous: { label: forStaff.said("log.previous"), value: previous },
+      invitation: { label: forStaff.said("log.invitation"), value: invitation },
+      role: { label: forStaff.said("log.role"), value: role },
+      ...assignmentFields(assignments),
+    },
+  };
+}
 
 const readRole = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }));
 

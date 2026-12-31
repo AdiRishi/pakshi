@@ -24,6 +24,7 @@ const StoredInvitation = Schema.Struct({
   email: Schema.String,
   role: Schema.String,
   expiresAt: Schema.Int,
+  isReplacement: Schema.BooleanFromBit,
 });
 
 /** Who asks. The code of a site can ask for much, and never for who works on it. */
@@ -62,7 +63,8 @@ export const list = Effect.gen(function* () {
   const readInvitations = SqlSchema.findAll({
     Request: Schema.Void,
     Result: StoredInvitation,
-    execute: () => sql`SELECT id, email, role, expires_at AS expiresAt FROM staff_invitations
+    execute: () => sql`SELECT id, email, role, expires_at AS expiresAt,
+      replacement IS NOT NULL AS isReplacement FROM staff_invitations
       WHERE expires_at > ${now} ORDER BY email`,
   });
   const roles = yield* readRoles;
@@ -74,7 +76,10 @@ export const list = Effect.gen(function* () {
   });
   return {
     members: (yield* readMembers()).map(named),
-    invitations: (yield* readInvitations()).map(named),
+    invitations: (yield* readInvitations()).map(({ isReplacement, ...invitation }) => ({
+      ...named(invitation),
+      ...(isReplacement && { isReplacement: true as const }),
+    })),
     isAppRequired: yield* isAppRequired,
   };
 });
@@ -105,7 +110,11 @@ export const changeRole = Effect.fnUntraced(function* ({
 
 /** Their sessions, links and the invitations that they sent go with them. */
 export const remove = Effect.fnUntraced(function* ({ id }: InputOf<typeof team, "remove">) {
-  yield* signedInStaff;
+  yield* signedInOwner;
+  yield* removeMember(id);
+});
+
+export const removeMember = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;
   yield* sql`DELETE FROM staff_verifications WHERE value = ${id}`;
   const [gone] = yield* readGone(sql`DELETE FROM staff_users WHERE id = ${id} RETURNING email`);

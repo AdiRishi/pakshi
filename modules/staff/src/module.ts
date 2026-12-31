@@ -21,7 +21,7 @@ import { listAssignments, saveAssignments } from "./team/assignments.ts";
 import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
 import { findColleagues } from "./team/finds.ts";
 import { staffScopeRemarks } from "./team/impact.ts";
-import { cancelInvitation, invite } from "./team/invitations.ts";
+import { cancelInvitation, invite, replace } from "./team/invitations.ts";
 import { findRoleProblems, forgetPermissions } from "./team/lost.ts";
 import { approveScope, scopeReview } from "./team/review.ts";
 import { changeRole, list, remove } from "./team/team.ts";
@@ -58,6 +58,7 @@ export const staffModule = defineModule(team, {
   handlers: {
     list: () => list,
     invite,
+    replace,
     require_app: requireApp,
     cancel_invitation: cancelInvitation,
     assignments: listAssignments,
