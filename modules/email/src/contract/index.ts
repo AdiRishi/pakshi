@@ -1,4 +1,9 @@
-import { EmailRecipientSchema, EmailValues, SiteEmailPartSchema } from "@repo/definition/schema";
+import {
+  EmailDraftPartSchema,
+  EmailRecipientSchema,
+  EmailValues,
+  SiteEmailPartSchema,
+} from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -43,6 +48,14 @@ const draft = {
   example: Schema.optionalKey(Schema.String),
   /** Draft fields replace saved words. Omit a field to keep it or use an empty string to restore its default. */
   texts: Schema.optionalKey(Texts),
+};
+
+const preview = {
+  subject: Schema.String,
+  /** A whole page. Show it in a frame of its own, without scripts. */
+  html: Schema.String,
+  /** The version without a design. */
+  text: Schema.String,
 };
 
 const position = { queuedAt: Schema.Int, sequence: Schema.Int };
@@ -221,14 +234,21 @@ export const email = contract("email", {
       says: "One email as its reader gets it.",
       input: draft,
       output: Schema.Struct({
-        subject: Schema.String,
-        /** A whole page. Show it in a frame of its own, without scripts. */
-        html: Schema.String,
-        /** The version without a design. */
-        text: Schema.String,
+        ...preview,
         /** Whether it is the last one that somebody got, or made up. */
         isReal: Schema.Boolean,
       }),
+      who: settings,
+      reads: true,
+    }),
+    preview_draft: operation({
+      says: "Shows a one-off email in a site language without saving or sending it.",
+      input: {
+        language: Schema.String,
+        subject: Schema.String,
+        parts: Schema.Array(EmailDraftPartSchema).check(Schema.isMaxLength(100)),
+      },
+      output: Schema.Struct(preview),
       who: settings,
       reads: true,
     }),

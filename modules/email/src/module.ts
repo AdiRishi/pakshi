@@ -20,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
+import { previewDraft } from "./changing/draw.ts";
 import { readLogo, setLogo } from "./changing/logo.ts";
 import { changing } from "./changing/operations.ts";
 import { emailThing, logoThing } from "./changing/things.ts";
@@ -126,6 +127,7 @@ export const emailModule = <Services>(
       source: sourceFor(canReadSource),
       standing: () => standing,
       ...changing(emails),
+      preview_draft: previewDraft,
       logo: () => readLogo,
       set_logo: setLogo,
     },

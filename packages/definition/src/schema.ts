@@ -112,14 +112,18 @@ export const EmailRecipientSchema = Schema.Union([
   Schema.String,
   Schema.Struct({ staff: PermissionSchema }),
 ]);
+const Heading = Schema.Struct({ heading: Schema.String });
+const Paragraph = Schema.Struct({ text: Schema.String });
+const Button = Schema.Struct({ button: EmailLink });
+export const EmailDraftPartSchema = Schema.Union([Heading, Paragraph, Button]);
 const designParts = [
-  Schema.Struct({ heading: Schema.String }),
-  Schema.Struct({ button: EmailLink }),
+  Heading,
+  Button,
   Schema.Struct({ picture: Schema.Struct({ url: Schema.String, alt: Schema.String }) }),
 ] as const;
 export const SiteEmailPartSchema: Schema.Codec<SiteEmailPart> = Schema.Union([
   ...designParts,
-  Schema.Struct({ text: Schema.String }),
+  Paragraph,
 ]);
 export const EmailPartSchema: Schema.Codec<EmailPart> = Schema.Union([
   ...designParts,

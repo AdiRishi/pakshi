@@ -1,4 +1,5 @@
 import { isEmailAddress } from "@repo/definition/values";
+import type { Json } from "@repo/definition/wire";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -9,6 +10,8 @@ import type { Letter } from "../writing/compose.tsx";
 
 /** Gmail cuts off what comes after 102 KB. */
 const mostBytes = 100_000;
+export const fitsEmail = (value: Json) =>
+  new TextEncoder().encode(JSON.stringify(value)).byteLength <= mostBytes;
 /** Mail programs show less than this. Nobody gets no email because a visitor wrote a long name. */
 const mostSubject = 200;
 export const subjectOf = (subject: string) =>
@@ -24,7 +27,10 @@ const notAnAddress = (field: "to" | "replyTo") =>
 type Asked = Pick<NewEmail, "replyTo" | "unsubscribe"> & Letter;
 
 /** Refuses an email that could never arrive, while somebody can still correct it. */
-export const checkLetter = Effect.fnUntraced(function* (email: Asked) {
+export const checkLetter = Effect.fnUntraced(function* (
+  email: Asked,
+  bodyField: "text" | "parts" = "text",
+) {
   const { parts, language, look } = email;
   const replyTo = email.replyTo?.trim() ?? null;
   // A visitor's name in a subject can bring a line break, which would end the header.
@@ -40,9 +46,8 @@ export const checkLetter = Effect.fnUntraced(function* (email: Asked) {
     );
   if (!subject) return yield* refused("subject", "An email needs a subject.");
   if (parts.every((part) => "text" in part && !plain(part.text).trim()))
-    return yield* refused("text", "An email needs a text.");
-  if (new TextEncoder().encode(JSON.stringify(parts)).byteLength > mostBytes)
-    return yield* refused("text", "This text is too long for an email.");
+    return yield* refused(bodyField, "An email needs a text.");
+  if (!fitsEmail(parts)) return yield* refused(bodyField, "This text is too long for an email.");
   return { replyTo, unsubscribe, subject, parts, language, look };
 });
 

@@ -33,6 +33,8 @@ export const en = {
     "It could not go out before its code or link stopped working. They can ask for a new one.",
   "refused.sender":
     "Cloudflare doesn't let the site send from {from} yet, so nobody gets its emails. Whoever looks after the site sets up the domain of this address in Cloudflare Email Service.",
+  "draft.language": "Choose a language of this site.",
+  "draft.paragraph": "Write something in this paragraph or remove it.",
   "change.sample": "Example",
   "change.latest": "Latest order if available",
   "change.onlySample": "Choose an example without customer data for a test email.",

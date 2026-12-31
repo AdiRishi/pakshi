@@ -37,6 +37,8 @@ export const fr = translation<typeof en>()({
     "Il n'a pas pu partir avant que son code ou son lien cesse de fonctionner. Cette personne peut en demander un autre.",
   "refused.sender":
     "Cloudflare n'autorise pas encore le site à envoyer des e-mails depuis {from}, donc personne ne les reçoit. La personne qui s'occupe du site doit configurer le domaine de cette adresse dans Cloudflare Email Service.",
+  "draft.language": "Choisissez une langue du site.",
+  "draft.paragraph": "Écrivez du texte dans ce paragraphe ou supprimez-le.",
   "change.sample": "Exemple",
   "change.latest": "Dernière commande si disponible",
   "change.onlySample": "Choisissez un exemple sans données client pour un envoi test.",
