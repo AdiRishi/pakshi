@@ -1,10 +1,11 @@
 import { permissionsIn } from "@repo/definition";
-import { Call, Database, type ReadThing, type Thing } from "@repo/module/runtime";
+import { Call, Database, rowsOf, type ReadThing, type Thing } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import { Assignment } from "../contract/team.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { describePermission, permissionsOfRole, readRoles } from "./roles.ts";
 
@@ -59,6 +60,37 @@ export const memberThing: ReadThing<Database, Thing | null> = Effect.fnUntraced(
         value: row.hasAuthenticator,
       },
     },
+  };
+});
+
+const readGrant = Schema.decodeUnknownOption(
+  Schema.Struct({ id: Schema.String, directory: Schema.String }),
+);
+const readAssigned = rowsOf(Assignment);
+
+export const assignmentThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
+  const asked = Option.getOrUndefined(readGrant(input));
+  if (!asked) return null;
+  const { id, directory } = asked;
+  const member = yield* memberThing({ id });
+  if (!member) return null;
+  const { sql } = yield* Database;
+  const assigned = yield* readAssigned(sql`SELECT target, role FROM staff_assignments
+    WHERE staff_id = ${id} AND directory = ${directory} ORDER BY target`);
+  return {
+    ...member,
+    fields: Object.fromEntries(
+      assigned.map(({ target, role }) => [
+        JSON.stringify([directory, target]),
+        {
+          label:
+            target === null
+              ? forStaff.said("assignments.all", { directory })
+              : `${directory}/${target}`,
+          value: role,
+        },
+      ]),
+    ),
   };
 });
 

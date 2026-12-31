@@ -11,6 +11,16 @@ const Link = Schema.Struct({
   expiresAt: Schema.Int,
 });
 
+export const Assignment = Schema.Struct({
+  /** An explicit null assigns this role to all current and future targets. */
+  target: Schema.NullOr(Schema.NonEmptyString),
+  role: Schema.NonEmptyString,
+});
+export const StoredAssignment = Schema.Struct({
+  directory: Schema.NonEmptyString,
+  ...Assignment.fields,
+});
+
 const owners = { staff: { can: "staff.edit" } } as const;
 
 /** The people who work on the site, and their roles. Only owners can ask for these. */
@@ -65,6 +75,28 @@ export const team = contract("staff", {
       output: Schema.Void,
       who: owners,
       thing: "member",
+    }),
+    assignments: operation({
+      says: "Lists a member's assignments separately from their site role.",
+      input: { id: Schema.NonEmptyString },
+      output: Schema.Struct({
+        revision: Schema.String,
+        assignments: Schema.Array(StoredAssignment),
+      }),
+      who: owners,
+      reads: true,
+    }),
+    save_assignments: operation({
+      says: "Replaces a member's assignments in one directory. An empty list removes them all.",
+      input: {
+        id: Schema.NonEmptyString,
+        directory: Schema.NonEmptyString,
+        revision: Schema.String,
+        assignments: Schema.Array(Assignment),
+      },
+      output: Schema.Void,
+      who: owners,
+      thing: "assignments",
     }),
     change_role: operation({
       says: "Gives somebody on the staff another role. It counts at once.",
@@ -142,6 +174,12 @@ export const team = contract("staff", {
     }),
   },
   hooks: {
+    targets: hook({
+      says: "Are all these directory records still available for assignment?",
+      input: { directory: Schema.String, ids: Schema.Array(Schema.String) },
+      output: Schema.Boolean,
+      reads: true,
+    }),
     left: hook({
       says: "Somebody isn't on the team any more. Take their address out of what you send to staff.",
       input: { email: Schema.String },

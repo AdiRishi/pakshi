@@ -14,11 +14,18 @@ export const readMigrationsSql = `SELECT module, max(number) AS number FROM paks
 export const readStaffGrantsSql = `WITH roster AS (
   SELECT 'member' AS kind, id, role FROM staff_users
   UNION ALL SELECT 'invitation', id, role FROM staff_invitations
+), roles AS (
+  SELECT id, can FROM staff_roles WHERE id IN (SELECT role FROM roster UNION SELECT role FROM staff_assignments)
+  UNION ALL SELECT key, value -> 'can' FROM json_each(
+    (SELECT definition FROM pakshi_releases WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1),
+    '$.roles')
+    WHERE key IN (SELECT role FROM staff_assignments) AND key NOT IN (SELECT id FROM staff_roles)
 )
 SELECT json_array('setup', ownership, initialized_at) AS entry FROM staff_setup
 UNION ALL SELECT json_array('require_app', since) FROM staff_app_required
 UNION ALL SELECT json_array(kind, id, role) FROM roster
-UNION ALL SELECT json_array('role', id, can) FROM staff_roles WHERE id IN (SELECT role FROM roster)
+UNION ALL SELECT json_array('assignment', staff_id, directory, target, role) FROM staff_assignments
+UNION ALL SELECT json_array('role', id, can) FROM roles
 ORDER BY entry`;
 
 export const staffRevision = async (grants: readonly { entry: string }[]) =>

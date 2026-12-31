@@ -12,3 +12,4 @@ export { advanceOwnership, inviteFirstOwner } from "./team/first-owner.ts";
 export { readStaff } from "./team/member.ts";
 export { removeAddresses } from "./team/remove-addresses.ts";
 export { staffAddressesServiceLayer } from "./team/staff-addresses.ts";
+export { refuseAssigned } from "./team/assignments.ts";

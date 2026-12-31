@@ -15,9 +15,13 @@ import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
 
 import { ownerRole } from "../contract/role.ts";
 import { forStaff } from "../texts/staff/index.ts";
+
+export const accessChanged = (sql: SqlClient) =>
+  sql<object>`UPDATE staff_setup SET access_revision = lower(hex(randomblob(16)))`;
 
 export interface Role {
   readonly id: string;
@@ -102,8 +106,9 @@ export const countPeople = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
   const counts = yield* readCounts(sql`SELECT role, count(*) AS people, sum(invited) AS invitations
     FROM (
-      SELECT role, 0 AS invited FROM staff_users
-      UNION ALL SELECT role, 1 FROM staff_invitations WHERE expires_at > ${now}
+      SELECT role, id, 0 AS invited FROM staff_users
+      UNION SELECT role, staff_id, 0 FROM staff_assignments
+      UNION ALL SELECT role, id, 1 FROM staff_invitations WHERE expires_at > ${now}
     ) GROUP BY role`);
   return new Map(counts.map(({ role, people, invitations }) => [role, { people, invitations }]));
 });

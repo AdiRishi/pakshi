@@ -504,3 +504,88 @@ it("keeps an extension grant through a new label and retires it when the permiss
   await install("Approve rehearsals");
   expect(await permissions()).toEqual(["sightings.read"]);
 });
+
+it("accepts only one competing All save and refuses a stale choice after a role edit", async () => {
+  const { owner, ownersCode, hire } = await openStudio();
+  const { id } = await hire("packer", "Ana");
+  const list = () => owner.get("staff.assignments", { id });
+  const { revision } = await list();
+  const jon = await hire("owner", "Jon");
+  const app = await connectApp(jon.browser);
+  const save = (role: string, seen: string, code: string, admin = owner) =>
+    admin.call(
+      "staff.save_assignments",
+      { id, directory: "sightings", revision: seen, assignments: [{ target: null, role }] },
+      code,
+    );
+  const first = await ownersCode();
+  const second = await app.read();
+  const results = await Promise.all([
+    save("writer", revision, first),
+    save("editor", revision, second, jon.browser),
+  ]);
+  expect(results).toContainEqual({ ok: null });
+  expect(results).toContainEqual(refused("condition"));
+  const saved = await list();
+  expect(saved.assignments).toHaveLength(1);
+  await owner.get(
+    "staff.save_role",
+    { id: "writer", label: "Writer", can: ["sightings.read"] },
+    await ownersCode(),
+  );
+  expect(await save("writer", saved.revision, await ownersCode())).toEqual(refused("condition"));
+  expect(await save("unknown", (await list()).revision, await ownersCode())).toEqual(
+    refused("not_found"),
+  );
+  expect((await list()).assignments).toEqual(saved.assignments);
+});
+
+it("retires a missing site role and invalidates open assignment edits even after rollback", async () => {
+  const { owner, ownersCode, site, release, hire } = await openStudio();
+  const { id } = await hire("packer", "Ana");
+  const withTutor = { ...site, roles: { tutor } };
+  await release(withTutor);
+  const list = () => owner.get("staff.assignments", { id });
+  const grant = { id, directory: "sightings", assignments: [{ target: null, role: "tutor" }] };
+  await owner.get(
+    "staff.save_assignments",
+    { ...grant, revision: (await list()).revision },
+    await ownersCode(),
+  );
+  const { revision } = await list();
+  await release(site);
+  await release(withTutor);
+  expect((await list()).assignments).toEqual([]);
+  expect(
+    await owner.call("staff.save_assignments", { ...grant, revision }, await ownersCode()),
+  ).toEqual(refused("condition"));
+});
+
+it.for(["team", "hosting"])(
+  "releases assignment-only roles on removal by %s and starts a rehire empty",
+  async (path) => {
+    const { owner, ownersCode, hire, removeOutside } = await openStudio();
+    const { id, email } = await hire("packer", "Ana");
+    await owner.get("staff.save_role", { id: "tutor", ...tutor }, await ownersCode());
+    const list = (person: string) => owner.get("staff.assignments", { id: person });
+    const grant = {
+      id,
+      directory: "sightings",
+      revision: (await list(id)).revision,
+      assignments: [{ target: null, role: "tutor" }],
+    };
+    await owner.get("staff.save_assignments", grant, await ownersCode());
+    expect((await owner.get("staff.roles")).roles.find((role) => role.id === "tutor")?.people).toBe(
+      1,
+    );
+    const drop = async () => owner.call("staff.delete_role", { id: "tutor" }, await ownersCode());
+    expect(await drop()).toEqual(refused("in_use"));
+    if (path === "team") await owner.get("staff.remove", { id });
+    else await removeOutside([email]);
+    expect(await drop()).toEqual({ ok: null });
+    const again = await hire("packer", "Ana");
+    expect(again.id).not.toBe(id);
+    expect((await list(again.id)).assignments).toEqual([]);
+    expect(await owner.call("staff.assignments", { id })).toEqual(refused("not_found"));
+  },
+);

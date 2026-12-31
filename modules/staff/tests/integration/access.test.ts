@@ -189,3 +189,40 @@ it("logs a partial stock count as failed and omits one that saved nothing", asyn
   expect(await count(4, 5)).toEqual({ ok: null });
   expect(await logged()).toMatchObject([{ hasFailed: false }, { hasFailed: true }]);
 });
+
+it("reserves assignment lists and changes for owners and logs their own grants", async () => {
+  const { owner, ownersCode, hire } = await openStudio();
+  const { id } = await owner.get("staff.me");
+  const { browser } = await hire("manager", "Mira");
+  const { revision, assignments } = await owner.get("staff.assignments", { id });
+  expect(assignments).toEqual([]);
+  const grant = {
+    id,
+    revision,
+    directory: "sightings",
+    assignments: [{ target: null, role: "manager" }],
+  };
+  expect(await browser.call("staff.assignments", { id })).toEqual(refused("not_allowed"));
+  expect(await browser.call("staff.save_assignments", grant)).toEqual(refused("not_allowed"));
+  expect(await owner.call("staff.save_assignments", grant)).toEqual(refused("second_step"));
+  await owner.get("staff.save_assignments", grant, await ownersCode());
+  const current = await owner.get("staff.assignments", { id });
+  await owner.get(
+    "staff.save_assignments",
+    { ...grant, revision: current.revision, assignments: [] },
+    await ownersCode(),
+  );
+  const { items } = await owner.get("activity.list", { search: null, cursor: null });
+  expect(items.filter(({ operation }) => operation === "staff.save_assignments")).toMatchObject([
+    {
+      by: { name: "Olga" },
+      thing: { kind: "member", id, name: "Olga" },
+      changes: [{ label: "All sightings", before: "manager", after: null }],
+    },
+    {
+      by: { name: "Olga" },
+      thing: { id },
+      changes: [{ label: "All sightings", before: null, after: "manager" }],
+    },
+  ]);
+});

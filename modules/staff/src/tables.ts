@@ -36,8 +36,8 @@ export const migrations: Migrations = [
 
     `CREATE TABLE staff_setup (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-      ownership INTEGER NOT NULL, initialized_at INTEGER) STRICT`,
-    `INSERT INTO staff_setup VALUES (1, 0, NULL)`,
+      ownership INTEGER NOT NULL, initialized_at INTEGER, access_revision TEXT NOT NULL) STRICT`,
+    `INSERT INTO staff_setup VALUES (1, 0, NULL, lower(hex(randomblob(16))))`,
     `CREATE TABLE staff_invitations (
       id TEXT PRIMARY KEY, token_hash TEXT UNIQUE, email TEXT NOT NULL UNIQUE,
       role TEXT NOT NULL, invited_by TEXT REFERENCES staff_users (id) ON DELETE CASCADE,
@@ -63,6 +63,22 @@ export const migrations: Migrations = [
        release took from the role, because the site no longer had it. */
     `CREATE TABLE staff_roles (id TEXT PRIMARY KEY, label TEXT NOT NULL, can TEXT, lost TEXT)
       STRICT, WITHOUT ROWID`,
+
+    /* A null target means all current and future records of this directory. */
+    `CREATE TABLE staff_assignments (
+      staff_id TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE,
+      directory TEXT NOT NULL, target TEXT, role TEXT NOT NULL,
+      UNIQUE (staff_id, directory, target)) STRICT`,
+    `CREATE INDEX staff_assignments_target ON staff_assignments (directory, target)`,
+    `CREATE INDEX staff_assignments_role ON staff_assignments (role, staff_id)`,
+    `CREATE TRIGGER staff_assignments_exclusive BEFORE INSERT ON staff_assignments
+      WHEN EXISTS (SELECT 1 FROM staff_assignments
+        WHERE staff_id = NEW.staff_id AND directory = NEW.directory AND target IS NULL)
+        OR (NEW.target IS NULL AND EXISTS (SELECT 1 FROM staff_assignments
+          WHERE staff_id = NEW.staff_id AND directory = NEW.directory))
+      BEGIN SELECT RAISE(ABORT, 'All excludes other assignments'); END`,
+    `CREATE TRIGGER staff_assignments_identity BEFORE UPDATE OF staff_id, directory, target
+      ON staff_assignments BEGIN SELECT RAISE(ABORT, 'Assignment identity cannot change'); END`,
 
     /* The views that the team has saved, by the list that they belong to. */
     `CREATE TABLE staff_views (

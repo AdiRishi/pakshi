@@ -479,6 +479,7 @@ it("keeps today's records when a rewind would reopen Studio setup", async () => 
     INSERT INTO staff_setup VALUES (1, 0, NULL);
     CREATE TABLE staff_users (id TEXT, role TEXT);
     CREATE TABLE staff_roles (id TEXT, can TEXT);
+    CREATE TABLE staff_assignments (staff_id TEXT, directory TEXT, target TEXT, role TEXT);
     CREATE TABLE staff_invitations (id TEXT, role TEXT);
     CREATE TABLE staff_app_required (since INTEGER);
   `);
