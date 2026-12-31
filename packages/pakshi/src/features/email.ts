@@ -15,6 +15,13 @@ type Reachable<To> = [To] extends [NonNullable<To>]
 
 type ValueOf<Example> = Example extends number ? number : string;
 
+type Destination<M> = M extends { action: object }
+  ? {
+      /** The real HTTPS address for this button. Never use a link that grants access by itself. */
+      actionUrl: string;
+    }
+  : { actionUrl?: "action" extends keyof M ? string : never };
+
 type Named<Messages extends Readonly<Record<string, SiteEmailMessage>>, Locale extends string> = {
   [Name in keyof Messages & string]: {
     message: Name;
@@ -31,7 +38,7 @@ type Named<Messages extends Readonly<Record<string, SiteEmailMessage>>, Locale e
     text?: never;
     parts?: never;
     secret?: never;
-  };
+  } & Destination<Messages[Name]>;
 }[keyof Messages & string];
 
 type NamedFor<S extends SiteDefinition> = S["email"] extends {
@@ -57,6 +64,7 @@ export interface Email<S extends SiteDefinition> {
 
 type Message = {
   message?: never;
+  actionUrl?: never;
   language?: never;
   values?: never;
   subject: string;
@@ -106,6 +114,7 @@ export const emailClient = (scope: Scope) => ({
         language: input.language ?? languageHere(scope.definition),
         once: input.once,
         values: input.values,
+        ...(input.actionUrl !== undefined && { actionUrl: input.actionUrl }),
       });
     const { subject, parts, text, once, secret = false } = input;
     return scope.ask("email.send", {

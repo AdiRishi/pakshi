@@ -107,6 +107,7 @@ export const email = contract("email", {
         message: Schema.NonEmptyString,
         language: Schema.String,
         values: EmailValues,
+        actionUrl: optional,
         once: Schema.NonEmptyString,
         replyTo: Schema.NullOr(Schema.String),
         unsubscribe: Schema.NullOr(Schema.String),

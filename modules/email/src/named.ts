@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { emailUrl } from "@repo/definition/check";
 import { readerOf, type Reader } from "@repo/definition/texts";
 import type { SiteEmailMessage } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
@@ -28,7 +29,15 @@ function template(name: string, message: SiteEmailMessage, definition: SiteDefin
     labels: { ...Object.fromEntries(Object.keys(example).map((key) => [key, key])), ...base.facts },
     texts: {},
     message,
-    example: () => Effect.succeed({ content: { values: example, parts: [] }, isReal: false }),
+    example: () =>
+      Effect.succeed({
+        content: {
+          values: example,
+          parts: [],
+          url: message.action && new URL(message.action.exampleUrl).href,
+        },
+        isReal: false,
+      }),
   } satisfies Template;
 }
 
@@ -92,13 +101,19 @@ export const writeNamedReply = Effect.fnUntraced(function* (
 export const namedLetter = Effect.fnUntraced(function* ({
   message: name,
   values,
+  actionUrl,
   language,
 }: Named) {
   const kind = yield* namedTemplate(name);
   const { definition } = (yield* Call).release;
   if (!definition.languages.includes(language))
     return yield* invalid("language", "Choose a language of this site.");
-  const { example } = kind.message;
+  const { example, action } = kind.message;
+  if (!action && actionUrl !== undefined)
+    return yield* invalid("actionUrl", "This message has no button.");
+  const url = actionUrl === undefined ? undefined : emailUrl(actionUrl);
+  if (action && !url)
+    return yield* invalid("actionUrl", "Use a whole HTTPS address without a username or password.");
   for (const [key, sample] of Object.entries(example)) {
     const value = values[key];
     if (typeof value !== typeof sample || (typeof value === "string" && !value.trim()))
@@ -108,5 +123,5 @@ export const namedLetter = Effect.fnUntraced(function* ({
     return yield* invalid("values", "Only include values declared in the message example.");
   const reader = kind.readerFor(language);
   const own = yield* readOwnTexts(kind, reader.tag);
-  return writeEmail(kind, { values, parts: [] }, reader, own.texts);
+  return writeEmail(kind, { values, parts: [], url: url?.href }, reader, own.texts);
 });

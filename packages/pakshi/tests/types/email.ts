@@ -107,3 +107,45 @@ defineSite({
   data: { bookings: form({ fields: { ...fields, amount: field.text() }, reply: "receipt" }) },
   email: { from, messages: { receipt } },
 });
+
+const linked = {
+  ...confirmation,
+  action: { labels: { en: "View booking" }, exampleUrl: "https://school.example/sample" },
+  layout: ["heading", "opening", "button", { facts: ["seats"] }],
+} as const;
+const bookings = defineSite({ ...school, email: { from, messages: { confirmation, linked } } });
+const actionUrl = "https://school.example/bookings/91";
+await bookings.system.email.send({ ...request, message: "linked", actionUrl });
+// @ts-expect-error The sample cannot stand in for the recipient's destination.
+await bookings.system.email.send({ ...request, message: "linked" });
+const unexpected = { ...request, actionUrl };
+// @ts-expect-error A message without an action cannot take a destination.
+await bookings.system.email.send(unexpected);
+defineSite({
+  ...school,
+  // @ts-expect-error A form cannot supply a booking destination.
+  data: { bookings: form({ fields, reply: "linked" }) },
+  email: { from, messages: { linked } },
+});
+
+const untranslated = { ...linked, defaults: { en, fr: en } };
+// @ts-expect-error The French translation needs a button label.
+defineSite({ ...school, email: { from, messages: { untranslated } } });
+const repeated = { ...linked, layout: [...linked.layout, "button"] } as const;
+// @ts-expect-error The action appears only once.
+defineSite({ ...school, email: { from, messages: { repeated } } });
+const missing = { ...confirmation, action: linked.action };
+// @ts-expect-error The layout must place the button.
+defineSite({ ...school, email: { from, messages: { missing } } });
+const orphan = { ...confirmation, layout: linked.layout };
+// @ts-expect-error A button needs an action.
+defineSite({ ...school, email: { from, messages: { orphan } } });
+const placeholder = {
+  ...linked,
+  action: { ...linked.action, labels: { en: "{student}" } },
+} as const;
+// @ts-expect-error A staff token cannot stand in for the button label.
+defineSite({ ...school, email: { from, messages: { placeholder } } });
+const blank = { ...linked, action: { ...linked.action, labels: { en: "   " } } } as const;
+// @ts-expect-error A blank label would hide the button.
+defineSite({ ...school, email: { from, messages: { blank } } });

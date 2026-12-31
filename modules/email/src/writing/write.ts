@@ -20,7 +20,7 @@ export function messageWords(message: SiteEmailMessage, reader: Reader): OwnText
 
 function messageParts(
   { defaults, layout }: SiteEmailMessage,
-  words: Record<"heading" | "opening" | "note", readonly EmailPart[]>,
+  words: Record<"heading" | "opening" | "note" | "button", readonly EmailPart[]>,
   values: EmailContent["values"],
   reader: Reader,
 ): readonly EmailPart[] {
@@ -64,20 +64,15 @@ export function writeEmail(
       ? say(place)
       : withAddresses(theirs, (piece) => fillIn(piece, values, reader));
   };
+  const label = message ? message.action?.labels[reader.tag] : say("button");
   const words = {
     heading: [{ heading: say("heading") }],
     opening: [{ text: text("opening") }],
     note: say("note") ? [{ text: text("note") }] : [],
+    button: url !== undefined && label ? [{ button: { label, url } }] : [],
   };
-  const label = say("button");
   const all: readonly EmailPart[] = message
     ? messageParts(message, words, values, reader)
-    : [
-        ...words.heading,
-        ...words.opening,
-        ...words.note,
-        ...(url !== undefined && label ? [{ button: { label, url } }] : []),
-        ...parts,
-      ];
+    : [...words.heading, ...words.opening, ...words.note, ...words.button, ...parts];
   return { template: id, subject: say("subject"), parts: all, language: reader.tag };
 }

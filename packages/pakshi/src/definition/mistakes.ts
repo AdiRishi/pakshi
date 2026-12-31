@@ -107,7 +107,7 @@ type Across<D, C, HasAccounts, L extends string, HasEmail, HasShop, Messages, Ex
       | (C extends { reply: infer Name extends string }
           ? Name extends Messages
             ? never
-            : `The reply "${Name}" needs a message with that name and no total in email.messages.`
+            : `The reply "${Name}" needs a message with that name and no total or action in email.messages.`
           : never)
       | (C extends { notifies: true }
           ? HasEmail extends true
@@ -290,18 +290,49 @@ type UsedIn<Copy> = Copy extends EmailDefaults
   ? Places<Extract<Copy[keyof Copy], string>> | keyof Copy["facts"]
   : never;
 type ReplyNames<M> = {
-  [Name in keyof M]: M[Name] extends { layout: readonly (infer Part)[] }
-    ? Extract<Part, { table: unknown }> extends never
-      ? Name
-      : never
-    : Name;
+  [Name in keyof M]: M[Name] extends { action: object }
+    ? never
+    : M[Name] extends { layout: readonly (infer Part)[] }
+      ? Extract<Part, { table: unknown }> extends never
+        ? Name
+        : never
+      : Name;
 }[keyof M];
+
+type Buttons<Layout> = Layout extends readonly [infer Part, ...infer Rest]
+  ? Part extends "button"
+    ? "button" extends Rest[number]
+      ? "many"
+      : "one"
+    : Buttons<Rest>
+  : "none";
+
+type BadLabel<Label> = Label extends ` ${infer Rest}`
+  ? BadLabel<Rest>
+  : Label extends
+        | ""
+        | `${string}${"{" | "}" | "\n" | "\r" | "\t"}${string}`
+        | `${string}<${string}>${string}`
+    ? true
+    : false;
+
+type CheckedAction<M extends SiteEmailMessage> = M extends { action: { labels: infer Labels } }
+  ? Buttons<M["layout"]> extends "one"
+    ? [keyof Labels, keyof M["defaults"]] extends [keyof M["defaults"], keyof Labels]
+      ? true extends BadLabel<Labels[keyof Labels]>
+        ? Problem<"Use plain button labels without placeholders.">
+        : M
+      : Problem<"Give the button a label for each translation of this message.">
+    : Problem<'Place "button" once in the layout of this message.'>
+  : Buttons<M["layout"]> extends "none"
+    ? M
+    : Problem<'Declare an action for the "button" in this layout.'>;
 
 type CheckedEmail<M> = M extends SiteEmailMessage
   ? Exclude<UsedIn<M["defaults"][keyof M["defaults"]]>, keyof M["example"]> extends infer Unknown
     ? [Unknown] extends [never]
       ? M extends SiteEmailMessage<keyof M["defaults"][keyof M["defaults"]]["facts"] & string>
-        ? M
+        ? CheckedAction<M>
         : Problem<"Use only facts declared in every translation of this email in its layout.">
       : Problem<`This email uses "${Unknown & string}". Declare it in example.`>
     : never

@@ -109,11 +109,17 @@ export interface SiteEmailMessage<Fact extends string = string> {
   /** A fictional example for preview. Each value declares a required string or number. */
   readonly example: Readonly<Record<string, string | number>>;
   readonly editable: readonly Exclude<keyof EmailDefaults, "facts">[];
+  /** A fixed button label per translation. Only previews and tests use the fictional address. */
+  readonly action?: {
+    readonly labels: Readonly<Record<string, string>>;
+    readonly exampleUrl: string;
+  };
   /** Place each sentence and fact once. Without a layout, the facts follow the wording. */
   readonly layout?: readonly (
     | "heading"
     | "opening"
     | "note"
+    | "button"
     | { readonly facts: readonly [Fact, ...Fact[]] }
     | { readonly table: readonly Fact[]; readonly total: Fact }
   )[];

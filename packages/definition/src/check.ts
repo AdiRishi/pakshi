@@ -23,7 +23,7 @@ import { findSameLabel } from "./fields/labels.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
-export { strayBraces } from "./check/email.ts";
+export { emailUrl, strayBraces } from "./check/email.ts";
 export type { FirstWordOfPakshi } from "./check/events.ts";
 export { checkProvider, checkProviders } from "./check/payments.ts";
 export { menusWithoutLanguage } from "./check/menus.ts";

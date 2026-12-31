@@ -24,6 +24,16 @@ const confirmation = {
   },
 } as const;
 
+const linked = {
+  ...confirmation,
+  action: {
+    labels: { en: "View booking", fr: "Voir la réservation" },
+    exampleUrl: "https://school.example/bookings/sample",
+  },
+  layout: ["heading", "opening", "button", { facts: ["seats"] }],
+} as const;
+const actionUrl = "https://school.example/bookings/17";
+
 const tutor = {
   title: "Tutor notice",
   when: "A student joins the class.",
@@ -115,8 +125,8 @@ it("keeps the original confirmation through a failed delivery and a new release"
       },
     },
   });
-  await site.publishMessages(messages);
-  await site.ask("email.send_named", booking);
+  await site.publishMessages({ "booking.confirmed": linked });
+  await site.ask("email.send_named", { ...booking, actionUrl });
   const id = await confirmationId(site);
   const history = () => site.asStaff("email.history", { id }, asEditor);
   expect(await history()).toMatchObject([
@@ -151,10 +161,13 @@ it("keeps the original confirmation through a failed delivery and a new release"
     {
       to: booking.to,
       subject: "Réservation",
-      text: expect.stringContaining("Places\n1"),
+      text: expect.stringContaining(
+        "Voir la réservation\nhttps://school.example/bookings/17\n\nPlaces\n1",
+      ),
       html: expect.stringContaining("Tom &amp; Asha"),
     },
   ]);
+  expect(received[0]?.html).toContain('href="https://school.example/bookings/17"');
   expect(await history()).toMatchObject([
     {
       communication: queued.communication,
@@ -363,11 +376,13 @@ it("keeps the French greeting in its slot and the queued receipt in its original
   const site = await openSite();
   const receipt = {
     ...confirmation,
+    action: linked.action,
     example: { ...confirmation.example, amount: "120 EUR", room: "A" },
     layout: [
       "heading",
       { table: ["seats"], total: "amount" },
       "opening",
+      "button",
       { facts: ["room"] },
       "note",
     ],
@@ -389,14 +404,20 @@ it("keeps the French greeting in its slot and the queued receipt in its original
   const opening = { from: null, to: "Bienvenue {student}" };
   await site.asStaff("email.change", { id, texts: { fr: { opening } } }, asEditor);
   const draft = { id, language: "fr", texts: { opening: "Merci !" } };
+  expect(
+    await site.ask("email.preview", { ...draft, texts: { button: "Annuler" } }, asEditor),
+  ).toMatchObject({ refused: { code: "invalid" } });
   const preview = await site.asStaff("email.preview", draft, asEditor);
   expect(preview.text).toContain(
-    "Confirmé\n\nPlaces: 2\nMontant payé: 120 EUR\n\nMerci !\n\nSalle\nA\n\nApportez un tablier.",
+    "Confirmé\n\nPlaces: 2\nMontant payé: 120 EUR\n\nMerci !\n\nVoir la réservation\nhttps://school.example/bookings/sample\n\nSalle\nA\n\nApportez un tablier.",
   );
-  expect(preview.html).toMatch(/Places.*Montant payé.*120 EUR.*Merci !.*Salle/su);
+  expect(preview.html).toMatch(
+    /Places.*Montant payé.*120 EUR.*Merci !.*Voir la réservation.*Salle/su,
+  );
+  expect(preview.html).toContain('href="https://school.example/bookings/sample"');
   await site.asStaff("email.send_to_myself", draft, asEditor);
   const values = { student: "<Ada>", seats: 1, room: "B", amount: "60 EUR" };
-  await site.ask("email.send_named", { ...booking, values });
+  await site.ask("email.send_named", { ...booking, values, actionUrl });
   await site.publishMessages({
     "booking.confirmed": {
       ...receipt,
@@ -406,23 +427,33 @@ it("keeps the French greeting in its slot and the queued receipt in its original
         { facts: ["room", "seats"] },
         "note",
         { table: [], total: "amount" },
+        "button",
       ],
     },
   });
-  await site.ask("email.send_named", { ...booking, values, once: "booking-18" });
-  expect(await site.emails()).toMatchObject([
+  await site.ask("email.send_named", {
+    ...booking,
+    values,
+    once: "booking-18",
+    actionUrl: "https://school.example/bookings/18",
+  });
+  const inbox = await site.emails();
+  expect(JSON.stringify(inbox.slice(1))).not.toContain(linked.action.exampleUrl);
+  expect(inbox).toMatchObject([
     { to: asEditor.staff.email, text: preview.text, html: preview.html },
     {
       text: expect.stringContaining(
-        "Places: 1\nMontant payé: 60 EUR\n\nBienvenue <Ada>\n\nSalle\nB",
+        "Places: 1\nMontant payé: 60 EUR\n\nBienvenue <Ada>\n\nVoir la réservation\nhttps://school.example/bookings/17\n\nSalle\nB",
       ),
-      html: expect.stringMatching(/60 EUR.*Bienvenue &lt;Ada&gt;.*Salle/su),
+      html: expect.stringMatching(/60 EUR.*Bienvenue &lt;Ada&gt;.*Voir la réservation.*Salle/su),
     },
     {
       text: expect.stringContaining(
-        "Bienvenue <Ada>\n\nSalle\nB\n\nPlaces\n1\n\nApportez un tablier.\n\nMontant payé: 60 EUR",
+        "Bienvenue <Ada>\n\nSalle\nB\n\nPlaces\n1\n\nApportez un tablier.\n\nMontant payé: 60 EUR\n\nVoir la réservation\nhttps://school.example/bookings/18",
       ),
-      html: expect.stringMatching(/Bienvenue &lt;Ada&gt;.*Salle.*Places.*60 EUR/su),
+      html: expect.stringMatching(
+        /Bienvenue &lt;Ada&gt;.*Salle.*Places.*60 EUR.*Voir la réservation/su,
+      ),
     },
   ]);
 });
@@ -446,4 +477,29 @@ it("links a site address in a moved opening but never a value supplied at send t
   );
   expect(letter?.html).toContain('href="https://site.example/map"');
   expect(letter?.html).not.toContain('href="https://site.example/sign-out"');
+});
+
+it("requires the booking destination before taking the key and rejects unexpected actions", async () => {
+  const site = await openSite();
+  await site.publishMessages({ ...messages, "booking.confirmed": linked });
+  for (const input of [
+    booking,
+    { ...booking, actionUrl: "" },
+    { ...booking, actionUrl: "/bookings/17" },
+    { ...booking, actionUrl: "http://school.example/bookings/17" },
+    { ...booking, actionUrl: "https://staff@school.example/bookings/17" },
+    { ...notice, actionUrl },
+  ]) {
+    expect(await site.ask("email.send_named", input)).toMatchObject({
+      refused: { code: "invalid", fields: ["actionUrl"] },
+    });
+  }
+  expect(await site.emails()).toEqual([]);
+  await site.ask("email.send_named", { ...booking, actionUrl });
+  expect(await site.emails()).toMatchObject([
+    {
+      to: booking.to,
+      text: expect.stringContaining("Voir la réservation\nhttps://school.example/bookings/17"),
+    },
+  ]);
 });
