@@ -15,6 +15,7 @@ import {
 } from "@repo/kernel";
 import { dispatcherOf, payloadVersion } from "@repo/module/host";
 import { Database, type Module, type ServicesOf } from "@repo/module/runtime";
+import { usageModule } from "@repo/module/usage";
 import { modulesWith } from "@repo/modules/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -30,6 +31,7 @@ const pakshis = [
   backupsModule,
   jobsModule,
   limitsModule,
+  usageModule,
   activityModule,
   siteModule,
   webhooksModule,

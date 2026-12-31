@@ -9,7 +9,8 @@
     "./host": "./dist/host.js",
     "./log": "./dist/log.js",
     "./runtime": "./dist/runtime.js",
-    "./site": "./dist/site.js"
+    "./site": "./dist/site.js",
+    "./usage": "./dist/usage.js"
   },
   "scripts": {
     "compile": "node ../../tooling/packaging/src/compile.ts",
