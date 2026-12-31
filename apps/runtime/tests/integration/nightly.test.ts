@@ -12,8 +12,12 @@ import { backupInfo, openDeployer } from "./deployer.ts";
 
 const day = 86_400_000;
 
-async function backup(date: string, id: string) {
-  await copyNight((_, action) => sendBackup(env, { day: date, id }, action));
+async function backup(date: string, id: string, afterBegin?: () => Promise<void>) {
+  await copyNight(async (_, action) => {
+    const result = await sendBackup(env, { day: date, id }, action);
+    if (action.kind === "begin") await afterBegin?.();
+    return result;
+  });
   const marker = await env.FILES.get(nights + date + ".json");
   expect(await marker?.json()).toMatchObject({ id });
   return `${nights}${date}/${id}/`;
@@ -40,6 +44,44 @@ it("keeps the original backup requirements when a site opens and later removes a
   expect(saved.migrations).not.toHaveProperty("shop");
 });
 
+function snapshotRows(tables: readonly { name: string }[], pages: readonly string[]) {
+  const entries = pages.flatMap((page) =>
+    page
+      .split("\n")
+      .filter(Boolean)
+      .map((line): [number, unknown[]] => JSON.parse(line)),
+  );
+  return (name: string) =>
+    entries.filter(([index]) => tables[index]?.name === name).map(([, row]) => row);
+}
+
+it("keeps the original email subject when staff edit it during the nightly copy", async () => {
+  await openSite(siteOf({ accounts: { join: "invited", signInWith: ["email"], fields: {} } }));
+  const owner = await openAsOwner();
+  const id = "accounts.invited";
+  const change = (from: string | null, to: string) =>
+    owner.call("email.change", { id, texts: { en: { subject: { from, to } } } });
+  await change(null, "Join the choir");
+  const folder = await backup("2026-12-26", "choir", async () => {
+    await change("Join the choir", "Join the orchestra");
+  });
+
+  const preview = await owner.call("email.preview", { id, language: "en" });
+  expect(preview.subject).toBe("Join the orchestra");
+  const header = await env.FILES.get(folder + "database.json");
+  assert.isNotNull(header);
+  const { tables } = await header.json<{ tables: { name: string }[] }>();
+  const { objects } = await env.FILES.list({ prefix: folder + "records/" });
+  const pages: string[] = [];
+  for (const { key } of objects) {
+    const page = await env.FILES.get(key);
+    assert.isNotNull(page);
+    pages.push(await page.text());
+  }
+  const values = snapshotRows(tables, pages);
+  expect(values("email_texts")).toEqual([[id, "en", "subject", "Join the choir"]]);
+});
+
 it("keeps one moment across pages while visitors add, edit and delete rows", async () => {
   const { post } = await openDeployer();
   const definition = siteOf({});
@@ -62,14 +104,7 @@ it("keeps one moment across pages while visitors add, edit and delete rows", asy
     );
     for (let i = 1; !(await copyPage(storage, "first", i, save)); i++) {}
     discardSnapshot(storage);
-    const entries = pages.flatMap((page) =>
-      page
-        .split("\n")
-        .filter(Boolean)
-        .map((line): [number, unknown[]] => JSON.parse(line)),
-    );
-    const values = (name: string) =>
-      entries.filter(([index]) => tables[index]?.name === name).map(([, row]) => row);
+    const values = snapshotRows(tables, pages);
     expect(values("aaa").map((row) => row[0])).toEqual([1, 2, 3, 4]);
     expect(values("zzz")).toEqual([["before", 1]]);
   });
