@@ -12,19 +12,21 @@ import { forStaff } from "../../texts/staff/index.ts";
 import { findForRecords } from "../find.ts";
 import { recordColumns, showRecords } from "./show.ts";
 
-export const openRecord = Effect.fn("records.open")(function* ({
-  collection: name,
-  id,
-}: RecordName) {
+export const openRecord = Effect.fn("records.open")(function* (
+  { collection: name, id }: RecordName,
+  written?: string,
+) {
   const { sql } = yield* Database;
   const { seen: collection } = yield* findForRecords(name);
-  const access = staffSelection(collection, "e", (yield* Call).staff);
+  const afterWrite = collection.staffScope && written !== undefined;
+  const access = staffSelection(collection, "e", (yield* Call).staff, afterWrite ? "edit" : "read");
+  const same = afterWrite ? " AND e.version = ? AND e.deleted_at IS NULL" : "";
   const read = (table: string) =>
     Effect.flatMap(recordColumns(collection, true), (columns) =>
       readSaved(
         sql.unsafe(
-          `SELECT ${columns} FROM ${identifier(table)} e WHERE e.id = ? AND e.held_until IS NULL AND ${access.text}`,
-          [id, ...access.values],
+          `SELECT ${columns} FROM ${identifier(table)} e WHERE e.id = ? AND e.held_until IS NULL AND ${access.text}${same}`,
+          [id, ...access.values, ...(afterWrite ? [written] : [])],
         ),
       ),
     );
@@ -44,8 +46,8 @@ export const openRecord = Effect.fn("records.open")(function* ({
 });
 
 /** The answer to a call that has just changed it. */
-export const recordAfter = (name: RecordName) =>
-  Effect.map(openRecord(name), ({ record }) => record);
+export const recordAfter = (name: RecordName, written?: string) =>
+  Effect.map(openRecord(name, written), ({ record }) => record);
 
 export const canReadEmailSource = Effect.fnUntraced(
   function* (source: EmailSource) {

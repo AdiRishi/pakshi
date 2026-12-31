@@ -23,10 +23,13 @@ export const sourceFor = (collection: Collection, condition: Condition) =>
 const all: Condition = { text: "1", values: [] };
 const none: Condition = { text: "0", values: [] };
 
+export const isStaffWork = ({ staff, pressedBy, actor }: Call["Service"]) =>
+  staff !== null || pressedBy !== null || actor === "staff";
+
 /** Every statement checks the current assignments, role revision and live directory records. */
 export function staffSelection(
   { name, staffScope }: Collection,
-  alias: string,
+  row: string | { readonly target: string },
   staff: Staff | null,
   verb: "read" | "edit" = "read",
 ): Condition {
@@ -35,15 +38,22 @@ export function staffSelection(
   const roles = assignedRoles(staff, directory, permissionOn(name, verb));
   const [first] = roles;
   if (!staff || !first) return none;
+  const value = typeof row === "string" ? storedValue(staffScope, row) : "?";
   const targets = identifier(tableOf(directory, { made: "records" }));
   const join = first.all ? "a.target IS NULL" : "d.id = a.target";
   return {
-    text: `${storedValue(staffScope, alias)} IN (
+    text: `${value} IN (
       SELECT d.id FROM staff_assignments a JOIN ${targets} d ON ${join}
       WHERE a.staff_id = ? AND a.directory = ? AND a.role IN (SELECT value FROM json_each(?))
         AND (SELECT access_revision FROM staff_setup) = ?
         AND d.deleted_at IS NULL AND d.held_until IS NULL)`,
-    values: [staff.id, directory, JSON.stringify(roles.map((one) => one.role)), first.revision],
+    values: [
+      ...(typeof row === "string" ? [] : [row.target]),
+      staff.id,
+      directory,
+      JSON.stringify(roles.map((one) => one.role)),
+      first.revision,
+    ],
   };
 }
 
@@ -100,11 +110,11 @@ export const readableTo = Effect.fnUntraced(function* (
   byLink = false,
 ) {
   const { definition } = collection;
-  const { staff, pressedBy, actor } = yield* Call;
-  if (collection.staffScope && (staff || pressedBy || actor === "staff"))
-    return staffSelection(collection, table, staff);
+  const call = yield* Call;
+  if (collection.staffScope && isStaffWork(call))
+    return staffSelection(collection, table, call.staff);
   // A private link bypasses visitor ownership, never a staff assignment.
-  if (byLink || isContent(definition) || collection.latest || actor !== "visitor") return all;
+  if (byLink || isContent(definition) || collection.latest || call.actor !== "visitor") return all;
   const people = readersOf(collection, table);
   if (!people.length) return yield* notTheirs(collection, "reaches");
   const account = yield* (yield* CurrentAccount).id;

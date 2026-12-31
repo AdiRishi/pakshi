@@ -1,5 +1,5 @@
-import { checkLocked, withHiddenAmounts } from "@repo/fields";
-import { Call, Refusal } from "@repo/module/runtime";
+import { checkLocked, textOf, withHiddenAmounts } from "@repo/fields";
+import { Call, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -8,7 +8,7 @@ import { filterOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { Change as Asked, Row } from "../contract/index.ts";
 import { keyCondition } from "../reading/get.ts";
-import { namesOnlyOf, ownerToWrite, type Condition } from "../reading/scope.ts";
+import { isStaffWork, namesOnlyOf, ownerToWrite, type Condition } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Change, Edit, Target } from "./changes.ts";
@@ -16,6 +16,7 @@ import { useFiles } from "./files.ts";
 import { editOf, readEdit, readNew } from "./read-values.ts";
 import { checkReaders } from "./readers.ts";
 import { readStored } from "./replacement.ts";
+import { staffTarget } from "./steps.ts";
 
 /** Takes `accountId` out of the values, where the site writes it for a record of an account. */
 const ownerIn = Effect.fnUntraced(function* (
@@ -54,13 +55,17 @@ const readCondition = Effect.fnUntraced(function* (collection: Collection, asked
   return filterOf(collection, tests, "e") satisfies Condition;
 });
 
-const byId = (id: string): Condition => ({ text: "e.id = ?", values: [id] });
+export type WriteSource = "site" | "studio" | "import";
 
 /** `owner` is whom a record belongs to from now on. Only an import can give it to somebody else. */
 export type AskedChange = Asked & { readonly owner?: string | null };
 
 /** Checks one change of the site and makes it ready. */
-export const readChange = Effect.fnUntraced(function* (collection: Collection, asked: AskedChange) {
+export const readChange = Effect.fnUntraced(function* (
+  collection: Collection,
+  asked: AskedChange,
+  source: WriteSource,
+) {
   const { name, definition } = collection;
   if (isContent(definition))
     return yield* new Refusal({
@@ -70,7 +75,23 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       collection: name,
     });
   const account = yield* ownerToWrite(collection);
-  const target = { id: asked.id, where: byId(asked.id), account };
+  const call = yield* Call;
+  const { staff, pressedBy } = call;
+  const scoped = source === "studio" && collection.staffScope;
+  // An import has its own author. A staff button cannot use site writes as general edit access.
+  if (
+    collection.staffScope &&
+    isStaffWork(call) &&
+    (pressedBy ||
+      source === "site" ||
+      asked.change === "upsert" ||
+      (source === "import" && staff?.role !== undefined))
+  )
+    return yield* staffRefusal("not_allowed", forStaff.said("onlySite"), { collection: name });
+  const where = scoped
+    ? staffTarget(collection, asked.id, staff)
+    : { text: "e.id = ?", values: [asked.id] };
+  const target = { id: asked.id, where, account };
   const fields = fieldsOf(definition);
 
   switch (asked.change) {
@@ -104,7 +125,9 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       };
     }
     case "update": {
-      const before = (yield* Call).staff ? yield* readStored(collection, target) : {};
+      const before = staff
+        ? yield* readStored(collection, target, scoped ? textOf(asked.if?.version) : undefined)
+        : {};
       const values = yield* withHiddenAmounts(fields, asked.values, before);
       const { edit: read, recheck } = yield* readEdit(collection, values, account);
       const { owner } = asked;
@@ -112,8 +135,13 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
         owner === undefined
           ? read
           : { ...read, accountId: owner, fields: [...read.fields, "accountId"] };
-      if ((yield* Call).staff) {
+      if (staff) {
         const after = { ...before, ...edit.values };
+        if (scoped && before[scoped.key] !== after[scoped.key])
+          return yield* staffRefusal("not_allowed", forStaff.said("onlySite"), {
+            collection: name,
+            fields: [scoped.name],
+          });
         yield* checkLocked(fields, before, after, { mayBring: true });
         yield* checkReaders(collection, before, after);
       }

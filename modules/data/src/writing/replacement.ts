@@ -1,16 +1,21 @@
 import type { Fields } from "@repo/definition";
 import { privateLeftOut, refuseProblems, type Stored } from "@repo/fields";
-import { Database, Refusal } from "@repo/module/runtime";
+import { Database, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { columnsOf, readSaved, storedIn } from "../reading/rows.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import type { ChangeOf, Target } from "./changes.ts";
 import { targeted } from "./steps.ts";
 
 /** What a record holds now, to compare it with what somebody sends. */
-export const readStored = Effect.fnUntraced(function* (collection: Collection, target: Target) {
+export const readStored = Effect.fnUntraced(function* (
+  collection: Collection,
+  target: Target,
+  version?: string,
+) {
   const { sql } = yield* Database;
   const { text, values } = targeted(target);
   const [row] = yield* readSaved(
@@ -20,6 +25,16 @@ export const readStored = Effect.fnUntraced(function* (collection: Collection, t
       values,
     ),
   );
+  if (version !== undefined) {
+    if (!row)
+      return yield* staffRefusal("not_found", forStaff.said("gone"), {
+        collection: collection.name,
+      });
+    if (row.version !== version)
+      return yield* staffRefusal("condition", forStaff.said("record.changed"), {
+        collection: collection.name,
+      });
+  }
   return row ? storedIn(collection, row) : {};
 });
 

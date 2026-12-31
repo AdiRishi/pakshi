@@ -2,6 +2,7 @@ import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { isStaffWork } from "../reading/scope.ts";
 import { Collections, leftApproved } from "../schema/collections.ts";
 import { checkTouched } from "../writing/check-touched.ts";
 import { cascade } from "../writing/deleting.ts";
@@ -30,9 +31,16 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
     });
   yield* findEntry(input);
   const now = yield* Clock.currentTimeMillis;
-  const followed = cascade(collections, [name], now, yield* leftApproved(collections));
+  const call = yield* Call;
+  const followed = cascade(
+    collections,
+    [name],
+    now,
+    yield* leftApproved(collections),
+    isStaffWork(call),
+  );
   const { names } = followed;
-  const people = followPeople((yield* Call).release.definition, { names, stoppable: names, now });
+  const people = followPeople(call.release.definition, { names, stoppable: names, now });
   yield* savePublication(
     input.collection,
     [input.id],

@@ -26,13 +26,14 @@ import type { cascade } from "./deleting.ts";
 import { deletedOf, isThere, targeted, touchedKeys, type Step } from "./steps.ts";
 
 /** Full saves and patches to these stored keys, in the final state of the batch. */
-function saved(collection: Collection, changed: readonly string[]) {
+function saved(collection: Collection, changed?: readonly string[]) {
   const { name, table } = collection;
-  const keys = touchedKeys(collection, changed).map(literal);
-  return `pakshi_touched t CROSS JOIN ${identifier(table)} me ON me.id = t.id
+  const rows = `pakshi_touched t CROSS JOIN ${identifier(table)} me ON me.id = t.id
     AND ${isThere(collection, "me")}
-    AND t.collection = ${literal(name)} AND t.change = 'saved'
-    AND (t.fields = 'null' OR EXISTS (SELECT 1 FROM json_each(t.fields) WHERE value IN (${keys.join(", ")})))`;
+    AND t.collection = ${literal(name)} AND t.change = 'saved'`;
+  if (!changed) return rows;
+  const keys = touchedKeys(collection, changed).map(literal);
+  return `${rows} AND (t.fields = 'null' OR EXISTS (SELECT 1 FROM json_each(t.fields) WHERE value IN (${keys.join(", ")})))`;
 }
 
 const names = (fields: readonly string[]) => fields.join(" and ");
@@ -243,7 +244,11 @@ export function referenceRules(
     CROSS JOIN ${collection.source} me ON me.id = t.id`;
   const values = approved ? [JSON.stringify(approved)] : [];
   return [...collection.fields.values()]
-    .flatMap((stored) => referencesOf(collection, stored, rows ?? saved(collection, [stored.name])))
+    .flatMap((stored) => {
+      // A refund can remove a directory record even while another record points to it.
+      const changed = stored.key === collection.staffScope?.key ? undefined : [stored.name];
+      return referencesOf(collection, stored, rows ?? saved(collection, changed));
+    })
     .flatMap(({ field, reference, label, entry, value, from, tests }) => {
       const { name } = collection;
       const target = collections.get(reference.to);
@@ -260,6 +265,7 @@ export function referenceRules(
       const [source, id] = holdsMany(reference)
         ? [`${from}, json_each(${value}) one`, "one.value"]
         : [from, value];
+      const present = field === collection.staffScope?.name ? [] : [`${id} IS NOT NULL`];
       const missing = `NOT EXISTS (SELECT 1 FROM ${pointable(collection, target, literal(field))} AND o.id = ${id}${own})`;
       return [
         {
@@ -270,7 +276,7 @@ export function referenceRules(
             collection: name,
             fields: [field],
           }),
-          text: `SELECT 1 FROM ${source} WHERE ${allOf([...tests, `${id} IS NOT NULL`, missing])} LIMIT 1`,
+          text: `SELECT 1 FROM ${source} WHERE ${allOf([...tests, ...present, missing])} LIMIT 1`,
           values,
         },
       ];

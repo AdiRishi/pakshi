@@ -1,6 +1,7 @@
+import { ask } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
-import type { Row } from "../../src/contract/index.ts";
+import { records, type Row } from "../../src/contract/index.ts";
 import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const row = (id: string, values: Row) => ({
@@ -287,4 +288,38 @@ it("keeps both translations when an imported draft needs a shorter session title
     { values: { sessions: [{ title: "Morning" }] } },
     { values: { sessions: [{ title: "Cours du matin" }] } },
   ]);
+});
+
+it("rechecks an imported request's branch even when only its subject changes", async () => {
+  const site = await openSite(
+    siteOf({
+      branches: collection("records", { name: text }),
+      requests: collection(
+        "records",
+        { subject: text, branchId: { kind: "reference", to: "branches" } },
+        { staffScope: "branchId" },
+      ),
+    }),
+  );
+  const { id: branchId } = await site.create("branches", { name: "Sydney" });
+  const save = (values: Row) =>
+    site.importing("import.save", {
+      collection: "requests",
+      run: crypto.randomUUID(),
+      entries: [row("art", values)],
+    });
+  expect(await save({ subject: "Art", branchId })).toEqual([null]);
+  await site.during(
+    ask(records, "remove", { records: [{ collection: "branches", id: branchId }] }),
+  );
+  const values = { subject: "Painting" };
+  const [checked] = await site.importing("import.check", {
+    collection: "requests",
+    publish: false,
+    files: [],
+    entries: [row("art", values).entry],
+  });
+  expect(checked?.problems).toHaveLength(1);
+  expect(await save(values)).toMatchObject([{ isStaffs: false }]);
+  expect(await site.get("requests", "art", {}, { staff: null })).toMatchObject({ subject: "Art" });
 });

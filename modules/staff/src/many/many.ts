@@ -45,7 +45,7 @@ interface Doing<R> extends ManyAsked {
   readonly staffId: string;
   readonly reader: Reader;
   /** Refuses whoever may not do this at all. */
-  readonly check: (input: Json) => Effect.Effect<void, Refusal, R>;
+  readonly check: (input: Json) => Effect.Effect<string | undefined, Refusal, R>;
   /** What the list finds for a question, if this member of staff may ask it. */
   readonly choose: (asked: Json) => Effect.Effect<Chosen, Refusal, R>;
   /** Does it to one of them, with their rights. It saves the statements together with the change. */
@@ -83,7 +83,7 @@ export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
   );
   let known = yield* find;
   // What was written down counts, and not what this request says.
-  yield* check(known?.input ?? input);
+  const directory = yield* check(known?.input ?? input);
   if (!known) {
     if (!selection) return yield* over();
     yield* checkSame(selection, input);
@@ -93,7 +93,7 @@ export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
     // Somebody else has this ID, or it was for another operation.
     if (!known) return yield* over();
   } else if (!selection) {
-    const stopped = yield* doNext({ ...doing, input: known.input });
+    const stopped = yield* doNext({ ...doing, input: known.input }, directory !== undefined);
     if (stopped) return stopped;
   }
   // That one of them was refused doesn't refuse the request.
@@ -109,12 +109,12 @@ const over = () => staffRefusal("not_found", forStaff.said("many.over"));
  * Does the next few. If they need a code first, or if this person may not do it any more, nothing of
  * them is done, and it answers that.
  */
-const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
+const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>, scoped: boolean) {
   const [first, ...others] = yield* nextItems(doing.id, atOnce);
   if (!first) return undefined;
   const by = crypto.randomUUID();
   // It is the same for all of them, so the first one says it for the others.
-  const stopped = yield* doItem(doing, first, by);
+  const stopped = yield* doItem(doing, first, by, scoped);
   if (stopped) return stopped;
   const until = (yield* Clock.currentTimeMillis) + longEnough;
   const more = yield* Effect.forEach(
@@ -122,7 +122,7 @@ const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
     Effect.fnUntraced(function* (item) {
       if ((yield* Clock.currentTimeMillis) > until) return undefined;
       yield* letOthersIn;
-      return yield* doItem(doing, item, by);
+      return yield* doItem(doing, item, by, scoped);
     }),
     { concurrency: doing.many.inOrder ? 1 : besides },
   );
@@ -138,9 +138,16 @@ const doItem = Effect.fnUntraced(function* <R>(
   { input, many, reader, doOne, nameOf }: Doing<R>,
   item: Item,
   by: string,
+  scoped: boolean,
 ) {
   const one = inputFor(item, input, many);
   const refuse = Effect.fnUntraced(function* (message: string, isHalfway = false) {
+    // Progress can be read again after access changes. Neither a saved title nor a site's
+    // refusal message can be shown safely then.
+    if (scoped) {
+      yield* markRefused(item, { by, message: forStaff.in(reader)("many.notThere"), isHalfway });
+      return;
+    }
     if (!(yield* markRefused(item, { by, message, isHalfway }))) return;
     const name = yield* nameOf(one);
     if (name !== null) yield* nameRefused(item, name);

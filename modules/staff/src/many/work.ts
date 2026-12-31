@@ -78,12 +78,12 @@ const isOther = (before: number, now: number) =>
 export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
   const { id, staffId, operation, input, selection, chosen, many } = beginning;
   const { sql } = yield* Database;
-  const { from, where, order, addedAt } = chosen;
+  const { from, where, order, addedAt, eligible } = chosen;
   const { version = "NULL", changedAt = "0" } = (many.reads && chosen.reads) || chosen;
   const found = sql.unsafe<object>(
     `SELECT ${chosen.id} AS id, ${rowKey(order)} AS key, ${version} AS version, ${addedAt} AS added_at,
-      ${changedAt} AS changed_at FROM ${from} WHERE ${where.text}`,
-    where.values,
+      ${changedAt} AS changed_at, ${eligible?.text ?? "1"} AS eligible FROM ${from} WHERE ${where.text}`,
+    [...(eligible?.values ?? []), ...where.values],
   );
   const now = yield* Clock.currentTimeMillis;
   const [begun] = yield* sql`INSERT INTO pakshi_work (id, staff_id, operation, input, began_at)
@@ -99,7 +99,7 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
     const readAt = selection.seen === undefined ? 0 : readSeen(selection.seen).readAt;
     const isUnread = many.reads ? sql`listed.changed_at > ${readAt}` : sql`0`;
     yield* sql`INSERT INTO pakshi_work_items (work_id, thing_id, version, is_listed)
-      SELECT ${id}, one.value, iif(${isUnread}, '', listed.version), listed.id IS NOT NULL
+      SELECT ${id}, one.value, iif(${isUnread}, '', listed.version), coalesce(listed.eligible, 0)
       FROM json_each(${theirs}) one LEFT JOIN (${found}
         AND ${sql.literal(chosen.id)} IN (SELECT value FROM json_each(${theirs}))) listed
         ON listed.id = one.value
@@ -111,10 +111,11 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
     // Nobody has read these in a list, so an operation that needs that refuses them.
     const theirs = many.reads ? sql`''` : sql`listed.version`;
     yield* sql`INSERT INTO pakshi_work_items (work_id, thing_id, version, is_listed)
-      SELECT ${id}, i.thing_id, ${theirs}, listed.id IS NOT NULL
+      SELECT ${id}, i.thing_id, ${theirs}, coalesce(listed.eligible, 0)
       FROM pakshi_work w JOIN pakshi_work_items i ON i.work_id = w.id AND i.state = 'done'
         LEFT JOIN (${found}) listed ON listed.id = i.thing_id
-      WHERE w.id = ${selection.doneBy} AND w.staff_id = ${staffId} ORDER BY i.number`;
+      WHERE w.id = ${selection.doneBy} AND w.staff_id = ${staffId}
+        AND (w.input ->> 'collection') IS (${JSON.stringify(input)} ->> 'collection') ORDER BY i.number`;
     return;
   }
 
@@ -133,7 +134,7 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
     return yield* staffRefusal("condition", forStaff.said("many.other"));
   // The version of one that somebody has changed since fits nothing, so the operation refuses it.
   yield* sql`INSERT INTO pakshi_work_items (work_id, thing_id, version, is_listed)
-    SELECT ${id}, id, iif(changed_at > ${readAt}, '', version), 1
+    SELECT ${id}, id, iif(changed_at > ${readAt}, '', version), eligible
     FROM (${found} ORDER BY ${sql.literal(inOrder(order))})
     WHERE NOT ${isNew} AND NOT ${isLeftOut}`;
   if (added) yield* sql`UPDATE pakshi_work SET added = ${added} WHERE id = ${id}`;
