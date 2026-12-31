@@ -23,6 +23,7 @@ export const site = defineSite({
         revision: 1,
         editable: ["subject", "opening"],
         example: { name: "Jo" },
+        layout: ["heading", { facts: ["name"] }, "opening"],
         defaults: {
           "en-GB": {
             subject: "We received your enquiry",
@@ -47,6 +48,10 @@ export const site = defineSite({
   },
 });
 ```
+
+The optional `layout` puts the visitor's name above the greeting. Without it, facts follow the wording. Include `heading`, `opening` and each fact once. Include `note` if a translation supplies one or staff can edit it. Keep the revision when you rearrange the same wording so staff edits still apply.
+
+For a receipt, use a group such as `{ table: ["fee", "tax"], total: "paid" }`. Give each key a label in every translation's `facts`. Send the amounts from your payment handler. Pakshi displays the total you supply. A form reply cannot use a table because visitors supply the answers.
 
 `reply` selects the visitor's automatic confirmation. Sending another one in the handler would send two. Create `src/handlers/enquiries.ts` for the separate reception notice.
 
@@ -97,7 +102,7 @@ it("confirms the enquiry once and alerts reception", async () => {
     expect.objectContaining({
       to: "ada@example.com",
       subject: "We received your enquiry",
-      text: expect.stringContaining("Hello Ada"),
+      text: expect.stringContaining("Your name\nAda\n\nHello Ada"),
     }),
   );
   expect(inbox).toContainEqual(

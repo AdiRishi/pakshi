@@ -16,17 +16,17 @@ import type { email } from "../contract/index.ts";
 import { Email } from "../email.ts";
 import { templatesFor } from "../named.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import type { OwnTexts, Template } from "../writing/write.ts";
+import { messageWords, type OwnTexts, type Template } from "../writing/write.ts";
 import { drawEmail } from "./draw.ts";
 import { readChanged, readOwnTexts, saveOwnTexts } from "./texts.ts";
 
 const longest = { subject: 200, heading: 200, opening: 2000, note: 2000, button: 60 } as const;
 const anHour = { most: 20, minutes: 60 };
 
-type Kind = Pick<Template, "canChange" | "labels" | "texts" | "defaults">;
+type Kind = Pick<Template, "canChange" | "labels" | "texts" | "message">;
 
-const defaultTexts = ({ texts, defaults }: Kind, reader: Reader) => {
-  if (defaults) return defaults(reader);
+const defaultTexts = ({ texts, message }: Kind, reader: Reader) => {
+  if (message) return messageWords(message, reader);
   const own: { [Place in EmailPlace]?: string } = {};
   for (const place of emailPlaces) {
     const text = findText(texts[place] ?? "", reader)?.text;

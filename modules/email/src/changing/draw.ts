@@ -11,7 +11,7 @@ import { readOwnTexts } from "./texts.ts";
 export const drawEmail = Effect.fnUntraced(function* <Services>(
   kind: Pick<
     Template<Services>,
-    "id" | "labels" | "canChange" | "example" | "to" | "texts" | "defaults"
+    "id" | "labels" | "canChange" | "example" | "to" | "texts" | "message"
   >,
   reader: Reader,
   own?: OwnTexts,

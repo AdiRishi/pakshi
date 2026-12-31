@@ -358,3 +358,92 @@ it("falls back only where a release removed a token in published copy", async ()
     languages: [{ outdated: [] }],
   });
 });
+
+it("keeps the French greeting in its slot and the queued receipt in its original order", async () => {
+  const site = await openSite();
+  const receipt = {
+    ...confirmation,
+    example: { ...confirmation.example, amount: "120 EUR", room: "A" },
+    layout: [
+      "heading",
+      { table: ["seats"], total: "amount" },
+      "opening",
+      { facts: ["room"] },
+      "note",
+    ],
+    defaults: {
+      en: {
+        ...confirmation.defaults.en,
+        facts: { seats: "Seats", room: "Room", amount: "Paid" },
+        note: "Bring an apron.",
+      },
+      fr: {
+        ...confirmation.defaults.fr,
+        facts: { room: "Salle", amount: "Montant payé", seats: "Places" },
+        note: "Apportez un tablier.",
+      },
+    },
+  } as const;
+  await site.publishMessages({ "booking.confirmed": receipt });
+  const id = await confirmationId(site);
+  const opening = { from: null, to: "Bienvenue {student}" };
+  await site.asStaff("email.change", { id, texts: { fr: { opening } } }, asEditor);
+  const draft = { id, language: "fr", texts: { opening: "Merci !" } };
+  const preview = await site.asStaff("email.preview", draft, asEditor);
+  expect(preview.text).toContain(
+    "Confirmé\n\nPlaces: 2\nMontant payé: 120 EUR\n\nMerci !\n\nSalle\nA\n\nApportez un tablier.",
+  );
+  expect(preview.html).toMatch(/Places.*Montant payé.*120 EUR.*Merci !.*Salle/su);
+  await site.asStaff("email.send_to_myself", draft, asEditor);
+  const values = { student: "<Ada>", seats: 1, room: "B", amount: "60 EUR" };
+  await site.ask("email.send_named", { ...booking, values });
+  await site.publishMessages({
+    "booking.confirmed": {
+      ...receipt,
+      layout: [
+        "heading",
+        "opening",
+        { facts: ["room", "seats"] },
+        "note",
+        { table: [], total: "amount" },
+      ],
+    },
+  });
+  await site.ask("email.send_named", { ...booking, values, once: "booking-18" });
+  expect(await site.emails()).toMatchObject([
+    { to: asEditor.staff.email, text: preview.text, html: preview.html },
+    {
+      text: expect.stringContaining(
+        "Places: 1\nMontant payé: 60 EUR\n\nBienvenue <Ada>\n\nSalle\nB",
+      ),
+      html: expect.stringMatching(/60 EUR.*Bienvenue &lt;Ada&gt;.*Salle/su),
+    },
+    {
+      text: expect.stringContaining(
+        "Bienvenue <Ada>\n\nSalle\nB\n\nPlaces\n1\n\nApportez un tablier.\n\nMontant payé: 60 EUR",
+      ),
+      html: expect.stringMatching(/Bienvenue &lt;Ada&gt;.*Salle.*Places.*60 EUR/su),
+    },
+  ]);
+});
+
+it("links a site address in a moved opening but never a value supplied at send time", async () => {
+  const site = await openSite();
+  await site.publishMessages({
+    "booking.confirmed": {
+      ...confirmation,
+      layout: ["heading", { facts: ["seats"] }, "opening"],
+      defaults: {
+        en: { ...confirmation.defaults.en, opening: "Hi {student}, see https://site.example/map." },
+      },
+    },
+  });
+  const student = "https://site.example/sign-out";
+  await site.ask("email.send_named", { ...booking, values: { student, seats: 1 } });
+  const [letter] = await site.emails();
+  expect(letter?.text).toContain(
+    "Seats\n1\n\nHi https://site.example/sign-out, see https://site.example/map.",
+  );
+  expect(letter?.html).toContain('href="https://site.example/map"');
+  expect(letter?.html).not.toContain('href="https://site.example/sign-out"');
+});

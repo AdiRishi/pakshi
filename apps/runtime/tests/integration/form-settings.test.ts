@@ -338,6 +338,7 @@ const withReply = (revision: number) =>
           when: "A visitor sends an enquiry.",
           revision,
           editable: ["opening"],
+          layout: ["heading", { facts: ["clay"] }, "opening"],
           example: { name: "Ada", family: "Rao", clay: 500 },
           defaults: {
             en: {
@@ -392,7 +393,7 @@ it("uses the fallback language for the form reply, staff edits and formatted ans
     {
       subject: "Enquiry received",
       text: expect.stringContaining(
-        "Welcome Ada, you requested 120,000 grams.\n\nClay in grams\n120,000",
+        "Thank you\n\nClay in grams\n120,000\n\nWelcome Ada, you requested 120,000 grams.",
       ),
     },
   ]);
@@ -458,5 +459,5 @@ it("shows the published form template to the site developer with the same fallba
   const shown = await owner.call("email.preview", { id, language: "en" });
   const preview = await onSite(`/pakshi/emails/${id}?language=hi`);
   expect(await preview.text()).toBe(shown.html);
-  expect(shown.text).toContain("Welcome Ada, see you Friday.");
+  expect(shown.text).toContain("Clay in grams\n500\n\nWelcome Ada, see you Friday.");
 });

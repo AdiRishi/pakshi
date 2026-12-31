@@ -1,5 +1,5 @@
 import { fillIn, type Reader, write } from "@repo/definition/texts";
-import type { EmailPart, EmailText } from "@repo/definition/wire";
+import type { EmailPart, EmailRow, EmailText, SiteEmailMessage } from "@repo/definition/wire";
 import type { EmailContent, EmailPlace, ShownEmail } from "@repo/module/runtime";
 
 import { withAddresses } from "./addresses.ts";
@@ -10,17 +10,43 @@ export type OwnTexts = { readonly [Place in EmailPlace]?: string };
 export type Template<Services = never> = ShownEmail<Services> & {
   readonly languages: readonly string[];
   readonly readerFor: (language: string) => Reader;
-  readonly defaults?: (reader: Reader) => OwnTexts;
+  readonly message?: SiteEmailMessage;
 };
 
-/** Puts the sentences into their places, and what must be in the email below them. */
+export function messageWords(message: SiteEmailMessage, reader: Reader): OwnTexts {
+  const { subject, heading, opening, note } = message.defaults[reader.tag]!;
+  return { subject, heading, opening, ...(note !== undefined && { note }) };
+}
+
+function messageParts(
+  { defaults, layout }: SiteEmailMessage,
+  words: Record<"heading" | "opening" | "note", readonly EmailPart[]>,
+  values: EmailContent["values"],
+  reader: Reader,
+): readonly EmailPart[] {
+  const { facts } = defaults[reader.tag]!;
+  const row = (key: string): EmailRow => [facts[key]!, fillIn(`{${key}}`, values, reader)];
+  const order = layout ?? (["heading", "opening", "note", { facts: Object.keys(facts) }] as const);
+  return order.flatMap((part): readonly EmailPart[] => {
+    if (typeof part === "string") return words[part];
+    if ("facts" in part) {
+      const rows = part.facts
+        .filter((key) => Object.hasOwn(values, key) && values[key] !== "")
+        .map(row);
+      return rows.length ? [{ facts: rows }] : [];
+    }
+    return [{ table: part.table.map(row), total: row(part.total) }];
+  });
+}
+
+/** Resolves the wording and protected parts before the message is queued. */
 export function writeEmail(
-  { id, texts, defaults }: Pick<Template, "id" | "texts" | "defaults">,
+  { id, texts, message }: Pick<Template, "id" | "texts" | "message">,
   { values, instead = {}, url, parts }: EmailContent,
   reader: Reader,
   own: OwnTexts = {},
 ) {
-  const chosen = defaults ? { ...defaults(reader), ...own } : own;
+  const chosen = message ? { ...messageWords(message, reader), ...own } : own;
   const say = (place: EmailPlace) => {
     const only = instead[place];
     if (only !== undefined) return only;
@@ -38,13 +64,20 @@ export function writeEmail(
       ? say(place)
       : withAddresses(theirs, (piece) => fillIn(piece, values, reader));
   };
+  const words = {
+    heading: [{ heading: say("heading") }],
+    opening: [{ text: text("opening") }],
+    note: say("note") ? [{ text: text("note") }] : [],
+  };
   const label = say("button");
-  const all: readonly EmailPart[] = [
-    { heading: say("heading") },
-    { text: text("opening") },
-    ...(say("note") ? [{ text: text("note") }] : []),
-    ...(url !== undefined && label ? [{ button: { label, url } }] : []),
-    ...parts,
-  ];
+  const all: readonly EmailPart[] = message
+    ? messageParts(message, words, values, reader)
+    : [
+        ...words.heading,
+        ...words.opening,
+        ...words.note,
+        ...(url !== undefined && label ? [{ button: { label, url } }] : []),
+        ...parts,
+      ];
   return { template: id, subject: say("subject"), parts: all, language: reader.tag };
 }
