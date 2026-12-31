@@ -1,5 +1,6 @@
 import { Accounts } from "@repo/accounts";
 import { ownerOf } from "@repo/definition/wire";
+import { namedFiles } from "@repo/fields";
 import { Files } from "@repo/files";
 import {
   Call,
@@ -89,7 +90,7 @@ export const write = Effect.fnUntraced(function* (
     ),
   );
 
-  const destinations = Effect.forEach(
+  const links = Effect.forEach(
     ready,
     Effect.fnUntraced(function* ({ change, collection }) {
       if (source === "studio") yield* checkDestination(change);
@@ -108,6 +109,18 @@ export const write = Effect.fnUntraced(function* (
     }),
     { discard: true },
   );
+  const attachments =
+    source === "import"
+      ? []
+      : ready.flatMap(({ change }) => {
+          if (change.change === "delete") return [];
+          return namedFiles(change.change === "update" ? change.edit.values : change.record.values);
+        });
+  const destinations = Effect.gen(function* () {
+    yield* links;
+    if (attachments.length && (yield* (yield* Files).hiddenFromStaff(attachments)).size)
+      return yield* staffRefusal("invalid", forStaff.said("gone"));
+  });
   yield* destinations;
   if (checkIn !== undefined)
     for (const { change, collection } of ready) yield* checkRecord(collection, change, checkIn);

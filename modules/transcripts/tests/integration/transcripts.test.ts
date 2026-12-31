@@ -314,3 +314,40 @@ it("reports transcription as unavailable and refuses to start without Workers AI
   });
   await expect(site.write(recording)).rejects.toMatchObject({ code: "condition" });
 });
+
+it("requires a school assignment to read or start a lesson transcript", async () => {
+  const site = await openSite(pretendModel().layer);
+  const recording = await site.pending(tape(10));
+  await site.lesson(recording);
+  const staff = { permissions: ["lessons.read"] } as const;
+  await expect(site.look(recording, staff)).rejects.toMatchObject({ code: "not_found" });
+  await expect(site.write(recording, staff)).rejects.toMatchObject({ code: "not_found" });
+  await site.removeLesson();
+  await expect(site.look(recording, staff)).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("withholds a finished transcript when only an unassigned lesson uses the library recording", async () => {
+  const site = await openSite(pretendModel().layer);
+  const recording = await site.pending(tape(5, "Library lesson"));
+  await site.write(recording);
+  await site.settle();
+  await site.addToLibrary(recording);
+  await site.lesson(recording);
+  await expect(site.look(recording, { permissions: ["lessons.read"] })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  await site.removeLesson();
+  expect(wordsIn((await site.look(recording)).lines)).toBe("Library lesson");
+});
+
+it("requires a readable owner to transcribe an attached library recording", async () => {
+  const site = await openSite(pretendModel().layer);
+  const recording = await site.pending(tape(5, "Shared talk"));
+  await site.addToLibrary(recording);
+  await site.lesson(recording);
+  await expect(site.write(recording)).rejects.toMatchObject({ code: "not_found" });
+  await site.saveTalk(recording);
+  expect(await site.write(recording)).toMatchObject({ state: "writing" });
+  await site.settle();
+  expect(wordsIn((await site.look(recording)).lines)).toBe("Shared talk");
+});

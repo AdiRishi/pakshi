@@ -6,16 +6,17 @@ import { uploads } from "./uploads.ts";
 
 export { Alt, Focus, Former, Medium, narrowing, type Sight } from "./library.ts";
 
+const Owner = Schema.Struct({ file: Schema.String, collection: Schema.String, id: Schema.String });
+export type Owner = typeof Owner.Type;
+
 /** Photos and documents that staff and visitors upload. */
 export const files = contract("files", {
   operations: { ...uploads, ...library },
   hooks: {
     opens: hook({
-      says: "Somebody asks for a private file at its own address. Say whether they may have it, because they may read something of yours that has it.",
-      input: {
-        owners: Schema.Array(Schema.Struct({ collection: Schema.String, id: Schema.String })),
-      },
-      output: Schema.Boolean,
+      says: "Return the IDs of the files that belong to something this person may read.",
+      input: { owners: Schema.Array(Owner) },
+      output: Schema.Array(Schema.String),
       reads: true,
     }),
     replaced: hook({

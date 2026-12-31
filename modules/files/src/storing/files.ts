@@ -1,11 +1,12 @@
 import { usualMostMb } from "@repo/definition";
-import { Call, Database, isOneOf, Jobs, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Jobs, type Modules, rowsOf, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
+import { files } from "../contract/index.ts";
 import { Files } from "../files.ts";
 import { cleanPicture, readPicture } from "../pictures/image.ts";
 import { Addresses, publicIdIn } from "../serving/addresses.ts";
@@ -25,6 +26,7 @@ const readId = rowsOf(Schema.Struct({ id: Schema.String }));
 /** The subtitles of a day-long film are smaller than this. */
 const mostTextBytes = 5 * megabyte;
 
+const readName = rowsOf(Schema.Struct({ name: Schema.String }));
 const readObject = rowsOf(Schema.Struct({ object: Schema.String }));
 const readUsers = rowsOf(
   Schema.Struct({
@@ -55,6 +57,50 @@ const make = Effect.gen(function* () {
       SELECT u.owner_id FROM (${ids}) gone CROSS JOIN files_used u
       ON u.collection = ${collection} AND (u.owner_id = gone.id
         OR (u.owner_id >= gone.id || '/' AND u.owner_id < gone.id || '0')))`;
+
+  const services = yield* Effect.context<Database | Modules>();
+  const usersOf = (ids: readonly string[]) =>
+    Effect.map(
+      readUsers(sql`SELECT file_id AS file, collection, owner_id AS id, is_weak AS "isWeak"
+        FROM files_used WHERE ${isOneOf(sql, "file_id", ids)}`),
+      (rows) => rows.map(({ file, ...owner }) => ({ file, owner })),
+    );
+
+  const hiddenFromStaff = Effect.fnUntraced(function* (
+    ids: readonly string[],
+    access:
+      | { readonly former: boolean }
+      | { readonly recording: Effect.Success<ReturnType<typeof usersOf>> } = { former: false },
+  ) {
+    const hidden = new Set<string>();
+    const { staff, pressedBy, actor, release } = yield* Call;
+    if (!ids.length || (!staff && !pressedBy && actor !== "staff")) return hidden;
+    const scoped = Object.entries(release.definition.collections).flatMap(([name, definition]) =>
+      definition.staffScope ? [name] : [],
+    );
+    if (!scoped.length) return hidden;
+    const requireOwner = "former" in access ? access.former : access.recording.length > 0;
+    // A detached file isn't a new upload, even before the nightly cleanup removes it.
+    const used =
+      yield* readId(sql`SELECT DISTINCT file_id AS id FROM files_had JOIN files f ON f.id = file_id
+      WHERE ${isOneOf(sql, "file_id", ids)} AND ${isOneOf(sql, "collection", scoped)}
+        AND (${Number(requireOwner)} OR NOT f.in_library)`);
+    for (const { id } of used) hidden.add(id);
+    if (!hidden.size) return hidden;
+    const uses = "recording" in access ? access.recording : yield* usersOf([...hidden]);
+    if (!uses.length) return hidden;
+    const owners = uses.map(({ file, owner: { collection, id } }) => ({
+      file,
+      collection,
+      id,
+    }));
+    const answers = yield* tell(files, "opens", { owners }).pipe(
+      Effect.provideContext(services),
+      Effect.orDie,
+    );
+    for (const id of answers.flat()) hidden.delete(id);
+    return hidden;
+  });
 
   return Files.of({
     save: Effect.fn("Files.save")(function* (file, accepts) {
@@ -99,7 +145,8 @@ const make = Effect.gen(function* () {
         readObject(sql`SELECT object FROM files
           WHERE id = ${id} AND bytes < ${mostTextBytes} AND ${isUnused(sql)}`),
       );
-      const object = found && (yield* storage.read(found.object));
+      if (!found || (yield* Effect.orDie(hiddenFromStaff([id]))).has(id)) return;
+      const object = yield* storage.read(found.object);
       return object ? yield* Effect.promise(() => object.arrayBuffer()) : undefined;
     }),
 
@@ -176,19 +223,23 @@ const make = Effect.gen(function* () {
         WHERE type <> 'text/vtt' AND id IN (SELECT value ->> 'id' FROM json_each(${list}))`;
     },
 
-    usersOf: (ids) =>
-      Effect.map(
-        readUsers(sql`SELECT file_id AS file, collection, owner_id AS id, is_weak AS "isWeak"
-          FROM files_used WHERE ${isOneOf(sql, "file_id", ids)}`),
-        (rows) => rows.map(({ file, ...owner }) => ({ file, owner })),
-      ),
+    usersOf,
+    hiddenFromStaff,
+    recording: Effect.fnUntraced(function* (id) {
+      const uses = yield* usersOf([id]);
+      if ((yield* hiddenFromStaff([id], { recording: uses })).has(id)) return;
+      const [file] = yield* readName(sql`SELECT name FROM files WHERE id = ${id}`);
+      return file && { name: file.name, owners: uses.map(({ owner }) => owner) };
+    }),
 
     describe: Effect.fn("Files.describe")(function* (ids, options) {
       const call = yield* Call;
       if (!ids.length) return new Map();
+      const hidden = yield* hiddenFromStaff(ids);
+      const visible = ids.filter((id) => !hidden.has(id));
       const rows = yield* readStored(
         sql`SELECT f.id, in_library, added_at, ${sql.literal(columnsOf("f"))} FROM files f
-          WHERE ${isOneOf(sql, "f.id", ids)}`,
+          WHERE ${isOneOf(sql, "f.id", visible)}`,
       );
       const described = yield* Effect.forEach(rows, (row) => {
         const { id, name, type, bytes, width, height, focus_x: x, focus_y: y, alt } = row;

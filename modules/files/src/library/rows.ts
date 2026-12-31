@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Medium, Sight } from "../contract/index.ts";
+import { Files } from "../files.ts";
 import { Addresses } from "../serving/addresses.ts";
 import { restorable } from "../storing/clean-up.ts";
 import { columnsOf, contents, Stored } from "../storing/stored.ts";
@@ -47,6 +48,7 @@ export const findRow = Effect.fnUntraced(function* (id: string, sight?: Sight) {
 const readFormer = rowsOf(Schema.Struct({ ...contents, replaced_at: Schema.Int }));
 /** What a file was, the latest first. */
 export const findFormer = Effect.fnUntraced(function* (id: string) {
+  if ((yield* (yield* Files).hiddenFromStaff([id], { former: true })).has(id)) return [];
   const { sql } = yield* Database;
   return yield* readFormer(sql`SELECT ${sql.literal(columnsOf("f"))}, replaced_at
     FROM files_former f WHERE file_id = ${id} AND ${yield* restorable(sql)}

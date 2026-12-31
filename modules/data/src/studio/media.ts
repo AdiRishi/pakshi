@@ -232,9 +232,9 @@ export const addMedia = Effect.fn("media.add")(function* ({ ids }: StaffInput<"m
   return null;
 });
 const putIn = Effect.fnUntraced(function* (ids: readonly string[]) {
-  const { usersOf, keep } = yield* Files;
+  const { usersOf, keep, hiddenFromStaff } = yield* Files;
   // A file that somebody sent with a form stays private.
-  if ((yield* usersOf(ids)).length)
+  if ((yield* usersOf(ids)).length || (yield* hiddenFromStaff(ids)).size)
     return yield* staffRefusal("in_use", forStaff.said("media.notNew"));
   yield* keep(ids.map((id) => ({ id, alt: {} })));
 });

@@ -40,14 +40,18 @@ const stopped = forStaff.said("stoppedOnTheWay");
  */
 const findRecording = Effect.fnUntraced(function* (id: string) {
   const files = yield* Files;
-  const { actor, staff } = yield* Call;
-  const places = (yield* files.usersOf([id])).map(({ owner }) =>
-    permissionOn(owner.collection, "read"),
+  const { actor, staff, release } = yield* Call;
+  const file = yield* files.recording(id);
+  if (!file) return yield* gone();
+  const visible = file.owners.find(
+    ({ collection }) =>
+      actor === "business" ||
+      release.definition.collections[collection]?.staffScope ||
+      mayDo(staff, permissionOn(collection, "read")),
   );
-  const needs = places.find((one) => actor === "business" || mayDo(staff, one));
-  const isTheirs = needs !== undefined || !places.length;
-  const file = isTheirs && (yield* files.describe([id], { private: true })).get(id);
-  return file ? { name: file.name, needs: needs ?? unseen } : yield* gone();
+  if (file.owners.length && !visible) return yield* gone();
+  const needs = visible ? permissionOn(visible.collection, "read") : unseen;
+  return { name: file.name, needs };
 });
 
 const show = Effect.fnUntraced(function* (recording: string) {
