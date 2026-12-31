@@ -32,12 +32,12 @@ const unresolved = new Refusal({
 });
 
 export const paymentFor = Effect.fnUntraced(function* (order: OrderRow, amount: number) {
-  const { language, currency, number, name, email } = order;
+  const { language, currency, reference, name, email } = order;
   const say = forVisitors.in(yield* readerFor(language));
   return {
     order: order.id,
     once: null,
-    title: number === null ? say("yourOrder") : say("order", { number: String(number) }),
+    title: reference === null ? say("yourOrder") : say("order", { number: reference }),
     amount,
     currency,
     language,

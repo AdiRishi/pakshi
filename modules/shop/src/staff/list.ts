@@ -90,33 +90,39 @@ const ordersTable = (contacts: boolean): MoneyTable => ({
   },
 });
 
+const readSequence = rowsOf(Schema.Struct({ number: Schema.Int }));
+
 /** All of them, for whoever chooses many. */
 export const chooseOrders = Effect.fnUntraced(function* (asked: List) {
   const { sql } = yield* Database;
   const typed = asked.search?.trim() ?? "";
   const { contacts } = yield* orderAccess;
-  const number = orderNumberIn(typed);
-  const terms = contacts ? orderTermsIn(typed) : [];
+  const reference = orderNumberIn(typed);
+  const [named] =
+    reference === null
+      ? []
+      : yield* readSequence(
+          sql`SELECT number FROM shop_order_details WHERE reference = ${reference}`,
+        );
+  // Only bare digits can also match part of a phone number.
+  const exact = !contacts || (reference !== null && !/^\d+$/u.test(typed));
+  const terms = exact ? [] : orderTermsIn(typed);
   const { where } = yield* havingAll(terms, {
     rows: sql`shop_order_terms WHERE 1`,
     owner: sql`order_id`,
     of: sql`shop_orders.id`,
   });
   // Only the order number is searchable without access to buyer details.
-  const isFound = !typed || terms.length ? where : sql`number = ${number}`;
+  const isFound = !typed || terms.length ? where : sql`number = ${named?.number ?? null}`;
   const selected = asked.ids ? isOneOf(sql, "id", asked.ids) : sql`1`;
   if (asked.show === "drafts") yield* canDraft;
   const visible =
     asked.show === "drafts" ? sql`1` : sql`(staff_draft = 0 OR placed_at IS NOT NULL)`;
   const wanted = sql`${visible} AND ${sql.literal(views[asked.show])} AND ${isFound} AND ${selected}`;
-  const [named] =
-    contacts && number !== null
-      ? yield* sql<object>`SELECT 1 FROM shop_orders WHERE number = ${number}`
-      : [];
   return yield* chooseIn(ordersTable(contacts), wanted, asked, {
     usually: isQueue(asked.show) ? "asc" : "desc",
     // Whoever has these digits in their phone number comes after it.
-    ...(named && { first: `number IS ${number}` }),
+    ...(!exact && named && { first: `number IS ${named.number}` }),
   });
 });
 

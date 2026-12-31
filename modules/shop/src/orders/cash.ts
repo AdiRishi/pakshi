@@ -93,7 +93,7 @@ export const takeCash = Effect.fnUntraced(function* (
   const { id } = yield* ask(orderMoney, "cash", {
     order: order.id,
     once: event,
-    title: say("order", { number: String(order.number) }),
+    title: say("order", { number: String(order.reference) }),
     amount: parcel.collect,
     currency: order.currency,
     buyer: {

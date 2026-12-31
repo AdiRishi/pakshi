@@ -14,7 +14,7 @@ const Time = Schema.NullOr(Schema.Int);
 
 const OrderRow = Schema.Struct({
   id: Schema.String,
-  number: Schema.NullOr(Schema.Int),
+  number: Text,
   currency: Schema.String,
   draft: Schema.BooleanFromBit,
   total: Schema.Int,
@@ -45,7 +45,7 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
     Request: Schema.Void,
     Result: OrderRow,
     execute:
-      () => sql`SELECT o.id, o.number, currency, o.revision, (o.staff_draft AND o.placed_at IS NULL) AS draft,
+      () => sql`SELECT o.id, o.reference AS number, currency, o.revision, (o.staff_draft AND o.placed_at IS NULL) AS draft,
         (SELECT coalesce(sum(value),0) FROM shop_order_lines WHERE order_id=o.id) AS total, account_id, name, email, phone, o.address,
         group_concat(coalesce(p.tracking, p.tracking_url), ', ') AS tracking,
         max(p.packed_at) AS ready_at, max(p.sent_at) AS sent_at, cancelled_at,
@@ -58,7 +58,7 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
         (SELECT coalesce(sum(u.amount), 0) FROM shop_refunds r
           JOIN shop_refund_parts p ON p.refund=r.id JOIN shop_funding_uses u ON u.request=p.request
           WHERE r.order_id = o.id) AS given_back
-      FROM shop_orders o LEFT JOIN shop_parcels p ON p.order_id = o.id WHERE o.id = ${id}
+      FROM shop_order_details o LEFT JOIN shop_parcels p ON p.order_id = o.id WHERE o.id = ${id}
       GROUP BY o.id`,
   });
   const [row] = yield* read();

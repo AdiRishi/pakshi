@@ -226,7 +226,7 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
         address: order.address,
       },
     ) => ({
-      number: String(order.number),
+      number: String(order.reference),
       name: destination.name ?? "",
       address: presentAddress(destination.address, destination.name, locale),
       delivery: costOf(all).delivery.title,

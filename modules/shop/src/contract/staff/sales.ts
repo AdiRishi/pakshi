@@ -42,7 +42,7 @@ export const salesReports = contract("shop", {
         recent: Schema.Array(
           Schema.Struct({
             id: Schema.String,
-            number: Schema.Int,
+            number: Schema.String,
             customer: Schema.NullOr(Schema.String),
             name: Schema.NullOr(Schema.String),
             credits: Schema.Array(Schema.String),

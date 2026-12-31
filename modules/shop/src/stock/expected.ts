@@ -146,8 +146,8 @@ export const expectedStock = Effect.fn("stock.expected")(function* ({
   const buyers =
     ids.length && mayDo(staff, "orders.read")
       ? yield* readBuyers(
-          sql`SELECT id, coalesce(name, '') AS name, cast(number AS TEXT) AS number
-            FROM shop_orders WHERE ${isOneOf(sql, "id", ids)} ORDER BY shop_orders.number`,
+          sql`SELECT id, coalesce(name, '') AS name, reference AS number
+            FROM shop_order_details WHERE ${isOneOf(sql, "id", ids)} ORDER BY shop_order_details.number`,
         )
       : [];
   const now = yield* today;

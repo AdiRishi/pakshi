@@ -168,7 +168,7 @@ interface Parcel {
 /** Anyone with the order's link sees these fields. */
 interface SharedOrderDetails {
   readonly id: string;
-  /** Short, for people: "1042". */
+  /** The buyer sees a number such as "1042". After a restore it includes a series prefix. Use `id` for integrations. */
   readonly number: string;
   /**
    * The page of the order, for its buyer. Whoever has this address sees the order, so send it to nobody

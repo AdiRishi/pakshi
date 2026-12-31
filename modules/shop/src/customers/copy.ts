@@ -13,7 +13,7 @@ const readOrders = rowsOf(Schema.Struct({ ...OrderRow.fields, billing: BillingTe
 export const copyOrders = Effect.fnUntraced(function* (who: Subject) {
   const { sql } = yield* Database;
   const orders = yield* readOrders(sql`SELECT o.*, s.billing
-    FROM shop_orders o LEFT JOIN shop_order_sales s ON s.order_id = o.id
+    FROM shop_order_details o LEFT JOIN shop_order_sales s ON s.order_id = o.id
     WHERE person_id = ${who.account} OR (${begunBy(sql, who)}) ORDER BY updated_at`);
   const ids = orders.map(({ id }) => id);
   const lines = yield* linesOf(ids);
@@ -30,7 +30,7 @@ export const copyOrders = Effect.fnUntraced(function* (who: Subject) {
         returns,
         orders: orders.map((order) => ({
           id: order.id,
-          number: order.number,
+          number: order.reference,
           placedAt: order.placed_at,
           paidAt: order.paid_at,
           cancelledAt: order.cancelled_at,

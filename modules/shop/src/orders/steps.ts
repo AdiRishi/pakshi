@@ -41,17 +41,17 @@ export interface Described {
   readonly parcels: readonly ParcelRow[];
 }
 
-/** Buyers can have numbers that an older database, put back from a backup, doesn't know of. */
-const jumpAfterRestore = 10_000;
-
-const readNumber = rowsOf(Schema.Struct({ number: Schema.Int }));
+const readNumber = rowsOf(Schema.Struct({ number: Schema.Int, reference: Schema.String }));
 const nextNumber = Effect.gen(function* () {
   const { sql } = yield* Database;
+  // Two restores can share the same count and backup ID. Start a fresh series on first use.
   const restores = sql`(SELECT count(*) FROM pakshi_restores WHERE restored_at > 0)`;
   const [last] = yield* readNumber(sql`UPDATE shop_last_number SET restores = ${restores},
-      number = number + CASE WHEN restores = ${restores} THEN 1 ELSE ${jumpAfterRestore} END
-    RETURNING number`);
-  return last?.number ?? (yield* Effect.die(new Error("The shop has no last number.")));
+      series = CASE WHEN restores = ${restores} THEN series
+        ELSE 'R' || hex(randomblob(5)) || '-' || hex(randomblob(5)) || '-' END,
+      number = number + 1
+    RETURNING number, series || number AS reference`);
+  return last ?? (yield* Effect.die(new Error("The shop has no last number.")));
 });
 
 /**
@@ -96,7 +96,7 @@ export const personOf = Effect.fnUntraced(function* ({
 export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Described) {
   const { sql } = yield* Database;
   const { id, email, name, phone, language } = order;
-  const number = yield* nextNumber;
+  const { number, reference } = yield* nextNumber;
   const person = yield* personOf(order);
   const account =
     (yield* Call).release.definition.accounts?.join === "app" && email
@@ -111,18 +111,26 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
         promotion_id, code, promotion_discount, delivery_id, issuer_id, tax_terms, billing, lines)
       SELECT id, quote_id, quoted_at, market, currency, promotion_id, code, promotion_discount,
         delivery_id, issuer_id, tax_terms, draft_billing, ${writeSaleLines(lines)} FROM shop_orders WHERE id = ${id}`,
-    sql`UPDATE shop_orders SET status = 'placed', draft_billing = NULL, number = ${number}, placed_at = ${now},
+    sql`UPDATE shop_orders SET status = 'placed', draft_billing = NULL, number = ${number},
+      issued_number = ${reference}, placed_at = ${now},
       person_id = ${person}, account_id = coalesce(account_id, ${account}), updated_at = ${now} WHERE id = ${id}`,
-    ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),
+    ...writeOrderTerms(sql, {
+      id,
+      reference,
+      email: email ?? "",
+      name: name ?? "",
+      phone,
+      language,
+    }),
     // The order commits its items without moving anything off the shelves.
     sql`UPDATE shop_order_lines SET to_send = quantity WHERE order_id = ${id} AND kind = 'item'`,
   ]);
   const say = forVisitors.in(yield* readerFor(language));
-  yield* ask(orderMoney, "name", { order: id, title: say("order", { number: String(number) }) });
+  yield* ask(orderMoney, "name", { order: id, title: say("order", { number: reference }) });
   const placed = {
     ...order,
     status: "placed",
-    number,
+    reference,
     placed_at: now,
     ...(order.pay_by === "cash" && { released_at: now }),
   } as const;

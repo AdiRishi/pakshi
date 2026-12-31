@@ -152,7 +152,7 @@ export const findSilent = Effect.fnUntraced(function* (before: number) {
   return yield* Effect.forEach(rows, ({ courier, order_id: order, at }) =>
     Effect.gen(function* () {
       const { title } = yield* aboutCourier(courier);
-      return { title, number: String((yield* orderById(order))?.number ?? ""), at };
+      return { title, number: (yield* orderById(order))?.reference ?? "", at };
     }),
   );
 });
@@ -166,7 +166,7 @@ export const bookingThing: ReadThing<Database> = Effect.fnUntraced(function* (in
   return {
     kind: "order",
     id: order.id,
-    name: `#${order.number ?? ""}`,
+    name: `#${order.reference ?? ""}`,
     needs: "orders.read",
     accountId: order.account_id,
     fields: {

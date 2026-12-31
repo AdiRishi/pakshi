@@ -55,7 +55,7 @@ export const OrderRow = Schema.Struct({
   secret: Schema.String,
   link: Schema.String,
   /** `null` in a draft. */
-  number: Schema.NullOr(Schema.Int),
+  reference: Text,
   status: Schema.Literals(["draft", "placed", "cancelled"]),
   account_id: Text,
   /** Whose it is for staff. `null` in a draft, and once this person is erased. */
@@ -229,7 +229,7 @@ export function siteStatusOf(status: ListedOrder["status"], paid: boolean): Orde
 
 export const findOrders = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
-  const rows = yield* sql<object>`SELECT * FROM shop_orders WHERE ${where}`;
+  const rows = yield* sql<object>`SELECT * FROM shop_order_details AS shop_orders WHERE ${where}`;
   return yield* Effect.orDie(decodeOrders(rows));
 });
 

@@ -65,7 +65,7 @@ interface PickUpNews extends OrderNews {
 
 const newsOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
   return {
-    number: String(order.number),
+    number: String(order.reference),
     name: order.name ?? "",
     url: (yield* orderUrl(order)).href,
     things: namedItems(stillTheirs(order, lines)),
@@ -412,7 +412,7 @@ export const expectedNews = Effect.fnUntraced(function* (order: OrderRow, varian
   });
   if (!lines.some((line) => line.waiting > 0)) return;
   return {
-    number: String(order.number),
+    number: String(order.reference),
     name: order.name ?? "",
     url: (yield* orderUrl(order)).href,
     lines,

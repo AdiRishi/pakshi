@@ -68,7 +68,7 @@ const signInFor = Effect.fnUntraced(function* (order: string) {
 const readExchanges = rowsOf(
   Schema.Struct({
     original: Schema.BooleanFromBit,
-    number: Schema.Int,
+    number: Schema.String,
     difference: Schema.Int,
     link: Schema.String,
     language: Schema.String,
@@ -79,8 +79,8 @@ const exchangesOf = Effect.fnUntraced(function* (order: OrderRow) {
   const { sql } = yield* Database;
   const { id } = order;
   const rows = yield* readExchanges(sql`SELECT o.id = c.order_id AS original,
-    o.number, c.difference, o.link, o.language
-    FROM shop_claims c JOIN shop_orders o ON o.id = CASE
+    o.reference AS number, c.difference, o.link, o.language
+    FROM shop_claims c JOIN shop_order_details o ON o.id = CASE
       WHEN c.order_id = ${id} THEN c.replacement ELSE c.order_id END
     WHERE (c.order_id = ${id} OR c.replacement = ${id})
       AND o.placed_at IS NOT NULL AND o.person_id = ${order.person_id}
@@ -93,7 +93,7 @@ const exchangesOf = Effect.fnUntraced(function* (order: OrderRow) {
     Effect.gen(function* () {
       return {
         kind: row.original ? "original" : "replacement",
-        number: String(row.number),
+        number: row.number,
         difference: wireMoney(row.difference, order.currency),
         url: owner ? (yield* orderUrl(row)).href : null,
       } satisfies OpenedOrder["exchanges"][number];
