@@ -1,7 +1,12 @@
 import { type FieldDefinition, type Fields, permissionOn } from "@repo/definition";
-import { changesHiddenLinks, projectedReference, type Scalar, type Stored } from "@repo/fields";
+import {
+  directoriesOf,
+  changesHiddenLinks,
+  projectedReference,
+  type Scalar,
+  type Stored,
+} from "@repo/fields";
 import { Call, Database, mayDo, rowsOf, staffRefusal } from "@repo/module/runtime";
-import { directoriesOf } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

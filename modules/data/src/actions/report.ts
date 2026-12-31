@@ -1,7 +1,6 @@
 import { handlerName, ownerOf } from "@repo/definition/wire";
-import { encode, refuseProblems } from "@repo/fields";
+import { directoriesOf, encode, refuseProblems } from "@repo/fields";
 import { Call, checkRights, Site, staffRefusal, toCsv, checkDownload } from "@repo/module/runtime";
-import { directoriesOf } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

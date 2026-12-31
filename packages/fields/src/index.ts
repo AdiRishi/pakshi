@@ -57,6 +57,14 @@ export { withoutUnfinished } from "./checking/unfinished.ts";
 export { Stored, storedInside, type StoredValue, type Values } from "./stored/values.ts";
 export { clockTimeOf, momentOf } from "./text/clock-time.ts";
 export { fromText } from "./text/from-text.ts";
+export {
+  ScopeBinding,
+  ScopeChange,
+  scopeBindings,
+  scopeChanges,
+  directoriesOf,
+  storageKind,
+} from "./stored/scopes.ts";
 export { keyOf, nameFromSql, nameInSql } from "./stored/keys.ts";
 export { forPeople, saidAt, saidTo } from "./checking/for-people.ts";
 export { type Problem, inside, itemLabel, problemAt, refuseProblems } from "./checking/problems.ts";

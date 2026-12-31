@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { directoriesOf } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, releaseIdentity, rowsOf, staffRefusal, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -9,19 +9,6 @@ import { StoredAssignment, team } from "../contract/team.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { accessChanged, readRoles } from "./roles.ts";
 import { signedInStaff } from "./team.ts";
-
-export function directoriesOf(site: SiteDefinition) {
-  const directories = new Map<string, string[]>();
-  for (const [name, { staffScope, fields }] of Object.entries(site.collections)) {
-    if (staffScope === undefined) continue;
-    const field = fields[staffScope];
-    if (field?.kind !== "reference") continue;
-    const collections = directories.get(field.to) ?? [];
-    collections.push(name);
-    directories.set(field.to, collections);
-  }
-  return directories;
-}
 
 const readRevision = rowsOf(Schema.Struct({ revision: Schema.String }));
 const readAssignments = rowsOf(StoredAssignment);

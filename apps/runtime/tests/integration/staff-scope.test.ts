@@ -69,7 +69,10 @@ it("reports records that need a destination before the release can be prepared",
   const deployer = await openDeployer();
   const preview = await deployer.post("/deploy/left-behind", JSON.stringify(scoped));
   expect(await preview.json()).toMatchObject({
-    remarks: [expect.stringMatching(/requests.branchId.*branches.*2 records.*1 .*live/u)],
+    remarks: expect.arrayContaining([
+      expect.stringMatching(/requests.branchId.*branches.*2 records.*1 .*live/u),
+      expect.stringMatching(/1 staff member.*must review/u),
+    ]),
   });
   const prepare = await deployer.post("/deploy/prepare", JSON.stringify(scoped));
   expect(prepare.status).toBe(422);

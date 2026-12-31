@@ -17,6 +17,7 @@
     "@repo/better-auth": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",
+    "@repo/fields": "workspace:*",
     "@repo/module": "workspace:*",
     "better-auth": "catalog:",
     "effect": "catalog:",

@@ -14,6 +14,7 @@ import { requireApp } from "./team/app-required.ts";
 import { listAssignments, saveAssignments } from "./team/assignments.ts";
 import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
 import { findColleagues } from "./team/finds.ts";
+import { staffScopeRemarks } from "./team/impact.ts";
 import { cancelInvitation, invite } from "./team/invitations.ts";
 import { findRoleProblems, forgetPermissions } from "./team/lost.ts";
 import { changeRole, list, remove } from "./team/team.ts";
@@ -42,6 +43,7 @@ export const staffModule = defineModule(team, {
     ],
   },
   goesLive: forgetPermissions,
+  remarks: staffScopeRemarks,
   finds: findColleagues,
   attention: findRoleProblems,
   emails: [colleagueEmail, passwordEmail, guessedEmail, ownerEmail],

@@ -1,6 +1,6 @@
 import { CurrentAccount } from "@repo/accounts";
 import { type Permission, permissionOn } from "@repo/definition";
-import type { Scalar } from "@repo/fields";
+import { directoriesOf, type Scalar } from "@repo/fields";
 import {
   assignedRoles,
   Call,
@@ -9,7 +9,6 @@ import {
   seesAmounts,
   type StaffAccess,
 } from "@repo/module/runtime";
-import { directoriesOf } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";

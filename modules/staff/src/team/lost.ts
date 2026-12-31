@@ -1,10 +1,37 @@
 import { permissionsIn, type SiteDefinition } from "@repo/definition";
+import { directoriesOf } from "@repo/fields";
 import { Call, Database, isOneOf, type FindAttention, type Noticed } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import type { SqlClient } from "effect/sql/SqlClient";
 
 import { forStaff } from "../texts/staff/index.ts";
-import { directoriesOf } from "./assignments.ts";
-import { accessChanged, countPeople, describePermission, readRoles } from "./roles.ts";
+import {
+  accessChanged,
+  countPeople,
+  describePermission,
+  readRoles,
+  rolesFor,
+  storedRoles,
+} from "./roles.ts";
+
+export function retainedAssignments(
+  sql: SqlClient,
+  before: SiteDefinition | undefined,
+  site: SiteDefinition,
+  nextRoles: ReturnType<typeof rolesFor>,
+) {
+  const previous = before && directoriesOf(before);
+  const kept = [...directoriesOf(site).keys()].filter((name) => previous?.has(name));
+  const directories = isOneOf(sql, "directory", kept);
+  const roles = isOneOf(sql, "role", [...nextRoles.keys()]);
+  // A site role can hide a more powerful starter role with the same ID.
+  const removed = Object.keys(before?.roles ?? {}).filter(
+    (id) => !Object.hasOwn(site.roles ?? {}, id),
+  );
+  const removedRole = isOneOf(sql, "role", removed);
+  return sql`${directories} AND ${roles}
+    AND (NOT ${removedRole} OR role IN (SELECT id FROM staff_roles))`;
+}
 
 /**
  * Takes out of the stored roles what this release doesn't have. If a later one has a collection of the
@@ -16,19 +43,11 @@ export const forgetPermissions = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const known = isOneOf(sql, "value", [...permissionsIn(site).keys()]);
-  const previous = before && directoriesOf(before);
-  const kept = [...directoriesOf(site).keys()].filter((name) => previous?.has(name));
-  const directories = isOneOf(sql, "directory", kept);
-  const roles = isOneOf(sql, "role", [...(yield* Effect.orDie(readRoles)).keys()]);
-  // A site role can hide a more powerful starter role with the same ID.
-  const removed = Object.keys(before?.roles ?? {}).filter(
-    (id) => !Object.hasOwn(site.roles ?? {}, id),
-  );
-  const removedRole = isOneOf(sql, "role", removed);
+  const nextRoles = rolesFor(site, yield* Effect.orDie(storedRoles));
+  const keep = retainedAssignments(sql, before, site, nextRoles);
   return [
     accessChanged(sql),
-    sql<object>`DELETE FROM staff_assignments WHERE NOT ${directories} OR NOT ${roles}
-      OR (${removedRole} AND role NOT IN (SELECT id FROM staff_roles))`,
+    sql<object>`DELETE FROM staff_assignments WHERE NOT (${keep})`,
     sql<object>`UPDATE staff_roles SET
       can = (SELECT json_group_array(value) FROM json_each(can) WHERE ${known}),
       lost = (SELECT json_group_array(value) FROM (

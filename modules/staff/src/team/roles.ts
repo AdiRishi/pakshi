@@ -81,19 +81,23 @@ const readStored = rowsOf(
   }),
 );
 
-/** Every role by its ID, the owner's first. What an owner saved wins over what the site brings. */
-export const readRoles = Effect.gen(function* () {
+export const storedRoles = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const { definition } = (yield* Call).release;
-  const stored = yield* readStored(
-    sql`SELECT id, label, can, lost FROM staff_roles ORDER BY label`,
-  );
+  return yield* readStored(sql`SELECT id, label, can, lost FROM staff_roles ORDER BY label`);
+});
+
+/** Every role by its ID, the owner's first. What an owner saved wins over what the site brings. */
+export function rolesFor(definition: SiteDefinition, stored: Effect.Success<typeof storedRoles>) {
   const roles = new Map(readyRoles(definition).map((role) => [role.id, role]));
   for (const { id, label, can, lost } of stored)
     if (can) roles.set(id, { id, label, help: null, can, lost: lost ?? [] });
     else roles.delete(id);
   const all: Role = { ...owner, can: [...permissionsIn(definition).keys(), "staff.edit"] };
   return new Map([[ownerRole, all], ...roles]);
+}
+
+export const readRoles = Effect.gen(function* () {
+  return rolesFor((yield* Call).release.definition, yield* storedRoles);
 });
 
 const readCounts = rowsOf(
@@ -122,14 +126,21 @@ export const nameRole = (
   label: write(roles.get(id)?.label ?? forStaff.said("role.unavailable", { id }), reader),
 });
 
+export function rolePermissions(
+  site: SiteDefinition,
+  roles: ReadonlyMap<string, Role>,
+  id: string,
+) {
+  const can = roles.get(id)?.can ?? [];
+  return id === ownerRole ? can : withWhatComes(site, can);
+}
+
 /** What somebody with this role may do on the site as it is now. */
 export const permissionsOfRole = Effect.fnUntraced(function* (
   roles: ReadonlyMap<string, Role>,
   id: string,
 ) {
-  const can = roles.get(id)?.can ?? [];
-  if (id === ownerRole) return can;
-  return withWhatComes((yield* Call).release.definition, can);
+  return rolePermissions((yield* Call).release.definition, roles, id);
 });
 
 /** Those of Pakshi. */

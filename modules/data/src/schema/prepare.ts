@@ -11,6 +11,7 @@ import {
   forDeveloper,
   keyOf,
   problemsIn,
+  scopeChanges,
   shapeProblems,
   textIndex,
 } from "@repo/fields";
@@ -29,6 +30,7 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { readWhere } from "../conditions/tests.ts";
+import { visible } from "../reading/rows.ts";
 import { openCollections, readPlaces, type SiteCollections } from "./collections.ts";
 import { indexesOf } from "./indexes.ts";
 import {
@@ -38,6 +40,7 @@ import {
   maxColumns,
   storedValue,
   tableColumns,
+  tableOf,
   tablesOf,
   type Collection,
   type StoredField,
@@ -69,53 +72,75 @@ const layout = Effect.gen(function* () {
   return { known, tables, live: yield* releaseIdentity("live") };
 });
 
-const readAffected = rowsOf(Schema.Struct({ total: Schema.Int, missing: Schema.Int }));
+const readAffected = rowsOf(
+  Schema.Struct({ total: Schema.Int, missing: Schema.Int, moved: Schema.Int }),
+);
 
-/** A preview counts affected records without adding storage or changing the release checks. */
-export const scopeRemarks = Effect.fn("data.scopeRemarks")(
-  function* (live: SiteDefinition, next: SiteDefinition) {
-    const names = new Set(
-      [live, next].flatMap(({ collections }) =>
-        Object.keys(collections).filter((name) => collections[name]?.staffScope !== undefined),
-      ),
-    );
-    if (!names.size) return [];
+/** Count only changed bindings. The reference may already exist in a column or in more. */
+export const scopeCounts = Effect.fn("data.scopeCounts")(
+  function* (live: SiteDefinition | undefined, next: SiteDefinition) {
+    const changes = scopeChanges(live, next);
+    if (!changes.length) return [];
     const { sql } = yield* Database;
     const { known, tables } = yield* layout;
     const open = (site: SiteDefinition) =>
       openCollections(site, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
-    const before = open(live);
+    const before = live && open(live);
     const after = open(next);
-    const remarks: string[] = [];
-    for (const name of names) {
-      const old = before.get(name);
-      const current = after.get(name);
-      const scope = current?.staffScope;
-      if (old?.staffScope?.key === scope?.key) continue;
-      const table = scope ? current?.table : old?.table;
+    const result = [];
+    for (const change of changes) {
+      const name = change.kind === "removed" ? change.before.collection : change.after.collection;
+      const old = before?.get(name)?.staffScope;
+      const scope = after.get(name)?.staffScope;
+      const table = tableOf(name, { made: "records" });
       const target = scope && after.get(scope.directory);
-      const missing =
+      const destination =
         scope && target && tables.has(target.table)
-          ? sql`NOT EXISTS (SELECT 1 FROM ${sql(target.table)} d WHERE d.id = ${sql.literal(storedValue(scope, "e"))}
-            AND d.deleted_at IS NULL AND d.held_until IS NULL)`
-          : sql`1`;
-      const [counts] =
-        table && tables.has(table)
-          ? yield* readAffected(sql`SELECT count(*) AS total, count(*) FILTER (WHERE ${missing}) AS missing
-            FROM ${sql(table)} e WHERE e.deleted_at IS NULL`)
-          : [];
-      const total = counts?.total ?? 0;
-      const affected = total === 1 ? "1 record" : `${total} records`;
-      remarks.push(
-        scope
-          ? `${name}.${scope.name} would determine staff access through ${scope.directory} for ${affected}. ${counts?.missing ?? 0} ${counts?.missing === 1 ? "lacks" : "lack"} a live destination.`
-          : `Removing staffScope from ${name} would change staff access to ${affected}.`,
-      );
+          ? sql`LEFT JOIN ${sql(target.table)} d ON d.id = ${sql.literal(storedValue(scope, "e"))}
+            AND ${sql.literal(visible(target, "d"))}`
+          : undefined;
+      const missing = destination ? "d.id IS NULL" : scope ? "1" : "0";
+      let moved = "0";
+      if (old && scope && destination)
+        moved =
+          old.directory === scope.directory
+            ? `d.id <> ${storedValue(old, "e")}`
+            : "d.id IS NOT NULL";
+      const [counts] = tables.has(table)
+        ? yield* readAffected(sql`SELECT count(*) AS total,
+            count(*) FILTER (WHERE ${sql.literal(missing)}) AS missing,
+            count(*) FILTER (WHERE ${sql.literal(moved)}) AS moved
+            FROM ${sql(table)} e ${destination ?? sql``} WHERE e.deleted_at IS NULL`)
+        : [];
+      result.push({ change, ...(counts ?? { total: 0, missing: 0, moved: 0 }) });
     }
-    return remarks;
+    return result;
   },
   Effect.catchTag("SqlError", Effect.die),
 );
+
+export const scopeRemarks = Effect.fnUntraced(function* (
+  live: SiteDefinition,
+  next: SiteDefinition,
+) {
+  const counts = yield* scopeCounts(live, next);
+  return counts.map(({ change, total, missing, moved }) => {
+    const affected = total === 1 ? "1 record" : `${total} records`;
+    if (change.kind === "removed") {
+      const name = change.before.collection;
+      return change.retired
+        ? `Retiring ${name} would end its staff restriction on ${affected}.`
+        : `Removing staffScope from ${name} would return ${affected} to site-wide roles.`;
+    }
+    const { collection, directory } = change.after;
+    const field = next.collections[collection]?.staffScope;
+    const replacement =
+      change.kind === "changed"
+        ? ` This replaces ${live.collections[collection]?.staffScope} through ${change.before.directory}. ${moved} would change destination.`
+        : "";
+    return `${collection}.${field} would determine staff access through ${directory} for ${affected}.${replacement} ${missing} ${missing === 1 ? "lacks" : "lack"} a live destination.`;
+  });
+});
 
 const planFor = Effect.fnUntraced(function* (next: SiteDefinition) {
   const base = yield* layout;

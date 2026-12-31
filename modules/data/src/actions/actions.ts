@@ -1,6 +1,5 @@
-import { type Handlers, permissionOn } from "@repo/definition";
-import { permissionsOf } from "@repo/module/contract";
-import { assignedRoles, mayWork, type StaffAccess } from "@repo/module/runtime";
+import type { Handlers } from "@repo/definition";
+import { assignedRoles, mayWork, recordActionNeeds, type StaffAccess } from "@repo/module/runtime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -15,11 +14,6 @@ type Action = Handlers["actions"][number];
 export const actionsOn = ({ name }: Collection, { actions }: Handlers): readonly Action[] =>
   actions.filter(({ collection }) => collection === name);
 
-const required = ({ collection, needs }: Action) => [
-  permissionOn(collection, "read"),
-  ...permissionsOf(needs),
-];
-
 export const allowedActions = (
   collection: Collection,
   handlers: Handlers,
@@ -27,12 +21,12 @@ export const allowedActions = (
 ) =>
   actionsOn(collection, handlers).filter((action) =>
     collection.staffScope
-      ? mayWork(staff, required(action), collection.staffScope.directory)
+      ? mayWork(staff, recordActionNeeds(action), collection.staffScope.directory)
       : mayWork(staff, action.needs),
   );
 
 export function actionAccess(collection: Collection, action: Action, staff: StaffAccess | null) {
-  return staffSelection(collection, "e", staff, required(action));
+  return staffSelection(collection, "e", staff, recordActionNeeds(action));
 }
 
 export function actionFits(collection: Collection, action: Action, staff: StaffAccess) {
@@ -52,7 +46,10 @@ export function recordActions(
   const scope = collection.staffScope;
   if (!scope || !staff || !actions.length) return { text: fitting, values: [] };
   const grants = actions.flatMap((action) =>
-    assignedRoles(staff, scope.directory, required(action)).map(({ role }) => [action.name, role]),
+    assignedRoles(staff, scope.directory, recordActionNeeds(action)).map(({ role }) => [
+      action.name,
+      role,
+    ]),
   );
   return {
     text: `(SELECT json_group_array(f.value) FROM json_each(${fitting}) f

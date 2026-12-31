@@ -1,4 +1,5 @@
 import { permissionOn, type PressedBy } from "@repo/definition";
+import { directoriesOf } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
 import {
   asksForCode,
@@ -10,7 +11,7 @@ import {
   staffRefusal,
   type StaffAccess,
 } from "@repo/module/runtime";
-import { actionInitiator, directoriesOf } from "@repo/staff/runtime";
+import { actionInitiator } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 
 import { visible } from "../reading/rows.ts";
