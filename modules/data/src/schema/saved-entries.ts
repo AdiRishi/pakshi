@@ -73,7 +73,7 @@ export function checksFor(
       ...sharedValues(collection, changed),
     ];
   });
-  return { shapes, unique, obstacles };
+  return { shapes, unique, obstacles, previous };
 }
 
 export const refuseBrokenPromises = Effect.fnUntraced(function* ({

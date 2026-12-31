@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent } from "../schema/layout.ts";
+import { hasLiveTargets } from "../schema/pointable.ts";
 import type { Reference } from "../titles/references.ts";
 import { linkedSelection } from "./scope.ts";
 
@@ -72,10 +73,6 @@ export const liveTargets = Effect.fnUntraced(function* ({
   readonly directory: string;
   readonly ids: readonly string[];
 }) {
-  const { sql } = yield* Database;
   const { table } = yield* findCollection(directory);
-  const [missing] = yield* sql`SELECT 1 FROM json_each(${JSON.stringify(ids)}) asked
-    WHERE NOT EXISTS (SELECT 1 FROM ${sql(table)} WHERE id = asked.value
-      AND deleted_at IS NULL AND held_until IS NULL) LIMIT 1`;
-  return !missing;
+  return yield* hasLiveTargets(table, ids);
 });
