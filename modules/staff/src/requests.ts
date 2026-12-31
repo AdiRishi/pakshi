@@ -1,7 +1,7 @@
 import { type Needs, permissionsIn } from "@repo/definition";
 import { write } from "@repo/definition/texts";
 import { type Json, withoutAmounts } from "@repo/definition/wire";
-import { neededFor, permissionsOf } from "@repo/module/contract";
+import { collectionIn, neededFor, permissionsOf } from "@repo/module/contract";
 import {
   activityAt,
   answering,
@@ -163,12 +163,18 @@ const atTheDoor = [...ownOperations, ...viewOperations];
 type OwnServices =
   (typeof atTheDoor)[number] extends RunnableOperation<infer Services> ? Services : never;
 
-/** A collection that the site doesn't have any more is no question of roles. */
-const checkCollection = Effect.fnUntraced(function* (needs: Needs) {
+/** Only operations that select authorized rows may open a scoped collection. */
+const checkCollection = Effect.fnUntraced(function* (operation: string, input: Json, needs: Needs) {
   const { definition } = (yield* Call).release;
   const known = permissionsIn(definition);
-  if (permissionsOf(needs).every((one) => known.has(one))) return;
-  return yield* staffRefusal("not_found", forStaff.said("partGone"));
+  if (!permissionsOf(needs).every((one) => known.has(one)))
+    return yield* staffRefusal("not_found", forStaff.said("partGone"));
+  const collection = definition.collections[collectionIn(input)];
+  if (collection?.staffScope === undefined) return;
+  const field = collection.fields[collection.staffScope];
+  if (field?.kind === "reference" && (operation === "records.list" || operation === "records.open"))
+    return field.to;
+  return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
 });
 
 /** Runs what staff ask of these modules for the member who is signed in, if they may do that. */
@@ -232,8 +238,10 @@ export const answerStaff = <Services, Version>(
     const needed = needs.get(operation);
     if (!needed)
       return yield* new Refusal({ code: "invalid", message: `Staff can't ask ${operation}.` });
-    if (Predicate.isObject(needed.can)) yield* checkCollection(neededFor(needed, input));
-    if (staff) yield* checkNeeds(staff, { operation, needs: needed, input });
+    const directory = Predicate.isObject(needed.can)
+      ? yield* checkCollection(operation, input, neededFor(needed, input))
+      : undefined;
+    if (staff) yield* checkNeeds(staff, { operation, needs: needed, input }, directory);
   });
 
   /** What a list finds for a question, if they may ask it. */

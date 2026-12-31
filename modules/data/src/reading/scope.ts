@@ -1,11 +1,13 @@
 import { CurrentAccount } from "@repo/accounts";
+import { permissionOn } from "@repo/definition";
 import type { Scalar } from "@repo/fields";
-import { Call, Refusal } from "@repo/module/runtime";
+import { assignedRoles, Call, Refusal, seesAmounts, type Staff } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
-import { isContent, type Collection } from "../schema/layout.ts";
-import { literal } from "../schema/text.ts";
+import { forStaffOf } from "../schema/collections.ts";
+import { isContent, storedValue, tableOf, type Collection } from "../schema/layout.ts";
+import { identifier, literal } from "../schema/text.ts";
 import { visible } from "./rows.ts";
 
 /** A part of a WHERE. `values` belong to the question marks in `text`. */
@@ -18,7 +20,34 @@ export interface Condition {
 export const sourceFor = (collection: Collection, condition: Condition) =>
   condition.byRow && collection.byRow ? collection.byRow : collection.source;
 
-/** Whether somebody asks for themselves. The business and staff reach the records of everybody. */
+const all: Condition = { text: "1", values: [] };
+const none: Condition = { text: "0", values: [] };
+
+/** Every statement checks the current assignments, role revision and live directory records. */
+export function staffSelection(
+  { name, staffScope }: Collection,
+  alias: string,
+  staff: Staff | null,
+  verb: "read" | "edit" = "read",
+): Condition {
+  if (!staffScope) return all;
+  const { directory } = staffScope;
+  const roles = assignedRoles(staff, directory, permissionOn(name, verb));
+  const [first] = roles;
+  if (!staff || !first) return none;
+  const targets = identifier(tableOf(directory, { made: "records" }));
+  const join = first.all ? "a.target IS NULL" : "d.id = a.target";
+  return {
+    text: `${storedValue(staffScope, alias)} IN (
+      SELECT d.id FROM staff_assignments a JOIN ${targets} d ON ${join}
+      WHERE a.staff_id = ? AND a.directory = ? AND a.role IN (SELECT value FROM json_each(?))
+        AND (SELECT access_revision FROM staff_setup) = ?
+        AND d.deleted_at IS NULL AND d.held_until IS NULL)`,
+    values: [staff.id, directory, JSON.stringify(roles.map((one) => one.role)), first.revision],
+  };
+}
+
+/** Whether somebody asks for themselves. */
 export const asksForThemselves = Effect.map(Call, ({ actor }) => actor === "visitor");
 
 /** Whether a visitor also reads entries that aren't theirs to open. */
@@ -65,14 +94,21 @@ export const readersOf = (collection: Collection, table: string): readonly strin
  * approved. Of the rest, a visitor gets their own and those that name them in `readers`, and none as
  * long as they aren't signed in.
  */
-export const readableTo = Effect.fnUntraced(function* (collection: Collection, table: string) {
+export const readableTo = Effect.fnUntraced(function* (
+  collection: Collection,
+  table: string,
+  byLink = false,
+) {
   const { definition } = collection;
-  const all: Condition = { text: "1", values: [] };
-  if (isContent(definition) || collection.latest || !(yield* asksForThemselves)) return all;
+  const { staff, pressedBy, actor } = yield* Call;
+  if (collection.staffScope && (staff || pressedBy || actor === "staff"))
+    return staffSelection(collection, table, staff);
+  // A private link bypasses visitor ownership, never a staff assignment.
+  if (byLink || isContent(definition) || collection.latest || actor !== "visitor") return all;
   const people = readersOf(collection, table);
   if (!people.length) return yield* notTheirs(collection, "reaches");
   const account = yield* (yield* CurrentAccount).id;
-  if (account === null) return { ...all, text: "0" };
+  if (account === null) return none;
   return {
     text: `(${people.map((value) => `${value} = ?`).join(" OR ")})`,
     values: people.map(() => account),
@@ -146,6 +182,10 @@ export const seenIn = Effect.fnUntraced(function* (
   isLatest = false,
 ) {
   const version = yield* versionOf(collection, isLatest);
+  if (version.staffScope) {
+    const call = yield* Call;
+    if (call.staff) return forStaffOf(version, seesAmounts(call));
+  }
   if (!isContent(collection.definition)) return version;
   const { source: everyLanguage } = collection;
   const languages = yield* languagesFor(asked);
@@ -169,9 +209,9 @@ export const seenIn = Effect.fnUntraced(function* (
 });
 
 /** Which rows somebody may see at all. Every read of the site starts with this. */
-export const scopeOf = Effect.fnUntraced(function* (collection: Collection) {
+export const scopeOf = Effect.fnUntraced(function* (collection: Collection, byLink = false) {
   // Everybody may see what is published.
-  if (isContent(collection.definition)) return { text: "1", values: [] } satisfies Condition;
-  const { text, values } = yield* readableTo(collection, "e");
+  if (isContent(collection.definition)) return all;
+  const { text, values } = yield* readableTo(collection, "e", byLink);
   return { text: `${visible(collection, "e")} AND ${text}`, values } satisfies Condition;
 });

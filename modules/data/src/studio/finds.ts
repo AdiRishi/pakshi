@@ -23,6 +23,7 @@ export const findCollections = Effect.gen(function* () {
     const place = (id: string) => ({ place: "entry", collection: name, id });
     return {
       needs: permissionOn(name, "read"),
+      ...(collection.staffScope && { directory: collection.staffScope.directory }),
       label: labelOf(name, definition),
       find: Effect.fnUntraced(function* (search, limit) {
         const asked = { collection: name, search, limit, where: {}, orderBy: [], cursor: null };

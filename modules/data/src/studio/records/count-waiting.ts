@@ -1,9 +1,10 @@
 import { permissionOn } from "@repo/definition";
-import { Call, Database, mayDo, mostCounted, rowsOf } from "@repo/module/runtime";
+import { Call, Database, mayDo, mayWork, mostCounted, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { waitingIn } from "../../conditions/waiting.ts";
+import { staffSelection } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
 import { identifier } from "../../schema/text.ts";
 import { isModerated } from "../../writing/moderation.ts";
@@ -44,16 +45,21 @@ export const countWaiting = Effect.fnUntraced(function* () {
   const counted = yield* Effect.forEach(
     (yield* Collections.all).values(),
     Effect.fnUntraced(function* (collection) {
-      if (!isForRecords(collection) || !mayDo(staff, permissionOn(collection.name, "edit")))
+      if (
+        !isForRecords(collection) ||
+        !mayWork(staff, permissionOn(collection.name, "edit"), collection.staffScope?.directory)
+      )
         return [];
       const table = identifier(collection.table);
       const condition = waitingIn(collection, table);
       if (condition === undefined) return [];
+      const access = staffSelection(collection, table, staff, "edit");
       const [found] = yield* readCount(
         sql.unsafe(
           `SELECT count(*) AS count, min(created_at) AS oldest, max(created_at) AS newest FROM (
-            SELECT created_at FROM ${table} WHERE ${condition}
+            SELECT created_at FROM ${table} WHERE (${condition}) AND ${access.text}
               ORDER BY created_at DESC LIMIT ${mostCounted})`,
+          access.values,
         ),
       );
       if (!found?.count) return [];

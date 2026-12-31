@@ -33,10 +33,11 @@ export const findWaiting = Effect.gen(function* () {
       detail: forStaff.said("review.toApprove"),
       opens: { place: "collection", collection: name, show: "for_review" },
     })),
-    ...marked.map(({ collection: { name, definition }, ...counted }): Waiting => {
+    ...marked.map(({ collection: { name, definition, staffScope }, ...counted }): Waiting => {
       const reason = optionIn(definition.fields, definition.todo ?? {});
       return {
         ...counted,
+        ...(staffScope && { directory: staffScope.directory }),
         needs: permissionOn(name, "edit"),
         title: labelOf(name, definition),
         ...(reason !== undefined && { detail: reason }),
@@ -257,7 +258,7 @@ const overdue = Effect.gen(function* () {
   const collections = yield* Collections.forStaff;
   return (yield* keptLonger).flatMap(({ collection, count, why }): Noticed[] => {
     const found = collections.get(collection);
-    if (!found) return [];
+    if (!found || found.staffScope) return [];
     return [
       {
         needs: permissionOn(collection, "edit"),

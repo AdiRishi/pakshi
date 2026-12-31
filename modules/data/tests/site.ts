@@ -25,9 +25,11 @@ import {
   type Module,
   type Modules,
   type SiteStorage,
+  type Staff,
   type Studio,
   type Visitor,
 } from "@repo/module/runtime";
+import { staffLayer } from "@repo/staff/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -107,7 +109,7 @@ const noEmails = pretendEmail(() => {
 
 export interface Asker {
   readonly actor?: "visitor";
-  readonly staff?: null;
+  readonly staff?: Staff | null;
   readonly visitor?: Visitor | null;
   readonly files?: readonly File[];
   readonly release?: number;
@@ -140,6 +142,7 @@ export async function openSite(
           Layer.mergeAll(
             filesLayer({ bucket: env.FILES, secret }),
             noEmails,
+            staffLayer({ storage, secret }),
             Settings.layer({}),
             Layer.succeed(Bucket, env.FILES),
             Layer.succeed(CodesADay, { most: null }),
@@ -217,6 +220,8 @@ export async function openSite(
       }
     },
     during,
+    context: site.context,
+    serve: site.serve,
     asking: site.asking,
     call,
     staff: site.asking<DataStaffCall>(),

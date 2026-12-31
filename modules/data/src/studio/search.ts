@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 import { candidates, defaultMatches, filterOf, valueOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { ListAsked } from "../reading/page.ts";
-import type { Condition } from "../reading/scope.ts";
+import { staffSelection, type Condition } from "../reading/scope.ts";
 import { Collections, type ShownCollections } from "../schema/collections.ts";
 import type { Collection, ShownCollection } from "../schema/layout.ts";
 import { literal } from "../schema/text.ts";
@@ -124,11 +124,12 @@ export const narrow = Effect.fnUntraced(function* (
         values: [JSON.stringify(ids)],
       })),
   );
-  const all = [{ text: `(${scope})`, values: [] }, found, filter, ...ofOthers];
+  const access = staffSelection(collection, "e", (yield* Call).staff);
+  const all = [{ text: scope, values: [] }, access, found, filter, ...ofOthers];
   return {
     scan: found.scan,
     byRow: found.byRow || filter.byRow,
-    text: all.map(({ text }) => text).join(" AND "),
+    text: all.map(({ text }) => `(${text})`).join(" AND "),
     values: all.flatMap(({ values }) => values),
   };
 });

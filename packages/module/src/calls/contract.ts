@@ -35,11 +35,13 @@ export interface StaffNeeds {
 
 const readCollection = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.String }));
 
+export const collectionIn = (input: Json) =>
+  Option.getOrElse(readCollection(input), () => ({ collection: "" })).collection;
+
 /** What this input needs. It doesn't say whether there is such a collection. */
 export function neededFor({ can }: StaffNeeds, input: Json): Needs {
   if (Predicate.isString(can)) return can;
-  const { collection } = Option.getOrElse(readCollection(input), () => ({ collection: "" }));
-  return permissionOn(collection, can.collection);
+  return permissionOn(collectionIn(input), can.collection);
 }
 
 /** The permissions behind what somebody needs, who must have all of them. */

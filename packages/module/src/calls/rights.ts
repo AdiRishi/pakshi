@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { staffRefusal } from "../refusal.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { Call } from "./call.ts";
+import { Call, type Staff } from "./call.ts";
 import { asksForCode } from "./codes.ts";
 import { neededFor, permissionsOf, type StaffNeeds } from "./contract.ts";
 
@@ -17,6 +17,14 @@ export const rightsBehind = Effect.map(Call, ({ staff, pressedBy }) => staff ?? 
 /** Whether they have all of this. `null` is a visitor or a job, which has nothing. */
 export const mayDo = (rights: Pick<StaffRights, "permissions"> | null, needs: Needs) =>
   rights !== null && permissionsOf(needs).every((one) => rights.permissions.includes(one));
+
+/** A single assignment must carry every permission required on its target. */
+export const assignedRoles = (staff: Staff | null, directory: string, needs: Needs) =>
+  staff?.assignments?.filter((one) => one.directory === directory && mayDo(one, needs)) ?? [];
+
+/** A scoped list or count has to apply the same requirement to its rows. */
+export const mayWork = (staff: Staff | null, needs: Needs, directory?: string) =>
+  directory === undefined ? mayDo(staff, needs) : assignedRoles(staff, directory, needs).length > 0;
 
 /** Refuses what a member of staff may not do. */
 export const checkRights = Effect.fnUntraced(function* (rights: StaffRights, needs: Needs) {
@@ -41,11 +49,13 @@ interface Asked {
 }
 /** The same for what an operation needs. */
 export const checkNeeds = Effect.fnUntraced(function* (
-  rights: StaffRights,
-  { operation, needs, input }: Asked,
+  staff: Staff,
+  asked: Asked,
+  directory?: string,
 ) {
-  yield* checkRights(rights, neededFor(needs, input));
-  if (asksForCode(operation)) yield* checkSecondStep(rights);
+  if (!mayWork(staff, neededFor(asked.needs, asked.input), directory))
+    return yield* staffRefusal("not_allowed", forStaff.said("role"));
+  if (needsCode(asked)) yield* checkSecondStep(staff);
 });
 
 /** Whether an operation asks for a code, by its name or by the permission that it needs. */
