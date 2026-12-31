@@ -1,21 +1,22 @@
 import { labelOf } from "@repo/definition";
 import { download, Empty, Loaded, Notice, useFormat, useUi, type Action } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import clsx from "clsx";
 import { Download } from "lucide-react";
 
-import { api, ask, type Answer } from "../api.ts";
+import { api, type Answer } from "../api.ts";
 import { useTableRoom } from "../components/use-width.ts";
 import { useDescribe } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
 import { isBlank } from "../fields/values.ts";
 import { words as ofFields } from "../fields/words.ts";
 import { useWords } from "../i18n/words.ts";
+import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useSite, type Report } from "../shell/site.ts";
 import { NotRefreshed, useRefresh, zoneName } from "./refresh.tsx";
+import { useReportResult } from "./result.ts";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/reports/$report");
@@ -31,7 +32,15 @@ function ReportOf({ report }: { report: Report }) {
   const { timeZone, explain } = useUi();
   const { momentInside } = useFormat();
   const { name, label, help } = report;
-  const query = useQuery(ask("reports.run", { name }));
+  const { id, role, accessRevision } = useMe();
+  const { address } = useSite();
+  const query = useReportResult(
+    {
+      queryKey: ["reports.run", name, address, id, role.id, accessRevision],
+      queryFn: () => api.call("reports.run", { name }),
+    },
+    accessRevision !== undefined,
+  );
   const refresh = useRefresh(query.refetch);
   const { data, error } = query;
   const since = momentInside(query.dataUpdatedAt);

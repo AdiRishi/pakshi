@@ -6,6 +6,7 @@ import {
   checkRights,
   log,
   mayDo,
+  mayWork,
   seesAmounts,
   Site,
   staffRefusal,
@@ -15,6 +16,7 @@ import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { TileTarget } from "../contract/staff/records.ts";
+import { mayShowReferences } from "../reading/references.ts";
 import { Collections } from "../schema/collections.ts";
 import { filtersFor } from "../studio/columns.ts";
 import { isForStaff } from "../studio/find.ts";
@@ -44,10 +46,16 @@ const linkFor = Effect.fnUntraced(function* (to: typeof TileTarget.Type) {
   const collection = (yield* Collections.forStaff).get(to.collection);
   if (!collection || !isForStaff(collection)) return null;
   const filters = filtersFor(collection, seesAmounts(call));
-  const canOpen =
-    mayDo(call.staff, permissionOn(collection.name, "read")) &&
-    Object.keys(to.where).every((name) => filters.includes(name));
-  return canOpen ? to : null;
+  const directory = collection.staffScope?.directory;
+  if (!mayWork(call.staff, permissionOn(collection.name, "read"), directory)) return null;
+  if (Object.keys(to.where).some((name) => !filters.includes(name))) return null;
+  const references = Object.entries(to.where).flatMap(([name, value]) => {
+    const field = collection.fields.get(name)?.field;
+    return field?.kind === "reference"
+      ? [value].flat().map((id) => ({ to: field.to, id: String(id) }))
+      : [];
+  });
+  return (yield* mayShowReferences(references, collection)) ? to : null;
 });
 
 /** Asks the site for one of its numbers. */

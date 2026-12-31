@@ -196,6 +196,13 @@ export async function openDesk(
     { target: "per", role: "editor" },
     { target: "mel", role: "reader" },
   ]);
+  const addLessons = (count: number) =>
+    desk.rows(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < ?)
+      INSERT INTO records_requests (id, version, created_at, updated_at, "branch_id:reference:branches", "subject:text")
+      SELECT printf('%04d', i), 'v', i, i, 'syd', printf('Lesson %04d', i) FROM n`,
+      count,
+    );
   const ana = await signInAs("ana");
-  return { desk, ask, signInAs, ana, assign, admin, definition };
+  return { desk, ask, signInAs, ana, assign, admin, definition, addLessons };
 }

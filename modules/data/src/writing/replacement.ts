@@ -1,6 +1,7 @@
 import type { Fields } from "@repo/definition";
 import { privateLeftOut, refuseProblems, type Stored } from "@repo/fields";
 import { Database, Refusal, staffRefusal } from "@repo/module/runtime";
+import { accessChanged } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 
 import { columnsOf, readSaved, storedIn } from "../reading/rows.ts";
@@ -46,8 +47,14 @@ export const checkReplacement = Effect.fnUntraced(function* (
   recheck?: ChangeOf<"update">["recheck"],
 ) {
   const fields = fieldsOf(collection.definition);
-  if (!recheck && !privateLeftOut(fields, after).length) return;
+  const scope = collection.staffScope;
+  const destination = scope && after[scope.key];
+  if (!recheck && destination === undefined && !privateLeftOut(fields, after).length) return;
   const before = yield* readStored(collection, target);
+  if (scope && destination !== undefined && before[scope.key] !== destination) {
+    const { sql } = yield* Database;
+    yield* accessChanged(sql);
+  }
   if (recheck) yield* refuseProblems(collection.name, recheck(before));
   yield* refusePrivateLoss(collection, fields, before, after);
 });

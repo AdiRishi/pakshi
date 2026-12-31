@@ -9,6 +9,7 @@ import {
   seesAmounts,
   type StaffAccess,
 } from "@repo/module/runtime";
+import { directoriesOf } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
@@ -186,8 +187,9 @@ export const readableTo = Effect.fnUntraced(function* (
   const { definition } = collection;
   const call = yield* Call;
   if (
-    from?.staffScope?.directory === collection.name &&
     isStaffWork(call) &&
+    (from?.staffScope?.directory === collection.name ||
+      (call.pressedBy?.forReport && directoriesOf(call.release.definition).has(collection.name))) &&
     !mayDo(call.staff ?? call.initiator ?? null, permissionOn(collection.name, "read"))
   )
     return none;

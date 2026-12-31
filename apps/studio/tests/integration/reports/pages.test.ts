@@ -213,3 +213,24 @@ it("keeps the January 31 payout in the comparison for February", async () => {
   expect(within(extra).getByText("No data")).toBeTruthy();
   expect(chart.getByRole("row", { name: /28 Feb.*28 Jan.*£38\.00.*£0\.00/u })).toBeTruthy();
 });
+
+it("removes scoped rows and the download when access changes during refresh", async () => {
+  let permitted = true;
+  renderStudio("reports/hours", ({ call }) => {
+    if (call === "staff.me") return Response.json({ ok: { ...member, accessRevision: "sydney" } });
+    if (call === "studio.open") return Response.json({ ok: school });
+    if (call !== "reports.run") return Response.json({ ok: [] });
+    return Response.json(
+      permitted
+        ? { ok: { rows: [{ teacher: "Sydney teacher", hours: 12 }], isCut: false, titles: [] } }
+        : { refused: { code: "condition", message: "Staff access changed." } },
+    );
+  });
+  await screen.findByText("Sydney teacher", {}, { timeout: 4000 });
+  expect(screen.getByRole("button", { name: /Download/u })).toBeTruthy();
+  permitted = false;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await within(screen.getByRole("main")).findByRole("alert");
+  expect(screen.queryByText("Sydney teacher")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Download/u })).toBeNull();
+});

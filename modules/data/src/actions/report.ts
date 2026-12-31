@@ -1,10 +1,12 @@
 import { handlerName, ownerOf } from "@repo/definition/wire";
 import { encode, refuseProblems } from "@repo/fields";
 import { Call, checkRights, Site, staffRefusal, toCsv, checkDownload } from "@repo/module/runtime";
+import { directoriesOf } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
+import { mayShowReferences } from "../reading/references.ts";
 import { Collections } from "../schema/collections.ts";
 import { columnsOf, sheetName, wordsIn } from "../studio/sheets/columns.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -29,15 +31,28 @@ const askForRows = Effect.fnUntraced(function* (name: string, most = Infinity) {
     .pipe(Effect.flatMap(readRows), Effect.orDie);
 
   // The site's files open for nobody, because it has no visitor here. Staff get addresses of their own.
+  const scoped = directoriesOf(release.definition).size > 0;
+  const unavailable = () => staffRefusal("not_allowed", forStaff.said("report.limited"));
   const rows = yield* Effect.forEach(
-    all.slice(0, most),
+    scoped ? all : all.slice(0, most),
     Effect.fnUntraced(function* (row) {
       const { stored, problems } = yield* encode(report.columns, row);
+      if (scoped && problems.some(({ reason }) => reason.is === "file gone"))
+        return yield* unavailable();
       yield* Effect.orDie(refuseProblems(`the report ${name}`, problems));
       return stored;
     }),
   );
-  return { report, rows, isCut: all.length > most };
+  // Removing a link cannot remove its contribution to another column or a report total.
+  if (scoped) {
+    const links = rows.flatMap((stored) => referencesIn(report.columns, stored));
+    if (!(yield* mayShowReferences(links))) return yield* unavailable();
+  }
+  return {
+    report,
+    rows: rows.length > most ? rows.slice(0, most) : rows,
+    isCut: all.length > most,
+  };
 });
 
 export const runReport = Effect.fn("reports.run")(function* ({ name }: StaffInput<"reports.run">) {

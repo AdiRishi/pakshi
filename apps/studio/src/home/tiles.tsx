@@ -1,10 +1,11 @@
 import { StaffRefusal } from "@repo/staff-client";
 import { Figure, Figures, useFormat } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 
-import { ask, type Answer } from "../api.ts";
+import { api, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
+import { useReportResult } from "../reports/result.ts";
+import { useMe } from "../shell/me.ts";
 import { useSite, type Site } from "../shell/site.ts";
 import { words } from "./words.ts";
 
@@ -37,7 +38,15 @@ function Tile({ name, label }: Site["tiles"][number]) {
   const text = useWords(words);
   const site = useSite();
   const { number, money } = useFormat();
-  const { data, error } = useQuery({ ...ask("tiles.run", { name }), staleTime: 60_000 });
+  const { id, role, accessRevision } = useMe();
+  const { data, error } = useReportResult(
+    {
+      queryKey: ["tiles.run", name, site.address, id, role.id, accessRevision],
+      queryFn: () => api.call("tiles.run", { name }),
+      staleTime: 60_000,
+    },
+    accessRevision !== undefined,
+  );
   if (!data)
     return (
       <Figure label={label} value={error ? undefined : "…"}>
