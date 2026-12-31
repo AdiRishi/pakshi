@@ -43,6 +43,7 @@ it("shows a week with a missing day as incomplete, without a comparison", async 
   });
   const week: Answer<"visits.look"> = {
     status: "partial",
+    stale: false,
     timeZone: "Asia/Kolkata",
     mixedTimeZones: false,
     latestAt: Date.parse("2026-12-28T03:00:00Z"),
@@ -89,6 +90,7 @@ it("keeps the last report during a failed refresh and replaces it after recovery
 const read = Date.parse("2026-12-28T06:00:00Z");
 const today: Answer<"visits.look"> = {
   status: "partial",
+  stale: false,
   timeZone: "Asia/Kolkata",
   mixedTimeZones: false,
   latestAt: read,
@@ -104,25 +106,26 @@ const today: Answer<"visits.look"> = {
   direct: 20,
   unknownCountry: 20,
 };
-const unread = (day: string, refreshedAt: number): Answer<"visits.look"> => ({
+const unread = (day: string): Answer<"visits.look"> => ({
   ...today,
   status: "unavailable",
   first: day,
   last: day,
-  refreshedAt,
+  refreshedAt: null,
   latestAt: null,
   now: null,
   points: [],
   pages: [],
-  direct: 0,
-  unknownCountry: 0,
+  direct: null,
+  unknownCountry: null,
 });
 
 /** Reads today's visits at half past eleven at the school, and refreshes them later, when that fails. */
 async function refreshVisits(at: string, day: string, failure: "unavailable" | "offline") {
   vi.useFakeTimers({ toFake: ["Date"], now: read });
   const later = Date.parse(at);
-  open("visits?period=today", "visits.look", { ok: today }, { ok: unread(day, later) });
+  const next = day === today.first ? { ...today, stale: true } : unread(day);
+  open("visits?period=today", "visits.look", { ok: today }, { ok: next });
   await screen.findByText("64", { selector: "p" }, { timeout: 4000 });
   vi.setSystemTime(later);
   if (failure === "offline") {
@@ -152,6 +155,14 @@ it.each(["unavailable", "offline"] as const)(
     expect(screen.queryByText("64", { selector: "p" })).toBeNull();
   },
 );
+
+it("drops a report when the Runtime has no matching data for the same dates", async () => {
+  open("visits?period=today", "visits.look", { ok: today }, { ok: unread(today.first) });
+  await screen.findByText("64", { selector: "p" }, { timeout: 4000 });
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await screen.findByText(/visits couldn't be read/u);
+  expect(screen.queryByText("64", { selector: "p" })).toBeNull();
+});
 
 it("keeps the January 31 payout in the comparison for February", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-03-31T05:15Z") });

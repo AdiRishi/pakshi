@@ -34,6 +34,7 @@ export interface Bound {
   readonly AI_SEARCH?: AiSearchInstance;
   /** Private service bound to this environment. Only the service can query Basin. */
   readonly VISITS?: VisitsBinding;
+  readonly VISITS_SITE?: string;
   /** How many jobs a site on Pakshi Cloud may start in a minute. */
   readonly JOBS_A_MINUTE?: string;
   /** How long a site on Pakshi Cloud may let the AI listen to recordings. */

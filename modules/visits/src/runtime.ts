@@ -1,4 +1,4 @@
-import { dayOf, minute } from "@repo/definition/values";
+import { minute } from "@repo/definition/values";
 import { job } from "@repo/module/contract";
 import { Call, defineModule, doing, log, nightly } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -11,7 +11,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { type Period, type Report, type View, visits } from "./contract.ts";
-import { eventOf, missing, windowOf, withGaps } from "./report.ts";
+import { coverageFor } from "./coverage.ts";
+import { eventOf, missing, windowOf } from "./report.ts";
 import { simulation } from "./simulation.ts";
 
 export interface VisitsBinding {
@@ -40,56 +41,75 @@ export const simulatedVisits = Layer.sync(Traffic, () => {
   });
 });
 
-export const liveVisits = (binding?: VisitsBinding) =>
-  Layer.sync(Traffic, () => {
-    const cache = new Map<Period, Report>();
-    const gaps = new Set<string>();
-    return Traffic.of({
-      send: (view, zone, now) =>
-        binding
-          ? Effect.tryPromise(() => binding.collect(view, zone)).pipe(
-              Effect.timeout("10 seconds"),
-              Effect.catch((error) => {
-                // Only the zero-view checks are safe for the job queue to retry.
-                if (view === null) return Effect.die(error);
-                const day = dayOf(now, zone);
-                if (!gaps.has(day)) {
-                  const { start } = windowOf("year", zone, now);
-                  for (const lost of gaps) if (lost < start) gaps.delete(lost);
-                  gaps.add(day);
-                }
-                return log.warning("Visit delivery was not confirmed", error);
-              }),
-            )
-          : Effect.void,
-      read: (period, zone, now) => {
-        const window = windowOf(period, zone, now);
-        if (!binding) return Effect.succeed(missing(window, "disabled"));
-        const cached = cache.get(period);
-        const ttl = cached?.status === "ready" ? 15 * minute : 3 * minute;
-        if (
-          cached &&
-          cached.first === window.first &&
-          cached.timeZone === zone &&
-          now - cached.refreshedAt < ttl
-        )
-          return Effect.succeed(withGaps(cached, window, gaps));
-        return Effect.tryPromise(() => binding.look(period, zone)).pipe(
-          Effect.timeout("20 seconds"),
-          Effect.map((report) => {
-            cache.set(period, report);
-            return withGaps(report, window, gaps);
-          }),
-          Effect.catch((error) =>
-            Effect.as(
-              log.warning("Visit reports are unavailable", error),
-              missing(window, "unavailable"),
-            ),
-          ),
-        );
-      },
-    });
-  });
+export const liveVisits = (site: string | undefined, binding?: VisitsBinding) =>
+  Layer.effect(
+    Traffic,
+    Effect.gen(function* () {
+      if (!site || !binding)
+        return Traffic.of({
+          send: () => Effect.void,
+          read: (period, zone, now) =>
+            Effect.succeed(missing(windowOf(period, zone, now), "disabled")),
+        });
+
+      const coverage = yield* coverageFor(site);
+      const cache = new Map<Period, Report>();
+      return Traffic.of({
+        send: Effect.fnUntraced(function* (view, zone, now) {
+          const sent = yield* Effect.tryPromise(() => binding.collect(view, zone)).pipe(
+            Effect.timeout("10 seconds"),
+            Effect.result,
+          );
+          // Only the zero-view checks are safe for the job queue to retry.
+          if (view === null) {
+            if (sent._tag === "Failure") return yield* Effect.die(sent.failure);
+            yield* Effect.orDie(coverage.prune(zone, now));
+          } else if (sent._tag === "Failure") {
+            yield* log.warning("Visit delivery was not confirmed", sent.failure);
+            yield* coverage
+              .record(zone, now)
+              .pipe(Effect.catch((error) => log.warning("Could not save the visit gap", error)));
+          }
+        }),
+        read: Effect.fnUntraced(function* (period, zone, now) {
+          const window = windowOf(period, zone, now);
+          const saved = cache.get(period);
+          const cached =
+            saved?.first === window.first && saved.timeZone === zone ? saved : undefined;
+          const ttl = cached?.status === "ready" ? 15 * minute : 3 * minute;
+          let report: Report;
+          if (cached && cached.refreshedAt !== null && now - cached.refreshedAt < ttl) {
+            report = cached;
+          } else {
+            const read = yield* Effect.tryPromise(() => binding.look(period, zone)).pipe(
+              Effect.timeout("20 seconds"),
+              Effect.catch((error) =>
+                Effect.as(log.warning("Visit reports are unavailable", error), null),
+              ),
+            );
+            if (!read || read.status === "unavailable") {
+              if (!cached) return missing(window, "unavailable");
+              report = { ...cached, stale: true };
+            } else {
+              report = read;
+            }
+          }
+          const shown = yield* coverage
+            .apply(report, window)
+            .pipe(
+              Effect.catch((error) =>
+                Effect.as(
+                  log.warning("Visit coverage is unavailable", error),
+                  missing(window, "unavailable"),
+                ),
+              ),
+            );
+          if (shown.refreshedAt !== null && !shown.stale) cache.set(period, shown);
+          return shown;
+        }),
+      });
+    }),
+  );
 
 const send = Effect.fn("visits.collect")(function* (view: View | null) {
   const { release, browser, onlyReads } = yield* Call;
@@ -131,7 +151,13 @@ const beacons = HttpRouter.use(
 
 const check = job("visits.check", {});
 export const visitsModule = defineModule(visits, {
-  migrations: [],
+  migrations: [
+    [
+      `CREATE TABLE visits_gaps (
+        site TEXT NOT NULL, local_day TEXT NOT NULL, time_zone TEXT NOT NULL, observed_at INTEGER NOT NULL,
+        PRIMARY KEY (site, local_day, time_zone)) STRICT`,
+    ],
+  ],
   handlers: { count: send, look },
   pages: beacons,
   whenLive: () => send(null),

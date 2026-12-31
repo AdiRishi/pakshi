@@ -4,6 +4,11 @@ import * as DateTime from "effect/DateTime";
 
 import type { Period, Report, View } from "./contract.ts";
 
+export function keepFrom(today: string) {
+  const month = DateTime.startOf(DateTime.makeUnsafe(today), "month");
+  return DateTime.formatIsoDateUtc(DateTime.subtract(month, { months: 25 }));
+}
+
 export function windowOf(period: Period, timeZone: string, now: number) {
   const today = dayOf(now, timeZone);
   const day = DateTime.makeUnsafe(today);
@@ -68,13 +73,14 @@ export interface Day {
 }
 
 export function missing(window: Window, status: "disabled" | "unavailable"): Report {
-  const { first, last, timeZone, now } = window;
+  const { first, last, timeZone } = window;
   return {
     first,
     last,
     timeZone,
     status,
-    refreshedAt: now,
+    refreshedAt: null,
+    stale: false,
     latestAt: null,
     mixedTimeZones: false,
     now: null,
@@ -83,8 +89,8 @@ export function missing(window: Window, status: "disabled" | "unavailable"): Rep
     pages: [],
     countries: [],
     websites: [],
-    unknownCountry: 0,
-    direct: 0,
+    unknownCountry: null,
+    direct: null,
   };
 }
 
@@ -145,13 +151,14 @@ export function reportOf(
       before: before ? (total(step(prior), step(prior + 1)).counts?.visits ?? null) : null,
     };
   });
-  const visits = current.counts?.visits ?? 0;
+  const visits = current.counts?.visits;
   return {
     first,
     last,
     timeZone,
     mixedTimeZones: days.some((row) => !sameZone(row)),
     refreshedAt: now,
+    stale: false,
     latestAt: days.length ? Math.max(...days.map((row) => row.latest)) : null,
     status: current.complete ? "ready" : "partial",
     now: current.counts,
@@ -160,28 +167,33 @@ export function reportOf(
     pages: withOther(ranks.route, current.counts?.views ?? 0),
     websites: withOther(ranks.referrer, current.referred),
     countries: withOther(ranks.country, current.located),
-    direct: visits - current.referred,
-    unknownCountry: visits - current.located,
+    direct: visits === undefined ? null : visits - current.referred,
+    unknownCountry: visits === undefined ? null : visits - current.located,
   };
 }
 
 /** A check can arrive even when a view failed earlier that day. */
-export function withGaps(report: Report, window: Window, gaps: ReadonlySet<string>): Report {
-  const { first, previous, until, period } = window;
-  const missing = [...gaps].filter((day) => day >= previous && day < until);
+export function withGaps(
+  report: Report,
+  window: Window,
+  gaps: readonly { first: string; last: string; timeZone: string }[],
+): Report {
+  const { first, previous, until, timeZone, step, length } = window;
+  const missing = gaps.filter((gap) => gap.last >= previous && gap.first < until);
   if (!missing.length) return report;
-  const current = missing.some((day) => day >= first);
+  const current = missing.some((gap) => gap.last >= first);
+  const unknown = current && !report.now?.views;
   return {
     ...report,
+    mixedTimeZones: report.mixedTimeZones || missing.some((gap) => gap.timeZone !== timeZone),
     status: current ? "partial" : report.status,
-    now: current && !report.now?.views ? null : report.now,
+    now: unknown ? null : report.now,
+    direct: unknown ? null : report.direct,
+    unknownCountry: unknown ? null : report.unknownCountry,
     before: null,
-    points: report.points.map(({ day, views, visits }) => {
-      const lost =
-        !views &&
-        missing.some((gap) =>
-          period === "year" ? gap.slice(0, 7) === day.slice(0, 7) : gap === day,
-        );
+    points: report.points.map(({ day, views, visits }, index) => {
+      const end = step(index - length + 1);
+      const lost = !views && missing.some((gap) => gap.first < end && gap.last >= day);
       return { day, views: lost ? null : views, visits: lost ? null : visits, before: null };
     }),
   };
