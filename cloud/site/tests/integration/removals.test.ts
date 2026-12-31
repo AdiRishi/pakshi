@@ -46,7 +46,7 @@ it.each(["before", "during"] as const)(
     expect((await fetch(address)).status).toBe(200);
     const build = await owner.upload("two");
     if (when === "during") before("/deploy/prepare", () => interruptRemoval(max.id));
-    await max.ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+    await max.ask((cloud) => cloud.project.deploy({ params, payload: owner.saved(build) }));
     if (when === "before") await interruptRemoval(max.id);
     await local.advance("0 minutes");
     expect((await findRemoved(email))?.open).toMatchObject({ account: true });
@@ -227,7 +227,10 @@ it("revokes a departing owner's restore key and rechecks former staff when a dep
   const eve = await join(owner, "eve.k@example.com", "owner", ["data.restore"]);
   const build = await owner.upload("one");
   await eve.ask((cloud) =>
-    cloud.data.startRestore({ params, payload: { build, backup: crypto.randomUUID() } }),
+    cloud.data.startRestore({
+      params,
+      payload: { ...owner.saved(build), backup: crypto.randomUUID() },
+    }),
   );
   try {
     await local.advance("0 minutes");
@@ -265,7 +268,7 @@ it("keeps the live builds after departing developers' deployments are unblocked"
   const ben = await join(offline, "ben.l@example.com", "member", ["releases.deploy"]);
   const shop = await refused.upload("shop");
   await ann.ask((cloud) =>
-    cloud.project.deploy({ params: refused.params, payload: { build: shop } }),
+    cloud.project.deploy({ params: refused.params, payload: refused.saved(shop) }),
   );
   await local.advance("0 minutes");
   expect((await refused.status()).refused).toMatchObject({ build: shop });
@@ -273,7 +276,7 @@ it("keeps the live builds after departing developers' deployments are unblocked"
   const project = await offline.opened();
   before("/deploy/prepare", () => takeOffline(project, ""));
   await ben.ask((cloud) =>
-    cloud.project.deploy({ params: offline.params, payload: { build: two } }),
+    cloud.project.deploy({ params: offline.params, payload: offline.saved(two) }),
   );
   await local.advance("1 minute");
   expect(await offline.page()).toBeNull();

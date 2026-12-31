@@ -45,7 +45,7 @@ export async function hostedSchool(
   onTestFinished(() => server[Symbol.asyncDispose]());
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing console port");
-  const folder = await openFolder(onTestFinished);
+  const folder = await openFolder(onTestFinished, { PATH: process.env.PATH });
   const origin = "http://127.0.0.1:" + address.port;
   await folder.write(
     ".config/pakshi/login.json",

@@ -35,6 +35,8 @@ it("deploys the built site and hands its live release and source to the client o
   ]);
   const { address, see, account } = cloud;
   await installStarter(workspace, folder);
+  const lockfile = "lockfileVersion: '9.0'\n# walks release 1\n";
+  await write("pnpm-lock.yaml", lockfile);
   await write("public/walks.txt", "Meet at the pier");
   const deployed = JSON.parse((await pakshi("deploy", "--json")).answer);
   expect(deployed.commit).toMatch(/^[a-f0-9]{40}$/u);
@@ -70,6 +72,9 @@ it("deploys the built site and hands its live release and source to the client o
   await ravi.reload();
   await ravi.getByRole("link", { name: "Accept or decline" }).click();
   await expect(ravi.getByRole("heading", { name: "Move walks to Clients?" })).toBeVisible();
+  await expect(
+    ravi.getByText(`Pakshi saved release 1 at commit ${deployed.commit}.`, { exact: false }),
+  ).toBeVisible();
   await ravi.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(ravi).toHaveURL(clients);
 
@@ -102,12 +107,13 @@ it("deploys the built site and hands its live release and source to the client o
 
   await ravi.getByRole("checkbox", { name: manageDomains }).uncheck();
   await grantPermissions(ravi, ["Download the source code"]);
-  const source = await client.pakshi("pull", "walks", pulled, "--json");
+  const source = await client.pakshi("pull", "walks", pulled, "--release", "1", "--json");
   expect(JSON.parse(source.answer)).toMatchObject({
     release: 1,
     isLive: true,
     commit: deployed.commit,
   });
+  expect(await readFile(join(pulled, "pnpm-lock.yaml"), "utf8")).toBe(lockfile);
   expect(await readFile(join(pulled, "public/walks.txt"), "utf8")).toBe("Meet at the pier");
   await expect(client.pakshi("status")).rejects.toThrow(denied);
   await grantPermissions(ravi, ["See the site and its status"]);

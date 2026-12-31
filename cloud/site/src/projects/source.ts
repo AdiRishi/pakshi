@@ -1,4 +1,5 @@
 import { type GitUse, Refused } from "@repo/cloud-contract";
+import type { Outcome } from "@repo/cloud-projects";
 
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
@@ -14,6 +15,35 @@ export async function openSource(project: Project) {
   await limitGit(project);
   const { newest } = foundIn(await openPlatform().openSource(project));
   return { newest };
+}
+
+interface SourceBuild {
+  readonly hash: string;
+  readonly source: string;
+}
+
+export async function checkSource(project: Project, build: SourceBuild): Promise<Outcome> {
+  const commit = commitOf(build);
+  const retry = "Rebuild with the correct pakshi.json and try the deployment or preview again.";
+  if (!commit) return { status: "refused", reason: `This build has no saved source. ${retry}` };
+  const result = await openPlatform()
+    .checkSource(project, {
+      build: build.hash,
+      commit,
+      origin: new URL(site.url("/")).origin,
+    })
+    .catch(() => null);
+  if (result?.status === "done") return result;
+  if (result?.status === "refused") return { ...result, reason: `${result.reason} ${retry}` };
+  return { status: "later", reason: "Pakshi Cloud couldn't confirm the saved source." };
+}
+
+export async function requireSource(project: Project, build: SourceBuild) {
+  const result = await checkSource(project, build);
+  if (result.status === "done") return;
+  throw new Refused({
+    reason: result.status === "later" ? `${result.reason} Try again in a minute.` : result.reason,
+  });
 }
 
 /** What a release was built from, or for `null` the live one. */

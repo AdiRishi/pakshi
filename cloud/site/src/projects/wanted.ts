@@ -28,6 +28,7 @@ import {
   listReleases,
   previousRelease,
 } from "./releases";
+import { requireSource } from "./source";
 import { noOffer } from "./transfer";
 
 /**
@@ -396,9 +397,9 @@ export async function resumeDeployment(project: OpenProject, refusedBuildId: str
 }
 
 /** Visitors keep what they have, and a build that was refused doesn't go on once its secrets are there. */
-export async function dropRefused(asked: Asked, build: string) {
+export async function dropRefused(asked: Asked, build: string, commit: string | null) {
   const { id, refusedBuildId, refusedBuild } = await openToChange(asked);
-  if (refusedBuild?.hash !== build) throw hasChanged();
+  if (refusedBuild?.hash !== build || commitOf(refusedBuild) !== commit) throw hasChanged();
   await save(asked, (data) => {
     data.projects.update(
       id,
@@ -469,6 +470,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
   const { build, runtime: reviewedRuntime } = reviewing
     ? await reviewedBuild(asked, taken.preview)
     : { build: await findBuild(project, taken), runtime: null };
+  await requireSource(project, build);
   const { alsoSave, ...from } = wantedFrom(asked, backup ? "data.restored" : "site.deployed");
   const { accountId, deployKey } = asked.actor;
   const allowed: AsLooked = reviewing
@@ -652,6 +654,7 @@ export async function rollBack(
     release: target.number,
     from: last.number,
     hasSource: commitOf(target.build) !== null,
+    commit: commitOf(target.build),
   };
 }
 

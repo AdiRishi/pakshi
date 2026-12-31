@@ -185,7 +185,9 @@ it("requires permission to set a secret as part of preview publication", async (
   ]);
   const { params, ask, visitor } = owner;
   const build = await owner.upload("shop");
-  const { id } = await ask((cloud) => cloud.project.preview({ params, payload: { build } }));
+  const { id } = await ask((cloud) =>
+    cloud.project.preview({ params, payload: owner.saved(build) }),
+  );
   const publish = () =>
     visitor.run(() =>
       publishPreview({
@@ -230,7 +232,9 @@ it("does not resume an approval whose permission ended while a secret was missin
   const revoke = await grant(owner, approver.id, "releases.publish");
   const { params, ask } = owner;
   const build = await owner.upload("shop");
-  const { id } = await ask((cloud) => cloud.project.preview({ params, payload: { build } }));
+  const { id } = await ask((cloud) =>
+    cloud.project.preview({ params, payload: owner.saved(build) }),
+  );
   const publish = await approver.visitor.run(() =>
     publishPreview({ name: params.project, id, replaces: null }),
   );

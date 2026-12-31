@@ -1,7 +1,7 @@
 import { readlink } from "node:fs/promises";
 import { isAbsolute, join, posix } from "node:path";
 
-import { Refused, sourceAddress } from "@repo/cloud-contract";
+import { matchesDestination, Refused, sourceAddress } from "@repo/cloud-contract";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 import { onProject } from "../cloud/site.ts";
 import { git, gitWithLogin, plainGit } from "../cloud/source/git.ts";
 import type { Answer } from "../output.ts";
-import { configuredConsole, matchesDestination } from "../project.ts";
+import { configuredConsole } from "../project.ts";
 
 class FolderExists extends Schema.TaggedError<FolderExists, { readonly brand: unique symbol }>(
   "@pakshi/cli/FolderExists",

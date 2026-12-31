@@ -194,11 +194,11 @@ export const goBack = action({
 
 export const keepCurrent = action({
   signedIn: true,
-  input: { ...one, build: field.text() },
+  input: { ...one, build: field.text(), commit: field.text({ optional: true }) },
   refusals,
-  run: ({ input: { name, build }, account, refuse }) =>
+  run: ({ input: { name, build, commit }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      dropRefused(await openProjectFor(account, name, "releases.discard"), build),
+      dropRefused(await openProjectFor(account, name, "releases.discard"), build, commit),
     ),
 });
 
@@ -324,7 +324,7 @@ export const openOffer = query({
       at: offer.at,
       from: offer.from.name,
       organization: offer.to.name,
-      isOnline: live !== null,
+      live: live && { release: live.release, commit: live.commit },
       host: new URL(address).host,
     };
   },

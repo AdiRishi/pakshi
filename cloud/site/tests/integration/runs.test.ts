@@ -48,7 +48,7 @@ it("goes back to the release that visitors have, also if nobody had written it d
   const build = await kate.upload("two");
   const commit = "b".repeat(40);
   await kate.ask((cloud) =>
-    cloud.project.deploy({ params: kate.params, payload: { build, commit } }),
+    cloud.project.deploy({ params: kate.params, payload: kate.saved(build, commit) }),
   );
   await local.advance("3 minutes");
 
@@ -203,7 +203,7 @@ it("keeps deployment progress and records one release when the workflow start re
   const tea = await invite("lost-reply");
   const build = await tea.upload("one");
   const recover = intercept(({ url }) =>
-    new URL(url).hostname === "api.cloudflare.com"
+    new URL(url).hostname === "api.cloudflare.com" && !url.includes("/artifacts/")
       ? Response.json(
           { success: false, errors: [{ code: 10000, message: "Unavailable" }] },
           { status: 503, headers: { "Retry-After": "120" } },

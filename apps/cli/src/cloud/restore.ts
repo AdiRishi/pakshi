@@ -9,7 +9,7 @@ import {
 import * as Effect from "effect/Effect";
 
 import { readRestoreSource } from "../restore-source.ts";
-import { pack, upload } from "./deploy.ts";
+import { pack, uploadRelease } from "./deploy.ts";
 import { openBackupCalls } from "./runtime.ts";
 import type { CloudProject } from "./site.ts";
 import { patiently, waitUntilDone, waitUntilLive } from "./wait.ts";
@@ -30,14 +30,9 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
   const { id, takenAt, workflows } = backup.about;
   const site = yield* Effect.flatMap(buildSite, pack);
   const { erased, recheck } = yield* checkRestoreSource(backup.about, readRestoreSource);
-  const {
-    build,
-    source: { commit, problem },
-  } = yield* upload(project, site);
-  const payload = { build, backup: id, ...(commit !== null && { commit }) };
+  const payload = { ...(yield* uploadRelease(project, site)), backup: id };
   const secrets = yield* cloud.data.startRestore({ params, payload });
-  const { refused, restoring } = yield* waitUntilDone(project, build);
-  if (refused?.build === build) return yield* new Refused(refused);
+  const { restoring } = yield* waitUntilDone(project, payload);
   if (!restoring)
     return yield* new Refused({
       reason: `Something else was wanted for ${project.name} while this command waited. Run it again.`,
@@ -50,14 +45,13 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
   );
   yield* recheck;
   yield* cloud.data.finishRestore({ params, payload });
-  const { address, release } = yield* waitUntilLive(project, build);
+  const { address, release } = yield* waitUntilLive(project, payload);
   return {
     ...files,
     address,
     release,
     takenAt,
     workflows,
-    sourceProblem: problem,
     missingSecrets: secretsToSet(backup, [...secrets.site, ...secrets.runtime]),
   };
 });

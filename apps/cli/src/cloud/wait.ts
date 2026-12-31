@@ -1,4 +1,4 @@
-import { NotNow, Refused } from "@repo/cloud-contract";
+import { NotNow, type ProjectStatus, Refused } from "@repo/cloud-contract";
 import { report } from "@repo/deploy";
 import type { KnownError } from "@repo/deploy";
 import * as Effect from "effect/Effect";
@@ -6,18 +6,24 @@ import * as Schedule from "effect/Schedule";
 
 import type { CloudProject } from "./site.ts";
 
+type Revision = Pick<NonNullable<ProjectStatus["live"]>, "build" | "commit">;
+
+export const matchesRevision = (actual: Revision, expected: Revision) =>
+  actual.build === expected.build && actual.commit === expected.commit;
+
 /**
  * Shows what happens to a project until nothing does any more, and says how it is then. With a
  * build, it also ends once that is refused: the project can still go back to what was live, and
  * nobody has to wait for that.
  */
 export const waitUntilDone = Effect.fnUntraced(
-  function* ({ cloud, params }: CloudProject, build: string | null = null) {
+  function* ({ cloud, params }: CloudProject, expected?: Revision) {
     let shown = "";
     for (;;) {
       const status = yield* cloud.project.status({ params });
-      if (status.working === null || (build !== null && status.refused?.build === build))
-        return status;
+      if (expected && status.refused && matchesRevision(status.refused, expected))
+        return yield* new Refused(status.refused);
+      if (status.working === null) return status;
       if (status.working !== shown) yield* report(status.working);
       shown = status.working;
       yield* Effect.sleep("1 second");
@@ -36,13 +42,18 @@ export const waitUntilDone = Effect.fnUntraced(
 );
 
 /** The same for a build that has to be live then. */
-export const waitUntilLive = Effect.fnUntraced(function* (project: CloudProject, build: string) {
-  const status = yield* waitUntilDone(project, build);
-  const { live, refused, takenOffline } = status;
-  if (refused?.build === build) return yield* new Refused(refused);
-  if (takenOffline || live?.build !== build)
+export const waitUntilLive = Effect.fnUntraced(function* (
+  project: CloudProject,
+  expected: Revision,
+) {
+  const status = yield* waitUntilDone(project, expected);
+  const { live, takenOffline } = status;
+  if (takenOffline || !live || !matchesRevision(live, expected))
     return yield* new Refused({
-      reason: `Something else was wanted for ${project.name} while this command waited. \`npx pakshi status\` shows what is live.`,
+      reason:
+        !takenOffline && live?.build === expected.build
+          ? `Release ${live.release} has the same build but a different source revision. Check \`npx pakshi status --json\` before trying again.`
+          : `Something else was wanted for ${project.name} while this command waited. \`npx pakshi status\` shows what is live.`,
     });
   return { ...status, release: live.release };
 });

@@ -10,7 +10,7 @@ If the owner wants another organization on **the same Pakshi Cloud installation*
 1. Confirm the receiving organization and the owner's approval. Check **Releases** for the live release, build and saved source. If source is unavailable, arrange access to the exact build inputs separately.
 2. As an owner of the current organization, use your [full login](./organizations.mdx) in the source folder. Run `npx pakshi status`. Match the project and live address before continuing.
 3. Run `npx pakshi transfer "Client sites"` with the receiving organization's exact name. Check both organizations before typing the project name to confirm.
-4. If you own both organizations, the transfer is immediate. Otherwise the receiving owner opens the offer in the console and chooses **Accept** or **Decline**. Until acceptance, the sender can withdraw the offer with `npx pakshi transfer --cancel`.
+4. If you own both organizations, the transfer is immediate. Otherwise the receiving owner checks the live release and saved commit in the console offer before choosing **Accept** or **Decline**. If the offer reports missing source, get the original files from the sender first. Until acceptance, the sender can withdraw the offer with `npx pakshi transfer --cancel`.
 
 Once the project moves, check the organization on the project's page. The live site keeps its address, data, files, secrets, release history and saved source. Members of the previous organization lose access through that membership. Project logins, previews and deploy keys end. Replace deployment keys and authorize new project sessions. Review Studio staff separately. The transfer leaves them in place.
 

@@ -96,7 +96,7 @@ it("lets the receiving organization launch and nominate after a refused first de
 
   await give(visitor, offer.name, ["releases.deploy"]);
   const build = await upload(ask, params, "mail");
-  await ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  await ask((cloud) => cloud.project.deploy({ params, payload: sender.saved(build) }));
   await local.advance("0 minutes");
   expect(await nominate(sender.visitor, original, first)).toMatchObject({ ok: false });
   const received = await visitor.run(() => openStudioSetup({ name: offer.name }));
@@ -374,3 +374,44 @@ it("lets a current owner resume the same offer after the first recipient loses a
     value: { status: "pending", id: sent.value.id },
   });
 });
+
+it.each(["unavailable", "unreadable"])(
+  "activates the new email settings after the switch is interrupted and source is %s",
+  async (outage) => {
+    const site = await invite(`mail-${outage}`);
+    await site.deploy("one");
+    before("/deploy/activate", async () => {
+      throw new TypeError("Connection reset");
+    });
+    const build = await site.deploy("mail");
+    expect(await site.page()).toBe("mail");
+
+    const recover = intercept(({ url }) => {
+      if (!url.includes("/commit/")) return;
+      return outage === "unreadable"
+        ? new Response("No answer")
+        : Response.json(
+            { success: false, errors: [{ code: 10000, message: "Unavailable" }] },
+            { status: 503, headers: { "Retry-After": "120" } },
+          );
+    });
+    await local.advance("1 minute");
+    expect.soft(await site.status()).toMatchObject({
+      working: expect.stringMatching(/source/iu),
+      refused: null,
+    });
+
+    recover();
+    await local.advance("5 minutes");
+    expect.soft(await site.status()).toMatchObject({
+      live: { release: 2, build },
+      working: null,
+      refused: null,
+    });
+    // Only the second release can send an invitation, even though visitors already see its page.
+    expect(await nominate(site.visitor, await setup(site), first)).toMatchObject({
+      ok: true,
+      value: { status: "queued" },
+    });
+  },
+);

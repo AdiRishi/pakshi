@@ -125,7 +125,7 @@ it("rolls back only while the release that somebody reviewed is still live", asy
   await tea.deploy("one");
   await tea.deploy("two");
   const project = await tea.opened();
-  const hotfix = { build: await tea.upload("one"), commit: "b".repeat(40) };
+  const hotfix = tea.saved(await tea.upload("one"), "b".repeat(40));
   await local.advance("2 minutes");
   await tea.visitor.run(() => deploy(project, hotfix));
   await local.advance("0 minutes");
@@ -166,7 +166,7 @@ it("doesn't replace a release that comes while the rollback is being saved", asy
   await tea.deploy("two");
   await local.advance("2 minutes");
   const project = await tea.opened();
-  const hotfix = { build: await tea.upload("one"), commit: "c".repeat(40) };
+  const hotfix = tea.saved(await tea.upload("one"), "c".repeat(40));
   const batch = site.system.batch.bind(site.system);
   using saving = vi.spyOn(site.system, "batch");
   saving.mockImplementationOnce(async (write) => {

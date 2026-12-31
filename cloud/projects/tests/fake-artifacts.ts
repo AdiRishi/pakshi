@@ -50,6 +50,11 @@ export function fakeArtifacts() {
       if (isOnDisk(name)) rmSync(pathOf(name), { recursive: true });
       return answer(null);
     }
+    if (part === "file") {
+      const query = new URL(request.url).searchParams;
+      const file = `${query.get("ref")}:${query.get("path")}`;
+      return new Response(gitIn(name, "show", file));
+    }
     if (part === "commit") {
       const format = "--format=%T%n%P%n%ct%n%B";
       const [treeHash = "", parents = "", seconds, ...message] = gitIn(
@@ -62,6 +67,7 @@ export function fakeArtifacts() {
         .trimEnd()
         .split("\n");
       return answer({
+        hash,
         treeHash,
         parents: parents.split(" ").filter(Boolean),
         committedAt: Number(seconds),

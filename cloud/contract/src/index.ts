@@ -19,6 +19,7 @@ export {
 } from "./access.ts";
 export { CloudApi, type Notice, type ProjectStatus } from "./api.ts";
 export { type CloudSite, openCloudSite } from "./client.ts";
+export { ConsoleOrigin, matchesDestination, OnCloud, ProjectName } from "./destination.ts";
 export type { Restore } from "./data.ts";
 export {
   CommandTooOld,

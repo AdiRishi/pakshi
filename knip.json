@@ -2,7 +2,13 @@
   "$schema": "./node_modules/knip/schema.json",
   "include": ["files", "exports", "types"],
   "workspaces": {
-    "apps/cli": { "entry": ["src/{index,vite,hosted,infrastructure,inspect}.ts", "scripts/*.ts"] },
+    "apps/cli": {
+      "entry": [
+        "src/{index,vite,hosted,infrastructure,inspect}.ts",
+        "scripts/*.ts",
+        "tests/snapshot.ts"
+      ]
+    },
     "apps/docs": { "entry": ["blume.config.ts", "scripts/check-samples.ts"] },
     "apps/runtime": {
       "entry": ["src/worker.ts", "tests/site.mjs", "tests/two-versions.ts", "tests/cut-off.ts"]

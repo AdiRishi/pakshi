@@ -17,7 +17,7 @@ import {
   repairAll,
 } from "../../src/pages/installation";
 import { limitEmails } from "../../src/pages/settings";
-import { openSite } from "../../src/pages/site";
+import { openOffer, openSite } from "../../src/pages/site";
 import { words } from "../../src/screens/site/words";
 import { site } from "../../src/site";
 import {
@@ -81,7 +81,7 @@ it("follows no run of an old record, and lets people deploy once it is up to dat
 
   const build = await freya.deploy("one");
   expect(await freya.page()).toBe("two");
-  expect((await freya.status()).refused).toEqual({
+  expect((await freya.status()).refused).toMatchObject({
     build,
     reason: expect.stringContaining("brought back from a backup"),
   });
@@ -394,7 +394,7 @@ it("ends stale previews and offers without mistaking a matching Git tip for live
   const old = await recordOf(hugo);
   const build = await hugo.deploy("two");
   const { address } = await ask((cloud) => cloud.project.preview({ params, payload: { build } }));
-  await invite("inka");
+  const recipient = await invite("inka");
   await ask((cloud) =>
     cloud.transfer.start({ params, payload: { organization: "Organization of inka" } }),
   );
@@ -427,4 +427,12 @@ it("ends stale previews and offers without mistaking a matching Git tip for live
   await expect(
     ask((cloud) => cloud.source.find({ params, payload: { release: null } })),
   ).rejects.toThrow("wasn't saved");
+  const { live } = await hugo.status();
+  expect(live).toMatchObject({ hasSource: false, commit: null });
+  await ask((cloud) =>
+    cloud.transfer.start({ params, payload: { organization: "Organization of inka" } }),
+  );
+  expect(await recipient.visitor.run(() => openOffer({ name: params.project }))).toMatchObject({
+    live: { release: live?.release, commit: null },
+  });
 });

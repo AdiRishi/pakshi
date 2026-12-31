@@ -154,7 +154,7 @@ it("keeps a colleague's release live until the reviewer approves replacing it", 
 
   const build = await tea.upload("one");
   await tea.ask((cloud) =>
-    cloud.project.deploy({ params, payload: { build, commit: "a".repeat(40) } }),
+    cloud.project.deploy({ params, payload: tea.saved(build, "a".repeat(40)) }),
   );
   await local.advance("0 minutes");
   expect(await publish(1)).toMatchObject({ ok: false });

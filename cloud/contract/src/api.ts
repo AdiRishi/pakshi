@@ -71,12 +71,15 @@ export const ProjectStatus = Schema.Struct({
       since: Schema.Date,
       /** Whether `pakshi pull` can get what it was built from. */
       hasSource: Schema.Boolean,
+      commit: Schema.NullOr(Commit),
     }),
   ),
   /** What happens now, in words for a person. `null` when the project is as somebody wanted it. */
   working: Schema.NullOr(Schema.String),
   /** Why the last deployment didn't work. A newer one takes it away. */
-  refused: Schema.NullOr(Schema.Struct({ build: Schema.String, reason: Schema.String })),
+  refused: Schema.NullOr(
+    Schema.Struct({ build: Schema.String, commit: Schema.NullOr(Commit), reason: Schema.String }),
+  ),
   /** The project waits for the data of a backup. */
   restoring: Schema.Boolean,
   /** The last time that somebody took the records back, or tried to. `null` if Cloudflare can't undo it any more. */
@@ -220,6 +223,7 @@ const project = HttpApiGroup.make("project")
         release: Schema.Int,
         from: Schema.Int,
         hasSource: Schema.Boolean,
+        commit: Schema.NullOr(Commit),
       }),
       error: Refused,
     }).annotate(NeedsPermission, "releases.rollback"),

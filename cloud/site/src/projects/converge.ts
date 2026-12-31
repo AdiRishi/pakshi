@@ -15,6 +15,7 @@ import {
   saveFor,
   wantedOf,
 } from "./record";
+import { checkSource } from "./source";
 import { recordDiffers } from "./trouble";
 import { stopDeployment } from "./wanted";
 
@@ -76,6 +77,15 @@ async function bringAbout(
   round: number,
   report: (step: string) => Promise<void>,
 ) {
+  const { wantedBuild, liveBuildId, wantedDeed } = project;
+  // A queued deployment can resume after the console has changed or the repository has gone.
+  if (wantedBuild && wantedBuild.id !== liveBuildId && !isOffline(project) && !project.restoring) {
+    const deed = wantedDeed && (await site.system.data.deeds.get({ id: wantedDeed }));
+    if (!deed || deed.what !== "site.went_back") {
+      const source = await checkSource(project, wantedBuild);
+      if (source.status !== "done") return source;
+    }
+  }
   const ask = () =>
     openPlatform().converge(project, {
       wanted: async () => {

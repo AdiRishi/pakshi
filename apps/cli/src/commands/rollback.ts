@@ -33,8 +33,9 @@ export const rollback = ({ release: wanted }: { readonly release: number | null 
         release: earlier,
         from,
         hasSource,
+        commit,
       } = yield* cloud.project.rollBack({ params, payload });
-      const { release } = yield* waitUntilLive(project, build);
+      const { release } = yield* waitUntilLive(project, { build, commit });
       const live =
         release === earlier
           ? `Release ${release} is live.`

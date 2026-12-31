@@ -1,4 +1,5 @@
 import {
+  commitMessageOf,
   type SitePermission,
   sitePermissions,
   hashOf,
@@ -194,8 +195,28 @@ export async function invite(
   await give(visitor, `${name}-site`, permissions);
   const { token, ask } = await login(visitor, `${name}'s laptop`);
   const params = { project: `${name}-site` };
+  const origin = await visitor.run(async () => new URL(site.url("/")).origin);
+  const commits = new Map<string, string>();
+  intercept(({ url }) => {
+    const { pathname, searchParams } = new URL(url);
+    if (!pathname.includes(`/repos/${projectId}/`)) return;
+    const hash = pathname.split("/").at(-1) ?? "";
+    const build = commits.get(hash);
+    if (pathname.endsWith(`/commit/${hash}`) && build)
+      return Response.json({ success: true, result: { hash, message: commitMessageOf(build) } });
+    if (
+      pathname.endsWith("/file") &&
+      searchParams.get("path") === "pakshi.json" &&
+      commits.has(searchParams.get("ref") ?? "")
+    )
+      return Response.json({ origin, cloud: params.project });
+  });
+  const saved = (build: string, commit = hashOf(build).slice(0, 40)) => {
+    commits.set(commit, build);
+    return { build, commit };
+  };
   const want = (build: string) =>
-    ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+    ask((cloud) => cloud.project.deploy({ params, payload: saved(build) }));
   const openAs = (permission: SitePermission = "site.availability") =>
     visitor.run(async () => openProjectFor({ id: accountId }, params.project, permission));
   return {
@@ -214,6 +235,7 @@ export async function invite(
       operator.run(() => findOwnership(projectId, when)),
     status: () => ask((cloud) => cloud.project.status({ params })),
     upload: (page: Page) => upload(ask, params, page),
+    saved,
     want,
     /** What `pakshi deploy` does. The run has ended or waits when this returns. */
     async deploy(page: Page) {
@@ -284,8 +306,12 @@ export type Invited = Awaited<ReturnType<typeof invite>>;
 export const activity = async ({ visitor, params }: Invited) =>
   (await visitor.run(() => readSiteDeeds({ name: params.project }))).items;
 
-export async function showBuild({ ask, params, upload }: Invited, page: Page, commit?: string) {
-  const payload = { build: await upload(page), ...(commit && { commit }) };
+export async function showBuild(
+  { ask, params, upload, saved }: Invited,
+  page: Page,
+  commit?: string,
+) {
+  const payload = saved(await upload(page), commit);
   return ask((cloud) => cloud.project.preview({ params, payload }));
 }
 

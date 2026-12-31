@@ -50,7 +50,7 @@ it("keeps deployment separate from site deletion and access to other sites", asy
   const { params } = asha;
   const ravi = await join(asha, "ravi@example.com", "member", ["site.read", "releases.deploy"]);
   const build = await asha.upload("one");
-  await ravi.ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  await ravi.ask((cloud) => cloud.project.deploy({ params, payload: asha.saved(build) }));
   await local.advance("0 minutes");
   expect(await asha.page()).toBe("one");
   type Someone = Pick<typeof ravi, "ask">;
@@ -140,7 +140,7 @@ it("takes no deployment from somebody who is removed while their command sends i
     openProjectFor({ id: gwen.id }, params.project, "releases.deploy"),
   );
   await visitor.run(() => removePerson(actor, gwen.id));
-  await expect(gwen.visitor.run(() => deploy(asked, { build }))).rejects.toThrow(NoProject);
+  await expect(gwen.visitor.run(() => deploy(asked, finn.saved(build)))).rejects.toThrow(NoProject);
   await expect(gwen.visitor.run(() => deleteProject(asked))).rejects.toThrow(NoProject);
   await expect(gwen.visitor.run(() => putPreview(asked, { build }))).rejects.toThrow(NoProject);
   await expect(gwen.visitor.run(() => openDoor(asked, "import"))).rejects.toThrow(NoProject);
@@ -157,7 +157,7 @@ it("stops a deployment that somebody began right before they were removed", asyn
   const { visitor, by } = await openInstallation();
   const actor = await by();
   const build = await lou.upload("two");
-  await max.ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  await max.ask((cloud) => cloud.project.deploy({ params, payload: lou.saved(build) }));
   await visitor.run(() => removePerson(actor, max.id));
   await local.advance("1 minute");
   expect(await lou.page()).toBe("one");

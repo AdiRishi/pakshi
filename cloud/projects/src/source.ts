@@ -1,18 +1,26 @@
+import type { BinaryResponseBody } from "@distilled.cloud/cloudflare/Traits";
 import {
   createNamespaceRepo,
   createNamespaceToken,
   deleteNamespaceRepo,
   getNamespaceRepoCommit,
+  getNamespaceRepoFile,
   listNamespaceRepoRefs,
   listNamespaceRepos,
   listNamespaceRepoTrees,
 } from "@distilled.cloud/cloudflare/unstable/artifacts";
-import { type GitUse, textOfCommit } from "@repo/cloud-contract";
+import {
+  commitMessageOf,
+  type GitUse,
+  matchesDestination,
+  textOfCommit,
+} from "@repo/cloud-contract";
 import { Account, call, Cloudflare, ensure, orNull } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import { Fetch } from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
 import { Later, ProjectRefused } from "./outcome.ts";
 import { Platform, type Project } from "./platform.ts";
@@ -84,6 +92,54 @@ export const openSource = Effect.fn("openSource")(function* (project: Project) {
     answer: Schema.Unknown,
   });
   return yield* ensure(Effect.as(create, { newest: null }), findNewest(project), 10201);
+});
+
+// Distilled decodes binary response bodies as streams, even for the generated File union.
+const FileResponse = Schema.Struct({
+  result: Schema.declare((body): body is BinaryResponseBody => Stream.isStream(body)),
+});
+
+/** Read the exact revision. Another preview may already have moved main. */
+export const checkSource = Effect.fn("checkSource")(function* (
+  { id, name }: Project,
+  {
+    build,
+    commit,
+    origin,
+  }: { readonly build: string; readonly commit: string; readonly origin: string },
+) {
+  const repository = { ...(yield* sourceNamespace), name: id };
+  const read = { doing: `check the source of ${name}`, permission } as const;
+  const saved = yield* orNull(
+    call({
+      ...read,
+      operation: getNamespaceRepoCommit({ ...repository, hash: commit }),
+      answer: Schema.Struct({ hash: Schema.String, message: Schema.String }),
+    }),
+  );
+  if (saved?.hash !== commit || saved.message !== commitMessageOf(build))
+    return yield* new ProjectRefused({ reason: "The saved source doesn't match this build." });
+  const { open } = yield* Cloudflare;
+  const file = yield* orNull(
+    open({
+      ...read,
+      operation: getNamespaceRepoFile({ ...repository, ref: commit, path: "pakshi.json" }).pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(FileResponse)),
+      ),
+    }),
+  );
+  const destination =
+    file &&
+    (yield* Stream.mkString(Stream.decodeText(file)).pipe(
+      Effect.mapError(
+        () => new Later({ reason: "Cloudflare Artifacts didn't finish sending pakshi.json." }),
+      ),
+    ));
+  if (!destination || !matchesDestination(destination, { site: origin, name }))
+    return yield* new ProjectRefused({
+      reason: "The saved source needs a pakshi.json for this project and console.",
+    });
+  return {};
 });
 
 export const deleteSource = Effect.fn("deleteSource")(function* ({ id, name }: Project) {

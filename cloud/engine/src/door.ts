@@ -125,6 +125,7 @@ const door = {
     }),
   ],
   openSource: [Project],
+  checkSource: [Project, Schema.Struct({ build: BuildId, commit: Commit, origin: Schema.String })],
   findChanges: [Project, Schema.Struct({ before: Commit, after: Commit })],
   askGit: [Project, Schema.Literals(["save", "read"]), Schema.instanceOf(Request)],
   reconcile: [Schema.Array(Schema.Struct({ ...Project.fields, wanted: Wanted }))],

@@ -203,8 +203,12 @@ export const words = inLanguages({
     takeOnline: (host: string) =>
       `The site stays online at ${host}, with its data, files, domains and secrets.`,
     takeOffline: "It isn't online now. Its data, files, domains and secrets stay.",
-    takeSource:
-      "The source stays with the site. An owner must grant permission to download it or deploy a release.",
+    takeSource: (live: { readonly release: number; readonly commit: string | null } | null) => {
+      if (!live) return "There is no live release to download.";
+      return live.commit
+        ? `Pakshi saved release ${live.release} at commit ${live.commit}. An owner must grant permission to download the source.`
+        : `Pakshi has no saved source for release ${live.release}. Ask the sender for the original files before accepting.`;
+    },
     takeStudio:
       "The staff in its Studio stay. Moving the site doesn't add or remove anybody there.",
     takeEnds: "What ends",
@@ -422,8 +426,12 @@ export const words = inLanguages({
       `Le site reste en ligne à ${host}, avec ses données, ses fichiers, ses domaines et ses secrets.`,
     takeOffline:
       "Il n'est pas en ligne maintenant. Ses données, ses fichiers, ses domaines et ses secrets restent.",
-    takeSource:
-      "Le code source reste avec le site. Un propriétaire doit accorder la permission de le télécharger ou de déployer une version.",
+    takeSource: (live) => {
+      if (!live) return "Il n'y a pas de version en ligne à télécharger.";
+      return live.commit
+        ? `Pakshi a enregistré la version ${live.release} au commit ${live.commit}. Un propriétaire doit autoriser le téléchargement du code source.`
+        : `Pakshi n'a pas le code source de la version ${live.release}. Demandez les fichiers d'origine avant d'accepter.`;
+    },
     takeStudio: "L'équipe de son Studio reste. Donner le site n'y ajoute et n'y retire personne.",
     takeEnds: "Ce qui prend fin",
     takeAccess: (organization) => `${organization} ne peut plus l'ouvrir ni le déployer ici.`,

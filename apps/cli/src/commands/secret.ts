@@ -8,7 +8,7 @@ import * as Stream from "effect/Stream";
 
 import { findBuild } from "../build.ts";
 import { describeLive } from "../cloud/deploy.ts";
-import { waitUntilDone } from "../cloud/wait.ts";
+import { matchesRevision, waitUntilDone } from "../cloud/wait.ts";
 import { confirmWith } from "../confirm.ts";
 import { withSiteOrProject } from "../with-site.ts";
 
@@ -79,7 +79,7 @@ export const setSecret = Effect.fnUntraced(function* ({ name }: Named) {
       // It was the last one that the refused deployment needed, so that went on.
       if (after.refused)
         return { text: `${text}\n\nThe deployment was refused: ${after.refused.reason}`, data };
-      if (after.live?.build !== waiting.build) return { text, data };
+      if (!after.live || !matchesRevision(after.live, waiting)) return { text, data };
       const { release } = after.live;
       const live = describeLive(before, after, release);
       return {

@@ -258,7 +258,7 @@ export function RefusedRow({
       label: live ? text.keepRelease(live.release) : text.dontPublish,
       isDisabled: working !== null,
       onAction: async () => {
-        await orSay(keeping.run)({ name, build });
+        await orSay(keeping.run)({ name, build, commit: refused.commit });
       },
     });
   return (
