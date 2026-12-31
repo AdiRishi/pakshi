@@ -2,15 +2,33 @@ import { assert, expect, it } from "vitest";
 
 import { beforeSetup, connectApp, openStudio, refused, tokenOf } from "../studio.ts";
 
+it("requires a fresh owner code for each removal and leaves access intact on refusal", async () => {
+  const { owner, ownersCode, hire } = await openStudio();
+  const mira = await hire("manager", "Mira");
+  const ravi = await hire("packer", "Ravi");
+  expect(await owner.call("staff.remove", { id: mira.id })).toEqual(refused("second_step"));
+  const code = await ownersCode();
+  await owner.get("staff.remove", { id: mira.id }, code);
+
+  expect(await owner.call("staff.remove", { id: ravi.id })).toMatchObject({
+    refused: { code: "second_step", fields: ["code"] },
+  });
+  expect(await owner.call("staff.remove", { id: ravi.id }, code)).toEqual(refused("second_step"));
+  expect(await ravi.browser.get("staff.me")).toMatchObject({ id: ravi.id });
+});
+
 it("signs a removed owner out and cancels their outstanding invitations", async () => {
-  const { owner, hire, openBrowser } = await openStudio();
+  const { owner, ownersCode, hire, openBrowser } = await openStudio();
   const { browser, email, id } = await hire("owner", "Jon");
+  const phone = openBrowser();
+  expect(await phone.start(email)).toEqual({ ok: { needsCode: false } });
   const friend = await browser.get("staff.invite", {
     email: "friend@else.example",
     role: "manager",
   });
-  await owner.get("staff.remove", { id });
+  await owner.get("staff.remove", { id }, await ownersCode());
   expect(await browser.call("staff.me")).toEqual(refused("signed_out"));
+  expect(await phone.call("staff.me")).toEqual(refused("signed_out"));
   expect(await openBrowser().start(email)).toEqual(refused("invalid"));
   expect(await openBrowser().accept(friend.url)).toEqual(refused("not_found"));
 });
@@ -185,7 +203,9 @@ it("keeps the last owner in charge until their successor accepts and can run the
   const pending = await owner.get("staff.invite", { email: "ravi@birds.example", role: "packer" });
   const stepDown = async () =>
     owner.call("staff.change_role", { id, role: "editor" }, await ownersCode());
-  expect(await owner.call("staff.remove", { id })).toEqual(refused("condition"));
+  expect(await owner.call("staff.remove", { id }, await ownersCode())).toEqual(
+    refused("condition"),
+  );
   expect(await stepDown()).toEqual(refused("condition"));
   const jon = openBrowser();
   expect(await jon.accept(successor.url, "Jon")).toEqual({ ok: null });
@@ -597,7 +617,7 @@ it.for(["team", "hosting"])(
     );
     const drop = async () => owner.call("staff.delete_role", { id: "tutor" }, await ownersCode());
     expect(await drop()).toEqual(refused("in_use"));
-    if (path === "team") await owner.get("staff.remove", { id });
+    if (path === "team") await owner.get("staff.remove", { id }, await ownersCode());
     else await removeOutside([email]);
     expect(await drop()).toEqual({ ok: null });
     const again = await hire("packer", "Ana");

@@ -43,6 +43,13 @@ function openStudio({
   };
   renderStudio(path, (request) => {
     const { call } = request;
+    if (
+      (call === "staff.invite" || call === "staff.remove") &&
+      (!("code" in request) || request.code !== "123456")
+    )
+      return Response.json({
+        refused: { code: "second_step", message: "Enter your code.", fields: ["code"] },
+      });
     switch (call) {
       case "staff.me":
         return Response.json({ ok: me });
@@ -53,10 +60,6 @@ function openStudio({
       case "staff.invite":
         if (request.input.role !== "owner" || request.input.email !== "jo@example.test")
           return Response.error();
-        if (!("code" in request) || request.code !== "123456")
-          return Response.json({
-            refused: { code: "second_step", message: "Enter your code.", fields: ["code"] },
-          });
         return Response.json({
           ok: {
             url: "https://tea.example.test/studio/invitation#jo",
@@ -103,6 +106,12 @@ function openStudio({
 const invite = { name: "Invite another owner" };
 const review = { name: "Review recovery options" };
 
+async function enterCode() {
+  const code = await screen.findByRole("textbox", { name: "Code" });
+  fireEvent.input(code, { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+}
+
 it("still offers the only owner a full owner invitation while another is pending", async () => {
   openStudio({ sendsEmails: false });
   fireEvent.click(await screen.findByRole("link", invite, { timeout: 4000 }));
@@ -113,9 +122,7 @@ it("still offers the only owner a full owner invitation while another is pending
     target: { value: "jo@example.test" },
   });
   fireEvent.click(dialog.getByRole("button", { name: "Invite" }));
-  const code = await screen.findByRole("textbox", { name: "Code" });
-  fireEvent.input(code, { target: { value: "123456" } });
-  fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+  await enterCode();
   const link = within(await screen.findByRole("dialog", { name: /jo@example.test/u }));
   expect(link.getByText(/private message/u)).toBeTruthy();
   expect(link.getByText("https://tea.example.test/studio/invitation#jo")).toBeTruthy();
@@ -171,6 +178,7 @@ it("brings the reminder back after the second owner is removed", async () => {
   fireEvent.click(await screen.findByRole("menuitem", { name: "Remove…" }));
   const question = within(await screen.findByRole("alertdialog"));
   fireEvent.click(question.getByRole("button", { name: "Remove" }));
+  await enterCode();
   await screen.findByText("There's no other owner on the team.");
   fireEvent.click(await screen.findByRole("link", { name: "Home" }));
   expect(await screen.findByRole("link", review)).toBeTruthy();

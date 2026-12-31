@@ -11,6 +11,7 @@ const asking: ReadonlyMap<string, Permission | "any staff"> = new Map([
   ["money.correct_invoice", "payments.record"],
   ["orders.correct_invoice", "orders.edit"],
   ["staff.change_role", "staff.edit"],
+  ["staff.remove", "staff.edit"],
   ["staff.save_assignments", "staff.edit"],
   ["staff.approve_scope", "staff.edit"],
   ["staff.save_role", "staff.edit"],
