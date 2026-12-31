@@ -24,8 +24,8 @@ notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: fiel
 ```
 
 ```text
-Type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …' is not assignable to type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …'.
-Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+Type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never> & { readonly multiline: undefined; …' is not assignable to type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never> & { readonly multiline: undefined; …'.
+Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never> & { readonly multiline: undefined; …' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ## 84. An event that an extension doesn't have
