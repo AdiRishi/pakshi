@@ -1628,3 +1628,24 @@ defineSite({
   // @ts-expect-error
   webhooks: { crm: { secret: ["CRM_KEY", "CRM_KEY_NEW"] } },
 });
+
+// @ts-expect-error A table cannot name a field missing from the form.
+form({ fields: { company: field.text() }, views: [{ table: ["compony"] }] });
+// @ts-expect-error A table must name at least one column.
+records({ fields: lessons, views: [{ table: [] }] });
+const hiddenCode = field.text({ staff: "hidden", optional: true });
+// @ts-expect-error Staff cannot read this column.
+records({ fields: { code: hiddenCode }, views: [{ table: ["code"] }] });
+const repairParts = field.list({ fields: { item: field.text() } });
+// @ts-expect-error A list of items cannot be a field column.
+records({ fields: { parts: repairParts }, views: [{ table: ["parts"] }] });
+// @ts-expect-error A draft summary does not contain rich text.
+content({ fields: { body: field.richText() }, views: [{ table: ["body"] }] });
+// @ts-expect-error A form has no board.
+form({ fields: { name: field.text() }, views: [{ board: "name" }] });
+// @ts-expect-error A single has no list.
+single({ fields: { name: field.text() }, views: [{ table: ["name"] }] });
+// @ts-expect-error Multiline text stays in the draft.
+content({ fields: { notes: field.text({ multiline: true }) }, views: [{ table: ["notes"] }] });
+// @ts-expect-error A draft summary only includes files for recordings.
+content({ fields: { pdf: field.file() }, views: [{ table: ["pdf"] }] });

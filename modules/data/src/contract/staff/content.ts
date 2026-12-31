@@ -171,7 +171,7 @@ export const Listed = Schema.Struct({
   id: Schema.String,
   /** In another language if this one has none. Empty if nobody has written one yet. */
   title: Schema.String,
-  /** Only the fields in `columns` of the collection. */
+  /** The usual summary fields and those requested for the table. */
   values: Values,
   ...EntryState.fields,
 });
@@ -189,7 +189,11 @@ export const content = contract("content", {
   operations: {
     list: operation({
       says: "Entries as their drafts are, also those that were never published.",
-      input: EntriesAsked.fields,
+      input: {
+        ...EntriesAsked.fields,
+        /** Columns selected by staff, including ones outside the current defaults. */
+        columns: Schema.optionalKey(Schema.Array(Schema.String)),
+      },
       output: Schema.Struct({
         ...pageOf(Listed),
         titles: Titles,

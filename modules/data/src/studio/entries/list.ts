@@ -1,4 +1,4 @@
-import type { Fields } from "@repo/definition";
+import { isTableField, tableColumns, type Fields } from "@repo/definition";
 import { decode, filesIn, findFiles } from "@repo/fields";
 import { checkLimit } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -91,8 +91,14 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
     total: input.total,
   });
 
+  const columns = new Set(columnsFor(collections, collection));
+  const configured = tableColumns(collection.definition.views ?? []);
+  for (const name of [...(configured ?? []), ...(input.columns ?? [])]) {
+    const field = collection.fields.get(name)?.field;
+    if (field && isTableField("content", field)) columns.add(name);
+  }
   const fields: Fields = Object.fromEntries(
-    columnsFor(collections, collection).flatMap((name) => {
+    [...columns].flatMap((name) => {
       const field = collection.fields.get(name)?.field;
       return field ? [[name, field] as const] : [];
     }),

@@ -274,6 +274,54 @@ it.each<[string, SiteDefinition, [string, ...string[]]]>([
     ["parcels", "todo", "empty"],
   ],
   [
+    "a table with no columns",
+    siteOf({ classes: { ...classes, views: [{ table: [] }] } }),
+    ["table", "classes", "empty"],
+  ],
+  [
+    "a repeated column",
+    siteOf({ classes: { ...classes, views: [{ table: ["room", "room"] }] } }),
+    ["table", "room", "twice"],
+  ],
+  [
+    "a plain and configured table together",
+    siteOf({ classes: { ...classes, views: ["table", { table: ["room"] }] } }),
+    ["table", "classes", "twice"],
+  ],
+  [
+    "a table with a missing field",
+    siteOf({ classes: { ...classes, views: [{ table: ["school"] }] } }),
+    ["table", "classes", "school"],
+  ],
+  [
+    "a table with a hidden field",
+    siteOf({
+      notes: {
+        ...records({ code: { ...optional, staff: "hidden" } }),
+        views: [{ table: ["code"] }],
+      },
+    }),
+    ["table", "notes", "code", "staff"],
+  ],
+  [
+    "a table with a draft value that does not fit in a summary",
+    siteOf({
+      news: {
+        made: "content",
+        fields: { body: { ...text, multiline: true } },
+        views: [{ table: ["body"] }],
+      },
+    }),
+    ["table", "news", "body"],
+  ],
+  [
+    "a calendar on a form",
+    siteOf({
+      visits: { made: "form", fields: { day: { kind: "date" } }, views: [{ calendar: "day" }] },
+    }),
+    ["calendar", "visits"],
+  ],
+  [
     "a calendar mixing dates and timestamps",
     siteOf({
       lessons: {

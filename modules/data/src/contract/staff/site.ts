@@ -42,7 +42,7 @@ const Collection = Schema.Struct({
   filters: Schema.Array(Schema.String),
   /** The records that wait for staff, as the site describes them. `null` if it doesn't. */
   todo: Schema.NullOr(Filter),
-  /** How staff can look at the records besides a table. The first one opens. */
+  /** The collection views in Studio. The first one opens. */
   views: Schema.Array(RecordsViewSchema),
   /** Everybody reads its records once staff have approved them. */
   moderated: Schema.Boolean,

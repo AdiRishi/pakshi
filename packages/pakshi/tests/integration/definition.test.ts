@@ -185,3 +185,34 @@ it("refuses a misplaced staffScope before building the account fields", () => {
     }),
   ).toThrow(/accounts.staffScope/u);
 });
+
+it("preserves the order of the views and the fields of each table in a release", async () => {
+  const site = defineSite({
+    ...basics,
+    data: {
+      repairs: records({
+        fields: {
+          item: field.text(),
+          status: field.select({ options: ["New", "Fixed"] }),
+          due: field.date(),
+        },
+        views: [{ board: "status" }, { table: ["item", "due", "status"] }, { calendar: "due" }],
+      }),
+      lessons: content({
+        fields: {
+          topic: field.text(),
+          audio: field.file({ types: ["audio/mpeg"] }),
+          day: field.date(),
+        },
+        views: [{ table: ["day", "audio"] }],
+      }),
+    },
+  });
+  const { collections } = await openSite(site).readDefinition();
+  expect(collections.repairs?.views).toEqual([
+    { board: "status" },
+    { table: ["item", "due", "status"] },
+    { calendar: "due" },
+  ]);
+  expect(collections.lessons?.views).toEqual([{ table: ["day", "audio"] }]);
+});

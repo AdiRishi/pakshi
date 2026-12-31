@@ -71,6 +71,7 @@ function useList({ fields, filters }: Accounts) {
     title: null,
     columns: Object.keys(fields),
     todo: null,
+    views: [],
     owned: false,
     fields: {
       ...fields,
@@ -231,7 +232,6 @@ function People({ accounts, team }: { accounts: Accounts; team: TeamViews }) {
     playing: usePlaying(),
     // The server sorts people only by their name and by when they came.
     isInOneOrder: true,
-    sent: accounts.filters,
     usual: 2,
   });
   const seesOrders = useSeesOrders();

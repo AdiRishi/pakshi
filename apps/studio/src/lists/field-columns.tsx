@@ -1,4 +1,10 @@
-import { labelOf, isGallery, type FieldDefinition } from "@repo/definition";
+import {
+  labelOf,
+  isGallery,
+  isTableField,
+  tableColumns,
+  type FieldDefinition,
+} from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { Mark, type Column, type TitleColumn } from "@repo/ui";
 
@@ -31,13 +37,16 @@ const firstPicture = (value: Json | undefined) =>
     .find(Boolean);
 
 interface Options {
-  collection: Pick<Collection, "made" | "title" | "fields" | "columns" | "filters" | "todo">;
+  collection: Pick<
+    Collection,
+    "made" | "title" | "fields" | "columns" | "filters" | "todo" | "views"
+  >;
   titles: Titles;
   playing: Playing;
   /** For a list that nobody can sort, such as the deleted ones. */
   isInOneOrder?: boolean;
-  /** The fields that the server sends with a row. All of them if it is left out. */
-  sent?: readonly string[];
+  /** The saved order also determines which fields fit on a phone. */
+  selected?: readonly string[] | null;
   /** How many show before somebody asks for more. */
   usual?: number;
 }
@@ -48,7 +57,7 @@ export function useFieldColumns<Row extends FieldRow>({
   titles,
   playing,
   isInOneOrder = false,
-  sent,
+  selected,
   usual = 4,
 }: Options) {
   const text = useWords(words);
@@ -66,10 +75,17 @@ export function useFieldColumns<Row extends FieldRow>({
   const long = Object.entries(fields).find(
     ([, field]) => isForm && field.kind === "text" && field.multiline,
   )?.[0];
-  const first = [main, long, ...columns].filter((name) => name !== undefined);
-  const order = [...new Set([...first, ...(sent ?? Object.keys(fields))])].filter((name) => {
+  const configured = selected ?? tableColumns(collection.views);
+  const first =
+    configured ??
+    [...Object.keys(todo ?? {}), main, long, ...columns]
+      .filter((name) => name !== undefined)
+      .filter((name) => made !== "content" || columns.includes(name));
+  const order = [...new Set([...first, ...Object.keys(fields)])].filter((name) => {
     const field = fields[name];
-    return name !== title && name !== "answers" && field && !isWide(field);
+    if (!field || !Object.hasOwn(fields, name) || name === title) return false;
+    if (name === "answers" && field.kind === "list") return false;
+    return made === "content" ? isTableField(made, field) : !isWide(field);
   });
 
   const cellOf = (name: string, field: FieldDefinition) => (row: Row) => {
@@ -94,8 +110,8 @@ export function useFieldColumns<Row extends FieldRow>({
         isSortable: isSortable(name),
         isNumber: field.kind === "number" || field.kind === "money" || field.kind === "amount",
         isText: name === long,
-        isExtra: at >= usual || !first.includes(name),
-        onPhone: name === main ? "beside" : at < 3 ? "below" : "hidden",
+        isExtra: !first.includes(name) || (!configured && at >= usual),
+        onPhone: name === main && !configured ? "beside" : at < 3 ? "below" : "hidden",
         cell: cellOf(name, field),
       },
     ];

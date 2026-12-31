@@ -147,6 +147,7 @@ function Records({ collection, team }: { collection: Collection; team: TeamViews
   const { title, columns, recordings } = useColumns({
     collection,
     titles: query.data?.titles ?? [],
+    selected: view.columns,
     playing,
     isDeleted,
     isForReview,

@@ -34,9 +34,10 @@ export const CapacityRule = Schema.Struct({
   where: optional(Where),
 });
 
-/** How staff can look at records besides a table. */
+/** The ways staff can see a collection in Studio. */
 export const RecordsViewSchema = Schema.Union([
   Schema.Literal("table"),
+  Schema.Struct({ table: Names }),
   /** A column for each option of this field. */
   Schema.Struct({ board: Name }),
   /** The field with the day or the time, or one for the beginning and one for the end. */

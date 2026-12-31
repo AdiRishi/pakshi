@@ -231,6 +231,7 @@ interface FieldFunctions {
     V extends May = "edit",
     T extends boolean = false,
     const D extends string | { readonly [language: string]: string } = never,
+    M extends boolean | undefined = undefined,
   >(
     options?: Common<O, P, S, V> & {
       /** What it says until somebody changes it. For a field that is `translated`, write one for each language: `{ en: "Welcome", fr: "Bienvenue" }`. */
@@ -240,14 +241,15 @@ interface FieldFunctions {
           : T extends true
             ? unknown
             : Problem<"This field has one text for all languages. Add translated: true, or give it one text.">);
-      multiline?: boolean;
+      multiline?: M;
       /** A phone number uses the region of the site's first language, such as GB in en-GB. */
       format?: "email" | "url" | "phone";
       maxLength?: number;
       /** Each language has its own text. */
       translated?: T;
     },
-  ): Field<"text", string, string, O, Has<D>, P, S, V> & InLanguages<T, D>;
+  ): Field<"text", string, string, O, Has<D>, P, S, V> &
+    InLanguages<T, D> & { readonly multiline: M };
 
   /**
    * The readable part of an address, such as `raag-yaman`. No two entries can share one.
@@ -434,9 +436,16 @@ interface FieldFunctions {
     P extends boolean = false,
     S extends May = "edit",
     V extends May = "edit",
+    const Types extends readonly string[] = [],
   >(
-    options?: Common<O, P, S, V> & { types?: readonly string[]; maxMb?: number },
-  ): Field<"file", FileValue, File | FileValue, O, false, P, S, V>;
+    options?: Common<O, P, S, V> & { types?: Types; maxMb?: number },
+  ): Field<"file", FileValue, File | FileValue, O, false, P, S, V> & {
+    readonly recording: string extends Types[number]
+      ? boolean
+      : Extract<Types[number], `${"audio" | "video"}/${string}`> extends never
+        ? false
+        : true;
+  };
 
   /**
    * Where something leads, such as a button. Staff choose a page of the site or type another address.
