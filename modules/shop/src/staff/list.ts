@@ -25,7 +25,7 @@ import { draftStatuses } from "../orders/draft-payment.ts";
 import { summarizeFunding } from "../orders/funding.ts";
 import { parcelsOf, parcelsThatWait } from "../orders/parcels.ts";
 import { presenterFor } from "../orders/present.ts";
-import { findOrders, linesOf } from "../orders/rows.ts";
+import { findOrders, linesOf, siteStatusOf } from "../orders/rows.ts";
 import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
 import { missingOf } from "../stock/allocation.ts";
 import { orderFlags, orderAccess, orderLine } from "./lines.ts";
@@ -230,17 +230,18 @@ export const countWaiting = Effect.fnUntraced(function* () {
   return { toSend: toSend ?? 0, toCollect: toCollect ?? 0, toDecide: yield* countUndecided };
 });
 
-const statesOf: Record<Order["status"], readonly ListedOrder["status"][]> = {
-  unpaid: ["unpaid"],
-  paid: ["to_send", "to_collect", "ready"],
-  placed: ["to_send"],
-  part_sent: ["part_sent"],
-  sent: ["sent"],
-  not_delivered: ["not_delivered"],
-  delivered: ["delivered"],
-  collected: ["collected"],
-  cancelled: ["cancelled"],
-};
+function siteFilter(sql: SqlClient, wanted: Order["status"]) {
+  const matches = orderStatuses.flatMap((status) => {
+    const paid = siteStatusOf(status, true) === wanted;
+    const unpaid = siteStatusOf(status, false) === wanted;
+    if (!paid && !unpaid) return [];
+    const state = hasStatus(sql, status);
+    if (paid && unpaid) return [state];
+    return [sql`${state} AND ${paid ? sql`paid_at IS NOT NULL` : sql`paid_at IS NULL`}`];
+  });
+  return sql.join(" OR ", true, "0")(matches);
+}
+
 const checkIds = checkRows(Schema.Struct({ id: Schema.String }));
 
 /** For the site's code. A cart whose buyer never paid isn't there for it. */
@@ -249,14 +250,8 @@ export const allOrders = Effect.fn("orders.all")(function* ({
   ...asked
 }: InputOf<typeof contract, "all">) {
   const { sql } = yield* Database;
-  const states = status === null ? sql`1` : hasStatus(sql, ...statesOf[status]);
-  const isPaid =
-    status === "paid"
-      ? sql`paid_at IS NOT NULL`
-      : status === "placed"
-        ? sql`paid_at IS NULL`
-        : sql`1`;
-  const [text, values] = sql`placed_at IS NOT NULL AND (${states}) AND ${isPaid}`.compile();
+  const states = status === null ? sql`1` : siteFilter(sql, status);
+  const [text, values] = sql`placed_at IS NOT NULL AND ${states}`.compile();
   const page = yield* readPage({
     ...(yield* checkPage(asked)),
     columns: "id",

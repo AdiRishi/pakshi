@@ -217,14 +217,15 @@ export function statusOf(order: OrderRow): ListedOrder["status"] {
   if (!collects) return "to_send";
   return state === "packed" ? "ready" : "to_collect";
 }
-export const siteStatusOf = (order: OrderRow): Order["status"] => {
-  const status = statusOf(order);
-  if (status === "unpaid" && order.paid_at !== null) return "paid";
-  const isHere =
-    status === "started" || status === "to_send" || status === "to_collect" || status === "ready";
-  if (!isHere) return status;
-  return order.paid_at === null && status !== "started" ? "placed" : "paid";
-};
+
+export function siteStatusOf(status: ListedOrder["status"], paid: boolean): Order["status"] {
+  if (status === "started") return "paid";
+  if (status === "unpaid") return paid ? "paid" : "unpaid";
+  if (status === "to_send" || status === "to_collect" || status === "ready") {
+    return paid ? "paid" : "placed";
+  }
+  return status;
+}
 
 export const findOrders = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
