@@ -36,6 +36,12 @@ export const Titles = Schema.Array(
   Schema.Struct({ collection: Schema.String, id: Schema.String, title: Schema.String }),
 );
 
+export const RecordControls = Schema.Struct({
+  change: Schema.Boolean,
+  /** Includes restoring a deleted record. */
+  delete: Schema.Boolean,
+});
+
 /** The entries that a reference can point at, for a field where somebody chooses one. */
 export const choosing = {
   input: {

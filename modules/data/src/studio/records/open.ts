@@ -19,7 +19,12 @@ export const openRecord = Effect.fn("records.open")(function* (
   const { sql } = yield* Database;
   const { seen: collection } = yield* findForRecords(name);
   const afterWrite = collection.staffScope && written !== undefined;
-  const access = staffSelection(collection, "e", (yield* Call).staff, afterWrite ? "edit" : "read");
+  const access = staffSelection(
+    collection,
+    { record: "e" },
+    (yield* Call).staff,
+    afterWrite ? "edit" : "read",
+  );
   const same = afterWrite ? " AND e.version = ? AND e.deleted_at IS NULL" : "";
   const read = (table: string) =>
     Effect.flatMap(recordColumns(collection, true), (columns) =>

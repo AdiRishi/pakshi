@@ -34,8 +34,9 @@ export const isStaffWork = ({ staff, pressedBy, actor }: Call["Service"]) =>
 
 type StaffTarget =
   | string
+  | { readonly record: string }
   | { readonly target: string }
-  | { readonly directoryId: string }
+  | { readonly directoryId: string; readonly live?: true }
   | { readonly all: true };
 
 type StaffNeeds = "read" | "edit" | readonly Permission[];
@@ -57,7 +58,7 @@ export function staffSelection(
 /** Every statement checks the current assignments, role revision and live directory records. */
 export function staffCondition(
   { name, staffScope }: Collection,
-  row: StaffTarget | { readonly record: string },
+  row: StaffTarget,
   staff: StaffAccess | null,
   needs: StaffNeeds,
   bind: (value: string) => string,
@@ -75,10 +76,11 @@ export function staffCondition(
   const assigned =
     () => `a.staff_id = ${bind(staff.id)} AND a.directory = ${bind(directory)} AND a.role IN (SELECT value FROM json_each(${bind(roleIds)}))
         AND (SELECT access_revision FROM staff_setup) = ${bind(first.revision)}`;
-  if (typeof row !== "string" && "all" in row)
-    return first.all
-      ? `EXISTS (SELECT 1 FROM staff_assignments a WHERE a.target IS NULL AND ${assigned()})`
-      : "0";
+  // The picker already excludes deleted and held directory rows.
+  if (typeof row !== "string" && ("all" in row || ("live" in row && first.all))) {
+    if (!first.all) return "0";
+    return `EXISTS (SELECT 1 FROM staff_assignments a WHERE a.target IS NULL AND ${assigned()})`;
+  }
   const point = typeof row !== "string" && "record" in row;
   const source = point ? row.record : row;
   const value =
@@ -90,11 +92,11 @@ export function staffCondition(
   const targets = identifier(tableOf(directory, { made: "records" }));
   const join = first.all ? "a.target IS NULL" : "d.id = a.target";
   const eligible = `FROM staff_assignments a JOIN ${targets} d ON ${join}
-      WHERE ${assigned()} AND d.deleted_at IS NULL AND d.held_until IS NULL`;
-  // For a known record, look up its directory row even when All covers the entire directory.
-  if (point) return `EXISTS (SELECT 1 ${eligible} AND d.id = ${value})`;
-  return `${value} IN (
-      SELECT d.id ${eligible})`;
+      WHERE d.deleted_at IS NULL AND d.held_until IS NULL`;
+  // A point lookup or an All assignment should never materialize the directory.
+  if (point || first.all)
+    return `EXISTS (SELECT 1 ${eligible} AND d.id = ${value} AND ${assigned()})`;
+  return `${value} IN (SELECT d.id ${eligible} AND ${assigned()})`;
 }
 
 export function selectionFor(

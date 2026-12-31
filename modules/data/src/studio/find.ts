@@ -1,5 +1,5 @@
 import { type CollectionDefinition, sentByVisitors } from "@repo/definition";
-import { staffRefusal } from "@repo/module/runtime";
+import { mayDo as has, type StaffAccess, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
@@ -64,6 +64,16 @@ export function allowed({ definition }: Collection) {
     delete: made === "content" || made === "form" || isTheirs,
     changeQuestions: staffQuestions,
   };
+}
+
+/** A scoped create has to supply its reference, even when other fields can be left to the site. */
+export function canSetScope({ staffScope }: Collection, staff: StaffAccess | null) {
+  const field = staffScope?.field;
+  return (
+    field?.kind === "reference" &&
+    field.staff !== "read" &&
+    (field.changeNeeds === undefined || has(staff, field.changeNeeds))
+  );
 }
 
 export const mayDo = Effect.fnUntraced(function* (

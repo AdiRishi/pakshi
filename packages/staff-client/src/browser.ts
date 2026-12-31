@@ -37,6 +37,11 @@ const beforeSignIn = () => ({ ...signIn });
 type Calls = ReturnType<typeof actions>;
 type SignIn = ReturnType<typeof beforeSignIn>;
 
+export type RecordControls = Pick<
+  Calls["records.list"]["output"]["items"][number],
+  "actions" | "version" | "can"
+>;
+
 export interface CallOptions {
   readonly files?: readonly File[];
   readonly signal?: AbortSignal;

@@ -1,6 +1,6 @@
 export type { Input, Output, Tag } from "@repo/module/contract";
 
-export type { BrowserClient, ModuleActionReview } from "./browser.ts";
+export type { BrowserClient, ModuleActionReview, RecordControls } from "./browser.ts";
 export {
   createBrowserClient,
   createStaffClient,

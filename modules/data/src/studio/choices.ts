@@ -15,13 +15,13 @@ import {
   titleReader,
   titleSource,
 } from "../titles/title.ts";
-import { findForContent, findForRecords } from "./find.ts";
+import { allowed, canSetScope, findForContent, findForRecords } from "./find.ts";
 import { searchFor } from "./search.ts";
 
-type Asked = StaffInput<"content.choices">;
+type Asked = StaffInput<"records.choices">;
 
 interface Choosing {
-  readonly directoryOf?: Collection | undefined;
+  readonly directory?: { readonly from: Collection; readonly needs: "read" | "edit" };
   readonly language: string;
   readonly search: string | null;
   /** Something that isn't published yet can be chosen too. */
@@ -31,7 +31,7 @@ interface Choosing {
 /** The entries of a collection that somebody can choose, the newest first. */
 export const chooseFrom = Effect.fnUntraced(function* (
   target: ShownCollection,
-  { language: asked, search, isDraftFine, directoryOf }: Choosing,
+  { language: asked, search, isDraftFine, directory }: Choosing,
 ) {
   const { sql } = yield* Database;
   const clock = yield* readersClock;
@@ -44,11 +44,11 @@ export const chooseFrom = Effect.fnUntraced(function* (
       : isOnline
     : "e.deleted_at IS NULL AND e.held_until IS NULL";
   const { staff } = yield* Call;
-  const access = directoryOf
-    ? staffSelection(directoryOf, { directoryId: "e.id" }, staff)
+  const access = directory
+    ? staffSelection(directory.from, { directoryId: "e.id", live: true }, staff, directory.needs)
     : staffSelection(target, "e", staff);
   const title = yield* titleColumn(collections, source, "e", language);
-  const found = yield* searchFor(collections, source, language, search, !!directoryOf);
+  const found = yield* searchFor(collections, source, language, search, !!directory);
   const newest = isContent(target.definition) ? "updated_at" : "created_at";
   const rows = yield* readTitles(
     sql.unsafe(
@@ -62,10 +62,13 @@ export const chooseFrom = Effect.fnUntraced(function* (
 });
 
 /** What a reference of this collection can point at, also when staff don't see it otherwise. */
-const choicesFor = Effect.fnUntraced(function* (from: Collection, { to, language, search }: Asked) {
-  const { handlers } = (yield* Call).release.definition;
+const choicesFor = Effect.fnUntraced(function* (
+  from: Collection,
+  { to, language, search, forCreate }: Asked,
+) {
+  const { release, staff } = yield* Call;
   const target = (yield* Collections.forStaff).get(to);
-  const inputs = actionsOn(from, handlers).map(({ input }) => input);
+  const inputs = actionsOn(from, release.definition.handlers).map(({ input }) => input);
   if (!target || ![fieldsOf(from.definition), ...inputs].some((fields) => pointsInto(fields, to)))
     return yield* new Refusal({
       code: "invalid",
@@ -74,11 +77,17 @@ const choicesFor = Effect.fnUntraced(function* (from: Collection, { to, language
     });
   // Visitors read what a record points at, so it has to be published. Two drafts can wait together.
   const isDraftFine = isContent(from.definition);
-  const directoryOf = from.staffScope?.directory === to ? from : undefined;
-  return yield* chooseFrom(target, { language, search, isDraftFine, directoryOf });
+  const directory = from.staffScope?.directory === to;
+  if (forCreate && (!directory || !allowed(from).create || !canSetScope(from, staff))) return [];
+  return yield* chooseFrom(target, {
+    language,
+    search,
+    isDraftFine,
+    ...(directory && { directory: { from, needs: forCreate ? "edit" : "read" } }),
+  });
 });
 
-export const choicesForContent = (input: Asked) =>
+export const choicesForContent = (input: StaffInput<"content.choices">) =>
   Effect.flatMap(findForContent(input.collection), ({ seen }) => choicesFor(seen, input));
 export const choicesForRecords = (input: Asked) =>
   Effect.flatMap(findForRecords(input.collection), ({ seen }) => choicesFor(seen, input));

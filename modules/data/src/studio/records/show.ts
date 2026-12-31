@@ -8,10 +8,12 @@ import { waitingIn } from "../../conditions/waiting.ts";
 import type { SavedRecord } from "../../contract/staff/records.ts";
 import { visibleLinks } from "../../reading/references.ts";
 import { columnsOf, moderationOf, storedIn, type SavedRow } from "../../reading/rows.ts";
+import { staffSelection } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type ShownCollection } from "../../schema/layout.ts";
 import { namedBy } from "../../titles/references.ts";
 import { readersClock, titleColumn, titleReader, titlesAndNames } from "../../titles/title.ts";
+import { allowed } from "../find.ts";
 
 /** What `showRecords` needs of a row `e`. */
 export const recordColumns = Effect.fnUntraced(function* (
@@ -25,12 +27,13 @@ export const recordColumns = Effect.fnUntraced(function* (
   const { handlers, languages } = release.definition;
   const column = yield* titleColumn(collections, collection, "e", languages[0]);
   const actions = recordActions(asWritten, handlers, staff);
+  const edit = collection.staffScope && staffSelection(collection, { record: "e" }, staff, "edit");
   return {
     text: `${columnsOf(collection, "e", whole)}, e.deleted_at,
-    ${column.text} AS title,
+    ${column.text} AS title,${edit ? `${edit.text} AS can_edit,` : ""}
     CASE WHEN e.deleted_at IS NULL THEN ${actions.text} END AS fitting,
     ${waitingIn(asWritten, "e") ?? "0"} AS is_waiting`,
-    values: [...column.values, ...actions.values],
+    values: [...column.values, ...(edit?.values ?? []), ...actions.values],
   };
 });
 
@@ -56,6 +59,7 @@ export const showRecords = Effect.fnUntraced(function* (
   const references = all.flatMap(({ stored }) => namedBy(fields, stored));
   const titles = yield* titlesAndNames(collections, references, languages[0]);
   const canReference = visibleLinks(collections, titles);
+  const controls = allowed(collection);
   const records = all.map(({ row, stored }): typeof SavedRecord.Type => {
     const account = row.account_id == null ? null : String(row.account_id);
     const known = account === null ? undefined : accounts.get(account);
@@ -78,6 +82,12 @@ export const showRecords = Effect.fnUntraced(function* (
       paymentId: row.payment_id == null ? null : String(row.payment_id),
       deletedAt: timeOf(row.deleted_at),
       isWaiting: Boolean(row.is_waiting),
+      ...(collection.staffScope && {
+        can: {
+          change: controls.change && row.can_edit === 1 && row.deleted_at === null,
+          delete: controls.delete && row.can_edit === 1,
+        },
+      }),
       actions: fittingIn(row.fitting),
       moderation: collection.approved ? moderationOf(row) : null,
     };
