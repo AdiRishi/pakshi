@@ -2,7 +2,7 @@ import type { Json } from "@repo/definition/wire";
 import { useCursorPages, type ListView } from "@repo/ui";
 import { hashKey } from "@tanstack/react-query";
 import { trimPathRight, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 import { useMe } from "../shell/me.ts";
 import type { ListAddress } from "./address.ts";
@@ -57,11 +57,11 @@ export function useKeepWay(
   ids: readonly string[] | undefined,
 ) {
   const whileHere = useWhileHere();
-  useEffect(() => {
-    if (ids)
-      whileHere(() => {
-        ways.set(collection, { address, ids, key, query, cursors });
-      });
+  useLayoutEffect(() => {
+    whileHere(() => {
+      // Old rows stay clickable during a search. Keep the new address without the old neighbors.
+      ways.set(collection, { address, ids: ids ?? [], key, query, cursors });
+    });
   }, [collection, address, ids, key, query, cursors, whileHere]);
 }
 

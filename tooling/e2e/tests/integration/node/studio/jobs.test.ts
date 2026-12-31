@@ -859,10 +859,23 @@ it("replaces a picture wherever the website shows it, and goes back to the searc
   const id = await addFair();
   const page = await openStudio();
   await openPage(page, "Website", "Pictures and files");
-  await page.getByRole("searchbox").fill("fair");
-  await expect(page).toHaveURL(/q=fair/u);
-  await page.getByRole("list", { name: "Pictures and files" }).getByRole("link").first().click();
-  await expect(page.getByRole("link", { name: "Spring fair" })).toBeVisible();
+  const files = page.getByRole("list", { name: "Pictures and files" });
+  const pictureLink = files.getByRole("link", { name: "fair.png" });
+  await expect(pictureLink).toBeVisible();
+  const release = Promise.withResolvers<void>();
+  await page.route("**/staff/call", async (route) => {
+    if (route.request().postData()?.includes('"media.list"')) await release.promise;
+    await route.continue();
+  });
+  try {
+    await page.getByRole("searchbox").fill("fair");
+    await expect(page).toHaveURL(/q=fair/u);
+    await expect(files).toHaveAttribute("aria-busy", "true");
+    await pictureLink.click();
+    await expect(page.getByRole("link", { name: "Spring fair" })).toBeVisible();
+  } finally {
+    release.resolve();
+  }
   await page.getByRole("button", { name: "Replace everywhere" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("listitem").filter({ hasText: "Spring fair" })).toContainText(
