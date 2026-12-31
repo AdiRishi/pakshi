@@ -65,6 +65,7 @@ async function cashOrder(kind: "single" | "split" | "renamed") {
   if (renamed) {
     await staff.call("orders.change_buyer", {
       id,
+      revision: (await get()).revision,
       name: "Cara Ray",
       email: "cara@home.example",
       phone: null,

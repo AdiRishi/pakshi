@@ -293,11 +293,7 @@ function OneOrder({ order: saved }: { order: Order }) {
         revisions={changes}
       />
       {slips.printout}
-      <ChangeBuyer
-        order={order}
-        isOpen={open === "buyer"}
-        onOpenChange={(isOpen) => setOpen(isOpen ? "buyer" : undefined)}
-      />
+      {open === "buyer" && <ChangeBuyer order={order} onClose={close} />}
       {open === "new link" && <NewLink order={order} onClose={close} />}
       {open === "leave out" && <Return order={order} from="shelf" onClose={close} />}
       {open === "cancel" && <Cancel order={order} onClose={close} />}

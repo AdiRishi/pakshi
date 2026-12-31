@@ -106,6 +106,7 @@ export const canChangeBeforeBalance = (order: OrderRow) =>
 
 export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
   id,
+  revision,
   name: typed,
   email,
   phone,
@@ -114,6 +115,8 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
 }: InputOf<typeof orders, "change_buyer">) {
   const { sql, payments } = yield* Books;
   const order = yield* placedOrder(id);
+  if (order.revision !== revision)
+    return yield* staffRefusal("condition", forStaff.said("order.changed"));
   const name = typed.trim();
   if (!isEmailAddress(email))
     return yield* staffRefusal("invalid", forStaff.said("order.email"), { fields: ["email"] });
@@ -127,6 +130,11 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
     address: place && writeAddress(place),
     ...(recipient !== undefined && { recipient: place && (recipient?.trim() || null) }),
   };
+  const status =
+    order.released_at === null
+      ? hasStatus(sql, "unpaid")
+      : hasStatus(sql, "to_send", "part_sent", "to_collect", "ready");
+  const unchanged = yield* onlyIf(id, sql`revision = ${revision} AND (${status})`);
   if (order.released_at === null) {
     if (
       !canChangeBeforeBalance(order) ||
@@ -136,7 +144,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
     )
       return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
     return yield* saveOnce([
-      yield* onlyIf(id, sql`${hasStatus(sql, "unpaid")} AND revision = ${order.revision}`),
+      unchanged,
       sql`UPDATE shop_orders SET ${sql.update(delivery)} WHERE id = ${id}`,
     ]);
   }
@@ -145,7 +153,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
     ? yield* personOf({ ...order, email, name, phone: phone?.trim() || null })
     : order.person_id;
   yield* saveOnce([
-    yield* onlyIf(id, hasStatus(sql, "to_send", "part_sent", "to_collect", "ready")),
+    unchanged,
     sql`UPDATE shop_orders SET ${sql.update({
       name,
       email,
@@ -160,7 +168,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
     payments.updateAll(sql`goods = ${id}`, { buyerName: name, buyerEmail: email }),
     ...(isReaddressed ? [yield* emailBuyer(id, newLink)] : []),
   ]);
-});
+}, transaction);
 
 const newLink = { about: "link", parcel: null } as const;
 /** Whoever has the old link sees nothing any more, and the buyer gets an email with the new one. */

@@ -82,6 +82,7 @@ it("asks a buyer in a zone for its price before they pay, and takes no other", a
   await expect(
     shop.staff("orders.change_buyer", {
       id,
+      revision: (await shop.staff("orders.get", { order: id })).revision,
       name: "Asha",
       email: "asha@home.example",
       phone: null,

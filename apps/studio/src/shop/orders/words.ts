@@ -221,6 +221,10 @@ export const words = inLanguages({
     changeTitle: "Change address",
     changeBuyerTitle: "Change name or email",
     changeHelp: "Emails about this order go to the email address here.",
+    contactChanged: "This order changed. Here are the latest details.",
+    reviewContact:
+      "Compare these details with your edits below. Reapply your edits, then check the result before saving.",
+    reapply: "Reapply my edits",
     countryStays: (country: string) => `Keep the delivery country set to ${country}.`,
     save: "Save",
     saved: "Saved",
@@ -538,6 +542,10 @@ export const words = inLanguages({
     changeTitle: "Modifier l'adresse",
     changeBuyerTitle: "Modifier le nom ou l'e-mail",
     changeHelp: "Les e-mails sur cette commande partent à l'adresse e-mail indiquée ici.",
+    contactChanged: "Cette commande a changé. Voici les coordonnées à jour.",
+    reviewContact:
+      "Comparez ces coordonnées avec vos modifications ci-dessous. Réappliquez vos modifications, puis vérifiez le résultat avant d'enregistrer.",
+    reapply: "Réappliquer mes modifications",
     countryStays: (country: string) => `Le pays de livraison doit rester le même : ${country}.`,
     save: "Enregistrer",
     saved: "Enregistré",

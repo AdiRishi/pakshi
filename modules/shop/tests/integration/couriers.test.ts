@@ -199,6 +199,7 @@ it("keeps a label with an old address for cancellation but refuses to send it", 
   await book();
   await shop.staff("orders.change_buyer", {
     id: order,
+    revision: (await shop.staff("orders.get", { order })).revision,
     name: "Asha Verma",
     email: "asha@home.example",
     phone: null,

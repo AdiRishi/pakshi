@@ -622,9 +622,11 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     change_buyer: operation({
-      says: "Correct the buyer's contact details, recipient or delivery address while the order waits. Between deposit and balance, only the recipient and delivery address can change. Keep the accepted tax region and delivery route. Payment emails follow the buyer's email address.",
+      says: "Correct the buyer's contact details, recipient or delivery address while the order waits. If the order changed, review it again before reapplying the edits. Between deposit and balance, only the recipient and delivery address can change. Keep the accepted tax region and delivery route. Payment emails follow the buyer's email address.",
       input: {
         id: Schema.String,
+        /** The revision from orders.get that supplied these details. */
+        revision: Schema.Int,
         name: Schema.String,
         email: Schema.String,
         phone: Text,

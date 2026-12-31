@@ -693,7 +693,12 @@ it("ends the links in old emails once an order has another email address or no b
     country: "GB",
   };
   const buyer = { id, name: "Asha Verma", phone: null, address };
-  await shop.staff("orders.change_buyer", { ...buyer, email: "asha@new.example" });
+  const get = () => shop.staff("orders.get", { order: id });
+  await shop.staff("orders.change_buyer", {
+    ...buyer,
+    revision: (await get()).revision,
+    email: "asha@new.example",
+  });
   expect(await read(first)).toContain(notThere);
   const second = await link();
   expect(await read(second)).toContain("99 Secret Lane");
@@ -708,7 +713,11 @@ it("ends the links in old emails once an order has another email address or no b
   await shop.settle();
   expect(await read(second)).toContain(notThere);
   expect(shop.emails.at(-1)?.text).toContain(await link());
-  await shop.staff("orders.change_buyer", { ...buyer, email: "asha@home.example" });
+  await shop.staff("orders.change_buyer", {
+    ...buyer,
+    revision: (await get()).revision,
+    email: "asha@home.example",
+  });
 
   const third = await link();
   await shop.changeAddress("asha", "asha@home.example", "asha@work.example");

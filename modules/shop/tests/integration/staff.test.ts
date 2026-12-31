@@ -177,11 +177,12 @@ it("writes to the new address of a buyer who changed theirs, and staff find the 
 
 it("corrects the buyer and the address until an order is sent", async () => {
   const { shop, id, subjects } = await sellOne();
-  const { address: found } = await shop.staff("orders.get", { order: id });
+  const { address: found, revision } = await shop.staff("orders.get", { order: id });
   if (!found) throw new Error("The order has no address.");
   const address = placeIn(found);
   const right = {
     id,
+    revision,
     name: "Asha Varma",
     email: "asha.varma@home.example",
     phone: null,
@@ -211,9 +212,10 @@ it("corrects the buyer and the address until an order is sent", async () => {
   });
 
   await shop.staff("orders.send", { id, tracking: null });
-  await expect(shop.staff("orders.change_buyer", right)).rejects.toMatchObject({
-    code: "condition",
-  });
+  const sent = await shop.staff("orders.get", { order: id });
+  await expect(
+    shop.staff("orders.change_buyer", { ...right, revision: sent.revision }),
+  ).rejects.toMatchObject({ code: "condition" });
   await shop.staff("orders.cancel", { id });
   expect((await subjects()).at(-1)).toBe(
     "asha.varma@home.example: Your money goes back: Order 1001",
@@ -222,20 +224,75 @@ it("corrects the buyer and the address until an order is sent", async () => {
 
 it("uses the buyer's name again after staff clear the delivery recipient", async () => {
   const { shop, id } = await sellOne();
-  const { buyer, address, phone } = await shop.staff("orders.get", { order: id });
+  const { buyer, address, phone, revision } = await shop.staff("orders.get", { order: id });
   assert.isNotNull(address);
   const details = { id, ...buyer, address: placeIn(address), phone };
-  await shop.staff("orders.change_buyer", { ...details, recipient: "Sam Green" });
+  await shop.staff("orders.change_buyer", { ...details, revision, recipient: "Sam Green" });
   const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
   expect(await shop.staff("orders.get", { order: id }, packer)).toMatchObject({
     recipient: null,
     address: null,
   });
   expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([{ name: "Sam Green" }]);
-  await shop.staff("orders.change_buyer", { ...details, recipient: null, name: "Asha Varma" });
+  await shop.staff("orders.change_buyer", {
+    ...details,
+    revision: (await shop.staff("orders.get", { order: id })).revision,
+    recipient: null,
+    name: "Asha Varma",
+  });
   expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([
     { name: "Asha Varma" },
   ]);
+});
+
+it("sends the parcel to the corrected street after a colleague reapplies a stale name edit", async () => {
+  const { shop, id } = await sellOne();
+  const dev = { staff: { ...mira, id: "dev", name: "Dev" } };
+  const get = () => shop.staff("orders.get", { order: id }, dev);
+  const { revision, buyer, address, phone } = await get();
+  assert.isNotNull(address);
+  const original = { id, revision, ...buyer, phone, address: placeIn(address) };
+  await shop.staff("orders.change_buyer", {
+    ...original,
+    address: { ...original.address, line1: "2 Mill Street" },
+  });
+  await expect(
+    shop.staff("orders.change_buyer", { ...original, name: "Asha V." }, dev),
+  ).rejects.toMatchObject({ code: "condition" });
+
+  const latest = await get();
+  assert.isNotNull(latest.address);
+  expect(latest.address.line1).toBe("2 Mill Street");
+  await shop.staff(
+    "orders.change_buyer",
+    {
+      id,
+      revision: latest.revision,
+      ...latest.buyer,
+      phone: latest.phone,
+      address: placeIn(latest.address),
+      name: "Asha V.",
+    },
+    dev,
+  );
+  await shop.staff("orders.send", { id, tracking: "FIRST" });
+  expect((await get()).parcels[0]?.address?.lines).toEqual(
+    expect.arrayContaining(["Asha V.", "2 Mill Street"]),
+  );
+});
+
+it("keeps a corrected pickup phone number when a stale name edit arrives", async () => {
+  const { shop, asha, jumper } = await sellOne();
+  await asha.add(jumper.ids["S"] ?? "");
+  const id = await asha.buy({ delivery: "collect" });
+  const get = () => shop.staff("orders.get", { order: id });
+  const { revision, buyer, phone } = await get();
+  const details = { id, revision, ...buyer, phone, address: null };
+  await shop.staff("orders.change_buyer", { ...details, phone: "07700 900123" });
+  await expect(
+    shop.staff("orders.change_buyer", { ...details, name: "Asha V." }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await get()).toMatchObject({ buyer, phone: "07700 900123", status: "to_collect" });
 });
 
 it("shows staff whose money is on its way, and how many orders there are", async () => {
