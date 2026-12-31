@@ -5,18 +5,54 @@ import { LoginNeeded, ProjectGrant, Refused } from "@repo/cloud-contract";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-export const cloudAddress = Config.NonEmptyString("PAKSHI_CLOUD").pipe(
+export const ConsoleOrigin = Schema.String.check(
+  Schema.makeFilter((address) => {
+    const url = URL.parse(address);
+    return (
+      (url?.origin === address &&
+        (url.protocol === "https:" ||
+          (url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname)))) ||
+      "Use the HTTPS origin of your Pakshi Cloud console without a path, such as https://console.example"
+    );
+  }),
+);
+
+const environment = Config.option(Config.schema(ConsoleOrigin, "PAKSHI_CLOUD")).pipe(
+  Effect.map(Option.getOrUndefined),
   Effect.mapError(
     () =>
-      ({
-        _tag: "CloudAddressNeeded",
-        message:
-          "Set PAKSHI_CLOUD to the address of your Pakshi Cloud console. You can copy the login command from your account page there.",
-      }) as const,
+      new Refused({
+        reason: "Set PAKSHI_CLOUD to the HTTPS origin of your Pakshi Cloud console without a path.",
+      }),
   ),
 );
+
+export const consoleAddress = Effect.fnUntraced(function* (
+  origin: string | undefined,
+  credential: { readonly site: string | undefined } | { readonly deployKey: true },
+) {
+  const configured = yield* environment;
+  const site = "deployKey" in credential ? configured : (credential.site ?? configured ?? origin);
+  if (!site)
+    return yield* new Refused({
+      reason:
+        "deployKey" in credential
+          ? "Set PAKSHI_CLOUD to the console origin that issued PAKSHI_DEPLOY_KEY."
+          : "Set origin in pakshi.json or set PAKSHI_CLOUD to the HTTPS origin of your Pakshi Cloud console.",
+    });
+  if (origin && site !== origin)
+    return yield* new Refused({
+      reason: `pakshi.json names ${origin}, but this command would use ${site}. Check the destination and sign in to the matching console.`,
+    });
+  if (configured && configured !== site)
+    return yield* new Refused({
+      reason: `PAKSHI_CLOUD names ${configured}, but this command would use ${site}. Check the console address.`,
+    });
+  return site;
+});
 
 const folder = Config.String("XDG_CONFIG_HOME").pipe(
   Config.withDefault(join(homedir(), ".config")),
@@ -63,7 +99,7 @@ const privateFile = <A>(name: string, schema: Schema.Codec<A, unknown>) => {
 export const loginFile = privateFile(
   "login.json",
   Schema.Struct({
-    site: Schema.String,
+    site: ConsoleOrigin,
     token: Schema.RedactedFromValue(Schema.String),
     grant: Schema.optionalKey(ProjectGrant),
   }),
@@ -73,7 +109,7 @@ export const loginFile = privateFile(
 export const requestFile = privateFile(
   "login-request.json",
   Schema.Struct({
-    site: Schema.String,
+    site: ConsoleOrigin,
     secret: Schema.String,
     project: Schema.optionalKey(Schema.String),
   }),

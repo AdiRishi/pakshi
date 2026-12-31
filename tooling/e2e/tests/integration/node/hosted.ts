@@ -60,7 +60,7 @@ async function openFolder(cloud: string, redirect: string) {
 
   const runPakshi = async (
     args: readonly string[],
-    env: { readonly PAKSHI_DEPLOY_KEY?: string },
+    env: { readonly PAKSHI_DEPLOY_KEY?: string; readonly PAKSHI_CLOUD?: string },
   ) => {
     const { stdout, stderr } = await run(
       process.execPath,
@@ -72,7 +72,13 @@ async function openFolder(cloud: string, redirect: string) {
       ],
       {
         cwd: folder,
-        env: { ...siteEnv, ...env, PAKSHI_CLOUD: cloud, XDG_CONFIG_HOME: computer },
+        env: {
+          ...siteEnv,
+          PAKSHI_CLOUD: undefined,
+          PAKSHI_DEPLOY_KEY: undefined,
+          ...env,
+          XDG_CONFIG_HOME: computer,
+        },
       },
     );
     return { answer: stdout, steps: stderr };
@@ -87,7 +93,7 @@ async function openFolder(cloud: string, redirect: string) {
     withKey:
       (key: string) =>
       (...args: readonly string[]) =>
-        runPakshi(args, { PAKSHI_DEPLOY_KEY: key }),
+        runPakshi(args, { PAKSHI_DEPLOY_KEY: key, PAKSHI_CLOUD: cloud }),
   };
 }
 
@@ -130,7 +136,7 @@ async function connect(person: BrowserContext, { pakshi }: Awaited<ReturnType<ty
 
 export async function projectFolder(cloud: CloudSite, name: string, person: BrowserContext) {
   const site = await openFolder(cloud.address, cloud.redirect);
-  await site.write("pakshi.json", JSON.stringify({ cloud: name }));
+  await site.write("pakshi.json", JSON.stringify({ origin: cloud.address, cloud: name }));
   await connect(person, site);
   return site;
 }
@@ -141,6 +147,10 @@ export async function createProject(name: string, permissions: readonly string[]
   onTestFinished(() => browser.close());
   const { person, page } = await begin(browser, cloud);
   const permissionsUrl = await createSite(page, name, "Africa", permissions);
-  const site = await projectFolder(cloud, name, person);
+  const site = await openFolder(cloud.address, cloud.redirect);
+  await site.write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  await site.write("pakshi.json", JSON.stringify({ origin: cloud.address }));
+  await connect(person, site);
+  await site.pakshi("link", name);
   return { ...site, cloud, browser, page, permissionsUrl };
 }

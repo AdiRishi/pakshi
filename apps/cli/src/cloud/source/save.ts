@@ -1,11 +1,12 @@
 import { join, resolve } from "node:path";
 
-import { commitMessageOf, sourceAddress, textOfCommit } from "@repo/cloud-contract";
+import { commitMessageOf, Refused, sourceAddress, textOfCommit } from "@repo/cloud-contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { buildDirectory } from "../../build.ts";
+import { matchesDestination } from "../../project.ts";
 import { type CloudProject, explained } from "../site.ts";
 import { git, gitWithLogin, theirGit } from "./git.ts";
 import { branch, bundle, openRepository, problem, SourceRefused } from "./snapshot.ts";
@@ -15,7 +16,7 @@ import { staysHere } from "./stays-here.ts";
 const mostTries = 5;
 
 export const readSnapshot = Effect.fnUntraced(function* (
-  { name, isKey }: CloudProject,
+  { name, site, isKey }: CloudProject,
   build: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -42,13 +43,20 @@ export const readSnapshot = Effect.fnUntraced(function* (
   ]);
   const tree = (yield* repo.run(["rev-parse", `${branch}^{tree}`])).trim();
   const commit = (yield* repo.run(["rev-parse", branch])).trim();
+  const paths = (yield* repo.run(["ls-tree", "--name-only", "-r", "-z", tree]))
+    .split("\0")
+    .filter(Boolean);
+  if (paths.includes("pakshi.json")) {
+    const destination = yield* repo.run(["show", `${tree}:pakshi.json`]);
+    if (!matchesDestination(destination, { site, name }))
+      return yield* new Refused({
+        reason: `The build's pakshi.json doesn't match this destination. Rebuild for ${name} on ${site} before uploading.`,
+      });
+  }
   if ((yield* repo.snapshot(tree, name, build)) !== commit)
     return yield* new SourceRefused({
       reason: "The source snapshot belongs to a different project or build.",
     });
-  const paths = (yield* repo.run(["ls-tree", "--name-only", "-r", "-z", tree]))
-    .split("\0")
-    .filter(Boolean);
   const tracked = isKey
     ? new Set((yield* theirGit(["ls-files", "-z", "--cached"])).split("\0"))
     : null;

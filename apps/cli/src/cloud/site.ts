@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
-import { cloudAddress, loginFile, requestFile } from "./login-file.ts";
+import { consoleAddress, loginFile, requestFile } from "./login-file.ts";
 
 export class CloudUnreachable extends Schema.TaggedError<
   CloudUnreachable,
@@ -93,17 +93,21 @@ export const separateHome = new Refused({
 });
 
 /** The Cloud site for work on one project, as a CI with a deploy key or as whoever has logged in. */
-const openForProject = Effect.gen(function* () {
+const openForProject = Effect.fnUntraced(function* (origin: string | undefined) {
   const key = Option.getOrNull(yield* deployKey);
-  if (key === null) return yield* openWithLogin;
+  if (key === null) {
+    const opened = yield* openWithLogin;
+    yield* consoleAddress(origin, opened);
+    return opened;
+  }
   const saved = yield* loginFile.optional;
   if (saved?.grant || (yield* requestFile.optional)?.project) return yield* separateHome;
-  const site = yield* cloudAddress;
+  const site = yield* consoleAddress(origin, { deployKey: true });
   return { site, login: key, isKey: true, grant: null, cloud: yield* openCloudSite(site, key) };
 });
 
 /** A project on Pakshi Cloud, and the calls for it. */
-export type CloudProject = Effect.Success<typeof openForProject> & {
+export type CloudProject = Effect.Success<ReturnType<typeof openForProject>> & {
   readonly name: string;
   readonly params: { readonly project: string };
 };
@@ -115,10 +119,10 @@ const projectLoginEnded = {
 } as const;
 
 export const onProject = Effect.fnUntraced(function* <A, E extends KnownError, R>(
-  name: string,
+  { cloud: name, origin }: { readonly cloud: string; readonly origin: string | undefined },
   work: (project: CloudProject) => Effect.Effect<A, E, R>,
 ) {
-  const opened = yield* openForProject;
+  const opened = yield* openForProject(origin);
   const { grant } = opened;
   if (grant && grant.project !== name)
     return yield* new Refused({

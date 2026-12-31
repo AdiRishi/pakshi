@@ -11,9 +11,18 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Stdio from "effect/Stdio";
 
-import { cloudAddress, loginFile, requestFile } from "../cloud/login-file.ts";
+import { consoleAddress, loginFile, requestFile } from "../cloud/login-file.ts";
 import { deployKey, openWithLogin, separateHome, talkingToCloud } from "../cloud/site.ts";
 import { type Answer, AsJson } from "../output.ts";
+import { configuredConsole, linkProject } from "../project.ts";
+
+export const link = Effect.fnUntraced(function* ({ project }: { readonly project: string }) {
+  const target = yield* linkProject(project);
+  return {
+    text: `This folder is for ${target.cloud} on ${target.origin}.`,
+    data: target,
+  } satisfies Answer;
+}, Effect.provide(FetchHttpClient.layer));
 
 function projectAt(link: string) {
   const url = URL.parse(link);
@@ -29,15 +38,24 @@ const noRequest = new Refused({
   reason: "No matching login request. Start again with the original login command.",
 });
 
-const checkWorkspace = Effect.fnUntraced(function* (project: string | undefined) {
+const checkWorkspace = Effect.fnUntraced(function* (
+  project: string | undefined,
+  selected?: string,
+) {
   const saved = yield* loginFile.optional;
   if (saved?.grant) return yield* separateHome;
   if (project !== undefined && (saved || Option.isSome(yield* deployKey)))
     return yield* separateHome;
+  const site = yield* consoleAddress(yield* configuredConsole(project), { site: selected });
+  if (saved && saved.site !== site)
+    return yield* new Refused({
+      reason: `You are signed in to ${saved.site}. Run \`npx pakshi logout\` before signing in to ${site}.`,
+    });
+  return site;
 });
 
 const finishLogin = Effect.fnUntraced(function* ({ site, ...request }: LoginRequest, code: string) {
-  yield* checkWorkspace(request.project);
+  yield* checkWorkspace(request.project, site);
   const cloud = yield* openCloudSite(site, null);
   const { token, email, grant } = yield* cloud.login.finish({ payload: { ...request, code } });
   if (grant?.project !== request.project)
@@ -50,15 +68,15 @@ const finishLogin = Effect.fnUntraced(function* ({ site, ...request }: LoginRequ
   const access = grant
     ? [
         `${email} approved ${grant.access === "production" ? "builds and production deployments" : "builds and previews"} for ${grant.project} only.`,
-        `Use {"cloud":"${grant.project}"} in pakshi.json.`,
+        `Use {"origin":"${site}","cloud":"${grant.project}"} in pakshi.json.`,
         ...(grant.access === "preview"
           ? ["Run `npx pakshi preview` to build and test the site before launch."]
           : []),
       ].join(" ")
-    : `This computer now has the Pakshi Cloud permissions of ${email}.`;
+    : `This computer now has the permissions of ${email} on ${site}. Open ${site}/sites to create a site or accept an invitation. To choose a project, run \`npx pakshi link <project>\` in the site folder.`;
   return {
     text: `${access} Run \`npx pakshi logout\` to disconnect.`,
-    data: { email, grant },
+    data: { email, grant, origin: site },
   } satisfies Answer;
 });
 
@@ -80,9 +98,10 @@ export const login = Effect.fnUntraced(
       return yield* finishLogin(pending, code);
     }
     if (!target && (yield* requestFile.optional)?.project) return yield* separateHome;
-    yield* checkWorkspace(target?.project);
+    const site = yield* checkWorkspace(target?.project, target?.site);
     const request: LoginRequest = {
-      ...(target ?? { site: yield* cloudAddress }),
+      site,
+      ...(target && { project: target.project }),
       secret: randomBytes(32).toString("base64url"),
     };
     yield* requestFile.write(request);

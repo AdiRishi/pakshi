@@ -89,7 +89,7 @@ it("recovers an offline site and restores its earlier records in another project
     "Restore a backup",
     "Download the source code",
   ]);
-  await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
+  await write("pakshi.json", JSON.stringify({ origin: address, cloud: "hills" }));
   expect((await pakshi("deploy", "--dry-run")).answer).toContain("- Put hills online");
   await installStarter(workspace, folder);
   expect((await pakshi("restore", copy)).answer).toContain(

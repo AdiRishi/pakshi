@@ -15,6 +15,7 @@ import { promisify } from "node:util";
 import { chromium, devices, expect } from "@playwright/test";
 import { staffCallPath, workerCompatibility } from "@repo/definition/hosting";
 import type { Output, StaffCall } from "@repo/staff-client";
+import * as Schema from "effect/Schema";
 import { Miniflare } from "miniflare";
 import { aroundAll, assert, it } from "vitest";
 import zod from "zod/package.json" with { type: "json" };
@@ -138,11 +139,110 @@ const command = (site: string, ...args: readonly string[]) =>
     env,
   });
 
+it("keeps the chosen console after project selection and handover", async ({ onTestFinished }) => {
+  const root = await mkdtempDisposable(join(dirname(starter), "handover-"));
+  onTestFinished(() => root.remove());
+  const origin = "https://first.example";
+  const other = "https://second.example";
+  const target = { origin, cloud: "walks" };
+  const create = async (name: string, consoleOrigin: string) => {
+    const folder = join(root.path, name);
+    await run(process.execPath, [
+      join(dirname(starter), "package/index.js"),
+      folder,
+      "--no-install",
+      "--origin",
+      consoleOrigin,
+    ]);
+    await symlink(join(starter, "node_modules"), join(folder, "node_modules"));
+    return folder;
+  };
+  const first = await create("first", origin);
+  const second = await create("second", other);
+  const consoles = join(root.path, "consoles.mjs");
+  await writeFile(
+    consoles,
+    `
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const { origin, pathname } = new URL(request.url);
+      if (pathname === "/api/login") {
+        const { project } = await request.json();
+        const grant = project ? { project, access: "preview" } : null;
+        return Response.json({ email: "owner@example.com", token: origin, grant });
+      }
+      if (pathname === "/api/projects" && request.headers.get("authorization") === "Bearer " + origin)
+        return Response.json([{ name: "walks" }]);
+      process.exit(2);
+    };
+  `,
+  );
+  const cli =
+    (cwd: string, home: string, settings: NodeJS.ProcessEnv = {}) =>
+    async (...args: string[]) => {
+      const { stdout } = await run(
+        process.execPath,
+        ["--import", consoles, join(cwd, "node_modules/@pakshi/cli/index.js"), ...args, "--json"],
+        {
+          cwd,
+          env: {
+            ...env,
+            XDG_CONFIG_HOME: join(root.path, home),
+            PAKSHI_CLOUD: undefined,
+            PAKSHI_DEPLOY_KEY: undefined,
+            ...settings,
+          },
+        },
+      );
+      return Schema.decodeSync(Schema.fromJsonString(Schema.JsonObject))(stdout);
+    };
+  const owner = cli(first, "owner");
+  expect(await owner("info")).toMatchObject({ destination: { origin, cloud: null } });
+  expect(await owner("login")).toMatchObject({
+    url: expect.stringContaining(origin + "/connect?"),
+  });
+  await owner("login", "WXYZ-BCDF");
+  await expect(owner("link", "unavailable")).rejects.toMatchObject({ code: 1 });
+  expect(await owner("link", "walks")).toEqual(target);
+  await expect(owner("link", "elsewhere")).rejects.toMatchObject({ code: 1 });
+  expect(JSON.parse(await readFile(join(first, "pakshi.json"), "utf8"))).toEqual(target);
+
+  const copy = join(root.path, "copy");
+  await cp(first, copy, { recursive: true, verbatimSymlinks: true });
+  const agent = cli(copy, "agent");
+  await expect(agent("login", "--project", other + "/sites/walks")).rejects.toMatchObject({
+    code: 1,
+  });
+  await agent("login", "--project", origin + "/sites/walks");
+  expect(await agent("login", "WXYZ-BCDF")).toMatchObject({
+    origin,
+    grant: { project: "walks", access: "preview" },
+  });
+  const next = cli(copy, "next");
+  expect(await next("info")).toMatchObject({ destination: target });
+  expect(await next("login")).toMatchObject({ url: expect.stringContaining(origin + "/connect?") });
+  await next("login", "WXYZ-BCDF");
+
+  const neighbor = cli(second, "neighbor");
+  await neighbor("login");
+  await neighbor("login", "WXYZ-BCDF");
+  expect(await neighbor("link", "walks")).toEqual({ origin: other, cloud: "walks" });
+  const ci = cli(copy, "ci", { PAKSHI_CLOUD: other, PAKSHI_DEPLOY_KEY: "key" });
+  for (const wrong of [ci, cli(copy, "neighbor")])
+    await expect(wrong("deploy")).rejects.toMatchObject({
+      code: 1,
+      stdout: expect.stringContaining(origin),
+    });
+});
+
 it("discovers the installed site from the current configuration without building or signing in", async ({
   onTestFinished,
 }) => {
   const site = await newSite(onTestFinished);
-  await writeFile(join(site, "pakshi.json"), JSON.stringify({ cloud: "my-club" }));
+  await writeFile(
+    join(site, "pakshi.json"),
+    JSON.stringify({ origin: "https://console.example", cloud: "my-club" }),
+  );
   await writeFile(
     join(site, "src/features.ts"),
     `
@@ -175,6 +275,7 @@ it("discovers the installed site from the current configuration without building
   expect(JSON.parse(stdout)).toMatchObject({
     framework: "TanStack Start",
     hosting: "cloud",
+    destination: { origin: "https://console.example", cloud: "my-club" },
     release: "organization",
     modules: ["accounts", "email", "kiln-pickups"],
     guides: expect.arrayContaining([

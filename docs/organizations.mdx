@@ -28,7 +28,7 @@ These permissions cover hosting. They never give access to Studio, which has its
 1. Sign in to your console. On a private installation, ask an administrator to create the organization. On a public installation, anyone signed in can create one, even with invitations waiting in **Sites**. Signing in alone creates no organizations or memberships.
 2. Open **Organizations**, choose **New organization**, enter a unique name and choose **Create organization**. A new installation starts with no organizations. You become the first owner of each organization you create. Organization ownership gives you no Studio account.
 3. On the organization page, choose **Invite somebody** and select a role. On private installations, only administrators can admit new accounts outside the allowed domains. Anyone who can deploy can run code that reads the site's private data.
-4. As an administrator or owner, open **Sites** and choose **New site**. Select the organization if you have a choice. Enter a site name unique across the installation, such as `tea-shop`, and choose where most visitors live. The name and database location stay fixed. Avoid `new`, which opens the creation form. Then [choose your own permissions](#choose-site-permissions) for it.
+4. As an organization owner, open **Sites** and choose **New site**. Select the organization if you have a choice. Enter a site name unique across the installation, such as `tea-shop`, and choose where most visitors live. The name and database location stay fixed. Avoid `new`, which opens the creation form. Then [choose your own permissions](#choose-site-permissions) for it.
 5. Give the agent the project's console link, such as `https://pakshi.acme-sites.com/sites/tea-shop`. A hosted preview works before the first deployment.
 
 ## Join an organization
@@ -49,14 +49,20 @@ npx pakshi login --project https://pakshi.acme-sites.com/sites/tea-shop
 
 1. Ask someone who can create previews or deploy the site to open the approval link. Check the computer, console address and site. Choose **Build and preview** for previews only. **Deploy to production** lets the computer release code without further approval. To use `npx pakshi deploy`, the person approving the login also needs **See the site and its status** before they approve it.
 2. Enter the one-time code in the requesting terminal within ten minutes. If the command exited, run `npx pakshi login CODE` there with the displayed code.
-3. Check the reported site and grant. For this example, create `pakshi.json` with `{ "cloud": "tea-shop" }`. If the file already names a different site, stop and confirm the destination. [Create and review the preview](./deploy.mdx).
+3. Check the reported site and grant. For this example, create `pakshi.json` with `{ "origin": "https://pakshi.acme-sites.com", "cloud": "tea-shop" }`. If the file contains only the matching origin, run `npx pakshi link tea-shop`. If either value differs, stop and confirm the destination. [Create and review the preview](./deploy.mdx).
 4. When access should end, choose **Disconnect** for that computer under **Your account**, or run `npx pakshi logout` in its workspace. If logout couldn't reach the console, disconnect there too.
 
 The computer receives only the permissions shown at approval. A production login can include preview permissions if the person approving it has them. Reconnect to use permissions granted later. Neither project login can roll back, pull source, read failure logs, change secrets, import data or choose a Studio owner.
 
 ## Work with your full account
 
-Use a separate, trusted workspace for tasks that need your full account. Replace the example address with the address of your console. Open the link and enter the code in the terminal.
+Use a separate, trusted workspace for tasks that need your full account. If the owner gave you just the console address, start with `{ "origin": "https://pakshi.acme-sites.com" }` in `pakshi.json` using the owner's HTTPS origin without a path. If the file already contains a project name, confirm the console before adding its origin.
+
+1. Run `npx pakshi login` in the folder. Check the console address before approving the login. Enter the code in the terminal.
+2. Open **Sites** on that console. Accept an invitation or create a site if you own an organization. Ask an owner for permissions if you have no sites.
+3. Run `npx pakshi link tea-shop` with the authorized project name. Check both values in `npx pakshi info --json` and commit `pakshi.json`. Someone with a copy can now sign in to the same console with their own account.
+
+Outside a site folder, specify the console when signing in. If you're signed in elsewhere, run `npx pakshi logout` first.
 
 ```sh
 PAKSHI_CLOUD=https://pakshi.acme-sites.com npx pakshi login
@@ -77,7 +83,9 @@ After someone accepts, the first setup stays closed, even if every owner leaves.
 
 ## Automate releases
 
-As an owner, open the site's **Deploy keys** page and choose **Make a key**. Save it once in the deployment service as `PAKSHI_DEPLOY_KEY`. Set `PAKSHI_CLOUD` to the console address and commit the site's `pakshi.json`. Build from tracked files. A key can preview, deploy, roll back and read status for that project. Choose **End** to revoke it.
+With permission to manage deploy keys, open **Deploy keys** and choose **Make a key**. Save it once in the deployment service as `PAKSHI_DEPLOY_KEY`. Set `PAKSHI_CLOUD` there to the issuing console's origin. It must match `origin` in the committed `pakshi.json`. Build from tracked files.
+
+A key inherits only the issuer's permissions at creation for site status, preview creation, listing and removal, deployment, release history and rollback. Removing a permission ends that access. Later grants require a new key. Choose **End** to revoke a key.
 
 ## Hand over an organization
 

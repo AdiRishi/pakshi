@@ -5,6 +5,8 @@
 3. Run `npm run dev`. Open the site and Studio at the printed addresses. Put sample data in the running site. Change one value as staff. Reload the public page outside the preview and check that the new value replaces the old one. Try the main task on a phone. Use a `tel:` link for calls.
 4. Test that change as the starter does in `tests/site.test.ts` and run `npm run check`. Tell the owner how to repeat the change and which steps you couldn't verify. [Deploy](node_modules/pakshi/docs/deploy.md) only with approval.
 
+For Pakshi Cloud, check `destination.origin` and `destination.cloud` against the owner's brief. If either is missing or differs, stay local until the owner confirms it. Follow [the hosted setup](node_modules/pakshi/docs/organizations.md) to sign in and choose a project. Commit `pakshi.json` and keep credentials outside the site.
+
 ## Choose what the site needs
 
 Keep the owner's design. A page with [editable details](node_modules/pakshi/docs/singles.md) can be the whole site. Ask before adding a form or collecting personal data.

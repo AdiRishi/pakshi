@@ -85,7 +85,7 @@ it("binds the browser's choice to the project link across separate CLI invocatio
   expect(url.searchParams.has("access")).toBe(false);
   approve(url.href, preview);
   const result = await finish();
-  expect(result.data).toEqual({ email, grant: preview });
+  expect(result.data).toEqual({ email, origin: site, grant: preview });
   expect(result.text).toContain("tea-shop");
   expect(result.text).toContain("npx pakshi preview");
   expect(result.text).not.toContain("issued");
@@ -116,7 +116,11 @@ it("refuses to switch consoles or sites while completing the code", async ({ onT
   });
   await expect(finish(site + "/sites/bakery")).rejects.toMatchObject({ _tag: "Refused" });
   const result = await finish(link + "/");
-  expect(result.data).toEqual({ email, grant: { project: "tea-shop", access: "production" } });
+  expect(result.data).toEqual({
+    email,
+    origin: site,
+    grant: { project: "tea-shop", access: "production" },
+  });
   expect(result.text).toContain("production");
   expect(result.text).not.toContain("preview");
   await expect(start(null)).rejects.toMatchObject({ _tag: "Refused" });
@@ -151,7 +155,7 @@ it("rejects a non-project link or an access choice even with an operator address
 it("keeps a deploy key from taking over a preview login", async ({ onTestFinished }) => {
   const { start, approve, finish, pakshi, write, env } = await computer(onTestFinished);
   await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
-  await write("pakshi.json", JSON.stringify({ cloud: "tea-shop" }));
+  await write("pakshi.json", JSON.stringify({ origin: site, cloud: "tea-shop" }));
   approve(await start(link), preview);
   env.PAKSHI_CLOUD = site;
   env.PAKSHI_DEPLOY_KEY = "ci";
@@ -171,7 +175,7 @@ it("refuses production deployments and plans with preview access", async ({ onTe
   approve(await start(link), preview);
   await finish();
   await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
-  await write("pakshi.json", JSON.stringify({ cloud: "tea-shop" }));
+  await write("pakshi.json", JSON.stringify({ origin: site, cloud: "tea-shop" }));
   expect(await pakshi("deploy")).toMatchObject({
     code: 1,
     stderr: expect.stringContaining("production"),
@@ -192,9 +196,9 @@ it("uses the approved project when guiding setup and refuses another site", asyn
   await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
   expect(await pakshi("deploy")).toMatchObject({
     code: 1,
-    stderr: expect.stringContaining('{"cloud":"tea-shop"}'),
+    stderr: expect.stringContaining('{"origin":"https://console.example","cloud":"tea-shop"}'),
   });
-  await write("pakshi.json", JSON.stringify({ cloud: "bakery" }));
+  await write("pakshi.json", JSON.stringify({ origin: site, cloud: "bakery" }));
   expect(await pakshi("status")).toMatchObject({
     code: 1,
     stderr: expect.stringContaining("tea-shop"),
@@ -211,4 +215,37 @@ it("cancels pending project approval on logout without opening an account login"
   await disconnect();
   await expect(finish()).rejects.toMatchObject({ _tag: "Refused" });
   expect(new URL(await start(null)).searchParams.has("project")).toBe(false);
+});
+
+it("keeps a same-name project on its console across login, approval and CI", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, write, read, env } = await computer(onTestFinished);
+  const other = "https://other.example";
+  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  await write("pakshi.json", JSON.stringify({ origin: site }));
+  const request = await pakshi("login", "--json");
+  expect(request.code).toBe(0);
+  expect(new URL(JSON.parse(request.stdout).url).origin).toBe(site);
+  await write("pakshi.json", JSON.stringify({ origin: other, cloud: "tea-shop" }));
+  expect((await pakshi("login", code)).stderr).toContain(site);
+  expect((await pakshi("login", "--project", link)).stderr).toContain(other);
+  await write(".config/pakshi/login.json", JSON.stringify({ site, token: "approved" }));
+  expect((await pakshi("deploy")).stderr).toContain(other);
+  expect((await pakshi("pull", "tea-shop")).stderr).toContain(other);
+  env.PAKSHI_DEPLOY_KEY = "ci";
+  expect((await pakshi("deploy")).stderr).toContain("PAKSHI_CLOUD");
+  env.PAKSHI_CLOUD = site;
+  expect((await pakshi("deploy")).stderr).toContain(other);
+  expect(JSON.parse(await read("pakshi.json"))).toEqual({ origin: other, cloud: "tea-shop" });
+});
+
+it("refuses invalid console origins before starting approval", async ({ onTestFinished }) => {
+  const { pakshi, write, read, env } = await computer(onTestFinished);
+  env.PAKSHI_CLOUD = "https://console.example/sites/tea-shop";
+  expect((await pakshi("login")).stderr).toContain("PAKSHI_CLOUD");
+  delete env.PAKSHI_CLOUD;
+  await write("pakshi.json", JSON.stringify({ origin: "http://console.example" }));
+  expect((await pakshi("login")).stderr).toContain("HTTPS origin");
+  await expect(read(".config/pakshi/login-request.json")).rejects.toThrow("ENOENT");
 });

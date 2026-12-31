@@ -112,3 +112,23 @@ it("distinguishes a standalone site released with Pakshi from an app with its ow
   expect(result.stdout).not.toContain("b".repeat(32));
   expect(JSON.parse(result.stdout)).toMatchObject({ hosting: "standalone", release: "owner" });
 });
+
+it("identifies the missing part of a hosted destination offline", async ({ onTestFinished }) => {
+  const { write, pakshi } = await openFolder(onTestFinished, {
+    PAKSHI_CLOUD: "https://wrong.example",
+  });
+  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  await write("pakshi.json", JSON.stringify({ origin: "https://console.example" }));
+  expect(JSON.parse((await pakshi("info", "--json")).stdout)).toMatchObject({
+    hosting: "cloud",
+    destination: { origin: "https://console.example", cloud: null },
+    issues: expect.arrayContaining([expect.stringContaining("pakshi link")]),
+  });
+  await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
+  expect(JSON.parse((await pakshi("info", "--json")).stdout)).toMatchObject({
+    destination: { origin: null, cloud: "walks" },
+    issues: expect.arrayContaining([expect.stringContaining("origin")]),
+  });
+  expect((await pakshi("login")).stderr).toContain("Confirm the console");
+  expect((await pakshi("deploy")).stderr).toContain("Confirm the console");
+});

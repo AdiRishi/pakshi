@@ -16,6 +16,7 @@ import { useState } from "react";
 import { putSiteOnline, readSiteDeeds, undoDeletion } from "../../pages/site";
 import { useWords } from "../../words";
 import { Outside } from "../anchor";
+import { useMe } from "../frame/frame";
 import { words as frameWords } from "../frame/words";
 import { places } from "../sites/words";
 import { orSay } from "../use-do";
@@ -31,6 +32,7 @@ const shownPreviews = 3;
 
 export function Overview() {
   const site = useSite();
+  const { address } = useMe();
   const { name, live, visitors, runtime, canChange, restoring, permissions } = site;
   const text = useWords(words);
   const { previews } = useWords(frameWords);
@@ -67,7 +69,10 @@ export function Overview() {
         </Section>
         {live?.hasSource && canChange && permissions.includes("source.read") && (
           <Section title={text.elsewhere} description={text.elsewhereWhy}>
-            <CopyText text={`npx @pakshi/cli pull ${name}`} label={text.copyCommand} />
+            <CopyText
+              text={`PAKSHI_CLOUD=${address} npx @pakshi/cli pull ${name}`}
+              label={text.copyCommand}
+            />
           </Section>
         )}
       </aside>

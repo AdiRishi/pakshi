@@ -41,7 +41,14 @@ it("refuses to bind a site on Pakshi Cloud to another Worker, before it builds a
     folder,
     'import { writeFileSync } from "node:fs"; writeFileSync("output", "built");',
   );
-  await write("pakshi.json", JSON.stringify({ cloud: "shop", services: { OTHER: "their-shop" } }));
+  await write(
+    "pakshi.json",
+    JSON.stringify({
+      origin: "https://console.example",
+      cloud: "shop",
+      services: { OTHER: "their-shop" },
+    }),
+  );
   const { code, stderr } = await pakshi("deploy");
   await expect(read("output")).rejects.toThrow("ENOENT");
   expect({ code, stderr }).toEqual({
@@ -81,7 +88,10 @@ it("rejects a shortened Runtime hash before asking for account access", async ({
 it("refuses Studio setup through a hosted login", async ({ onTestFinished }) => {
   const folder = await openFolder(onTestFinished);
   await writeBuildScript(folder, "");
-  await folder.write("pakshi.json", JSON.stringify({ cloud: "school" }));
+  await folder.write(
+    "pakshi.json",
+    JSON.stringify({ origin: "https://console.example", cloud: "school" }),
+  );
   const result = await folder.pakshi("owner", "olga@school.example", "--json");
   expect(result.code).toBe(1);
   expect(JSON.parse(result.stdout)).toMatchObject({ error: { code: "NotOnCloud" } });

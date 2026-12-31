@@ -101,3 +101,24 @@ it("refuses to change an existing project in the current folder", () => {
   expect(readFileSync(path)).toEqual(original);
   expect(readdirSync(site.path)).toEqual(["package.json"]);
 });
+
+it("rejects an insecure console, credentials or a path before creating the site", () => {
+  using parent = mkdtempDisposableSync(join(tmpdir(), "create-pakshi-"));
+  for (const origin of [
+    "http://console.example",
+    "https://user@console.example",
+    "https://console.example/sites/shop",
+  ]) {
+    const result = spawnSync(
+      process.execPath,
+      [resolve("dist/index.js"), "club", "--no-install", "--origin", origin],
+      {
+        cwd: parent.path,
+        encoding: "utf8",
+      },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("HTTPS origin");
+    expect(readdirSync(parent.path)).toEqual([]);
+  }
+});

@@ -228,12 +228,12 @@ export async function findProblems(root: string, worker: AppWorker) {
   const hasWorkflows = codes.some((code) => /\.workflow\s*\(/u.test(code ?? ""));
   const ignored = (await readText(root, ".gitignore")) ?? "";
   const notLoaded = sayLeftOut(leftOut);
-  const { name, ownTool, cloud } = await readOwnSite(root);
+  const { name, ownTool, cloud, origin } = await readOwnSite(root);
   const { problems, alias, ...build } = await checkBuild(root, worker);
-  if (name !== worker.name || ownTool !== true || cloud !== undefined)
+  if (name !== worker.name || ownTool !== true || cloud !== undefined || origin !== undefined)
     problems.push({
       file: "pakshi.json",
-      says: "Use the app's Worker name with ownTool enabled. Remove cloud if present.",
+      says: "Use the app's Worker name with ownTool enabled. Remove cloud and origin if present.",
       change: `"name": "${worker.name}", "ownTool": true`,
     });
   const usesVite = build.mode === "vite" || build.mode === "astro";
