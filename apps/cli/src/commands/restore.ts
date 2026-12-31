@@ -15,10 +15,10 @@ export const restore = ({ folder }: { readonly folder: string }) =>
     Effect.fnUntraced(function* ({ name, visitors = null, services = {}, visitsWorker = null }) {
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: true });
-      yield* openForRestore(folder, name);
+      const backup = yield* openForRestore(folder, name);
       return yield* restoreSite(
         { name, visitors, build, runtime, services, visitsWorker },
-        folder,
+        backup,
         readRestoreSource,
       );
     }),

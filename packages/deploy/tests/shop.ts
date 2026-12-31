@@ -33,6 +33,7 @@ import {
   destroySite,
   findOwned,
   findWarnings,
+  openBackup,
   openToBackUp,
   inviteFirstOwner,
   listSecrets,
@@ -193,10 +194,15 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
 
   const backUpTo = (folder: string, night?: string) =>
     Effect.flatMap(openToBackUp(name), (site) => backUp(site, folder, night));
-  const restoreFrom = (folder: string, build: SiteBuild, erasedFiles: readonly string[] = []) =>
-    restoreSite(
+  const restoreFrom = Effect.fnUntraced(function* (
+    folder: string,
+    build: SiteBuild,
+    erasedFiles: readonly string[] = [],
+  ) {
+    const backup = yield* openBackup(folder);
+    return yield* restoreSite(
       { name, visitors: null, build, runtime: runtimeOf("new"), services: {} },
-      folder,
+      backup,
       ({ source }) =>
         Effect.sync(() => ({
           source,
@@ -206,6 +212,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
           files: [...erasedFiles],
         })),
     );
+  });
   const workOf = Effect.fnUntraced(function* (command: Command) {
     if (command === "destroy") return yield* destroy;
     if ("backUpTo" in command) return yield* backUpTo(command.backUpTo);

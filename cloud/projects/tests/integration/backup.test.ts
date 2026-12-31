@@ -196,12 +196,30 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
   ]);
   expect(await readFile(join(back, "files", "files%2Fa"), "utf8")).toBe("photo");
   const second = openOwnSite("second", shop.account);
-  await second.restore(back, build);
+  const opened = await onComputer(openBackup(back), shop.account.fetch);
+  await second.restore(opened, build);
   const returned = await openFolder();
   await second.backUp(returned);
   expect(contentOf(readBackup(returned))).toBe(contentOf(backup));
   expect(await readFile(join(returned, "files", "files%2Fb"), "utf8")).toBe("other");
   expect(await second.page()).toMatchObject({ page: "shop", trusted: true });
+});
+
+it("refuses a different backup saved to the same folder after the original was opened", async () => {
+  const shop = openOwnSite("shop");
+  const build = siteOf("shop");
+  await shop.deploy(build);
+  const sql = databaseOf(shop.account, "shop-runtime");
+  fillShop(sql, shop.account.files, 5, build.definition);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const original = await onComputer(openBackup(folder), shop.account.fetch);
+
+  doBusiness(sql, 1);
+  await shop.backUp(folder);
+  const second = openOwnSite("second", shop.account);
+  await expect(second.restore(original, build)).rejects.toThrow("The backup changed");
+  expect(await second.page()).toBeNull();
 });
 
 it("keeps an uploaded photo private if it was erased before the restore resumed", async () => {
