@@ -206,9 +206,10 @@ export interface Site<S extends SiteDefinition>
     const I extends Fields = {},
     const W extends WhereOf<S["data"][N]> = WhereOf<S["data"][N]>,
     const P extends string | readonly string[] = StaffNeeds<S>,
+    const Name extends string = string,
   >(
     collection: N,
-    name: string,
+    name: Name,
     options: {
       label: string;
       /** Shows the button only on records that match. Pakshi checks it again before it runs. */
@@ -235,7 +236,7 @@ export interface Site<S extends SiteDefinition>
         readonly language: Language<S>;
       }) => Awaitable<string | void>;
     },
-  ): void;
+  ): { readonly collection: N; readonly name: Name; readonly input: I };
   /**
    * A rule of your own for what people save in a collection. It runs before something changes for
    * visitors, once for each language that changes, before staff save a record, and before the answer
@@ -274,8 +275,12 @@ export interface Site<S extends SiteDefinition>
    * `needs` controls access to the report. If the site takes payments, Pakshi hides amounts from
    * staff who lack "payments.read".
    */
-  report<const F extends Fields, const P extends string | readonly string[] = StaffNeeds<S>>(
-    name: string,
+  report<
+    const F extends Fields,
+    const P extends string | readonly string[] = StaffNeeds<S>,
+    const Name extends string = string,
+  >(
+    name: Name,
     options: {
       label: string;
       help?: string;
@@ -285,7 +290,7 @@ export interface Site<S extends SiteDefinition>
         readonly staff: StaffMember<PermissionOf<S>>;
       }) => Awaitable<readonly ReportRow<F>[]>;
     },
-  ): void;
+  ): { readonly name: Name; readonly columns: F };
   /**
    * Adds a number to the first page of Studio, which your code works out each time staff open it:
    * `run: async () => ({ value: await site.system.data.alerts.count({ where: { status: "Open" } }) })`.

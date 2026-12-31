@@ -171,6 +171,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         needs: needsIn(scope, needs),
         ...(when && { when: encodeFilter(collection, when) }),
       });
+      return { collection, name, input: input ?? {} };
     },
 
     check(collection: string, run: WrittenCheck) {
@@ -196,6 +197,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         ...(help !== undefined && { help }),
         needs: needsIn(scope, needs),
       });
+      return { name, columns };
     },
 
     tile(name: string, { label, needs, run }: WrittenTile) {

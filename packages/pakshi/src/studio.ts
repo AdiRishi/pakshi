@@ -1,5 +1,5 @@
-import type { Json, WireDate, WireMoney } from "@repo/definition/wire";
-import type { Fields, Read } from "@repo/module/site";
+import type { HiddenMoney, Json, WireDate, WireMoney } from "@repo/definition/wire";
+import type { Field, Fields, Filled, Money, Read } from "@repo/module/site";
 import type { RecordControls } from "@repo/staff-client";
 import type * as ui from "@repo/ui/studio";
 import type { ComponentType } from "react";
@@ -7,7 +7,7 @@ import type { ComponentType } from "react";
 import type { StudioFiles } from "./define-site.ts";
 import type { AnyContract, ModulePermissionOf } from "./definition/added-module.ts";
 import type { PermissionOf, StudioCollection } from "./definition/permissions.ts";
-import type { RegisteredDefinition } from "./register.ts";
+import type { Register, RegisteredDefinition } from "./register.ts";
 
 type Data = RegisteredDefinition["data"];
 type Collection = StudioCollection<Data>;
@@ -22,25 +22,70 @@ type Query<T> = {
   readonly refetch: () => Promise<{ error: Error | null }>;
 };
 
-/** Studio sends dates as milliseconds and hides amounts from people without payments.read. */
+/** Studio sends datetimes as ISO strings in $date and hides amounts from people without payments.read. */
 type Value<T> = T extends Date
   ? WireDate
-  : T extends { minorUnits: number }
-    ? WireMoney | { readonly $money: null }
+  : T extends Money
+    ? WireMoney | HiddenMoney
     : T extends string | number | boolean | null | readonly string[]
       ? T
       : Json;
 
-type Values<F extends Fields> = {
-  readonly [
-    K in keyof Read<F, true, false> as F[K] extends { staff: "hidden" } ? never : K
-  ]?: Value<Read<F, true, false>[K]>;
+type Values<F extends Fields, Whole extends boolean = false> = {
+  readonly [K in keyof Read<F, true, Whole> as F[K] extends { staff: "hidden" } ? never : K]?: [
+    Whole,
+    F[K]["kind"],
+  ] extends [true, "price" | "link"]
+    ? Json
+    : Value<Read<F, true, Whole>[K]>;
 };
 
 type Titles = readonly { collection: string; id: string; title: string }[];
 
-interface Report {
-  readonly rows: readonly Readonly<Record<string, Json>>[];
+type ReportRows<R> = {
+  [D in Extract<R, { name: string; columns: Fields }> as D["name"]]: Values<D["columns"], true>;
+};
+
+type Reports = Register extends { reports: infer R }
+  ? ReportRows<R>
+  : Record<string, Readonly<Record<string, Json>>>;
+
+type Editable = Field<
+  "text" | "number" | "boolean" | "select",
+  unknown,
+  string | number | boolean
+> & {
+  readonly staff: "edit";
+};
+type Prefill<F extends Fields> = {
+  readonly [K in keyof Filled<F> as F[K] extends Editable ? K : never]?: NonNullable<Filled<F>[K]>;
+};
+
+type Initial<I, Allowed> = I &
+  Allowed & {
+    readonly [K in keyof I]: K extends keyof Allowed ? NonNullable<Allowed[K]> : never;
+  };
+
+type ActionArgs<A, I> = A extends {
+  collection: infer C extends RecordCollection;
+  name: infer N extends string;
+  input: infer F extends Fields;
+}
+  ? [collection: C, id: string, action: N, initial?: Initial<I, Prefill<F>>]
+  : never;
+
+type OpenAction<I> = Register extends { actions: infer A }
+  ? ActionArgs<A, I>
+  : [
+      collection: RecordCollection,
+      id: string,
+      action: string,
+      initial?: Readonly<Record<string, string | number | boolean>>,
+    ];
+
+/** A previous release can omit columns. Check them before using a row. */
+export interface Report<Name extends keyof Reports> {
+  readonly rows: readonly Reports[Name][];
   readonly titles: Titles;
   /** True if the report has more than the 1,000 rows Studio shows. */
   readonly isCut: boolean;
@@ -81,7 +126,7 @@ export interface StudioProps {
   readonly timeZone: string;
   readonly staff: { readonly name: string; can(permission: Permission): boolean };
   /** Reads a site report with the current staff member's permissions. Rows use the report's column names. */
-  useReport(this: void, name: string): Query<Report>;
+  useReport<N extends keyof Reports>(this: void, name: N): Query<Report<N>>;
   /** The same list as in Studio. Pass nextCursor as cursor for the next page. */
   useList<N extends Collection>(
     this: void,
@@ -117,13 +162,7 @@ export interface StudioProps {
    * Asks Studio to show a record action for staff to review and submit. Prefill text, number,
    * boolean or single select fields. Studio refreshes the page's queries when the dialog closes.
    */
-  openAction(
-    this: void,
-    collection: RecordCollection,
-    id: string,
-    action: string,
-    initial?: Readonly<Record<string, string | number | boolean>>,
-  ): void;
+  openAction<const I extends object>(this: void, ...args: OpenAction<I>): void;
 }
 
 /**

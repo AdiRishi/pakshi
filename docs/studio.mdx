@@ -65,7 +65,7 @@ import { site } from "../site";
 
 const { bookings } = site.system.data;
 
-site.action("bookings", "attend", {
+const attend = site.action("bookings", "attend", {
   label: "Mark present",
   needs: "attendance.mark",
   when: { present: false },
@@ -77,7 +77,7 @@ site.action("bookings", "attend", {
   },
 });
 
-site.report("register", {
+const register = site.report("register", {
   label: "Today's register",
   needs: "bookings.read",
   columns: { booking: field.text(), student: field.text(), present: field.boolean() },
@@ -89,6 +89,13 @@ site.report("register", {
     return rows;
   },
 });
+
+declare module "pakshi" {
+  interface Register {
+    actions: typeof attend;
+    reports: typeof register;
+  }
+}
 
 site.tile("unmarked", {
   label: "Still to mark today",
@@ -103,6 +110,10 @@ site.tile("unmarked", {
 Studio checks `when` again on submission. The conditional update refuses to overwrite a change made while the handler ran. Add `input` to the action if staff must supply more details.
 
 During staff work, the Runtime rechecks access on nested calls and resumed workflows, even through `site.system`. A [branch approval](./roles.mdx#assign-a-role-per-branch) can update the request under review. It gives no permission to change other requests. Independent business jobs can still work across branches.
+
+The `Register` declaration lets TypeScript check the report name, its columns and the action on each collection. It also checks the fields and values you pass to `openAction`. Only editable text, number, boolean and single select fields accept initial values.
+
+Include every handler your pages use in one declaration. For example, export `months` from its handler file, use `import type { months } from "./reports"` here and write `reports: typeof register | typeof months`. Leave out `reports` or `actions` to keep dynamic names for that group. Keep the declaration in your own code. Pakshi writes `pakshi.gen.ts`.
 
 ## Put the action beside each student
 
@@ -123,7 +134,12 @@ export default {
             {isCut && <p>Only the first 1,000 bookings appear here. Open Bookings for the rest.</p>}
             {!rows.length && <p>No bookings today.</p>}
             {rows.map(({ booking, student, present }) => {
-              if (typeof booking !== "string" || typeof student !== "string") return null;
+              if (
+                typeof booking !== "string" ||
+                typeof student !== "string" ||
+                typeof present !== "boolean"
+              )
+                return null;
               const canMark = !present && staff.can("attendance.mark");
               return (
                 <p key={booking}>
@@ -145,6 +161,8 @@ export default {
   },
 } satisfies StudioPage;
 ```
+
+An older report response can omit a column. Check the fields you need before you show an action. Optional values can also be `null`. A datetime arrives as an ISO string in `$date`. A money field has `$money: [minorUnits, currency]` or `$money: null` for staff without `payments.read`. Use the type `Report<"register">` from `pakshi/studio` to pass the result to another component.
 
 Use `useList` for collection rows and `openRecord` for the standard detail page. Here `useReport` supplies today's rows and `openAction` opens Studio's confirmation for the current record. Studio refreshes the page queries when the dialog closes. The report runs again on download and exports every row it returns. A limit on the report query would also limit the download. The Home tile counts all matching bookings independently.
 
