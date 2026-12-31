@@ -475,12 +475,12 @@ export async function give(
   });
 }
 
-export async function grant(owner: Invited, account: string, permission: SitePermission) {
-  const {
-    visitor,
-    organizationId: id,
-    params: { project: name },
-  } = owner;
+export async function grant(
+  { visitor, organizationId: id, params }: Invited,
+  account: string,
+  permission: SitePermission,
+  name = params.project,
+) {
   const { members } = await visitor.run(() => openOrganization({ id }));
   const member = members.find(({ accountId }) => accountId === account);
   expect.assert(member);

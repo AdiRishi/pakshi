@@ -21,6 +21,7 @@ import {
   before,
   commandOf,
   give,
+  grant,
   invite,
   readSecrets,
   showBuild,
@@ -384,13 +385,20 @@ it("reports a page that failed to load without losing its review", async () => {
 it("retires every affected review when organization removal stalls at the host", async () => {
   const school = await invite("school-organization");
   const { visitor, organizationId: organization } = school;
-  const tutor = await join(school, "tutor@example.com", "member");
+  const email = "tutor@example.com";
+  const tutor = await join(school, email, "member");
+  const college = await invite("separate-tea");
+  await join(college, email, "member");
+  for (const owner of [school, college]) await grant(owner, tutor.id, "previews.read");
+  const reviews = (params: typeof school.params) =>
+    tutor.ask((cloud) => cloud.project.previews({ params }));
   const { members } = await visitor.run(() => openOrganization({ id: organization }));
   const member = members.find(({ accountId }) => accountId === tutor.id);
   if (!member) throw new Error("Missing organization member");
   const first = await showBuild(school, "one");
   const second = await showBuild(school, "two");
-  const other = await showBuild(await invite("separate-tea"), "one");
+  const other = await showBuild(college, "one");
+  expect(await reviews(school.params)).toHaveLength(2);
 
   let duringRemoval: (string | null)[] = [];
   before("preview-claims/", async () => {
@@ -405,6 +413,8 @@ it("retires every affected review when organization removal stalls at the host",
     ok: true,
   });
   expect(duringRemoval).toEqual([null, null, "one"]);
+  await expect(reviews(school.params)).rejects.toThrow(NoProject);
+  expect(await reviews(college.params)).toMatchObject([{ id: other.id }]);
 });
 
 it("leaves a review running on its original Runtime through a production upgrade and rewind", async () => {

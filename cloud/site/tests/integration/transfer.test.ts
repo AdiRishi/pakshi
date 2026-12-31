@@ -1,4 +1,4 @@
-import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
+import { DeployKeyRefused, NoProject, Refused } from "@repo/cloud-contract";
 import { expect, it, vi } from "vitest";
 
 import { readDeeds } from "../../src/pages/installation";
@@ -22,13 +22,15 @@ import { site } from "../../src/site";
 import {
   accept,
   commandOf,
-  give,
+  grant,
   invite,
   type Invited,
   join,
   local,
   openInstallation,
+  outside,
   reviewOffer,
+  upload,
 } from "../cloud";
 
 const moveTo = ({ ask, params }: Invited, name: string) =>
@@ -62,7 +64,7 @@ it("keeps the live site and ends the old organization's access when the receivin
   expect(await status({ ask: ci }, carl)).toMatchObject({ name: "carl-site" });
   expect(await emma.visitor.run(() => takeSite(reviewed))).toMatchObject({ ok: true });
   await expect(status(emma, carl)).rejects.toThrow(NoProject);
-  await give(emma.visitor, params.project, ["site.read"]);
+  await grant(emma, emma.accountId, "site.read", params.project);
   expect(await status(emma, carl)).toMatchObject({ live: { release: 1 } });
   await expect(status(carl, carl)).rejects.toThrow(NoProject);
   await expect(status({ ask: ci }, carl)).rejects.toThrow(DeployKeyRefused);
@@ -95,7 +97,7 @@ it("keeps both owners' usage periods after deleting the old organization and rol
   expect(await admin.run(() => endOrganization({ id: sender.organizationId }))).toMatchObject({
     ok: true,
   });
-  await give(recipient.visitor, params.project, ["releases.rollback"]);
+  await grant(recipient, recipient.accountId, "releases.rollback", params.project);
   await recipient.ask((cloud) => cloud.project.rollBack({ params, payload: { release: 1 } }));
   await local.advance("0 minutes");
   expect(await sender.page()).toBe("one");
@@ -145,6 +147,54 @@ it("checks a late usage stamp against the owner and the whole interval after a m
   });
 });
 
+it("keeps the main domain and staff with a live site without sharing the recipient's grants", async () => {
+  const sender = await invite("museum");
+  const recipient = await invite("gallery");
+  const { params } = sender;
+  const build = await sender.deploy("one");
+  await recipient.deploy("two");
+  const curator = "curator@example.com";
+  await sender.setStaff(curator);
+
+  const hostname = "www.museum.example";
+  const connect = ({ ask, params }: Invited) =>
+    ask((cloud) =>
+      cloud.domains.connect({ params: { ...params, hostname }, payload: { main: true } }),
+    );
+  const { records } = await connect(sender);
+  await outside({ records: records.filter(({ type }) => type === "TXT") });
+  await connect(sender);
+  await outside({ hostnames: "active" });
+  expect(await connect(sender)).toMatchObject({ state: "ready", main: true });
+  await local.advance("0 minutes");
+  await expect(connect(recipient)).rejects.toThrow(Refused);
+
+  expect(await moveTo(sender, "gallery")).toMatchObject({ hasMoved: false });
+  const offer = await reviewOffer(recipient, sender);
+  const before = await sender.status();
+  expect(before).toMatchObject({ address: "https://www.museum.example", live: { build } });
+  expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+  await expect(status(recipient, sender)).rejects.toThrow(NoProject);
+  await expect(upload(recipient.ask, params, "two")).rejects.toThrow(NoProject);
+
+  await grant(recipient, recipient.accountId, "site.read", params.project);
+  expect(await status(recipient, sender)).toMatchObject({
+    address: before.address,
+    studio: before.studio,
+    live: before.live,
+  });
+  await grant(recipient, recipient.accountId, "previews.create", params.project);
+  const next = await upload(recipient.ask, params, "two");
+  const preview = await recipient.ask((cloud) =>
+    cloud.project.preview({ params, payload: { build: next } }),
+  );
+  expect(await (await fetch(preview.address)).json()).toMatchObject({ page: "two" });
+  expect(await sender.page()).toBe("one");
+  expect(await recipient.status()).toMatchObject({ live: { release: 1 } });
+  expect(await recipient.page()).toBe("two");
+  expect(await sender.isOnStaff(curator)).toBe(true);
+});
+
 it("keeps an offer with its recipient when another organization takes its old name", async () => {
   const { visitor: admin } = await openInstallation();
   const sender = await invite("mira");
@@ -161,7 +211,7 @@ it("keeps an offer with its recipient when another organization takes its old na
 
   expect(await other.visitor.run(() => takeSite(offer))).toMatchObject({ ok: false });
   expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
-  await give(recipient.visitor, offer.name, ["site.read"]);
+  await grant(recipient, recipient.accountId, "site.read", offer.name);
   expect(await recipient.visitor.run(() => openSite({ name: offer.name }))).toMatchObject({
     organization: { id: recipient.organizationId, name: "River Arts" },
   });

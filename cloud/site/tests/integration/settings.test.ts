@@ -1,7 +1,8 @@
+import { NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { listSecrets } from "../../src/projects/secrets";
-import { invite, local, outside } from "../cloud";
+import { grant, invite, join, local, outside } from "../cloud";
 
 it("asks for the secrets that a site needs, and goes online without payment keys", async () => {
   const zoe = await invite("zoe");
@@ -38,8 +39,9 @@ it("asks for the secrets that a site needs, and goes online without payment keys
 
 it("makes a domain the main address once it works, and gives that up when it goes", async () => {
   const max = await invite("max");
-  const { params, ask } = max;
+  const { params } = max;
   await max.deploy("one");
+  const { ask, id } = await join(max, "designer@example.com", "member");
   const add = async (hostname: string) => {
     const found = await ask((cloud) =>
       cloud.domains.connect({ params: { ...params, hostname }, payload: { main: false } }),
@@ -49,8 +51,16 @@ it("makes a domain the main address once it works, and gives that up when it goe
   };
   const hostname = "www.max.example";
   const original = "https://max-site.sites.example";
+  const list = () => ask((cloud) => cloud.domains.list({ params }));
+  const stopReading = await grant(max, id, "domains.read");
+  expect(await list()).toMatchObject({ main: original, domains: [] });
+  await expect(add(hostname)).rejects.toThrow(NoProject);
+  await stopReading();
+  await grant(max, id, "domains.manage");
   const first = await add(hostname);
   expect(first).toMatchObject({ state: "unproven", main: false, mainAddress: original });
+  await expect(list()).rejects.toThrow(NoProject);
+  await expect(ask((cloud) => cloud.project.status({ params }))).rejects.toThrow(NoProject);
   await outside({ records: first.records.filter(({ type }) => type === "TXT") });
   expect(await add(hostname)).toMatchObject({ state: "waiting", main: false });
   expect((await max.status()).address).toBe(original);
@@ -82,5 +92,5 @@ it("makes a domain the main address once it works, and gives that up when it goe
   await local.advance("0 minutes");
   expect(main).toBe(original);
   expect(await max.status()).toMatchObject({ address: main, working: null, refused: null });
-  expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
+  expect((await max.ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
 });

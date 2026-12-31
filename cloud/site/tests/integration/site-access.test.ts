@@ -2,11 +2,20 @@ import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { isNotFound } from "@tanstack/react-router";
 import { expect, it } from "vitest";
 
-import { openOrganization } from "../../src/pages/people";
+import { checkCode } from "../../src/blocks/sign-in-actions";
+import { openDoor, openFrame } from "../../src/pages/frame";
+import { addMember, openOrganization } from "../../src/pages/people";
 import { addDeployKey } from "../../src/pages/settings";
-import { openSite, readReleases, publishPreview } from "../../src/pages/site";
+import {
+  openPreviewLink,
+  openSite,
+  publishPreview,
+  readPreviewEmails,
+  readReleases,
+} from "../../src/pages/site";
 import { readSites } from "../../src/pages/sites";
 import {
+  accept,
   before,
   commandOf,
   grant,
@@ -15,6 +24,8 @@ import {
   local,
   login,
   openInstallation,
+  showBuild,
+  signInCode,
   sitesOf,
   upload,
 } from "../cloud";
@@ -62,11 +73,31 @@ it("reserves hosting work for explicit grants, even for owners and operators", a
   ).toMatchObject({ items: [], total: 0 });
 });
 
-it("lets a preview builder save source without pulling source or deploying", async () => {
-  const owner = await invite("flowers", []);
-  const { params, ask, accountId } = owner;
-  await grant(owner, accountId, "previews.create");
-  const build = await upload(ask, params, "one");
+it("limits a connected builder to the previews and reviews granted on one live site", async () => {
+  const owner = await invite("flowers");
+  const other = await invite("books");
+  await owner.deploy("one");
+  await other.deploy("two");
+
+  const email = "builder@pakshi-installation.example";
+  const visitor = await local.visitor();
+  const code = await signInCode(visitor, email);
+  expect.assert(code);
+  await visitor.run(() => checkCode({ code, returnTo: "/sites" }));
+  expect(await visitor.run(() => openDoor())).toMatchObject({ signedIn: true });
+  expect(await sitesOf(visitor)).toEqual([]);
+  const { id } = await visitor.run(() => openFrame());
+  const { ask } = await login(visitor, "builder's laptop");
+  expect(await ask((cloud) => cloud.account.projects())).toEqual([]);
+
+  const { params, organizationId: organization } = owner;
+  expect(
+    await owner.visitor.run(() => addMember({ organization, email, role: "member" })),
+  ).toMatchObject({ ok: true });
+  await accept(visitor, organization);
+  const stopBuilding = await grant(owner, id, "previews.create");
+  await expect(upload(ask, other.params, "one")).rejects.toThrow(NoProject);
+  const build = await upload(ask, params, "two");
   expect(await ask((cloud) => cloud.source.open({ params }))).toEqual({ newest: null });
   await expect(
     ask((cloud) => cloud.source.find({ params, payload: { release: null } })),
@@ -74,10 +105,34 @@ it("lets a preview builder save source without pulling source or deploying", asy
   await expect(
     ask((cloud) => cloud.project.deploy({ params, payload: { build } })),
   ).rejects.toThrow(NoProject);
-  expect(await ask((cloud) => cloud.project.preview({ params, payload: { build } }))).toMatchObject(
-    { build },
-  );
+  const preview = await ask((cloud) => cloud.project.preview({ params, payload: { build } }));
+  expect(await (await fetch(preview.address)).json()).toMatchObject({ page: "two" });
   await expect(ask((cloud) => cloud.project.previews({ params }))).rejects.toThrow(NoProject);
+  const selection = { name: params.project, id: preview.id };
+  const review = () => visitor.run(() => openPreviewLink(selection));
+  expect(await review()).toMatchObject({ ok: false });
+  expect(await visitor.run(() => publishPreview({ ...selection, replaces: 1 }))).toMatchObject({
+    ok: false,
+  });
+  const domain = { ...params, hostname: "www.flowers.example" };
+  await expect(
+    ask((cloud) => cloud.domains.connect({ params: domain, payload: { main: false } })),
+  ).rejects.toThrow(NoProject);
+
+  await showBuild(owner, "one");
+  const stopReviewing = await grant(owner, id, "previews.review");
+  const link = await review();
+  expect.assert(link.ok);
+  expect(new URL(link.value.url).origin).toBe(preview.studio);
+  expect(await visitor.run(() => readPreviewEmails({ ...selection, skip: 0 }))).toMatchObject({
+    ok: false,
+  });
+  await stopReviewing();
+  expect(await review()).toMatchObject({ ok: false });
+  await stopBuilding();
+  await expect(upload(ask, params, "two")).rejects.toThrow(NoProject);
+  expect(await owner.page()).toBe("one");
+  expect(await other.page()).toBe("two");
 });
 
 it("does not revive an outstanding deployment when the owner reissues the permission", async () => {
