@@ -1,4 +1,5 @@
-import { PermissionSchema, StudioSchema } from "@repo/definition/schema";
+import { PermissionSchema, SiteDefinitionSchema, StudioSchema } from "@repo/definition/schema";
+import { ScopeBinding, ScopeChange } from "@repo/fields";
 import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -20,6 +21,44 @@ export const StoredAssignment = Schema.Struct({
   directory: Schema.NonEmptyString,
   ...Assignment.fields,
 });
+
+const access = {
+  role: Schema.NonEmptyString,
+  read: Schema.Boolean,
+  edit: Schema.Boolean,
+  publish: Schema.Boolean,
+  actions: Schema.Array(Schema.String),
+};
+const Access = Schema.Array(
+  Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("site"), ...access }),
+    Schema.Struct({
+      kind: Schema.Literal("assignment"),
+      directory: StoredAssignment.fields.directory,
+      target: Assignment.fields.target,
+      ...access,
+    }),
+  ]),
+);
+const Counts = Schema.Array(
+  Schema.Struct({
+    change: ScopeChange,
+    total: Schema.Int,
+    missing: Schema.Int,
+    moved: Schema.Int,
+  }),
+);
+const Titles = Schema.Array(
+  Schema.Struct({
+    collection: Schema.String,
+    id: Schema.String,
+    title: Schema.String,
+  }),
+);
+const definitions = {
+  live: Schema.UndefinedOr(SiteDefinitionSchema),
+  next: SiteDefinitionSchema,
+};
 
 const owners = { staff: { can: "staff.edit" } } as const;
 
@@ -104,6 +143,44 @@ export const team = contract("staff", {
       who: owners,
       thing: "assignments",
     }),
+    scope_review: operation({
+      says: "Shows how a prepared release would change the team's access to records.",
+      input: { release: Schema.Int },
+      output: Schema.Struct({
+        release: Schema.Int,
+        preparedAt: Schema.Int,
+        live: Schema.Int,
+        runtime: Schema.String,
+        revision: Schema.String,
+        reviewRequired: Schema.Boolean,
+        approved: Schema.Boolean,
+        changes: Counts,
+        targets: Titles,
+        people: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            name: Schema.String,
+            collections: Schema.Array(
+              Schema.Struct({
+                collection: Schema.String,
+                before: Access,
+                after: Access,
+              }),
+            ),
+          }),
+        ),
+      }),
+      who: owners,
+      reads: true,
+    }),
+    approve_scope: operation({
+      says: "Approves the reviewed changes to record access. The release stays offline.",
+      input: { release: Schema.Int, revision: Schema.NonEmptyString },
+      output: Schema.Void,
+      who: owners,
+      // Identical retries keep the first decision and its activity line.
+      log: "never",
+    }),
     change_role: operation({
       says: "Gives somebody on the staff another role. It counts at once.",
       input: { id: Schema.String, role: Schema.String },
@@ -180,6 +257,39 @@ export const team = contract("staff", {
     }),
   },
   hooks: {
+    scope_counts: hook({
+      says: "How many records would each changed staff restriction affect?",
+      input: definitions,
+      output: Counts,
+      reads: true,
+    }),
+    scope_membership: hook({
+      says: "Check the assigned targets and identify the records and directories under review.",
+      input: {
+        ...definitions,
+        affected: Schema.Array(Schema.String),
+        targets: Schema.Array(
+          Schema.Struct({
+            directory: Schema.String,
+            target: Schema.NullOr(Schema.String),
+          }),
+        ),
+      },
+      output: Schema.Array(
+        Schema.Struct({
+          binding: ScopeBinding,
+          records: Schema.NonEmptyString,
+          directory: Schema.NonEmptyString,
+        }),
+      ),
+      reads: true,
+    }),
+    scope_titles: hook({
+      says: "What are these assigned records called in Studio?",
+      input: { references: Schema.Array(Schema.Struct({ to: Schema.String, id: Schema.String })) },
+      output: Titles,
+      reads: true,
+    }),
     targets: hook({
       says: "Are all these directory records still available for assignment?",
       input: { directory: Schema.String, ids: Schema.Array(Schema.String) },

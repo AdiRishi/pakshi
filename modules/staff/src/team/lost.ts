@@ -1,6 +1,13 @@
 import { permissionsIn, type SiteDefinition } from "@repo/definition";
-import { directoriesOf } from "@repo/fields";
-import { Call, Database, isOneOf, type FindAttention, type Noticed } from "@repo/module/runtime";
+import { directoriesOf, scopeBindings } from "@repo/fields";
+import {
+  Call,
+  Database,
+  isOneOf,
+  releaseIdentity,
+  type FindAttention,
+  type Noticed,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlClient } from "effect/sql/SqlClient";
 
@@ -42,11 +49,22 @@ export const forgetPermissions = Effect.fnUntraced(function* (
   before: SiteDefinition | undefined,
 ) {
   const { sql } = yield* Database;
+  if (
+    before &&
+    (yield* Effect.orDie(releaseIdentity("live")))?.number === (yield* Call).release.number
+  )
+    return [];
+  const bindings = [...scopeBindings(site).values()];
   const known = isOneOf(sql, "value", [...permissionsIn(site).keys()]);
   const nextRoles = rolesFor(site, yield* Effect.orDie(storedRoles));
   const keep = retainedAssignments(sql, before, site, nextRoles);
   return [
     accessChanged(sql),
+    sql<object>`DELETE FROM staff_scope_reviews`,
+    sql<object>`DELETE FROM staff_active_scopes`,
+    sql<object>`INSERT INTO staff_active_scopes (collection, key, directory)
+      SELECT value ->> 'collection', value ->> 'key', value ->> 'directory'
+      FROM json_each(${JSON.stringify(bindings)})`,
     sql<object>`DELETE FROM staff_assignments WHERE NOT (${keep})`,
     sql<object>`UPDATE staff_roles SET
       can = (SELECT json_group_array(value) FROM json_each(can) WHERE ${known}),

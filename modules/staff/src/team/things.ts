@@ -117,3 +117,13 @@ export const roleThing: ReadThing<Database> = Effect.fnUntraced(function* (input
     ),
   };
 });
+
+export const scopeThing = (release: number, approved: boolean): Thing => ({
+  kind: "scope",
+  needs: "staff.edit",
+  id: String(release),
+  name: forStaff.said("review.release", { release }),
+  fields: {
+    approved: { label: forStaff.said("review.approved"), value: approved },
+  },
+});

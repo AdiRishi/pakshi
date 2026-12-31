@@ -7,6 +7,7 @@ import type { Files } from "@repo/files";
 import { files } from "@repo/files/contract";
 import { job } from "@repo/module/contract";
 import {
+  Call,
   nightly,
   answerTo,
   choosing,
@@ -62,7 +63,8 @@ import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
 import { foldEmails } from "./schema/emails.ts";
 import { leavesBehind } from "./schema/left-behind.ts";
-import { prepare, rememberOutgoingPaths, scopeRemarks } from "./schema/prepare.ts";
+import { scopeMembership } from "./schema/membership.ts";
+import { prepare, rememberOutgoingPaths, scopeCounts, scopeRemarks } from "./schema/prepare.ts";
 import { dataMigrations } from "./schema/tables.ts";
 import { sitemapRoutes } from "./sitemap/routes.ts";
 import { dataAttention, findWaiting } from "./studio/attention.ts";
@@ -82,6 +84,7 @@ import {
 } from "./studio/thing.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { tidy } from "./tidy.ts";
+import { titlesOf } from "./titles/title.ts";
 import {
   claimRecords,
   copyRecords,
@@ -211,6 +214,18 @@ export const dataModule: Module<Services> = {
     answerTo(accounts, "opens", recordsOpened),
     answerTo(team, "left", forgetAddress),
     answerTo(team, "targets", liveTargets),
+    answerTo(team, "scope_membership", ({ live, next, affected, targets }) =>
+      scopeMembership(live, next, affected, targets),
+    ),
+    answerTo(team, "scope_counts", ({ live, next }) => scopeCounts(live, next)),
+    answerTo(
+      team,
+      "scope_titles",
+      Effect.fnUntraced(function* ({ references }) {
+        const { languages } = (yield* Call).release.definition;
+        return yield* titlesOf(yield* Collections.forStaff, references, languages[0]);
+      }),
+    ),
     answerTo(files, "opens", opensFile),
     answerTo(access, "shares", refuseMissing),
   ],

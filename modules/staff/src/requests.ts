@@ -47,6 +47,7 @@ import { checkCode } from "./sign-in/codes.ts";
 import { askForKeys, mostWithPassword, type WantedKey } from "./sign-in/made-keys.ts";
 import { keysForMember, keysForSignIn } from "./sign-in/wanted-keys.ts";
 import { checkDelivery, lookAs, Member, readMember, staffOf } from "./team/member.ts";
+import { ReviewRuntime } from "./team/review.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { Doors } from "./views/doors.ts";
 import { viewThing } from "./views/thing.ts";
@@ -192,6 +193,7 @@ const checkCollection = Effect.fnUntraced(function* (operation: string, input: J
 export const answerStaff = <Services, Version>(
   modules: readonly Module<Services>[],
   runtimeVersion: Effect.Effect<string, never, Version>,
+  reviewRuntime: Effect.Effect<(release: number) => string | null, never, Version>,
 ) => {
   const groups = modules.flatMap(({ staff }) => staff ?? []);
   const openToStaff = [
@@ -370,6 +372,7 @@ export const answerStaff = <Services, Version>(
     });
     return yield* work.pipe(
       Effect.provideServiceEffect(Doors, doors),
+      Effect.provideService(ReviewRuntime, member.isLooking ? null : yield* reviewRuntime),
       Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff), files }),
     );
   });

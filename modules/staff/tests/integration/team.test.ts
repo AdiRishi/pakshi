@@ -505,12 +505,23 @@ it("keeps an extension grant through a new label and retires it when the permiss
   expect(await permissions()).toEqual(["sightings.read"]);
 });
 
+it("requires a code to approve access and refuses a review without record evidence", async () => {
+  const { owner, site, prepare } = await openStudio();
+  const release = await prepare({ ...site, collections: {} });
+  expect(await owner.call("staff.scope_review", { release })).toEqual(refused("condition"));
+  expect(await owner.call("staff.approve_scope", { release, revision: "old" })).toEqual(
+    refused("second_step"),
+  );
+});
+
 it("accepts only one competing All save and refuses a stale choice after a role edit", async () => {
   const { owner, ownersCode, hire } = await openStudio();
   const { id } = await hire("packer", "Ana");
   const list = () => owner.get("staff.assignments", { id });
-  const { revision } = await list();
+  const beforeJoin = await list();
   const jon = await hire("owner", "Jon");
+  const { revision } = await list();
+  expect(revision).not.toBe(beforeJoin.revision);
   const app = await connectApp(jon.browser);
   const save = (role: string, seen: string, code: string, admin = owner) =>
     admin.call(

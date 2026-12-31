@@ -4,6 +4,14 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   "access.changed": "Les accès de l'équipe ont changé. Actualisez la page et réessayez.",
+  "did.staff.approve_scope": "A approuvé les accès aux enregistrements pour {thing}",
+  "review.release": "la version {release}",
+  "review.approved": "Approuvé",
+  "review.changed":
+    "Cet examen est obsolète. Vérifiez à nouveau les accès dans le Studio en ligne.",
+  "review.gone": "Cette version n'est plus disponible.",
+  "review.unavailable":
+    "Ce Runtime ne peut pas vérifier les restrictions d'accès de cette version.",
   "assignments.all": "Tous les enregistrements de {directory}",
   "assignments.changed": "Les accès de l'équipe ont changé. Vérifiez à nouveau les affectations.",
   "assignments.duplicate": "Choisissez un seul rôle par enregistrement.",

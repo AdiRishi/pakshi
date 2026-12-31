@@ -35,6 +35,8 @@ it("only has rules for a backup that fit the tables of the modules", async () =>
   expect(migrations).not.toHaveProperty("search");
   expect(migrations).not.toHaveProperty("invoices");
   const { without, files, afterwards, withoutKey } = rules;
+  expect(without).toContain("staff_scope_reviews");
+  expect(without).not.toContain("staff_active_scopes");
   const statements = [
     ...without.map((table) => `DELETE FROM ${table}`),
     ...files,

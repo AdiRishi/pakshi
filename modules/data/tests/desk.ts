@@ -122,7 +122,11 @@ export async function openDesk(
       HttpRouter.add(
         "POST",
         "/call",
-        answerStaff<ServicesOf<(typeof modules)[number]>, never>(modules, Effect.succeed("test")),
+        answerStaff<ServicesOf<(typeof modules)[number]>, never>(
+          modules,
+          Effect.succeed("test"),
+          Effect.succeed(() => "test"),
+        ),
       ),
     ).pipe(Layer.provideMerge(Layer.succeedContext(desk.context))),
     { disableLogger: true },
@@ -130,19 +134,23 @@ export async function openDesk(
   onTestFinished(() => web.dispose());
   const serve = desk.serve(web.handler);
   const origin = "http://127.0.0.1";
-  const session = await serve(new Request(origin + "/developer"), business);
-  const cookie = session.headers
-    .getSetCookie()
-    .map((one) => one.split(";")[0])
-    .join("; ");
-  const request = (body: string, role?: string) =>
-    new Request(origin + "/call", {
-      method: "POST",
-      headers: { Cookie: cookie, Origin: origin, ...(role && { "Pakshi-Role": role }) },
-      body,
-    });
-  const ask = async (call: string, input: Json, role?: string, many?: ManyAsked) =>
-    (await serve(request(JSON.stringify({ call, input, many }), role), business)).json<Answer>();
+  const developerSession = async () => {
+    const session = await serve(new Request(origin + "/developer"), business);
+    const cookie = session.headers
+      .getSetCookie()
+      .map((one) => one.split(";")[0])
+      .join("; ");
+    const request = (body: string, role?: string) =>
+      new Request(origin + "/call", {
+        method: "POST",
+        headers: { Cookie: cookie, Origin: origin, ...(role && { "Pakshi-Role": role }) },
+        body,
+      });
+    const ask = async (call: string, input: Json, role?: string, many?: ManyAsked) =>
+      (await serve(request(JSON.stringify({ call, input, many }), role), business)).json<Answer>();
+    return { ask, request };
+  };
+  const { ask, request } = await developerSession();
   const admin = desk.asking<OperationsOf<typeof team>>();
   const assign = async (
     id: string,
@@ -204,5 +212,5 @@ export async function openDesk(
       count,
     );
   const ana = await signInAs("ana");
-  return { desk, ask, signInAs, ana, assign, admin, definition, addLessons };
+  return { desk, ask, developerSession, signInAs, ana, assign, admin, definition, addLessons };
 }
