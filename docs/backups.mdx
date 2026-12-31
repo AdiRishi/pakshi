@@ -42,9 +42,11 @@ The site's private bucket holds seven nights of records and file lists. A downlo
 
 ## Rewind live records
 
-A rewind keeps the current code and removes later records, including orders and payments. It can't undo a charge, recall email or recover deleted files. The restored state can be a few minutes earlier than requested.
+A rewind keeps the current code. The CLI shows the requested time in UTC. Cloudflare may restore a point a few minutes earlier. You lose every change after that point, including new orders and payment records.
 
-1. Pause transactions and edits. Take a fresh backup. Get the owner's approval for the exact time and the loss of later changes.
+A rewind doesn't reverse payments, recall messages or cancel shipments. Deleted files stay deleted.
+
+1. Pause transactions and edits. Take a fresh backup. Get the owner's approval for the requested time and the possible loss of changes just before it.
 2. Choose a time in the past 30 days. Include the zone. Without one, the CLI uses your computer's time. Replace the example timestamp before running `npx pakshi rewind 2026-12-26T09:15:00Z`. Check the site and time before confirming.
 3. Save the printed undo command exactly. On standalone it includes a bookmark. On Pakshi Cloud it uses the exact time. The console shows the undo action for only a day. Undo also discards changes saved since the rewind.
 4. Everyone signs in again. Check staff and account access, erasures and private links. A recent erasure may still be waiting for its separate copy in the bucket. Compare payments, refunds, orders, invoices, stock and courier purchases against independent records before reopening.

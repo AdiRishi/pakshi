@@ -42,9 +42,11 @@ Once you've confirmed access to both sites, [sign in to the console](./organizat
 
 ## Restore and check the copy
 
-1. Agree on a time to pause orders, edits and other writes. Keep the original reachable. For a move, take a [fresh backup](./backups.mdx) in the source folder after pausing writes. Later changes won't follow. For recovery from an older copy, agree which later changes you'll need to reconcile.
-2. In the destination folder, recheck the target and get approval to launch. Run `npx pakshi restore ../tea-copy-data` with the private backup path. If a required secret blocks launch, [set it privately](./deploy.mdx) and retry. After an interruption, repeat the restore with the same CLI version, build inputs, backup and destination.
-3. Run `npx pakshi status`. Check the release and address. Read the restore time, missing files, erased files, missing secrets and waiting workflows. Replace any missing keys. Everyone signs in again. Staff keep their passwords and reconnect their authenticator apps.
+The CLI shows the backup time in UTC before restoring the copy. Later orders and edits stay on the original site. The copy won't include them. A restore doesn't reverse payments, recall messages or cancel shipments.
+
+1. Agree on a time to pause orders, edits and other writes. Keep the original reachable. For a move, take a [fresh backup](./backups.mdx) in the source folder after pausing writes. For recovery from an older copy, agree which later changes you'll need to reconcile.
+2. In the destination folder, recheck the target and backup time. Get approval to launch. Run `npx pakshi restore ../tea-copy-data` with the private backup path. If a required secret blocks launch, [set it privately](./deploy.mdx) and retry. After an interruption, repeat the restore with the same CLI version, build inputs, backup and destination.
+3. Run `npx pakshi status`. Verify the release and address. Check the restore output for the backup time, missing files, erased files, missing secrets and waiting workflows. Replace any missing keys. Everyone signs in again. Staff keep their passwords and reconnect their authenticator apps.
 4. Verify the public page, Studio access, private files and erased accounts. Check that old private links for erased guests no longer work. Open actual orders and compare stock, payment totals, refunds, invoices and credits with independent records. A zero missing-file count cannot prove that orders open.
 5. Check mail, provider callbacks and courier purchases before repeating any action. For a move, disconnect the domain in the source folder with `npx pakshi domain remove www.tea.example` using the real hostname. [Connect it at the destination](./deploy.mdx). Allow for a gap. Verify which site receives traffic and webhooks before reopening orders. Retire the source only after verification and separate approval.
 

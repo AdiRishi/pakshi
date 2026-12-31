@@ -1,11 +1,13 @@
 import { rewindSite } from "@repo/deploy";
 import * as Clock from "effect/Clock";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { rewindOnCloud } from "../cloud/rewind.ts";
 import { confirmWith } from "../confirm.ts";
 import type { Answer } from "../output.ts";
+import { outsideServices } from "../recovery.ts";
 import { withSiteOrProject } from "../with-site.ts";
 
 export class TimeRefused extends Schema.TaggedError<TimeRefused, { readonly brand: unique symbol }>(
@@ -42,11 +44,19 @@ const readTime = Effect.fnUntraced(function* ({
   const at = new Date(time);
   // An invalid date is not before anything.
   if (!(at.getTime() < (yield* Clock.currentTimeMillis))) return yield* new TimeRefused({ time });
+  const what = `discard all changes to ${name} after the restored point, including bookings and payment records`;
+  const cutoff =
+    bookmark === null
+      ? `The requested UTC cutoff is ${at.toISOString()}. Cloudflare may restore records from a few minutes earlier.`
+      : `The bookmark sets the UTC cutoff at ${at.toISOString()}.`;
+  const details = `${cutoff}\n${outsideServices}`;
   yield* confirmWith(confirm, {
     site: name,
     command: `npx pakshi rewind ${time}${bookmark === null ? "" : ` --bookmark ${bookmark}`}`,
-    what: `take away everything that visitors and staff of ${name} saved after ${at.toISOString()}, also bookings and payments`,
+    what,
+    details,
   });
+  if (confirm !== null) yield* Console.error(`${details}\nThis will ${what}.`);
   return at;
 });
 
