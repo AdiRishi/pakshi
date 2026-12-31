@@ -20,10 +20,11 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
+import { discardDraft, drafts, openDraft, saveDraft } from "./changing/drafts.ts";
 import { previewDraft } from "./changing/draw.ts";
 import { readLogo, setLogo } from "./changing/logo.ts";
 import { changing } from "./changing/operations.ts";
-import { emailThing, logoThing } from "./changing/things.ts";
+import { draftThing, emailThing, logoThing } from "./changing/things.ts";
 import { email } from "./contract/index.ts";
 import { shortenRetention } from "./delivery/archive.ts";
 import type { Delivery } from "./delivery/delivery.ts";
@@ -127,13 +128,17 @@ export const emailModule = <Services>(
       source: sourceFor(canReadSource),
       standing: () => standing,
       ...changing(emails),
+      drafts,
+      open_draft: openDraft,
+      save_draft: saveDraft,
+      discard_draft: discardDraft,
       preview_draft: previewDraft,
       logo: () => readLogo,
       set_logo: setLogo,
     },
     jobs: [doing(deliverJob, deliver), doing(tidyJob, tidy)],
     schedules: (site) => [nightly(tidyJob, site)],
-    things: { email: emailThing(emails), email_logo: logoThing },
+    things: { email: emailThing(emails), email_logo: logoThing, email_draft: draftThing },
     explainJob,
     explainMany: {
       [deliverJob._tag]: {

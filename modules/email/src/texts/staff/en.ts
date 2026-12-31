@@ -2,6 +2,9 @@ export const en = {
   "did.email.change": 'Changed the words of the email "{thing}"',
   "did.email.send_to_myself": 'Sent the email "{thing}" to themselves',
   "did.email.set_logo": "Changed {thing}",
+  "did.email.save_draft": "Saved {thing}",
+  "did.email.discard_draft": "Discarded {thing}",
+  "log.draft": "the email draft",
   "log.logo": "the logo of the emails",
   "log.file": "File",
   "did.email.send": 'Sent the email "{thing}"',
@@ -33,6 +36,8 @@ export const en = {
     "It could not go out before its code or link stopped working. They can ask for a new one.",
   "refused.sender":
     "Cloudflare doesn't let the site send from {from} yet, so nobody gets its emails. Whoever looks after the site sets up the domain of this address in Cloudflare Email Service.",
+  "draft.missing": "This email draft no longer exists.",
+  "draft.changed": "Someone changed or discarded this draft. Reopen it or save a new draft.",
   "draft.language": "Choose a language of this site.",
   "draft.paragraph": "Write something in this paragraph or remove it.",
   "change.sample": "Example",

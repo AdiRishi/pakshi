@@ -41,7 +41,7 @@ const Change = Schema.optionalKey(
 );
 
 /** An email in one language of the site. */
-const draft = {
+const templateDraft = {
   id: Schema.String,
   language: Schema.String,
   /** Defaults to the first fictional example. Only preview can use "latest". */
@@ -57,6 +57,23 @@ const preview = {
   /** The version without a design. */
   text: Schema.String,
 };
+
+const uuid = Schema.String.check(Schema.isUUID());
+const DraftRevision = Schema.Struct({ id: uuid, revision: uuid });
+const draftPosition = { updatedAt: Schema.Int, id: uuid };
+const draftMetadata = {
+  ...DraftRevision.fields,
+  updatedAt: Schema.Int,
+  createdBy: Schema.String,
+  updatedBy: Schema.String,
+};
+const draftHeading = { language: Schema.String, subject: Schema.String };
+const DraftDocument = Schema.Struct({
+  ...draftHeading,
+  parts: Schema.Array(EmailDraftPartSchema).check(Schema.isMaxLength(100)),
+});
+export const SavedDraft = Schema.Struct({ ...draftMetadata, document: DraftDocument });
+export const DraftSummary = Schema.Struct({ ...draftMetadata, ...draftHeading });
 
 const position = { queuedAt: Schema.Int, sequence: Schema.Int };
 const selection = {
@@ -232,7 +249,7 @@ export const email = contract("email", {
     }),
     preview: operation({
       says: "One email as its reader gets it.",
-      input: draft,
+      input: templateDraft,
       output: Schema.Struct({
         ...preview,
         /** Whether it is the last one that somebody got, or made up. */
@@ -241,13 +258,41 @@ export const email = contract("email", {
       who: settings,
       reads: true,
     }),
+    drafts: operation({
+      says: "Up to 100 shared one-off drafts with preview subjects, most recently edited first.",
+      input: { before: Schema.optionalKey(Schema.Struct(draftPosition)) },
+      output: Schema.Array(DraftSummary),
+      who: settings,
+      reads: true,
+    }),
+    open_draft: operation({
+      says: "Opens the saved document with the revision needed to change or discard it.",
+      input: { id: uuid },
+      output: SavedDraft,
+      who: settings,
+      reads: true,
+    }),
+    save_draft: operation({
+      says: "Creates a shared draft or replaces the revision that staff opened. The text can be unfinished.",
+      input: {
+        /** Use null to create. A changed or discarded revision gives `condition`. */
+        expected: Schema.NullOr(DraftRevision),
+        document: DraftDocument,
+      },
+      output: DraftRevision,
+      who: settings,
+      thing: "email_draft",
+    }),
+    discard_draft: operation({
+      says: "Discards a shared draft only if the revision still matches.",
+      input: DraftRevision.fields,
+      output: Schema.Void,
+      who: settings,
+      thing: "email_draft",
+    }),
     preview_draft: operation({
       says: "Shows a one-off email in a site language without saving or sending it.",
-      input: {
-        language: Schema.String,
-        subject: Schema.String,
-        parts: Schema.Array(EmailDraftPartSchema).check(Schema.isMaxLength(100)),
-      },
+      input: DraftDocument.fields,
       output: Schema.Struct(preview),
       who: settings,
       reads: true,
@@ -274,7 +319,7 @@ export const email = contract("email", {
     }),
     send_to_myself: operation({
       says: "Sends whoever asks what `preview` shows for the same input.",
-      input: draft,
+      input: templateDraft,
       output: Schema.Void,
       who: settings,
       waits: true,

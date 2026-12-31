@@ -57,6 +57,13 @@ export const migrations: Migrations = [
     `CREATE TABLE email_logo (
       one INTEGER PRIMARY KEY CHECK (one = 1), file TEXT NOT NULL REFERENCES files (id)) STRICT`,
   ],
+  [
+    `CREATE TABLE email_drafts (
+      id TEXT PRIMARY KEY, revision TEXT NOT NULL, document TEXT NOT NULL,
+      created_by TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL
+    ) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX email_drafts_time ON email_drafts (updated_at, id)`,
+  ],
 ];
 
 /** For a Runtime that simulates: what the site would have sent. */
