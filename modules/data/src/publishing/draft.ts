@@ -1,6 +1,6 @@
 import { fieldsIn, isSameEverywhere } from "@repo/definition";
 import { SaidSchema } from "@repo/definition/schema";
-import { checkLocked, encode, refuseProblems, Stored, withHiddenAmounts } from "@repo/fields";
+import { checkLocked, encode, refuseProblems, Stored, withHiddenValues } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -10,10 +10,12 @@ import * as Schema from "effect/Schema";
 import type { Row } from "../contract/index.ts";
 import { readTyped } from "../reading/links.ts";
 import { Seo } from "../reading/pages.ts";
-import { chooseLanguage } from "../reading/scope.ts";
+import { checkLinkChanges, replaceableLinks } from "../reading/references.ts";
+import { chooseLanguage, isStaffWork } from "../reading/scope.ts";
 import { findCollection } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { pointsInto } from "../titles/references.ts";
 import { type Part, saveAll } from "../writing/parts.ts";
 import { refusePrivateLoss } from "../writing/replacement.ts";
 import { compareWithLive, isSameIn, Live } from "./changed.ts";
@@ -240,10 +242,11 @@ export const writeInto = Effect.fnUntraced(function* (
   const mayInherit =
     source && (importing || source.planned !== null || Object.keys(source.live).length > 0);
   const aligned = mayInherit ? new Map<string, Stored>() : undefined;
-  const values = yield* withHiddenAmounts(
+  const values = yield* withHiddenValues(
     fields,
     withKnown(fields, written.values, was, same, aligned),
     was,
+    importing ? undefined : yield* replaceableLinks(fields, was),
     others,
   );
   const { stored, problems } = yield* encode(fields, values, { aligned, generated });
@@ -276,6 +279,7 @@ interface ToStore {
 export const draftsToStore = Effect.fnUntraced(function* (
   collection: Collection,
   drafts: readonly ToStore[],
+  source: "site" | "import" = "site",
 ) {
   const { sql } = yield* Database;
   const files = yield* Files;
@@ -321,8 +325,24 @@ export const draftsToStore = Effect.fnUntraced(function* (
       ...use,
     ];
   });
-  const parts = yield* Effect.forEach(drafts, save);
-  return { revision: next, parts: parts.flat() };
+  const parts: Part[] = (yield* Effect.forEach(drafts, save)).flat();
+  const call = yield* Call;
+  const { languages, collections } = call.release.definition;
+  const fields = fieldsOf(collection.definition);
+  if (
+    source !== "import" &&
+    isStaffWork(call) &&
+    pointsInto(fields, (to) => !!collections[to]?.staffScope)
+  ) {
+    const changed = drafts.flatMap(({ draft, before }) =>
+      languages.map((language) => ({
+        before: before ? valuesIn(collection, before.draft, language, languages) : {},
+        after: valuesIn(collection, draft, language, languages),
+      })),
+    );
+    parts.unshift({ look: checkLinkChanges(fields, changed) });
+  }
+  return { revision: next, parts };
 });
 
 /** Replaces some drafts, all or none. */
@@ -331,8 +351,9 @@ export const storeDrafts = Effect.fnUntraced(function* (
   drafts: readonly ToStore[],
   /** What else has to happen, or nothing does. */
   also: readonly Part[] = [],
+  source: "site" | "import" = "site",
 ) {
-  const { revision, parts } = yield* draftsToStore(collection, drafts);
+  const { revision, parts } = yield* draftsToStore(collection, drafts, source);
   yield* saveAll([...parts, ...also]);
   return { revision };
 });

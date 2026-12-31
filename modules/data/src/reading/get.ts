@@ -10,6 +10,7 @@ import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { withoutOwners } from "./approved.ts";
 import { currenciesFor } from "./currencies.ts";
+import { filterFor } from "./filter.ts";
 import { include } from "./include.ts";
 import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
@@ -158,12 +159,16 @@ export const keyCondition = Effect.fnUntraced(function* (
   const isOwn =
     isForThemselves &&
     unique.some((rule) => rule.includes("accountId") && same(withoutOwner(rule)));
+  const filter = names.some((one) => fields.get(one)?.field.kind === "reference")
+    ? yield* filterFor(collection, key, "e")
+    : {
+        text: names.map((one) => `${valueOf(collection, one, "e")} = ?`).join(" AND "),
+        values: known,
+      };
+  if (!isOwn) return filter;
   return {
-    text: [
-      ...names.map((one) => `${valueOf(collection, one, "e")} = ?`),
-      ...(isOwn ? ["e.account_id = ?"] : []),
-    ].join(" AND "),
-    values: isOwn ? [...known, (yield* namesOnlyOf) ?? ""] : known,
+    text: filter.text ? `${filter.text} AND e.account_id = ?` : "e.account_id = ?",
+    values: [...filter.values, (yield* namesOnlyOf) ?? ""],
   } satisfies Condition;
 });
 

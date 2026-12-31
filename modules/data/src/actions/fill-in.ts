@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 
 import type { Row } from "../contract/index.ts";
 import { readLinks } from "../reading/links.ts";
+import { checkLinks } from "../reading/references.ts";
 
 /**
  * Checks values that somebody gives to one of the site's handlers, and gives them back as the handler
@@ -24,6 +25,7 @@ import { readLinks } from "../reading/links.ts";
 export const fillIn = Effect.fnUntraced(function* (name: string, fields: Fields, given: Row) {
   const { stored, problems } = yield* readFields(fields, given);
   yield* refuseProblems(name, problems);
+  yield* checkLinks(fields, stored);
   const [filledIn = {}] = yield* showFields(fields, [stored]);
   return filledIn;
 });

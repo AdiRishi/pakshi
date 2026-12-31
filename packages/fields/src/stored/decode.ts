@@ -192,6 +192,7 @@ interface Decoding {
   readonly whole: boolean;
   /** For visitors, who get the description of the library where the page has none of its own. */
   readonly languages?: readonly string[];
+  readonly canReference?: ((to: string, id: string) => boolean) | undefined;
   readonly fileOf: FileOf;
   /**
    * The currencies in which a price is read for a page, the best one first. A price that has no
@@ -312,8 +313,16 @@ export function decode(
         return best ?? amounts[0] ?? null;
       }
       case "select":
-      case "reference":
         return value;
+      case "reference": {
+        const { canReference } = options;
+        if (!canReference) return value;
+        return Array.isArray(value)
+          ? value.filter((id) => canReference(field.to, textOf(id)))
+          : canReference(field.to, textOf(value))
+            ? value
+            : null;
+      }
       default:
         return fromScalar(field, value);
     }

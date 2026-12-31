@@ -3,6 +3,7 @@ import type { Json } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import {
   checkLocked,
+  withHiddenValues,
   fallbackOf,
   isNothing,
   keyOf,
@@ -40,6 +41,7 @@ import {
 } from "./create.ts";
 import { canSignIn, needsInvitation } from "./may-sign-in.ts";
 import { checkJoins, checkOpens, tellReferencesChanged } from "./opens.ts";
+import { accountLinks, needsSelection } from "./references.ts";
 import {
   changedTo,
   foldedPerson,
@@ -119,17 +121,32 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
 
 const readAddition = Schema.decodeUnknownOption(Schema.Struct({ add: Schema.Finite }));
 
-/** Splits `{ add: n }` for a number from the values that replace the old ones. */
-function splitChanges(fields: AccountFields, changes: Values) {
+/** Additions and protected references need the current row inside the transaction. */
+function splitChanges(fields: AccountFields, changes: Values, call: Call["Service"]) {
+  const references: Record<string, Json> = {};
   const added = new Map<string, number>();
   const given: Record<string, Json> = {};
   for (const [name, value] of Object.entries(changes)) {
     const addition = Option.getOrUndefined(readAddition(value));
-    if (addition && fields[name]?.kind === "number") added.set(name, addition.add);
+    const field = fields[name];
+    if (addition && field?.kind === "number") added.set(name, addition.add);
+    else if (field?.kind === "reference" && needsSelection(call, field.to))
+      references[name] = value;
     else given[name] = value;
   }
-  return { added, given };
+  return { added, given, references };
 }
+
+const readReferences = Effect.fnUntraced(function* (
+  fields: AccountFields,
+  given: Values,
+  before: Stored,
+) {
+  if (!Object.keys(given).length) return;
+  const canReference = yield* accountLinks(fields, [before]);
+  const values = yield* withHiddenValues(fields, given, before, canReference);
+  return yield* readGiven(fields, values, "edit");
+});
 
 /** The sums, without the errors that decimals bring. */
 const addTo = (fields: AccountFields, before: Stored, added: ReadonlyMap<string, number>) =>
@@ -197,10 +214,11 @@ export const updatePerson = Effect.fnUntraced(function* (
   changes: Values,
   { version, email, account, onlyMissing = false }: Changing = {},
 ) {
-  const { definition } = (yield* Call).release;
+  const call = yield* Call;
+  const { definition } = call.release;
   const own = accountFields(definition);
   const fields = { ...aboutFields(definition), ...own };
-  const { added, given } = splitChanges(own, changes);
+  const { added, given, references } = splitChanges(own, changes, call);
   yield* refuseUnseenAmounts(own, given);
   // Before the transaction, because this saves the files.
   const { stored, problems, recheck } = yield* readGiven(fields, given, "edit");
@@ -226,15 +244,18 @@ export const updatePerson = Effect.fnUntraced(function* (
         if (before.blocked_at !== null) return yield* refuseBlocked;
       }
       const hasAccount = before.may_sign_in || letIn;
+      const links = yield* readReferences(own, references, before.fields);
+      const faults = [
+        ...(recheck?.(allOf(before)) ?? problems),
+        ...(links?.recheck?.(before.fields) ?? links?.problems ?? []),
+      ];
       yield* refuseProblems(
         "accounts",
-        (recheck?.(allOf(before)) ?? problems).filter(
-          ({ reason }) => hasAccount || reason.is !== "required",
-        ),
+        faults.filter(({ reason }) => hasAccount || reason.is !== "required"),
       );
       const sums = yield* readGiven(own, addTo(own, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
-      const changed = splitAbout(stored);
+      const changed = splitAbout({ ...stored, ...links?.stored });
       const next = {
         about: onlyMissing ? missingIn(before, changed.about) : changed.about,
         fields: {

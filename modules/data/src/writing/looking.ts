@@ -1,4 +1,4 @@
-import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -6,6 +6,7 @@ import type { Row } from "../contract/index.ts";
 import type { RecordName } from "../contract/records.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, readSaved } from "../reading/rows.ts";
+import { selectionFor, seenIn } from "../reading/scope.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { goesWith, pointersOf } from "./deleting.ts";
 
@@ -19,9 +20,12 @@ const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
 export const find = Effect.fnUntraced(function* ({ collection: name, id }: RecordName) {
   const { sql } = yield* Database;
-  const { table, definition } = yield* findCollection(name);
-  const [row] = yield* readFound(sql`SELECT account_id, deleted_at FROM ${sql(table)}
-    WHERE id = ${id} AND held_until IS NULL`);
+  const collection = yield* findCollection(name);
+  const { table, definition } = collection;
+  const call = yield* Call;
+  const access = selectionFor(collection, "e", call);
+  const [row] = yield* readFound(sql`SELECT account_id, deleted_at FROM ${sql(table)} e
+    WHERE id = ${id} AND held_until IS NULL AND ${sql.unsafe(access.text, access.values)}`);
   if (!row) return null;
   return {
     isDeleted: row.deleted_at !== null,
@@ -61,17 +65,24 @@ export const describe = Effect.fnUntraced(function* (records: readonly RecordNam
   const { sql } = yield* Database;
   const collections = yield* Collections.all;
   const names = [...new Set(records.map(({ collection }) => collection))];
-  const all = yield* Effect.forEach(names, (name) => {
-    const collection = collections.get(name);
-    if (!collection) return Effect.succeed([]);
-    const ids = records.flatMap((record) => (record.collection === name ? [record.id] : []));
-    return readSaved(
-      sql`SELECT ${sql.literal(columnsOf(collection, "e", true))} FROM ${sql(collection.table)} e
-        WHERE ${isOneOf(sql, "e.id", ids)} ORDER BY e.created_at, e.rowid`,
-    ).pipe(
-      Effect.flatMap((rows) => present(collection, rows, { withPrivate: true, whole: true })),
-      Effect.map((rows) => [[name, rows] as const]),
-    );
-  });
+  const call = yield* Call;
+  const all = yield* Effect.forEach(
+    names,
+    Effect.fnUntraced(function* (name) {
+      const collection = collections.get(name);
+      if (!collection) return [];
+      const access = selectionFor(collection, "e", call);
+      const shown = collection.staffScope
+        ? yield* seenIn(collection, { language: null })
+        : collection;
+      const ids = records.flatMap((record) => (record.collection === name ? [record.id] : []));
+      const rows = yield* readSaved(
+        sql`SELECT ${sql.literal(columnsOf(shown, "e", true))} FROM ${sql(collection.table)} e
+        WHERE ${isOneOf(sql, "e.id", ids)} AND ${sql.unsafe(access.text, access.values)} ORDER BY e.created_at, e.rowid`,
+      );
+      const values = yield* present(shown, rows, { withPrivate: true, whole: true });
+      return [[name, values] as const];
+    }),
+  );
   return Object.fromEntries(all.flat()) satisfies Readonly<Record<string, readonly Row[]>>;
 });

@@ -7,7 +7,9 @@ import { type PersonRow, changedTo, foldedPerson, describeRow } from "../people/
 
 /** Tells the site about the first time that somebody signs in. */
 export const tellJoined = Effect.fnUntraced(function* (account: PersonRow) {
-  return yield* (yield* Events).save("account.joined", { account: yield* describeRow(account) });
+  return yield* (yield* Events).save("account.joined", {
+    account: yield* describeRow(account, "event"),
+  });
 });
 
 /**

@@ -11,7 +11,7 @@ import {
   type Reason,
   type Stored,
   type Values,
-  withHiddenAmounts,
+  withHiddenValues,
 } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Events, staffRefusal } from "@repo/module/runtime";
@@ -48,7 +48,7 @@ export const tellCreated = Effect.fnUntraced(function* (account: PersonRow) {
   const missing = missingDetails((yield* Call).release.definition, account);
   return yield* (yield* Events).save("account.created", {
     needsDetails: Object.keys(missing).length > 0,
-    account: yield* describeRow(account),
+    account: yield* describeRow(account, "event"),
   });
 });
 
@@ -158,7 +158,7 @@ export const addPerson = Effect.fnUntraced(function* (
   // Before the transaction, because this saves the files.
   const { stored, problems } = yield* readAll(
     { ...aboutFields(definition), ...own },
-    yield* withHiddenAmounts(own, others, {}),
+    yield* withHiddenValues(own, others, {}),
   );
   yield* refuseProblems("accounts", [
     ...(email === null && needsEmail ? [problemWithEmail({ is: "required" })] : []),
@@ -169,13 +169,13 @@ export const addPerson = Effect.fnUntraced(function* (
   ]);
   const { about, fields } = splitAbout(stored);
   yield* checkLocked(own, {}, fields, { mayBring: true });
-  yield* checkJoins({}, fields);
   const person = { email, name: null, phone: null, language: null, ...about };
   yield* checkFindable(person);
 
   const { sql, batch, transaction } = yield* Database;
   return yield* transaction(
     Effect.gen(function* () {
+      yield* checkJoins({}, fields);
       const known = email === null ? null : yield* findPersonByEmail(email);
       if (known && known.unfinished_since === null) return { row: known, isNew: false };
       // Somebody proved the address and hasn't told the site about themselves yet. They sign in again.

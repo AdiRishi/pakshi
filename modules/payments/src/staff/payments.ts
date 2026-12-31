@@ -14,6 +14,7 @@ import { sharesOrder } from "../books/order.ts";
 import { recordFor, type Refund } from "../books/rows.ts";
 import type { money, PaymentsAsked } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
+import { paymentLinks } from "../reading/links.ts";
 import { approvalsOf } from "../refunding/approval.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { retainedAmount, totalOf } from "../rules/money.ts";
@@ -111,7 +112,8 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
       ),
     )).map((one) => [one.id, one]),
   );
-  const record = recordFor(payment);
+  const links = yield* paymentLinks([{ record: recordFor(payment), opens }], creates);
+  const record = links.record(recordFor(payment));
   const paid = record
     ? yield* payments.find(sql`state IN ('processing', 'paid') AND refunded < amount
         AND id <> ${id} AND ${moneyOf(sql, record)}`)
@@ -134,10 +136,10 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     settled: yield* settledOf(tried),
     left: wireMoney(totalOf(left), currency),
     credit: wireMoney(credit, currency),
-    creates,
+    creates: creates.filter(links.visible),
     for: record,
     order: payment.goods,
-    opens,
+    opens: links.opens(opens),
     metadata,
     provider: attempt && !byHand ? yield* providerTitle(attempt.provider) : null,
     reference: attempt?.reference ?? null,

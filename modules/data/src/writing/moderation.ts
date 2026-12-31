@@ -6,8 +6,8 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { readSaved, type SavedRow, valuesIn } from "../reading/rows.ts";
-import { Collections, isForStaff, type SiteCollections } from "../schema/collections.ts";
-import { type Collection, type StoredField, tableColumns } from "../schema/layout.ts";
+import { Collections, type SiteCollections } from "../schema/collections.ts";
+import { type Collection, type StoredField, isForStaff, tableColumns } from "../schema/layout.ts";
 import { deadReferences } from "../schema/pointable.ts";
 import { checkRows } from "../schema/saved-entries.ts";
 import { identifier, literal } from "../schema/text.ts";

@@ -1,3 +1,4 @@
+import { checkNamedLinks } from "@repo/accounts";
 import { type Permission, permissionOn } from "@repo/definition";
 import { holdsMoney } from "@repo/fields";
 import { Call, staffRefusal } from "@repo/module/runtime";
@@ -20,6 +21,7 @@ export const namedIn = Effect.fnUntraced(function* (
   const { release } = yield* Call;
   const collections = yield* Collections.forStaff;
   const { fields } = collection.definition;
+  yield* checkNamedLinks(fields, where);
   const names: Permission[] = [];
   for (const [name, wanted] of Object.entries(where))
     if (isOfOthers(name)) names.push((yield* askOthers(collection, name, wanted)).needs);
@@ -34,7 +36,7 @@ export const namedIn = Effect.fnUntraced(function* (
       return yield* staffRefusal("invalid", forStaff.said("collectionGone"), {
         collection: field.to,
       });
-    names.push(permissionOn(field.to, "read"));
+    if (!collections.get(field.to)?.staffScope) names.push(permissionOn(field.to, "read"));
   }
   return [...new Set(names)];
 });

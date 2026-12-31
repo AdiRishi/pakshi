@@ -41,12 +41,13 @@ export const inTheWay = Effect.fnUntraced(function* (
         ]
       : []),
   ];
+  const column = yield* titleColumn(known, named, "e", languages[0]);
   const found = yield* readTitles(
     sql.unsafe(
-      `SELECT e.id, ${titleColumn(known, named, "e", languages[0])} AS title FROM ${table} e
+      `SELECT e.id, ${column.text} AS title FROM ${table} e
       WHERE e.id <> ? AND ${takes("e")} ${tests.map(({ text }) => `AND ${text}`).join(" ")}
       ORDER BY e.language = ? DESC LIMIT 3`,
-      [id, ...tests.map(({ bound }) => bound), languages[0]],
+      [...column.values, id, ...tests.map(({ bound }) => bound), languages[0]],
     ),
   );
   if (!found.length) return refusal;

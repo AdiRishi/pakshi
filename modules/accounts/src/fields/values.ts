@@ -12,6 +12,7 @@ import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { accountLinks } from "../people/references.ts";
 import type { AccountFields } from "./kinds.ts";
 
 /** The site's own fields as an account keeps them, also those that only another release knows. */
@@ -46,11 +47,13 @@ export const readAnswered = Effect.fnUntraced(function* (
 export const showValues = Effect.fnUntraced(function* (
   fields: AccountFields,
   all: readonly Stored[],
+  purpose?: "event",
 ) {
   const open = Object.fromEntries(
     Object.entries(fields).filter(([, field]) => field.private !== true),
   );
   const fileOf = yield* findFiles(all.flatMap((stored) => filesIn(open, stored)));
-  const shown = { withPrivate: false, whole: true, fileOf };
+  const canReference = purpose === "event" ? undefined : yield* accountLinks(open, all);
+  const shown = { withPrivate: false, whole: true, fileOf, canReference };
   return all.map((stored) => decode(open, stored, shown));
 });

@@ -1,14 +1,14 @@
-import { checkLocked, textOf, withHiddenAmounts } from "@repo/fields";
+import { checkLocked, textOf, withHiddenValues } from "@repo/fields";
 import { Call, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { filterOf } from "../conditions/sql.ts";
-import { readWhere } from "../conditions/tests.ts";
 import type { Change as Asked, Row } from "../contract/index.ts";
+import { filterFor } from "../reading/filter.ts";
 import { keyCondition } from "../reading/get.ts";
-import { isStaffWork, namesOnlyOf, ownerToWrite, type Condition } from "../reading/scope.ts";
+import { replaceableLinks } from "../reading/references.ts";
+import { isStaffWork, namesOnlyOf, ownerToWrite } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Change, Edit, Target } from "./changes.ts";
@@ -51,8 +51,7 @@ const ownerIn = Effect.fnUntraced(function* (
 
 const readCondition = Effect.fnUntraced(function* (collection: Collection, asked: Row | null) {
   if (!asked) return null;
-  const tests = yield* Effect.fromResult(readWhere(collection, asked));
-  return filterOf(collection, tests, "e") satisfies Condition;
+  return yield* filterFor(collection, asked, "e");
 });
 
 export type WriteSource = "site" | "studio" | "import";
@@ -110,7 +109,7 @@ export const readChange = Effect.fnUntraced(function* (
   switch (asked.change) {
     case "create": {
       const { accountId, rest } = yield* ownerIn(collection, asked.values, account);
-      const values = yield* withHiddenAmounts(fields, rest, {});
+      const values = yield* withHiddenValues(fields, rest, {});
       // Pakshi saves a form as the business, and a visitor has filled it in.
       const mine = definition.made === "form" ? yield* namesOnlyOf : account;
       const fromApp =
@@ -141,7 +140,8 @@ export const readChange = Effect.fnUntraced(function* (
       const before = staff
         ? yield* readStored(collection, target, scoped ? textOf(asked.if?.version) : undefined)
         : {};
-      const values = yield* withHiddenAmounts(fields, asked.values, before);
+      const canReplace = source === "studio" ? yield* replaceableLinks(fields, before) : undefined;
+      const values = yield* withHiddenValues(fields, asked.values, before, canReplace);
       const { edit: read, recheck } = yield* readEdit(collection, values, account);
       const { owner } = asked;
       const edit: Edit =

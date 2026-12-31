@@ -20,10 +20,10 @@ export const accountsServiceLayer = Layer.effect(
     const services = yield* Effect.context<Database | Files | Email>();
     const { sql } = yield* Database;
     return Accounts.of({
-      describe: Effect.fnUntraced(function* (ids) {
+      describe: Effect.fnUntraced(function* (ids, purpose) {
         if (!ids.length) return new Map();
         const rows = yield* findPeopleByIds(ids);
-        return new Map((yield* describeRows(rows)).map((person) => [person.id, person]));
+        return new Map((yield* describeRows(rows, purpose)).map((person) => [person.id, person]));
       }, Effect.provideContext(services)),
       titles: Effect.fnUntraced(function* (ids) {
         return ids.length ? yield* callPeople(yield* findPeopleByIds(ids)) : new Map();

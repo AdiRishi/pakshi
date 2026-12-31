@@ -10,7 +10,7 @@ import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { clockOf, titleOfValues } from "../titles/title.ts";
+import { clockOf, titleOf, titleOfValues, titlesOfValues } from "../titles/title.ts";
 import {
   Draft,
   type EntryName,
@@ -53,7 +53,7 @@ const Version = Schema.Struct({
     Schema.fromJsonString(Schema.Struct({ at: Schema.Int, timeZone: Schema.String })),
   ),
 });
-const readVersions = rowsOf(Version);
+const readVersions = rowsOf(Schema.Struct({ ...Version.fields, draft: Schema.NullOr(DraftText) }));
 const readDrafts = rowsOf(Schema.Struct({ draft: DraftText }));
 
 /** What a list has of those that were published. */
@@ -178,12 +178,36 @@ export const listVersions = Effect.fn("data.listVersions")(function* (name: Entr
   const { sql } = yield* Database;
   yield* findEntry(name);
   const isIts = sql`collection = ${name.collection} AND entry = ${name.id}`;
-  return yield* readVersions(sql`SELECT number, title, languages, made_at, made_by, published_at,
-      revision, scheduled
+  const collections = yield* Collections.forStaff;
+  const collection = collections.get(name.collection);
+  let source = collection && titleOf(collections, collection)?.of;
+  while (source && !source.collection.staffScope) source = source.title.of;
+  // Another staff member may have saved this title with access to a different target.
+  const versions =
+    yield* readVersions(sql`SELECT number, title, languages, made_at, made_by, published_at,
+      revision, scheduled, ${sql.literal(source ? "draft" : "NULL")} AS draft
     FROM pakshi_versions WHERE ${isIts} AND (published_at IS NULL OR number IN (
       SELECT number FROM pakshi_versions WHERE ${isIts} AND published_at IS NOT NULL
       ORDER BY number DESC LIMIT ${most}))
     ORDER BY number DESC`);
+  if (!collection || !source) return versions;
+  const { definition } = (yield* Call).release;
+  const { languages } = definition;
+  const entries = versions.map(({ draft, languages: published }) =>
+    draft
+      ? {
+          name: collection.name,
+          values: valuesIn(collection, draft, published[0] ?? languages[0], languages),
+        }
+      : undefined,
+  );
+  const titles = yield* titlesOfValues(
+    collections,
+    entries,
+    languages[0],
+    clockOf(languages[0], definition),
+  );
+  return versions.map((version, index) => ({ ...version, title: titles[index] ?? "" }));
 });
 
 /** The whole draft as it was in a version. */

@@ -9,6 +9,7 @@ import { publish } from "../../publishing/publish.ts";
 import { saveDraft } from "../../publishing/save-draft.ts";
 import { readState, stateAfter } from "../../publishing/state.ts";
 import { valuesIn } from "../../publishing/values-in.ts";
+import { checkLinks, readableLinks } from "../../reading/references.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import { findForContent } from "../find.ts";
 
@@ -22,11 +23,17 @@ export const putInto = Effect.fnUntraced(function* (input: StaffInput<"content.p
       collection: name,
       fields: ["field"],
     });
+  yield* checkLinks({ [field]: reference.field }, { [reference.key]: [target] });
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
   const { draft } = yield* findRevision(input);
-  const stored = valuesIn(seen, draft, languages[0], languages)[reference.key];
-  const now = Array.isArray(stored) ? stored.filter(Predicate.isString) : [];
+  const values = valuesIn(seen, draft, languages[0], languages);
+  const stored = values[reference.key];
+  const canReference = yield* readableLinks({ [field]: reference.field }, [values]);
+  const { to } = reference.field;
+  const now = Array.isArray(stored)
+    ? stored.filter(Predicate.isString).filter((id) => !canReference || canReference(to, id))
+    : [];
   if (now.includes(target) === isIn) return yield* stateAfter(input);
 
   const before = yield* readState(seen, id);

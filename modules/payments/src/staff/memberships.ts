@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { dealOf, recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import type { MembershipsAsked, money } from "../contract/staff.ts";
+import { paymentLinks } from "../reading/links.ts";
 import { cancelRenewal, endAtOnce } from "../renewing/cancel.ts";
 import { canPause, goOn, pausePlan } from "../renewing/pause.ts";
 import { siteTimeZone } from "../site.ts";
@@ -97,6 +98,7 @@ export const showMembership = Effect.fnUntraced(function* ({
   const one = yield* subscriptions.one(id);
   if (!one) return yield* missing();
   const line = yield* membershipLine(one);
+  const links = yield* paymentLinks([{ record: recordOf(one), opens: one.opens }]);
   const chargesItself = ["automatic", "provider", "enrolling"].includes(line.renewal);
   const paid = (yield* payments.find(sql`subscription_id = ${id}`)).toReversed();
   const periods = yield* periodsOf(paid);
@@ -105,9 +107,9 @@ export const showMembership = Effect.fnUntraced(function* ({
     accountId: yield* accountOfBuyer(one),
     card: chargesItself ? (one.method?.label ?? null) : null,
     consent: chargesItself ? yield* consentTo(one) : null,
-    record: recordOf(one),
+    record: links.record(recordOf(one)),
     madeRecord: one.madeRecord,
-    opens: one.opens,
+    opens: links.opens(one.opens),
     canPause: line.state === "active" && (yield* canPause(one, yield* Clock.currentTimeMillis)),
     replacedBy: one.replacedBy,
     mismatches: yield* mismatchesOf(id),

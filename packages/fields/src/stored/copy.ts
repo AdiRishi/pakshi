@@ -10,6 +10,7 @@ export const copyValues = Effect.fnUntraced(function* (
   fields: Fields,
   rows: readonly Stored[],
   addresses: readonly string[],
+  canReference?: Parameters<typeof decode>[2]["canReference"],
 ) {
   const uses = rows.flatMap((row) => filesIn(fields, row, true));
   const find = yield* findFiles(uses);
@@ -25,6 +26,7 @@ export const copyValues = Effect.fnUntraced(function* (
         withPrivate: true,
         whole: true,
         copyingFor: addresses,
+        canReference,
         fileOf: (use) => {
           const file = find(use);
           return file && { ...file, url: `#files/${file.id}` };

@@ -22,6 +22,7 @@ import { readState } from "../../publishing/state.ts";
 import { valuesIn } from "../../publishing/values-in.ts";
 import { findVersion } from "../../publishing/versions.ts";
 import { seoFrom } from "../../reading/pages.ts";
+import { visibleLinks } from "../../reading/references.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
 import { forStaff } from "../../texts/staff/index.ts";
@@ -120,17 +121,21 @@ const describeDraft = Effect.fnUntraced(function* (
   };
 
   const references = inEach.flatMap(({ stored }) => namedBy(fields, stored));
+  const collections = yield* Collections.forStaff;
+  const titles = yield* titlesAndNames(collections, references, known[0]);
+  const canReference = visibleLinks(collections, titles);
   return {
     languages: inEach.map(({ language, stored, written }) => {
       const shown = decode(fields, withoutHidden(collection, stored, language), {
         ...forVisitors,
+        canReference,
         languages: [language, known[0]],
         fileOf,
       });
       const own = seoFrom(collection, shown);
       return {
         language,
-        values: decode(fields, stored, { ...everything, fileOf }),
+        values: decode(fields, stored, { ...everything, fileOf, canReference }),
         seo: {
           title: written.title ?? null,
           description: written.description ?? null,
@@ -149,7 +154,7 @@ const describeDraft = Effect.fnUntraced(function* (
         return file ? [[id, file.alt]] : [];
       }),
     ),
-    titles: yield* titlesAndNames(yield* Collections.forStaff, references, known[0]),
+    titles,
   };
 });
 

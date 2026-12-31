@@ -103,19 +103,23 @@ const findIn = Effect.fnUntraced(function* (
   const { languages } = (yield* Call).release.definition;
   const collections = yield* Collections.forStaff;
   const read = titleReader(collections, collection, yield* readersClock);
-  const inEach = yield* Effect.forEach(languages, (language) => {
-    const drafts = draftsOf(collection, language);
-    const found = searchFor(collections, drafts, language, search);
-    const title = titleColumn(collections, drafts, "e", language);
-    // The ones with the words in the title first, or a page could end before it comes to them.
-    return readFound(
-      sql.unsafe(
-        `SELECT e.id, ${title} AS title, e.updated_at FROM ${sourceFor(drafts, found)} e WHERE ${found.text}
-          ORDER BY instr(coalesce(${titleColumn(collections, drafts, "e", language, true)}, ''), ?) > 0 DESC, e.updated_at DESC LIMIT ?`,
-        [...found.values, foldText(search), most],
-      ),
-    );
-  });
+  const inEach = yield* Effect.forEach(
+    languages,
+    Effect.fnUntraced(function* (language) {
+      const drafts = draftsOf(collection, language);
+      const found = yield* searchFor(collections, drafts, language, search);
+      const title = yield* titleColumn(collections, drafts, "e", language);
+      const folded = yield* titleColumn(collections, drafts, "e", language, true);
+      // The ones with the words in the title first, or a page could end before it comes to them.
+      return yield* readFound(
+        sql.unsafe(
+          `SELECT e.id, ${title.text} AS title, e.updated_at FROM ${sourceFor(drafts, found)} e WHERE ${found.text}
+          ORDER BY instr(coalesce(${folded.text}, ''), ?) > 0 DESC, e.updated_at DESC LIMIT ?`,
+          [...title.values, ...found.values, ...folded.values, foldText(search), most],
+        ),
+      );
+    }),
+  );
   const byId = new Map<string, { id: string; title: string; updatedAt: number }>();
   for (const { id, title, updated_at } of inEach.flat())
     if (!byId.has(id)) byId.set(id, { id, title: read(title), updatedAt: updated_at });

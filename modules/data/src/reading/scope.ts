@@ -1,12 +1,18 @@
 import { CurrentAccount } from "@repo/accounts";
 import { type Permission, permissionOn } from "@repo/definition";
 import type { Scalar } from "@repo/fields";
-import { assignedRoles, Call, Refusal, seesAmounts, type StaffAccess } from "@repo/module/runtime";
+import {
+  assignedRoles,
+  Call,
+  mayDo,
+  Refusal,
+  seesAmounts,
+  type StaffAccess,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
-import { forStaffOf } from "../schema/collections.ts";
-import { isContent, storedValue, tableOf, type Collection } from "../schema/layout.ts";
+import { forStaffOf, isContent, storedValue, tableOf, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { visible } from "./rows.ts";
 
@@ -29,7 +35,11 @@ export const isStaffWork = ({ staff, pressedBy, actor }: Call["Service"]) =>
 /** Every statement checks the current assignments, role revision and live directory records. */
 export function staffSelection(
   { name, staffScope }: Collection,
-  row: string | { readonly target: string },
+  row:
+    | string
+    | { readonly target: string }
+    | { readonly directoryId: string }
+    | { readonly all: true },
   staff: StaffAccess | null,
   needs: "read" | "edit" | readonly Permission[] = "read",
 ): Condition {
@@ -42,22 +52,67 @@ export function staffSelection(
   );
   const [first] = roles;
   if (!staff || !first) return none;
-  const value = typeof row === "string" ? storedValue(staffScope, row) : "?";
+  const assigned = `a.staff_id = ? AND a.directory = ? AND a.role IN (SELECT value FROM json_each(?))
+        AND (SELECT access_revision FROM staff_setup) = ?`;
+  const values = [
+    staff.id,
+    directory,
+    JSON.stringify(roles.map((one) => one.role)),
+    first.revision,
+  ];
+  if (typeof row !== "string" && "all" in row)
+    return first.all
+      ? {
+          text: `EXISTS (SELECT 1 FROM staff_assignments a WHERE a.target IS NULL AND ${assigned})`,
+          values,
+        }
+      : none;
+  const value =
+    typeof row === "string"
+      ? storedValue(staffScope, row)
+      : "directoryId" in row
+        ? row.directoryId
+        : "?";
   const targets = identifier(tableOf(directory, { made: "records" }));
   const join = first.all ? "a.target IS NULL" : "d.id = a.target";
   return {
     text: `${value} IN (
       SELECT d.id FROM staff_assignments a JOIN ${targets} d ON ${join}
-      WHERE a.staff_id = ? AND a.directory = ? AND a.role IN (SELECT value FROM json_each(?))
-        AND (SELECT access_revision FROM staff_setup) = ?
-        AND d.deleted_at IS NULL AND d.held_until IS NULL)`,
-    values: [
-      ...(typeof row === "string" ? [] : [row.target]),
-      staff.id,
-      directory,
-      JSON.stringify(roles.map((one) => one.role)),
-      first.revision,
-    ],
+      WHERE ${assigned} AND d.deleted_at IS NULL AND d.held_until IS NULL)`,
+    values: typeof row !== "string" && "target" in row ? [row.target, ...values] : values,
+  };
+}
+
+export function selectionFor(
+  collection: Collection,
+  alias: string,
+  call: Call["Service"],
+): Condition {
+  return isStaffWork(call)
+    ? staffSelection(collection, alias, call.staff ?? call.initiator ?? null)
+    : all;
+}
+
+/** An independent job and a visitor keep their own rules for linked records. */
+export function linkedSelection(
+  collection: Collection,
+  alias: string,
+  call: Call["Service"],
+): Condition {
+  if (!collection.staffScope || !isStaffWork(call)) return all;
+  const access = selectionFor(collection, alias, call);
+  return { text: `${visible(collection, alias)} AND ${access.text}`, values: access.values };
+}
+
+export function linkedIds(target: Collection, call: Call["Service"], kind?: "grants") {
+  const access = linkedSelection(target, "linked", call);
+  const text = `SELECT linked.id FROM ${target.source} linked WHERE ${access.text}`;
+  if (kind !== "grants") return { text, values: access.values };
+  // Only an access grant uses "all" as a collection-wide choice instead of a record ID.
+  const whole = staffSelection(target, { all: true }, call.staff ?? call.initiator ?? null);
+  return {
+    text: `${text} AND linked.id <> 'all' UNION ALL SELECT 'all' WHERE ${whole.text}`,
+    values: [...access.values, ...whole.values],
   };
 }
 
@@ -112,11 +167,17 @@ export const readableTo = Effect.fnUntraced(function* (
   collection: Collection,
   table: string,
   byLink = false,
+  from?: Collection,
 ) {
   const { definition } = collection;
   const call = yield* Call;
-  if (collection.staffScope && isStaffWork(call))
-    return staffSelection(collection, table, call.staff ?? call.initiator ?? null);
+  if (
+    from?.staffScope?.directory === collection.name &&
+    isStaffWork(call) &&
+    !mayDo(call.staff ?? call.initiator ?? null, permissionOn(collection.name, "read"))
+  )
+    return none;
+  if (collection.staffScope && isStaffWork(call)) return selectionFor(collection, table, call);
   // A private link bypasses visitor ownership, never a staff assignment.
   if (byLink || isContent(definition) || collection.latest || call.actor !== "visitor") return all;
   const people = readersOf(collection, table);

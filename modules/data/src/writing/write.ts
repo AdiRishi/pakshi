@@ -21,17 +21,20 @@ import { emit } from "../emit.ts";
 import { notifyAbout } from "../forms/notify.ts";
 import { currenciesFor } from "../reading/currencies.ts";
 import { rightsTo } from "../reading/opened.ts";
-import { present } from "../reading/present.ts";
+import { present, sitePayload } from "../reading/present.ts";
+import { checkLinks, checkLinkChanges } from "../reading/references.ts";
 import { columnsOf, readSaved, type SavedRow } from "../reading/rows.ts";
-import { seenIn, staffSelection } from "../reading/scope.ts";
+import { isStaffWork, seenIn, staffSelection } from "../reading/scope.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { pointsInto } from "../titles/references.ts";
 import type { Change, NewRecord, Target } from "./changes.ts";
 import { partsFor } from "./parts-for.ts";
 import { carryOut } from "./parts.ts";
 import { type AskedChange, readChange, type WriteSource } from "./read-change.ts";
+import { readStored } from "./replacement.ts";
 import { targeted } from "./steps.ts";
 
 /** A change needs up to nine statements, and nobody else gets an answer meanwhile. */
@@ -74,7 +77,8 @@ export const write = Effect.fnUntraced(function* (
       message: `A batch can have ${mostAtOnce} changes, events and account checks, and this one has ${size}.`,
       fix: "Split it into several batches.",
     });
-  const { pressedBy, initiator } = yield* Call;
+  const call = yield* Call;
+  const { pressedBy, initiator } = call;
   const record = pressedBy?.record;
   if (record?.scope && changes.length !== 1)
     return yield* staffRefusal("not_allowed", forStaff.said("onlySite"));
@@ -85,10 +89,25 @@ export const write = Effect.fnUntraced(function* (
     ),
   );
 
-  const destinations =
-    source === "studio"
-      ? Effect.forEach(ready, ({ change }) => checkDestination(change), { discard: true })
-      : Effect.void;
+  const destinations = Effect.forEach(
+    ready,
+    Effect.fnUntraced(function* ({ change, collection }) {
+      if (source === "studio") yield* checkDestination(change);
+      if (source === "import" || !isStaffWork(call)) return;
+      const fields = fieldsOf(collection.definition);
+      if (change.change === "create" || change.change === "upsert")
+        yield* checkLinks(fields, change.record.values);
+      if (change.change !== "update" && change.change !== "upsert") return;
+      const touched = Object.fromEntries(
+        Object.entries(fields).filter(([name]) => change.edit.fields.includes(name)),
+      );
+      if (!pointsInto(touched, (to) => !!call.release.definition.collections[to]?.staffScope))
+        return;
+      const before = yield* readStored(collection, change.target);
+      yield* checkLinkChanges(touched, [{ before, after: change.edit.values }]);
+    }),
+    { discard: true },
+  );
   yield* destinations;
   if (checkIn !== undefined)
     for (const { change, collection } of ready) yield* checkRecord(collection, change, checkIn);
@@ -182,10 +201,7 @@ const submitted = Effect.fnUntraced(function* (
   record: NewRecord,
   now: number,
 ) {
-  const [shown] = yield* present(collection, [rowOf(collection, record, now)], {
-    withPrivate: true,
-    whole: true,
-  });
+  const [shown] = yield* present(collection, [rowOf(collection, record, now)], sitePayload);
   const { extension, name } = ownerOf(collection.name);
   const events = yield* (yield* Events).save(
     "form.submitted",

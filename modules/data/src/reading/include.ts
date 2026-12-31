@@ -80,7 +80,9 @@ export const include = Effect.fnUntraced(function* (
       collection: collection.name,
     });
 
-  const reachable = yield* Effect.forEach(wanted, ({ target }) => readableTo(target, "e"));
+  const reachable = yield* Effect.forEach(wanted, ({ target }) =>
+    readableTo(target, "e", false, collection),
+  );
   const found = yield* Effect.forEach(wanted, ({ name, target }, index) => {
     const { text: theirs, values } = reachable[index] ?? { text: "0", values: [] };
     const ids = JSON.stringify([...new Set(rows.flatMap((row) => listOf(row[name])))]);

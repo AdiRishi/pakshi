@@ -50,8 +50,9 @@ const readForStaff = Effect.fnUntraced(function* (wanted: readonly EntryName[]) 
       if (collection?.definition.path === undefined) return [];
       const { definition } = collection;
       const drafts = draftsOf(collection, first, "all");
+      const column = yield* titleColumn(collections, drafts, "e", first);
       const rows = yield* readRows(sql`
-        SELECT e.id, e.deleted_at, ${sql.literal(titleColumn(collections, drafts, "e", first))} AS title
+        SELECT e.id, e.deleted_at, ${sql.unsafe(column.text, column.values)} AS title
         FROM ${sql.literal(drafts.source)} e WHERE ${isOneOf(
           sql,
           "e.id",

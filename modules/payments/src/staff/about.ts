@@ -1,4 +1,4 @@
-import { Accounts } from "@repo/accounts";
+import { Accounts, visibleRecords } from "@repo/accounts";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Call, checkPerson, rowsOf } from "@repo/module/runtime";
@@ -34,6 +34,7 @@ const ofPerson = Effect.fnUntraced(function* (accountId: string, withoutOrders =
 
 const ofRecord = Effect.fnUntraced(function* (record: { collection: string; id: string }) {
   const { sql } = yield* Books;
+  if (!(yield* visibleRecords([record]))(record)) return { payments: sql`0`, memberships: sql`0` };
   const { collection, id } = record;
   return {
     payments: moneyOf(sql, record),

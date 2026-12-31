@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
 import { draftsOf, type WhichDrafts } from "../publishing/summary.ts";
+import { linkedSelection, type Condition } from "../reading/scope.ts";
 import type { ShownCollections } from "../schema/collections.ts";
 import {
   columnTypeOf,
@@ -71,7 +72,7 @@ export function titleOf(
  * Selects what `titleReader` reads. `alias` is a row of the collection, and `language` is the one in
  * which to read content that it points at.
  */
-export function titleColumn(
+export const titleColumn = Effect.fnUntraced(function* (
   collections: ShownCollections,
   collection: ShownCollection,
   alias: string,
@@ -79,8 +80,10 @@ export function titleColumn(
   folded = false,
 ) {
   const title = titleOf(collections, collection);
-  return title ? selectTitle(title, collection, alias, language, folded) : "NULL";
-}
+  return title
+    ? selectTitle(title, collection, alias, language, folded, yield* Call)
+    : { text: "NULL", values: [] };
+});
 
 function selectTitle(
   { own, of }: Title,
@@ -88,7 +91,8 @@ function selectTitle(
   alias: string,
   language: string,
   folded: boolean,
-): string {
+  call: Call["Service"],
+): Condition {
   const asFolded = folded && !of && columnTypeOf(own.field) === "TEXT";
   const here = valueOf(collection, own.name, alias, asFolded);
   const value = collection.isDrafts
@@ -96,12 +100,17 @@ function selectTitle(
       `coalesce(${here}, (SELECT value ->> ${literal(`$."${own.key}"`)} AS title
         FROM json_each(${alias}.${asFolded ? "folded_anywhere" : "anywhere"}) WHERE title IS NOT NULL LIMIT 1))`
     : here;
-  if (!of) return value;
+  if (!of) return { text: value, values: [] };
   // A deleted booking still has the name of the class that was deleted with it.
   const target = titleSource(of.collection, language, "all");
   const next = `${alias}_of`;
-  return `(SELECT ${selectTitle(of.title, target, next, language, folded)} FROM ${target.source} ${next}
-    WHERE ${next}.id = ${value})`;
+  const title = selectTitle(of.title, target, next, language, folded, call);
+  const access = linkedSelection(target, next, call);
+  return {
+    text: `(SELECT ${title.text} FROM ${target.source} ${next}
+      WHERE ${next}.id = ${value} AND ${access.text})`,
+    values: [...title.values, ...access.values],
+  };
 }
 
 /** How a member of staff reads a title that is a date. */
@@ -198,10 +207,12 @@ export const titlesOf = Effect.fnUntraced(function* (
       if (!collection) return [];
       const source = titleSource(collection, language);
       const ids = [...new Set(all.map(({ id }) => id))];
-      const title = sql.literal(titleColumn(collections, source, "e", language));
+      const column = yield* titleColumn(collections, source, "e", language);
+      const title = sql.unsafe(column.text, column.values);
+      const access = linkedSelection(collection, "e", yield* Call);
       const rows = yield* readTitles(sql`SELECT e.id, ${title} AS title
         FROM ${sql.literal(source.source)} e
-        WHERE ${isOneOf(sql, "e.id", ids)} AND e.deleted_at IS NULL`);
+        WHERE ${isOneOf(sql, "e.id", ids)} AND e.deleted_at IS NULL AND ${sql.unsafe(access.text, access.values)}`);
       const read = titleReader(collections, collection, clock);
       return rows.map((row) => ({ collection: to, id: row.id, title: read(row.title) }));
     }),

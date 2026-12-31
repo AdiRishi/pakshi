@@ -12,7 +12,7 @@ import {
 } from "@repo/definition";
 import { formInputs } from "@repo/definition/wire";
 import type { Email } from "@repo/email";
-import { pretendEmail } from "@repo/email/pretend";
+import { pretendEmail, type Written } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import type { InputOf, OperationsOf } from "@repo/module/contract";
@@ -102,11 +102,6 @@ export const linkOf = Schema.decodeUnknownSync(
 
 const secret = Redacted.make("test site");
 
-/** The tests of this module send no emails. `apps/runtime` tests them. */
-const noEmails = pretendEmail(() => {
-  throw new Error("This site sends no emails.");
-});
-
 export interface Asker {
   readonly actor?: "visitor";
   readonly staff?: Staff | null;
@@ -128,6 +123,7 @@ export async function openSite(
   options: Pick<Parameters<typeof openModules>[0], "site" | "onFailedJob"> = {},
 ) {
   const clock = { now: Date.parse("2027-01-01T00:00:00Z") };
+  const emails: Written[] = [];
   const site = await openModules({
     clock,
     ...options,
@@ -141,7 +137,7 @@ export async function openSite(
         Layer.provideMerge(
           Layer.mergeAll(
             filesLayer({ bucket: env.FILES, secret }),
-            noEmails,
+            pretendEmail((email) => emails.push(email)),
             staffLayer({ storage, secret }),
             Settings.layer({}),
             Layer.succeed(Bucket, env.FILES),
@@ -179,6 +175,7 @@ export async function openSite(
     clock,
     queue,
     events: site.events,
+    emails,
     people,
     account: async (id: string) =>
       (

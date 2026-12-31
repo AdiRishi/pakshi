@@ -5,6 +5,7 @@ import {
   fallbackOf,
   foldedIn,
   searchPhrase,
+  type Scalar,
   type Test,
   type TestWriter,
 } from "@repo/fields";
@@ -72,11 +73,19 @@ export const conditionOf = (collection: Collection, where: Where, alias: string)
   );
 
 /** A filter that somebody asks for. `values` belong to the question marks in `text`. */
-export function filterOf(collection: Collection, tests: readonly Test[], alias: string) {
+export function filterOf(
+  collection: Collection,
+  tests: readonly Test[],
+  alias: string,
+  project?: (name: string, value: string, bind: (value: Scalar) => string) => string,
+) {
   let byRow = false;
   const filter = boundFilter(
     tests,
-    (name) => valueOf(collection, name, alias),
+    (name, bind) => {
+      const value = valueOf(collection, name, alias);
+      return project ? project(name, value, bind) : value;
+    },
     lettersOf(collection, alias, () => {
       byRow = true;
     }),

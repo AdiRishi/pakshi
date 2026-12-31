@@ -1,10 +1,5 @@
-import {
-  type CollectionDefinition,
-  type FieldDefinition,
-  sentByVisitors,
-  type SiteDefinition,
-} from "@repo/definition";
-import { holdsMoney } from "@repo/fields";
+import { RecordSelection } from "@repo/accounts";
+import type { SiteDefinition } from "@repo/definition";
 import {
   Call,
   Database,
@@ -20,9 +15,11 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
+import { linkedIds } from "../reading/scope.ts";
 import {
   collectionOf,
-  fieldsOf,
+  isForStaff,
+  forStaffOf,
   openCollection,
   type Collection,
   type ShownCollection,
@@ -80,34 +77,6 @@ export const openCollections = (
     ]),
   );
 
-export const isForStaff = (one: FieldDefinition | CollectionDefinition) =>
-  !("staff" in one && one.staff === "hidden");
-
-/** Staff read what a visitor sent, and change nothing in it. */
-const onlyRead = (field: FieldDefinition): FieldDefinition =>
-  field.kind === "slug" || field.kind === "privateLink" ? field : { ...field, staff: "read" };
-
-/** A collection as Studio may know it: without the fields that the site hides from staff. */
-export function forStaffOf(collection: Collection, withAmounts = true): ShownCollection {
-  const { definition } = collection;
-  const sent = definition.made === "form" ? sentByVisitors(fieldsOf(definition)) : {};
-  const fields = [...collection.fields.values()].flatMap((stored) => {
-    const { name, field } = stored;
-    if (!isForStaff(field) || (!withAmounts && holdsMoney(field))) return [];
-    return [{ ...stored, field: Object.hasOwn(sent, name) ? onlyRead(field) : field }];
-  });
-  const own = fields.filter(({ name }) => Object.hasOwn(definition.fields, name));
-  return {
-    ...collection,
-    definition: {
-      ...definition,
-      fields: Object.fromEntries(own.map(({ name, field }) => [name, field])),
-    },
-    fields: new Map(fields.map((stored) => [stored.name, stored])),
-    isShown: true,
-  };
-}
-
 /**
  * The collections of the release that the caller sees.
  *
@@ -135,8 +104,7 @@ export class Collections extends Context.Service<
   static readonly liveForWrite = Collections.use(({ liveForWrite }) => liveForWrite);
   static readonly forStaff = Collections.use(({ forStaff }) => forStaff);
 
-  static readonly layer = Layer.effect(
-    Collections,
+  static readonly layer = Layer.effectContext(
     Effect.gen(function* () {
       const database = yield* Database;
       const known = new WeakMap<SiteDefinition, SiteCollections>();
@@ -157,7 +125,7 @@ export class Collections extends Context.Service<
         Effect.provideService(Database, database),
       );
       let current: (LiveLayout & { number: number; preparedAt: number }) | undefined;
-      return Collections.of({
+      const service = Collections.of({
         all,
         liveForWrite: Effect.gen(function* () {
           const live = yield* releaseIdentity("live");
@@ -186,6 +154,12 @@ export class Collections extends Context.Service<
           return collections;
         }),
       });
+      const select = Effect.fnUntraced(function* (name: string, kind?: "grants") {
+        const target = (yield* all).get(name);
+        if (!target) return yield* Effect.die(new Error(`Missing collection ${name}`));
+        return linkedIds(target, yield* Call, kind);
+      });
+      return Context.make(Collections, service).pipe(Context.add(RecordSelection, select));
     }),
   );
 }

@@ -7,6 +7,7 @@ import { accounts } from "../contract/index.ts";
 import { accountFields } from "../fields/kinds.ts";
 import { findAddresses } from "./block.ts";
 import { groupsOfPeople } from "./groups.ts";
+import { accountLinks } from "./references.ts";
 import { checkVersion, findPerson, noAccount } from "./rows.ts";
 
 /** One person's own data. The Studio page can also name other people who share a mailbox. */
@@ -20,10 +21,12 @@ export const copyPerson = Effect.fn("accounts.copy")(function* ({
   const addresses = yield* findAddresses(row);
   const known = sql`SELECT value FROM json_each(${JSON.stringify(addresses)})`;
   const parts = yield* tell(accounts, "copied", { account: id, addresses });
+  const fields = accountFields((yield* Call).release.definition);
   const { values, files } = yield* copyValues(
-    accountFields((yield* Call).release.definition),
+    fields,
     [row.fields],
     addresses,
+    yield* accountLinks(fields, [row.fields]),
   );
   const all = [...files, ...parts.flatMap((part) => part.files ?? [])];
   return {

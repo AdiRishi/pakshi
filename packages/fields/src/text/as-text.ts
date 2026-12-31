@@ -30,7 +30,7 @@ const readList = Schema.decodeUnknownOption(Schema.Array(Schema.Json));
 interface Reading {
   readonly timeZone: string;
   /** What an ID stands for: the title of an entry, or the name of a file. */
-  readonly nameOf: (id: string) => string | undefined;
+  readonly nameOf: (id: string, collection?: string) => string | undefined;
   /** Whose words to use, for somebody who reads it. Without it, every spreadsheet can read it. */
   readonly locale?: string;
 }
@@ -61,6 +61,7 @@ export function asText(field: FieldDefinition, value: StoredValue, reading: Read
     case "select":
       return list.map(textOf).join(", ");
     case "reference":
+      return list.flatMap((id) => nameOf(textOf(id), field.to) ?? []).join(", ");
     case "account":
     case "file":
       return list.map((id) => nameOf(textOf(id)) ?? "").join(", ");

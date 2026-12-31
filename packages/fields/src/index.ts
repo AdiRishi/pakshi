@@ -12,7 +12,7 @@ export {
 export { loggedFields } from "./text/logged.ts";
 export { asText, textIn } from "./text/as-text.ts";
 export { partsOfAddress } from "./address.ts";
-export { checkLocked, refuseUnseenAmounts, withHiddenAmounts } from "./locks.ts";
+export { changesHiddenLinks, checkLocked, refuseUnseenAmounts, withHiddenValues } from "./locks.ts";
 export {
   amountsOf,
   changeWithin,
@@ -42,6 +42,7 @@ export {
   type Filtered,
   type Test,
   type TestWriter,
+  projectedReference,
   boundFilter,
   conditionsOf,
   isComparable,

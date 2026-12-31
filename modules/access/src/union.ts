@@ -83,7 +83,7 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
   );
   if (!changes.length) return;
 
-  const [account] = (yield* (yield* Accounts).describe([accountId])).values();
+  const [account] = (yield* (yield* Accounts).describe([accountId], "event")).values();
   if (!account) return;
 
   const itemOf = ({ collection, entry }: Item) =>

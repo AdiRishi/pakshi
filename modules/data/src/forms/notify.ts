@@ -186,12 +186,13 @@ export const notify = Effect.fn("data.notify")(function* ({
   const collection = withoutPrivate(form);
   const hasMore = hasPrivate(sentByVisitors(form.definition.fields));
   const { languages } = (yield* Call).release.definition;
+  const column = yield* titleColumn(collections, collection, "e", languages[0]);
   const [row] = yield* readSaved(
     sql.unsafe(
       `SELECT ${columnsOf(collection, "e", true)}, 
-        ${titleColumn(collections, collection, "e", languages[0])} AS title
+        ${column.text} AS title
       FROM ${identifier(collection.table)} e WHERE e.id = ? AND e.deleted_at IS NULL`,
-      [id],
+      [...column.values, id],
     ),
   );
   if (!row) return;
