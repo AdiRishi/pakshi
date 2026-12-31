@@ -2,10 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
 import { chooseLanguage } from "../../src/pages/frame";
+import { removeByAddress } from "../../src/pages/people";
 import { nominateStudioOwner, openStudioSetup } from "../../src/pages/site";
 import { Provider } from "../../src/screens/frame/provider";
 import { Invitation } from "../../src/screens/people/first-owner";
-import { invite, type Invited, join, openInstallation } from "../cloud";
+import { invite, type Invited, join, local, openInstallation } from "../cloud";
 import { draw } from "../draw";
 
 const setupOf = ({ organizationId, params }: Invited) =>
@@ -80,4 +81,26 @@ it("tells a queued invitation from one for somebody else and from a Studio that 
   expect(closed).toContain("The first setup of this Studio is closed");
   expect(closed).toContain("No invitation was sent");
   expect(closed).not.toContain("Replace the invitation");
+});
+
+it("explains why first setup stays closed after an administrator removes the last Studio owner", async () => {
+  const site = await invite("mill");
+  await site.deploy("mail");
+  const email = "miller@example.org";
+  await site.setStaff(email);
+  const { visitor: operator } = await openInstallation();
+  expect(await operator.run(() => removeByAddress({ email }))).toMatchObject({ ok: true });
+  await local.advance("2 minutes");
+  expect(await site.isOnStaff(email)).toBe(false);
+
+  const { visitor, params } = site;
+  const name = params.project;
+  const { text } = await draw(visitor, `/sites/${name}`);
+  expect(text).toMatch(/last owner.*setup stays closed/u);
+  const { projectId, ownership } = await visitor.run(() => openStudioSetup({ name }));
+  expect(
+    await visitor.run(() =>
+      nominateStudioOwner({ name, projectId, ownership, email: "next@example.org", replace: null }),
+    ),
+  ).toMatchObject({ ok: true, value: { status: "initialized" } });
 });

@@ -87,9 +87,9 @@ export const words = inLanguages({
     makeAgainAsk: (site: string) => `Apply the record of ${site}?`,
     makeAgainWhy:
       "The recorded release replaces any newer one. If the record says offline or has no release, the site goes offline. If it says deleted, the site goes offline and Pakshi schedules its data for permanent deletion. Pakshi recreates missing resources on Cloudflare but cannot recover lost data.",
-    needsOwner: "Studio needs an owner",
+    needsOwner: "No Studio owner at the last check",
     needsOwnerFor:
-      "Nobody can change its content. Ask an organization owner to choose a Studio owner.",
+      "Check with the site's team. If Studio has never been set up, an organization owner can invite its first owner. If the last owner left, setup stays closed. You can't appoint a replacement from this console.",
     domainWaits: (domain: string) => `${domain} isn't ready yet`,
     domainWaitsWhy:
       "Its DNS records or its certificate aren't ready. Visitors can't open the site there yet.",
@@ -311,9 +311,9 @@ export const words = inLanguages({
     makeAgainAsk: (site) => `Appliquer la fiche de ${site} ?`,
     makeAgainWhy:
       "La version de la fiche remplace toute version plus récente. Si la fiche indique que le site est hors ligne ou ne contient aucune version, le site est mis hors ligne. Si elle indique que le site a été supprimé, Pakshi le met hors ligne et programme la suppression définitive de ses données. Pakshi recrée les ressources manquantes chez Cloudflare sans récupérer les données perdues.",
-    needsOwner: "Studio a besoin d'un propriétaire",
+    needsOwner: "Aucun propriétaire dans Studio lors de la dernière vérification",
     needsOwnerFor:
-      "Personne ne peut changer son contenu. Demandez à un propriétaire de l'organisation de choisir un propriétaire de Studio.",
+      "Vérifiez auprès de l'équipe du site. Si personne n'a encore configuré Studio, un propriétaire de l'organisation peut inviter le premier propriétaire de Studio. Si le dernier propriétaire est parti, la configuration initiale reste close. Vous ne pouvez pas le remplacer depuis cette console.",
     domainWaits: (domain) => `${domain} n'est pas encore prêt`,
     domainWaitsWhy:
       "Ses enregistrements DNS ou son certificat manquent. Les visiteurs n'y trouvent pas le site.",
