@@ -127,7 +127,7 @@ export async function listOwners(organizationId: string) {
   return owners.length ? owners : listAdministrators();
 }
 
-async function listAdministrators() {
+export async function listAdministrators() {
   const all = await site.system.data.administrators.all({ include: { account: true } });
   return all.flatMap(({ account }) => account?.email ?? []);
 }
