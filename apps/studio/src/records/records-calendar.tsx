@@ -12,6 +12,7 @@ import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock, type Collection } from "../shell/site.ts";
 import type { Row } from "./columns.tsx";
+import { canInList, canWith } from "./data.ts";
 import { useDetails } from "./details.ts";
 import type { RecordsAddress } from "./look.ts";
 import { useCarry } from "./use-carry.ts";
@@ -128,11 +129,13 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
         ...lasts,
         ...(detail && { detail }),
         ...(row.isWaiting && { tone: "waiting" }),
+        isFixed: !canWith(collection, row).change,
       },
     ];
   };
   const canChange =
-    can.change && times.every((field) => fields[field] && !isSetBySite(fields[field]));
+    canInList(collection).change &&
+    times.every((field) => fields[field] && !isSetBySite(fields[field]));
   const valuesAt = (at: Pick<CalendarEvent, "start" | "end">) => ({
     [start]: valueAt(at.start),
     // The end of a whole day is the midnight after it.

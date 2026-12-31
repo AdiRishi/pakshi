@@ -28,7 +28,7 @@ import { useClock, useCollection, type Collection } from "../shell/site.ts";
 import { useWaitingIn } from "../shell/waiting.ts";
 import { AnswerPanel } from "./answer-panel.tsx";
 import { useColumns, whatWaits, type Row } from "./columns.tsx";
-import { recordsQuery } from "./data.ts";
+import { canInList, recordsQuery } from "./data.ts";
 import { reviewList, useFilters, useLists, type List } from "./filters.ts";
 import { boardField, calendarFields, lookedAt, looksOf, type RecordsAddress } from "./look.ts";
 import { useManyRecords } from "./many.tsx";
@@ -77,7 +77,8 @@ function Records({ collection, team }: { collection: Collection; team: TeamViews
   const { first, counts } = useFirstList(collection);
 
   const search = route.useSearch();
-  const isDeleted = can.delete && search.list === "deleted";
+  const canDelete = canInList(collection).delete;
+  const isDeleted = canDelete && search.list === "deleted";
   const looks = looksOf(collection);
   const look = isDeleted
     ? "table"
@@ -250,7 +251,7 @@ function Records({ collection, team }: { collection: Collection; team: TeamViews
               },
             ]),
       ]}
-      more={can.delete ? [more] : []}
+      more={canDelete ? [more] : []}
     >
       <LostFilters asked={search} known={wanted} />
       <DataTable

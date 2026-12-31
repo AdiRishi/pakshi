@@ -1,8 +1,8 @@
 import { Button, Loading, Shell as Frame } from "@repo/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { Link, Outlet } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { meQuery, type Me } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
@@ -63,7 +63,16 @@ function Studio() {
   const text = useWords(shopWords);
   const site = useQuery(siteQuery);
   const client = useQueryClient();
-  const { isDeveloper } = useMe();
+  const { isDeveloper, accessRevision } = useMe();
+  const known = useRef(accessRevision);
+  useEffect(() => {
+    if (known.current === accessRevision) return;
+    known.current = accessRevision;
+    const isOther = ({ queryKey }: { queryKey: QueryKey }) => queryKey[0] !== meQuery.queryKey[0];
+    // Another page could show what this person can't see any more before it asks again.
+    client.removeQueries({ type: "inactive", predicate: isOther });
+    client.invalidateQueries({ predicate: isOther }).catch(reportError);
+  }, [client, accessRevision]);
   useEffect(() => {
     if (!isDeveloper) return undefined;
     const changes = new EventSource("/simulation/changes");

@@ -79,6 +79,13 @@ export const words = inLanguages({
     saveBeforeAction: "Save or discard your changes before running an action.",
     actionChanged:
       "This record changed. Close this form and review the record before trying again.",
+    accessChanged:
+      "This record or your access to it changed, so this didn't go through. What you see now is up to date.",
+    unavailable: "You can't open this any more",
+    unavailableWhy: "It was deleted or moved, or your access changed.",
+    nowhere: (scope: string) => `There's no “${scope}” where you can add this`,
+    nowhereWhy: "Ask somebody who manages your staff to give you access.",
+    placeChanged: "You can't add this here any more. Choose again.",
     actionDone: (action: string) => `Done: ${action}`,
     fromRecord: "Days that it has already",
 
@@ -250,6 +257,13 @@ export const words = inLanguages({
     saveBeforeAction: "Enregistrez ou annulez vos modifications avant de lancer une action.",
     actionChanged:
       "Cette fiche a changé. Fermez ce formulaire et vérifiez la fiche avant de réessayer.",
+    accessChanged:
+      "Cette fiche ou votre accès a changé, donc rien n'a été fait. Ce que vous voyez maintenant est à jour.",
+    unavailable: "Vous ne pouvez plus ouvrir cette fiche",
+    unavailableWhy: "Elle a été supprimée ou déplacée, ou votre accès a changé.",
+    nowhere: (scope) => `Aucun choix possible pour « ${scope} »`,
+    nowhereWhy: "Demandez l'accès à une personne qui gère votre équipe.",
+    placeChanged: "Vous ne pouvez plus ajouter ceci ici. Choisissez à nouveau.",
     actionDone: (action) => `Fait : ${action}`,
     fromRecord: "Jours déjà indiqués",
 

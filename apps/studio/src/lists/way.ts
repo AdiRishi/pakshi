@@ -41,9 +41,16 @@ export function useListPages(
   view: ListView,
   asked: Readonly<Record<string, Json>>,
 ) {
-  const { id, role, permissions } = useMe();
+  const { id, role, permissions, accessRevision } = useMe();
   const key = useListKey();
-  const chosenIn = hashKey([id, role.id, permissions, collection, { ...asked, orderBy: null }]);
+  const chosenIn = hashKey([
+    id,
+    role.id,
+    permissions,
+    accessRevision,
+    collection,
+    { ...asked, orderBy: null },
+  ]);
   const query = hashKey([chosenIn, view.id, view.sort]);
   const previous = wayOf(collection);
   const start = previous?.key === key && previous?.query === query ? previous.cursors : undefined;

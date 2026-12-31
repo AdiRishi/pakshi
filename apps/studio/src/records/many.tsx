@@ -23,8 +23,9 @@ import { choiceIn, useSend, type Choice, type ListNow } from "../many/use-send.t
 import { words } from "../many/words.ts";
 import type { Collection } from "../shell/site.ts";
 import type { Row } from "./columns.tsx";
+import { canInList, canWith } from "./data.ts";
 import { RecordFields } from "./record-fields.tsx";
-import { editable, useRecordForm } from "./use-record-form.ts";
+import { changeable, useRecordForm } from "./use-record-form.ts";
 
 interface Options extends ListNow {
   readonly collection: Collection;
@@ -35,6 +36,12 @@ interface Options extends ListNow {
   readonly canApprove: boolean;
 }
 
+/** The rows of this page that somebody chose. */
+const shownIn = ({ selection }: Choice, rows: readonly Row[]) =>
+  rows.filter(({ id }) =>
+    selection.kind === "rows" ? selection.ids.includes(id) : !selection.except.includes(id),
+  );
+
 interface ManyRecords {
   readonly bulkActions: ((selected: Selected) => readonly Action[]) | undefined;
   /** The form of what somebody has pressed. */
@@ -44,7 +51,8 @@ interface ManyRecords {
 /** What staff can do to many records at once. */
 export function useManyRecords(options: Options): ManyRecords {
   const { collection, rows, isDeleted, canApprove } = options;
-  const { name, can, actions, fields } = collection;
+  const { name, actions, staffScope } = collection;
+  const can = canInList(collection);
   const text = useWords(words);
   const { number } = useFormat();
   const send = useSend(options);
@@ -62,6 +70,11 @@ export function useManyRecords(options: Options): ManyRecords {
       },
       choice,
     );
+  /** What this page shows of them. The Runtime checks those on other pages. */
+  const isForAll = (choice: Choice, fits: (row: Row) => boolean) =>
+    shownIn(choice, rows).every(fits);
+  const mayDelete = (choice: Choice) =>
+    can.delete && isForAll(choice, (row) => canWith(collection, row).delete);
   const inTheBin = (choice: Choice): readonly Action[] => [
     {
       label: text.bringBack,
@@ -99,7 +112,7 @@ export function useManyRecords(options: Options): ManyRecords {
     },
     { label: text.sendBack, onAction: () => setSendingBack(choice) },
   ];
-  const changes = editable(fields);
+  const changes = changeable(collection);
   const canChange = can.change && Object.keys(changes).length > 0;
   const inUse = (choice: Choice): readonly Action[] => {
     const chosen = choice.selection.kind === "rows" ? choice.selection.ids : [];
@@ -107,13 +120,16 @@ export function useManyRecords(options: Options): ManyRecords {
     // Of the rows on other pages, this page doesn't know which buttons fit them.
     const knowsAll = chosen.length > 0 && seen.length === chosen.length;
     return [
-      ...ofSite.actionsFor(
-        choice,
-        (one) => !knowsAll || seen.some((row) => row.actions.includes(one)),
+      ...ofSite.actionsFor(choice, (one) =>
+        staffScope === undefined
+          ? !knowsAll || seen.some((row) => row.actions.includes(one))
+          : isForAll(choice, (row) => row.actions.includes(one)),
       ),
       ...(canApprove ? approving(choice) : []),
-      ...(canChange ? [{ label: text.change, onAction: () => setChanging(choice) }] : []),
-      ...(can.delete
+      ...(canChange && isForAll(choice, (row) => canWith(collection, row).change)
+        ? [{ label: text.change, onAction: () => setChanging(choice) }]
+        : []),
+      ...(mayDelete(choice)
         ? [
             {
               label: text.delete,
@@ -135,7 +151,9 @@ export function useManyRecords(options: Options): ManyRecords {
   return {
     bulkActions:
       isDeleted || actions.length || canChange || canApprove || can.delete
-        ? choiceIn(options, isDeleted ? inTheBin : inUse)
+        ? choiceIn(options, (choice) =>
+            isDeleted ? (mayDelete(choice) ? inTheBin(choice) : []) : inUse(choice),
+          )
         : undefined,
     dialog: changing ? (
       <ChangeDialog {...options} fields={changes} choice={changing} onClose={close} />
