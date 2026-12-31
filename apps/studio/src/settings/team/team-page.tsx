@@ -21,6 +21,8 @@ import { useBackToSettings } from "../back.tsx";
 import { words as settingsWords } from "../words.ts";
 import { teamQuery, useRefreshTeam, type Team } from "./data.ts";
 import { InviteDialog, LinkDialog, RoleDialog, type NewLink } from "./dialogs.tsx";
+import { ReleaseDialog } from "./release/number-dialog.tsx";
+import { words as releaseWords } from "./release/words.ts";
 import { words } from "./words.ts";
 
 type Member = Team["members"][number];
@@ -29,6 +31,7 @@ type Invitation = Team["invitations"][number];
 type Open =
   | { kind: "invite"; again?: Invitation }
   | { kind: "role"; member: Member }
+  | { kind: "release" }
   | ({ kind: "link" } & NewLink);
 
 /** Somebody who is here, or who was invited. */
@@ -41,6 +44,7 @@ const all = { id: "all", name: "", view: {} };
 export function TeamPage() {
   const text = useWords(words);
   const { nobodyGets, nobodyGetsWhy, yourAccount } = useWords(settingsWords);
+  const { choose } = useWords(releaseWords);
   const { momentInside } = useFormat();
   const back = useBackToSettings();
   const me = useMe();
@@ -48,7 +52,7 @@ export function TeamPage() {
   const refresh = useRefreshTeam();
   const [view, setView] = useState(() => openView(all));
   const navigate = useNavigate();
-  const { invites } = getRouteApi("/studio/settings/team").useSearch();
+  const { invites } = getRouteApi("/studio/settings/team/").useSearch();
   const [chosen, setOpen] = useState<Open>();
   const open = chosen ?? (invites && ({ kind: "invite" } satisfies Open));
   function close() {
@@ -185,6 +189,9 @@ export function TeamPage() {
       title={text.team}
       back={back}
       {...(isRequired && { facts: text.appRequired })}
+      actions={
+        me.isLooking ? [] : [{ label: choose, onAction: () => setOpen({ kind: "release" }) }]
+      }
       more={query.data ? [[appForAll]] : []}
       mainAction={{
         label: text.invite,
@@ -236,6 +243,7 @@ export function TeamPage() {
         />
       )}
       {open?.kind === "role" && <RoleDialog member={open.member} onClose={close} />}
+      {open?.kind === "release" && <ReleaseDialog onClose={close} />}
       {open?.kind === "link" && <LinkDialog {...open} onClose={close} />}
     </Page>
   );

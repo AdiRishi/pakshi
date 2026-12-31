@@ -12,8 +12,8 @@ interface SecondStepProps {
 }
 
 /**
- * Shows a dialog that gives money back or corrects an invoice to whoever has an authenticator app, because it asks for a code
- * from it. Everybody else connects one first, on the same page, and then gets to it.
+ * Shows something that asks for a code from an authenticator app, such as a refund, to whoever has one.
+ * Everybody else connects one first, on the same page, and then gets to it.
  */
 export function SecondStep({ onClose, children }: SecondStepProps) {
   const text = useWords(words);

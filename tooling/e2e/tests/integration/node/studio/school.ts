@@ -292,6 +292,27 @@ export const millStreet = {
   ],
 };
 
+/** The live school has visits to its branches. The next release would open them by assignment only. */
+export async function limitBranchVisits() {
+  const { runtime, definition } = school();
+  const branches = { made: "records", fields: { name: { kind: "text" } } } as const;
+  const branchVisits = {
+    made: "records",
+    fields: { branchId: { kind: "reference", to: "branches" } },
+  } as const;
+  const withVisits = (visits: SiteDefinition["collections"][string]) => ({
+    ...definition,
+    collections: { ...definition.collections, branches, branchVisits: visits },
+  });
+  await runtime.use(withVisits(branchVisits));
+  await runtime.use(withVisits({ ...branchVisits, staffScope: "branchId" })).then(
+    () => {
+      throw new Error("The release went live without a review.");
+    },
+    () => undefined,
+  );
+}
+
 export async function invoicePayments() {
   const { runtime, definition } = school();
   if (!definition.payments) throw new Error("The school needs payments.");
