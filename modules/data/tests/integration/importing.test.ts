@@ -323,3 +323,32 @@ it("rechecks an imported request's branch even when only its subject changes", a
   expect(await save(values)).toMatchObject([{ isStaffs: false }]);
   expect(await site.get("requests", "art", {}, { staff: null })).toMatchObject({ subject: "Art" });
 });
+
+it("refuses a transfer imported under the definition before staff scope", async () => {
+  const branches = collection("records", { name: text });
+  const requests = collection("records", {
+    subject: text,
+    branchId: { kind: "reference", to: "branches" },
+  });
+  const site = await openSite(siteOf({ branches, requests }));
+  const syd = await site.create("branches", { name: "Sydney" });
+  const per = await site.create("branches", { name: "Perth" });
+  const save = (values: Row) =>
+    site.importing(
+      "import.save",
+      {
+        collection: "requests",
+        run: crypto.randomUUID(),
+        entries: [row("art", values)],
+      },
+      { release: 1 },
+    );
+  expect(await save({ subject: "Art", branchId: syd.id })).toEqual([null]);
+  await site.release(siteOf({ branches, requests: { ...requests, staffScope: "branchId" } }));
+  expect(await save({ branchId: per.id })).toMatchObject([{ isStaffs: false }]);
+  expect(await save({ subject: "Music" })).toEqual([null]);
+  expect(await site.get("requests", "art", {}, { staff: null })).toMatchObject({
+    subject: "Music",
+    branchId: syd.id,
+  });
+});

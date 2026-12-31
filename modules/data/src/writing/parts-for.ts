@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { withinCapacity } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
-import { isStaffWork, type Condition } from "../reading/scope.ts";
+import type { Condition } from "../reading/scope.ts";
 import { refuseWithoutAccount } from "../refusals.ts";
 import { type LeftApproved, leftApproved, type SiteCollections } from "../schema/collections.ts";
 import { selectEmails } from "../schema/emails.ts";
@@ -30,6 +30,7 @@ import { afterLosing, afterSaving, isModerated } from "./moderation.ts";
 import { finish, refuseNeeded } from "./needed.ts";
 import { type Part, toPart } from "./parts.ts";
 import { followPeople } from "./people.ts";
+import { isStaffWrite, type WriteSource } from "./read-change.ts";
 import { checkReplacement } from "./replacement.ts";
 import { deletingRules, referenceRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
@@ -39,15 +40,15 @@ export const partsFor = Effect.fnUntraced(function* (
   collections: SiteCollections,
   changes: readonly Change[],
   now: number,
-  /** What somebody asked to delete, for the words of a refusal. */
-  goes: "record" | "account" = "record",
+  source: WriteSource | "account" = "site",
 ) {
   const run = yield* toPart;
   const { sql } = yield* Database;
   const withoutAccount = yield* refuseWithoutAccount;
 
   const call = yield* Call;
-  const forMember = isStaffWork(call);
+  const forMember = isStaffWrite(call, source);
+  const goes = source === "account" ? "account" : "record";
   const deletions = changes.filter((change) => change.change === "delete");
   const left: LeftApproved = deletions.length ? yield* leftApproved(collections) : new Map();
   const followed = cascade(
@@ -116,8 +117,8 @@ export const partsFor = Effect.fnUntraced(function* (
     ...deletingRules(collections, stopping, goes),
     ...people.rules,
   ];
+  const erasing = deletions.some(({ forever }) => forever);
   const erase = Effect.gen(function* () {
-    if (!deletions.some(({ forever }) => forever)) return [];
     const { sql } = yield* Database;
     const files = yield* Files;
     const email = yield* Email;
@@ -145,7 +146,6 @@ export const partsFor = Effect.fnUntraced(function* (
       ...lines.flat(),
       ...erased.map(({ last }) => run(last)),
       { look: forgetHeld(erased.map(({ collection }) => collection.name)) },
-      run({ text: "DELETE FROM pakshi_erased" }),
     ];
   });
   const parts: readonly Part[] = [
@@ -168,13 +168,16 @@ export const partsFor = Effect.fnUntraced(function* (
           ...saved
             .filter(isModerated)
             .map((collection) => ({ look: afterSaving(collection, now) })),
-          ...(yield* erase),
+          ...(erasing ? yield* erase : []),
         ],
         recheck: [...returning, ...followed.cleared],
+        forMember,
+        deleting: deletions.length > 0,
         stoppable: stopping.names,
         goes,
       }),
     },
+    ...(erasing ? [sql<object>`DELETE FROM pakshi_erased`] : []),
     { look: finish(collections, people.cleared) },
   ];
   return parts;

@@ -104,7 +104,7 @@ export const checkRows = Effect.fnUntraced(function* (
       yield* refuseProblems(name, shapeProblems(fields, valuesIn(collection, row)));
     return;
   }
-  const languages = live?.languages ?? (yield* Call).release.definition.languages;
+  const languages = live?.definition.languages ?? (yield* Call).release.definition.languages;
   for (const translations of Map.groupBy(rows, (row) => row.id).values()) {
     const visible = translations.filter((row) => languages.includes(textOf(row.language)));
     if (!visible.length)

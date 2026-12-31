@@ -365,9 +365,13 @@ export const answerStaff = <Services, Version>(
         if (result.ok) return { ok: result.ok };
         return yield* doOne(call, input, result);
       }
-      if (many) return yield* Effect.tap(doToMany(call, input, many), () => remember);
-      const result = yield* doOne(call, input);
-      if (custom || call === "records.export") yield* checkDelivery(member);
+      const result = many
+        ? yield* Effect.tap(doToMany(call, input, many), () => remember)
+        : yield* doOne(call, input);
+      // An action can change access itself. Its acknowledgement does not return the rows it read.
+      const records =
+        scopedOperations.has(call) && (reading.has(call) || member.accessRevision === undefined);
+      if (custom || records || call === "find.everything") yield* checkDelivery(member);
       return result;
     });
     return yield* work.pipe(

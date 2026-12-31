@@ -33,7 +33,7 @@ export type ShownCollections = ReadonlyMap<string, ShownCollection>;
 
 export interface LiveLayout {
   readonly collections: SiteCollections;
-  readonly languages: SiteDefinition["languages"];
+  readonly definition: SiteDefinition;
 }
 
 const readKept = rowsOf(
@@ -139,7 +139,7 @@ export class Collections extends Context.Service<
             number: live.number,
             preparedAt: live.prepared_at,
             collections: yield* open(release),
-            languages: release.definition.languages,
+            definition: release.definition,
           };
           return current;
         }).pipe(Effect.provideService(Database, database)),

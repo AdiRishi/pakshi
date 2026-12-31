@@ -185,6 +185,7 @@ export const fr = translation<typeof en>()({
   "review.waits": "Cela attend une personne qui peut le publier.",
   "review.sentBack": "{name} l'a renvoyé : {note}",
   "review.toApprove": "En attente d'approbation",
+  "access.changed": "Les accès de l'équipe ont changé. Actualisez la page et réessayez.",
   "record.changed": "Quelqu'un d'autre l'a modifié entre-temps. Ouvrez-le à nouveau pour voir.",
   "record.chooseOwner": "Choisissez à qui cela appartient.",
   "page.missing":
