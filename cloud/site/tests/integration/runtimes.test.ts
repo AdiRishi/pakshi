@@ -18,7 +18,7 @@ import {
   publish,
 } from "../cloud";
 
-const { visitor: ada, by } = await openInstallation();
+const { visitor: ada, by, resetRollout } = await openInstallation();
 const view = ({ visitor, params }: Invited) =>
   visitor.run(() => openSite({ name: params.project }));
 const versionOf = async (project: Invited) => (await view(project)).runtime;
@@ -35,17 +35,7 @@ const give = async (id: string) => {
   await ada.run(() => giveRuntime(actor, id));
 };
 
-/** A rollout takes in every site and starts from the version that all have. So each test has its own. */
-beforeEach(async () => {
-  const own = await ada.run(async () => {
-    const { projects, runtimes } = site.system.data;
-    for (const { id } of await projects.all({ where: { takenOffline: false } }))
-      await projects.update(id, { takenOffline: true });
-    return runtimes.get({ name: cloud.engine.version });
-  });
-  expect.assert(own);
-  await give(own.id);
-});
+beforeEach(resetRollout);
 
 it("gives a new Runtime to a project to try, and to all once an administrator says so", async () => {
   const [noor, milo] = [await invite("noor"), await invite("milo")];
