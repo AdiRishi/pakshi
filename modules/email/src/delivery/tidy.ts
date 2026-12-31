@@ -3,6 +3,7 @@ import { Database, letOthersIn } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { cleanCopies } from "./cleanup.ts";
 import { remember } from "./history.ts";
 
 export const tidyJob = job("email.tidy", {});
@@ -25,4 +26,5 @@ export const tidy = Effect.fn("email.tidy")(function* () {
   for (const remove of [deliveries, claims]) {
     while ((yield* remove).length === batch) yield* letOthersIn;
   }
+  yield* cleanCopies(now);
 }, Effect.orDie);

@@ -122,15 +122,22 @@ export const partsFor = Effect.fnUntraced(function* (
     const uses = yield* Effect.forEach(erased, ({ collection: { name } }) =>
       files.erase(name, idsOf(name)),
     );
-    const lines = yield* Effect.forEach(erased, ({ collection }) => {
-      const { name } = collection;
-      const addresses = sql.unsafe<object>(selectEmails(collection, erasedOf(name)));
-      return forgetThings({ kind: "entry", collection: name, ids: idsOf(name), addresses });
-    });
+    const lines = yield* Effect.forEach(
+      erased,
+      Effect.fnUntraced(function* ({ collection }) {
+        const { name } = collection;
+        const addresses = sql.unsafe<object>(selectEmails(collection, erasedOf(name)));
+        const ids = idsOf(name);
+        return [
+          ...email.forgetSources(name, ids),
+          ...email.forgetRecipients(addresses),
+          ...(yield* forgetThings({ kind: "entry", collection: name, ids, addresses })),
+        ];
+      }),
+    );
     return [
       ...erased.flatMap(({ steps }) => steps.map(run)),
       ...uses.flat(),
-      ...erased.flatMap(({ collection: { name } }) => email.forgetSources(name, idsOf(name))),
       ...lines.flat(),
       ...erased.map(({ last }) => run(last)),
       { look: forgetHeld(erased.map(({ collection }) => collection.name)) },

@@ -1,4 +1,5 @@
 import { shopCollections } from "@repo/definition";
+import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
 import { orderSongbook, payForSongbook, stockSongbooks } from "../support/orders.ts";
@@ -155,7 +156,7 @@ it("keeps renewal terms off a one-time receipt and uses the selected example for
   expect((await call("email.preview", receipt)).text).toBe(once.text);
 });
 
-it("offers the latest order alongside the sample once it is ready to send", async () => {
+async function openShop() {
   const shop = { deliverTo: ["GB"], fields: {} };
   await openSite(
     siteOf({
@@ -165,6 +166,47 @@ it("offers the latest order alongside the sample once it is ready to send", asyn
     }),
   );
   const owner = await openAsOwner();
+  await stockSongbooks(owner);
+  return owner;
+}
+
+it("keeps the order request and receipt without either private buyer link", async () => {
+  const owner = await openShop();
+  const order = await orderSongbook(owner, "Ines");
+  await settle();
+  await payForSongbook(order.url);
+  const sent = (await readEmails()).filter(({ to }) => to === "ines@home.example");
+  expect(sent).toMatchObject([
+    { text: expect.stringContaining(order.url) },
+    { text: expect.stringContaining("/pakshi/order/") },
+  ]);
+
+  const { objects } = await env.FILES.list({ prefix: "email/copies/" });
+  const copies = await Promise.all(
+    objects.map(async ({ key }) => {
+      const stored = await env.FILES.get(key);
+      assert.isNotNull(stored);
+      const body = stored.body.pipeThrough(new DecompressionStream("gzip"));
+      return new Response(body).json<{ subject: string; html: string; text: string }>();
+    }),
+  );
+  expect(copies).toHaveLength(2);
+  for (const [index, message] of sent.entries()) {
+    const copy = copies.find(({ subject }) => subject === message.subject);
+    assert.isDefined(copy);
+    for (const version of [copy.html, copy.text]) {
+      expect(version).toContain("Choir songbook");
+      expect(version).toContain(
+        index === 0 ? "Pay £18.00 [link omitted]" : "See your order [link omitted]",
+      );
+    }
+  }
+  expect(JSON.stringify(copies)).not.toContain(order.url);
+  expect(JSON.stringify(copies)).not.toContain("/pakshi/order/");
+});
+
+it("offers the latest order alongside the sample once it is ready to send", async () => {
+  const owner = await openShop();
   const { call } = owner;
   const id = "shop.sent";
   const { examples } = await call("email.open", { id });
@@ -173,7 +215,6 @@ it("offers the latest order alongside the sample once it is ready to send", asyn
     call("email.preview", { id, language: "en", example: "latest" }),
   ).rejects.toMatchObject({ code: "not_found" });
 
-  await stockSongbooks(owner);
   const order = await orderSongbook(owner, "Ines");
   await expect(
     call("email.preview", { id, language: "en", example: "latest" }),

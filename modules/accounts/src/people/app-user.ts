@@ -1,5 +1,6 @@
 import { isEmailAddress } from "@repo/definition/values";
 import type { AppUser } from "@repo/definition/wire";
+import { Email } from "@repo/email";
 import { Files } from "@repo/files";
 import { Call, Database, moveHistory, Refusal, tell, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -48,6 +49,7 @@ const claim = Effect.fnUntraced(function* (
   yield* batch([
     sql`UPDATE OR IGNORE accounts_in_groups SET account_id = ${account} WHERE account_id = ${person}`,
     ...(yield* moveHistory(person, account)),
+    ...(yield* Email).keepRecipient(account, { account: person }),
     (yield* Files).forget("accounts", [person]),
     sql`INSERT INTO accounts_merged_guests (guest_id, account_id) VALUES (${person}, ${account})`,
     sql`DELETE FROM accounts WHERE id = ${person}`,
@@ -121,8 +123,11 @@ export const syncUser = Effect.fn("accounts.sync")(
       });
       if (known && before.email !== email) {
         if (before.email_proven && before.email !== null)
-          yield* sql`INSERT INTO accounts_former_addresses VALUES (${row.id}, ${before.email})
-            ON CONFLICT DO NOTHING`;
+          yield* batch([
+            ...(yield* Email).keepRecipient(row.id, { address: before.email }),
+            sql`INSERT INTO accounts_former_addresses VALUES (${row.id}, ${before.email})
+              ON CONFLICT DO NOTHING`,
+          ]);
         yield* tell(accounts, "readdressed", {
           account: row.id,
           proven: null,

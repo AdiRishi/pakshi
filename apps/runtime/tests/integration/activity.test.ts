@@ -4,6 +4,7 @@ import type { activity } from "@repo/kernel/contract";
 import type { InputOf } from "@repo/module/contract";
 import { createStaffClient } from "@repo/staff-client";
 import { codeFrom } from "@repo/testing/authenticator";
+import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
 import { jobVersions } from "../../src/modules.ts";
@@ -281,14 +282,44 @@ it("does not link a past email to a new booking that reuses an erased ID", async
   assert.isDefined(letter);
   const delivery = { delivery: letter.id };
   expect(await olga.call("email.source", delivery)).toEqual(booking);
+  const copies = () => rows("SELECT state FROM email_copies WHERE delivery = ?", letter.id);
+  expect(await copies()).toEqual([{ state: "available" }]);
   await olga.call("records.delete", { ...booking, forever: true });
   await olga.call("records.create", {
     ...booking,
     values: { name: "Another booking", price: pounds(15), accountId },
   });
   expect(await olga.call("email.source", delivery)).toBeNull();
+  expect(await copies()).toEqual([]);
   expect(await olga.call("email.summary", { communication: letter.communication })).toEqual([
     { state: "captured", count: 1 },
+  ]);
+});
+
+it("keeps a booking email when staff erase another record with the same address", async () => {
+  const { olga, accountId } = await openDesk();
+  const duplicate = { collection: "bookings", id: "duplicate" };
+  const to = "asha@home.example";
+  await olga.call("records.create", {
+    ...duplicate,
+    values: { name: "Duplicate", guest: to, price: pounds(20), accountId },
+  });
+  await askAsSite(
+    "email.send",
+    { ...plain, to, subject: "Tomorrow" },
+    {
+      ...pressedBy,
+      record: booking,
+    },
+  );
+  await settle();
+  const [letter] = await olga.call("email.history", {});
+  assert.isDefined(letter);
+  const delivery = { delivery: letter.id };
+  await olga.call("records.delete", { ...duplicate, forever: true });
+  expect(await olga.call("email.source", delivery)).toEqual(booking);
+  expect(await rows("SELECT state FROM email_copies WHERE delivery = ?", letter.id)).toEqual([
+    { state: "available" },
   ]);
 });
 
@@ -309,12 +340,18 @@ it("forgets an email to somebody without an account with their record, or an acc
     accountId,
   };
   await olga.call("records.create", { ...evening, values });
+  await settle();
+  const recipients = () =>
+    rows(`SELECT address FROM email_recipients JOIN email_copies USING (delivery)
+    WHERE state = 'available'`);
+  expect(await recipients()).toHaveLength(5);
   const erased = { ...evening, change: "delete", if: null, forever: true };
   await askAsSite("data.write", { changes: [erased] }, null);
   const person = { email: "mira@home.example", name: "Mira" };
   const { id } = await olga.call("accounts.create", { person, invite: false });
   await olga.call("accounts.delete", { id });
 
+  expect(await recipients()).toEqual([{ address: "jon@home.example" }]);
   const sent = await linesFor(olga, { together: pressedBy.press });
   expect(sent.map(({ changes }) => changes.map(({ after }) => after))).toEqual([
     ["jon@home.example"],
@@ -419,6 +456,36 @@ it("erases failed delivery details and stops retries when staff erase a booking"
   );
   expect(problems).toMatchObject([{ failedJobs: { canRunAgain: false } }]);
   expect(JSON.stringify(problems)).not.toMatch(/ravi|home\.example/iu);
+});
+
+it("erases delivered copies at a former address without erasing a later reader's mail", async () => {
+  const { olga, accountId } = await openDesk();
+  const address = "asha@home.example";
+  const send = async (to: string, subject: string) => {
+    await askAsSite("email.send", { ...plain, to, subject }, pressedBy);
+    await settle();
+    const [letter] = await olga.call("email.history", {});
+    assert.isDefined(letter);
+    const [copy] = await rows("SELECT key FROM email_copies WHERE delivery = ?", letter.id);
+    const key = copy?.key;
+    assert(typeof key === "string");
+    return key;
+  };
+  const original = await send(address, "Original booking");
+  const { version } = await olga.call("accounts.open", { id: accountId });
+  const next = "asha@work.example";
+  await olga.call("accounts.change", { id: accountId, version, values: { email: next } });
+  const current = await send(next, "Current booking");
+  await olga.call("accounts.create", { person: { email: address }, invite: false });
+  const other = await send(address, "Another reader");
+  await olga.call("accounts.delete", { id: accountId });
+  expect(await rows("SELECT key FROM email_copies WHERE key IS NOT NULL")).toEqual([
+    { key: other },
+  ]);
+  await advanceTo(Date.now() + 2 * 86_400_000);
+  expect(await env.FILES.head(original)).toBeNull();
+  expect(await env.FILES.head(current)).toBeNull();
+  expect(await env.FILES.head(other)).not.toBeNull();
 });
 
 it("takes an email that failed at a former address together with the account", async () => {

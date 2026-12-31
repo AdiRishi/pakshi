@@ -24,6 +24,7 @@ import { readLogo, setLogo } from "./changing/logo.ts";
 import { changing } from "./changing/operations.ts";
 import { emailThing, logoThing } from "./changing/things.ts";
 import { email } from "./contract/index.ts";
+import { shortenRetention } from "./delivery/archive.ts";
 import type { Delivery } from "./delivery/delivery.ts";
 import { history, summary } from "./delivery/history.ts";
 import { deliver, deliverJob, ShownEmail, uncertainDelivery } from "./delivery/jobs.ts";
@@ -110,6 +111,13 @@ export const emailModule = <Services>(
 ): Module<Needed | Services> =>
   defineModule(email, {
     migrations,
+    goesLive: shortenRetention,
+    backup: {
+      without: ["email_copies", "email_recipients", "email_discard", "email_scan"],
+      afterwards: [
+        "DELETE FROM email_sources WHERE delivery NOT IN (SELECT id FROM email_deliveries)",
+      ],
+    },
     handlers: {
       send,
       send_named: send,

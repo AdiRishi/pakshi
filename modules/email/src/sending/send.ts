@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 
 import { currentBrand } from "../changing/brand.ts";
 import { readOwnTexts } from "../changing/texts.ts";
+import { rememberRecipient } from "../delivery/archive.ts";
 import { remember } from "../delivery/history.ts";
 import { deliverJob } from "../delivery/jobs.ts";
 import { expiredClaim } from "../delivery/tidy.ts";
@@ -142,6 +143,7 @@ const make = Effect.gen(function* () {
             if (source)
               yield* sql`INSERT INTO email_sources (delivery, collection, record, field)
                 VALUES (${one.id}, ${source.collection}, ${source.id}, ${source.field})`;
+            yield* rememberRecipient(sql, one, sending.template);
             saved.push(job);
           }
           return saved;
@@ -158,7 +160,26 @@ const make = Effect.gen(function* () {
   );
 
   return Email.of({
+    keepRecipient: (account, from) => [
+      sql<object>`UPDATE email_recipients SET address = NULL, account_id = ${account}
+        WHERE ${"address" in from ? sql`address = ${from.address}` : sql`account_id = ${from.account}`}`,
+    ],
+    forgetRecipients: (addresses, account) => {
+      if (account === undefined)
+        return [
+          sql<object>`DELETE FROM email_recipients WHERE address IN (${addresses})
+            AND delivery NOT IN (SELECT delivery FROM email_sources)`,
+        ];
+      const recipients = sql`address IN (${addresses}) OR account_id = ${account}`;
+      return [
+        sql<object>`DELETE FROM email_sources WHERE delivery IN (
+          SELECT delivery FROM email_recipients WHERE ${recipients})`,
+        sql<object>`DELETE FROM email_recipients WHERE ${recipients}`,
+      ];
+    },
     forgetSources: (collection, ids) => [
+      sql<object>`DELETE FROM email_recipients WHERE delivery IN (
+        SELECT delivery FROM email_sources WHERE collection = ${collection} AND record IN (${ids}))`,
       sql<object>`DELETE FROM email_sources WHERE collection = ${collection} AND record IN (${ids})`,
     ],
     send: Effect.fn("Email.send")(function* (email) {

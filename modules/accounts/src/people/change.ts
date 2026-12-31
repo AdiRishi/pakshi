@@ -1,5 +1,6 @@
 import { isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
+import { Email } from "@repo/email";
 import {
   checkLocked,
   fallbackOf,
@@ -97,6 +98,7 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       yield* batch([
         ...(before.email !== null && email !== before.email
           ? [
+              ...(yield* Email).keepRecipient(id, { address: before.email }),
               sql`INSERT INTO accounts_former_addresses VALUES (${id}, ${before.email})
                 ON CONFLICT DO NOTHING`,
             ]

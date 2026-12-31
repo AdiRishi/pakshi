@@ -1,3 +1,4 @@
+import type { Email } from "@repo/email";
 import { Files } from "@repo/files";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -16,7 +17,7 @@ const readVersions = rowsOf(Schema.Struct({ version: Schema.Int }));
 export const accountsServiceLayer = Layer.effect(
   Accounts,
   Effect.gen(function* () {
-    const services = yield* Effect.context<Database | Files>();
+    const services = yield* Effect.context<Database | Files | Email>();
     const { sql } = yield* Database;
     return Accounts.of({
       describe: Effect.fnUntraced(function* (ids) {

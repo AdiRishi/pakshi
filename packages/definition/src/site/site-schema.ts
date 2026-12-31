@@ -300,6 +300,9 @@ export const SiteDefinitionSchema = Schema.Struct({
   email: optional(
     Schema.Struct({
       from: Name,
+      archiveDays: optional(
+        Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100_000_000 })),
+      ),
       messages: optional(Schema.Record(Name, EmailMessage)),
       /** "site" when the site brings a provider, which runs there as `provider:email.send`. */
       provider: optional(Schema.Literal("site")),
