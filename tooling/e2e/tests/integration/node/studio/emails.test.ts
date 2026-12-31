@@ -103,7 +103,11 @@ it("lets staff change only the greeting of a visit confirmation, in French on a 
   await expect(greeting).toHaveValue("Bonjour {parent} et {child}");
   await expect(main.getByRole("textbox")).toHaveCount(1);
   await greeting.fill("Bienvenue ");
-  await insert(page, "First sentences", "child");
+  await page.getByRole("button", { name: "Insert into First sentences" }).press("Enter");
+  const child = page.getByRole("menuitem", { name: "child" });
+  await expect(child).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /room|salle/iu })).toHaveCount(0);
+  await child.press("Enter");
   await page.keyboard.type(" et ");
   await insert(page, "First sentences", "parent");
   await page.keyboard.type(" !");
@@ -113,6 +117,12 @@ it("lets staff change only the greeting of a visit confirmation, in French on a 
   await expect(
     preview.getByRole("paragraph").filter({ hasText: "Bienvenue Lou et Jo !" }),
   ).toBeVisible();
+  await expect(preview.getByText("Oak")).toBeVisible();
+  await expect(preview.getByText("20 GBP")).toBeVisible();
+  await expect(preview.getByRole("link", { name: "Voir la visite" })).toHaveAttribute(
+    "href",
+    "https://millstreet.example/visits/sample",
+  );
   await expect(preview.getByRole("paragraph").filter({ hasText: /Places\s*2/u })).toBeVisible();
   await publish(page);
   const { languages } = await staff.call("email.open", { id: "site.visit.confirmed@3" });
