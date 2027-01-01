@@ -13,6 +13,8 @@ export const en = {
   "review.gone": "This release is no longer available.",
   "review.unavailable": "This Runtime cannot verify the staff restrictions for this release.",
   "assignments.all": "All {directory}",
+  "assignments.newInvitation":
+    "Staff access changed. Ask an owner to review your access and send you a new invitation.",
   "assignments.changed": "Staff access changed. Review the assignments again.",
   "assignments.duplicate": "Choose one role per record.",
   "assignments.exclusive": "Choose All or individual records.",

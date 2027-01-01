@@ -225,6 +225,12 @@ export const openInvitation = Effect.fnUntraced(function* (token: string) {
   if (Option.isNone(found)) return yield* linkIsOver();
   const role = (yield* readRoles).get(found.value.role);
   if (!role) return yield* staffRefusal("condition", forStaff.said("role.invitationUnavailable"));
+  if (found.value.replacement)
+    yield* checkReplacement(found.value.replacement).pipe(
+      Effect.catchTag("Refusal", ({ code }) =>
+        staffRefusal(code, forStaff.said("assignments.newInvitation")),
+      ),
+    );
   return { ...found.value, role };
 });
 
@@ -260,8 +266,6 @@ export const acceptInvitation = Effect.fnUntraced(function* (
       id: invitation,
       replacement,
     } = yield* openInvitation(input.token);
-    // Inserting the member changes the access revision.
-    if (replacement) yield* checkReplacement(replacement);
     if (first)
       yield* sql`UPDATE staff_setup SET initialized_at = ${yield* Clock.currentTimeMillis}`;
     // The link came to this address, or an owner gave it to the person by hand.

@@ -226,6 +226,9 @@ it("refuses a replacement after a release changes the branch role and lets the o
   const { owner, ownersCode, input, openBrowser, site, release } = await review();
   const link = await owner.get("staff.replace", input, await ownersCode());
   await release({ ...site, roles: { manager: { label: "Manager", can: ["sightings.edit"] } } });
+  expect(
+    await openBrowser().signIn("sign_in.read_invitation", { token: tokenOf(link.url) }),
+  ).toEqual(refused("condition"));
   expect(await openBrowser().accept(link.url)).toEqual(refused("condition"));
   const [pending] = (await owner.get("staff.list")).invitations;
   assert.isDefined(pending);

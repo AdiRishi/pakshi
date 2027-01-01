@@ -19,6 +19,8 @@ export const fr = translation<typeof en>()({
   "review.unavailable":
     "Ce Runtime ne peut pas vérifier les restrictions d'accès de cette version.",
   "assignments.all": "Tous les enregistrements de {directory}",
+  "assignments.newInvitation":
+    "Les accès ont changé. Demandez à un propriétaire de vérifier vos droits et de vous envoyer une nouvelle invitation.",
   "assignments.changed": "Les accès de l'équipe ont changé. Vérifiez à nouveau les affectations.",
   "assignments.duplicate": "Choisissez un seul rôle par enregistrement.",
   "assignments.exclusive":
