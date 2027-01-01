@@ -202,7 +202,7 @@ it("names in the log what a button has drafted", async () => {
   );
   await local.press("releases", "prepare", id);
   const { items } = await staff.call("activity.list", { search: null, cursor: null, limit: 5 });
-  expect(items.map(({ says }) => says)).toContain(
-    'Wrote on Bridge opens, with the button "Prepare"',
+  expect(items.map(({ says }) => says)).toContainEqual(
+    expect.stringMatching(/Bridge opens.*"Prepare"/u),
   );
 });

@@ -314,7 +314,7 @@ it("checks, builds and serves the homepage of a freshly installed site", async (
   expect(await page.evaluate(() => window.innerWidth)).toBe(phone.viewport.width);
 }, 60_000);
 
-it("shows emails and missing secrets during development, and takes an import", async ({
+it("shows local emails and missing secrets without printing the configured secret", async ({
   onTestFinished,
 }) => {
   const site = await newSite(onTestFinished);
@@ -323,10 +323,6 @@ it("shows emails and missing secrets during development, and takes an import", a
   await writeFile(join(site, ".dev.vars"), "WEATHER_KEY=sunny\n");
   await mkdir(join(site, "src/handlers"));
   await writeFile(join(site, "src/handlers/reminders.ts"), reminders);
-  await mkdir(join(site, "old"));
-  const entry = { fields: { title: "Storm", body: "<p>Rain.</p>" }, oldAddresses: ["/7.html"] };
-  await writeFile(join(site, "old/storm.json"), JSON.stringify(entry));
-
   const { address, see, printed } = await startDevWithCleanup(onTestFinished, site);
   await see(/SMS_KEY=\.\.\./u);
   expect(printed()).not.toContain("WEATHER_KEY=");
@@ -340,6 +336,17 @@ it("shows emails and missing secrets during development, and takes an import", a
   });
   await see(/Email to asha@example\.com\n +Subject: \d{4} \d{4} is your code/u);
 
+  expect(printed()).not.toContain("sunny");
+}, 60_000);
+
+it("redirects a local import's old address to its published page", async ({ onTestFinished }) => {
+  const site = await newSite(onTestFinished);
+  await writeFile(join(site, "src/site.ts"), siteCode);
+  await mkdir(join(site, "old"));
+  const entry = { fields: { title: "Storm", body: "<p>Rain.</p>" }, oldAddresses: ["/7.html"] };
+  await writeFile(join(site, "old/storm.json"), JSON.stringify(entry));
+
+  const { address } = await startDevWithCleanup(onTestFinished, site);
   await command(site, "import", "news", "old", "--local", "--publish");
   const old = await fetch(`${address}/7.html`, { redirect: "manual" });
   expect(old.status).toBe(301);

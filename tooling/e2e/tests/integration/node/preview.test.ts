@@ -147,10 +147,24 @@ it("shows a draft to one browser only, and lets nothing be saved from there", as
   const guess = { headers: { Cookie: "__Host-pakshi-preview=guess" } };
   expect((await openBrowser()("/news/storm", guess)).text).not.toContain("kills");
 
+  const tips = async () =>
+    (
+      await staff.call("records.list", {
+        collection: "tips",
+        show: "all",
+        search: null,
+        where: {},
+        orderBy: [],
+        limit: 10,
+        cursor: null,
+      })
+    ).items.map(({ values }) => values["tip"]);
   const vote = await editor("/vote");
   const why = await editor(vote.response.headers.get("Location") ?? "");
   expect(why.text).toContain("nothing is saved, sent or paid");
+  expect(await tips()).toEqual([]);
   expect((await visitor("/vote")).text).toContain("Saved");
+  expect(await tips()).toEqual(["From a page"]);
 
   // The next version of the draft shows up without another click in Studio.
   await save("Storm kills three", draft.revision);

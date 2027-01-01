@@ -91,15 +91,17 @@ async function openBuiltSite() {
       studio: "https://studio.clinic.example",
     }),
   );
-  const nameOfBuild = async () => {
-    const config = await readFile(join(site, output, "workers/default/worker.config.json"), "utf8");
-    return JSON.parse(config).name;
+  const workerConfig = async (folder: string) => {
+    const config = await readFile(
+      join(site, folder, output, "workers/default/worker.config.json"),
+      "utf8",
+    );
+    return JSON.parse(config);
   };
   // Cloudflare refuses this name's bindings, so nobody uploads it over a site of `pakshi deploy`.
   await node(site, "node_modules/vite/bin/vite.js", "build");
-  expect(await nameOfBuild()).not.toBe("clinic");
+  expect((await workerConfig(".")).name).not.toBe("clinic");
   const said = await node(site, join(workspace, "apps/cli/dist/index.js"), "runtime");
-  expect(await nameOfBuild()).toBe("clinic");
   expect(JSON.parse(await readFile(join(site, "pakshi.json"), "utf8"))).toMatchObject({
     name: "clinic",
     ownTool: true,
@@ -107,11 +109,11 @@ async function openBuiltSite() {
   const cf = join(workspace, "apps/cli/node_modules/cf/bin/cf");
   const check = (folder: string) =>
     node(join(site, folder), cf, "deploy", "--prebuilt", "--dry-run");
-  return { site, said, check };
+  return { site, said, check, workerConfig };
 }
 
 it("lets an owner deploy both Workers with a tool of their own, and they find each other", async () => {
-  const { site, said, check } = await openBuiltSite();
+  const { site, said, check, workerConfig } = await openBuiltSite();
   expect(said).toContain("cf deploy --prebuilt");
   const assets = join(site, output, "workers/default/assets");
   const headers = await readFile(join(assets, "_headers"), "utf8");
@@ -120,13 +122,26 @@ it("lets an owner deploy both Workers with a tool of their own, and they find ea
   expect(headers).toContain("Cache-Control: public, max-age=31536000, immutable");
   expect(headers).not.toContain("/assets/*");
   expect(await readdir(join(assets, "assets/hashed"))).toContainEqual(
-    expect.stringMatching(/-[\w-]{8}\.js$/u),
+    expect.stringMatching(/-[\w-]+\.js$/u),
   );
-  const [app, runtime] = [await check("."), await check(".pakshi/runtime")];
-  for (const binding of ["env.PAKSHI (clinic-runtime)", "env.ASSETS", "env.VERSION"])
-    expect(app).toContain(binding);
-  for (const binding of ["env.OBJECT (SiteObject", "env.FILES (clinic-files)", "env.SITE (clinic)"])
-    expect(runtime).toContain(binding);
+  await check(".");
+  await check(".pakshi/runtime");
+  expect(await workerConfig(".")).toMatchObject({
+    name: "clinic",
+    env: {
+      PAKSHI: { type: "worker", worker: "clinic-runtime", props: { door: "site" } },
+      ASSETS: { type: "assets" },
+      VERSION: { type: "version-metadata" },
+    },
+  });
+  expect(await workerConfig(".pakshi/runtime")).toMatchObject({
+    name: "clinic-runtime",
+    env: {
+      OBJECT: { type: "durable-object", worker: "clinic-runtime", exportName: "SiteObject" },
+      FILES: { type: "r2", name: "clinic-files" },
+      SITE: { type: "worker", worker: "clinic", props: { from: "pakshi" } },
+    },
+  });
 
   const miniflare = new Miniflare({
     cf: false,

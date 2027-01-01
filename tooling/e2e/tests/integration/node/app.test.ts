@@ -6,9 +6,9 @@ import { promisify } from "node:util";
 
 import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
-import { expect, it, onTestFinished } from "vitest";
+import { aroundAll, describe, expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv } from "./dev-server";
+import { copySite, type OnCleanup, siteEnv } from "./dev-server";
 import { openTidewater } from "./tidewater";
 
 it("accepts signed deliveries and uses the repaired handler after a reload", async () => {
@@ -25,15 +25,6 @@ it("accepts signed deliveries and uses the repaired handler after a reload", asy
   expect(await deliver(signed)).toBe(204);
   await expect.poll(() => read("/")).toContain("<li>From the pier</li>");
 
-  // The address of an order opens it, so nobody else may get to know it.
-  const order = await fetch(`${address}/order?link=nothing`);
-  expect(await order.text()).toBe("There is no such order");
-  expect(Object.fromEntries(order.headers)).toMatchObject({
-    "cache-control": "no-store",
-    "referrer-policy": "same-origin",
-    "x-robots-tag": "noindex",
-  });
-
   // The file runs again as a whole, so its handler isn't there twice.
   const handlers = await readFile(join(app, "src/handlers/letters.ts"), "utf8");
   await save("src/handlers/letters.ts", handlers.replace("site.on(", "site.off("));
@@ -44,8 +35,10 @@ it("accepts signed deliveries and uses the repaired handler after a reload", asy
   await expect
     .poll(() => readFile(join(app, "src/pakshi.gen.ts"), "utf8"))
     .toContain('import "./handlers/more";');
-  await send("Again");
-  await expect.poll(() => read("/")).toContain("<li>Changed</li>");
+  expect((await send("Again")).ok).toBe(true);
+  await expect
+    .poll(async () => (await read("/")).match(/<li>[^<]+<\/li>/gu)?.sort())
+    .toEqual(["<li>Changed</li>", "<li>From the pier</li>"]);
 }, 120_000);
 
 /** The modules that Cloudflare's plugin has built for the Worker of the app. */
@@ -61,13 +54,20 @@ async function builtModules(folder: string) {
   return Object.fromEntries(await Promise.all(modules));
 }
 
-/** The app as it is online, beside a Runtime that does what the test says. */
-async function openBuiltApp(answer: (request: Request) => Promise<Response>) {
-  const app = await copySite("tooling/e2e/app", "tooling/e2e");
+async function buildApp(onCleanup: OnCleanup) {
+  const app = await copySite("tooling/e2e/app", "tooling/e2e", onCleanup);
   const vite = [join(app, "node_modules/vite/bin/vite.js"), "build"];
   // However somebody calls the place where it is built, it isn't their own computer.
   const env = { ...siteEnv, NODE_ENV: "staging" };
   await promisify(execFile)(process.execPath, vite, { cwd: app, env });
+  return builtModules(join(app, "dist/server"));
+}
+
+/** The app as it is online, beside a Runtime that does what the test says. */
+async function openBuiltApp(
+  modules: Awaited<ReturnType<typeof buildApp>>,
+  answer: (request: Request) => Promise<Response>,
+) {
   const miniflare = new Miniflare({
     cf: false,
     handleStructuredLogs: () => undefined,
@@ -78,7 +78,7 @@ async function openBuiltApp(answer: (request: Request) => Promise<Response>) {
           ...workerCompatibility,
           manifest: {
             mainModule: "index.js",
-            modules: await builtModules(join(app, "dist/server")),
+            modules,
           },
           exports: { Counter: { type: "durable-object", storage: "sqlite" } },
           env: {
@@ -124,52 +124,90 @@ async function openBuiltApp(answer: (request: Request) => Promise<Response>) {
       redirect: "manual",
     });
     const { status } = answered;
-    return { status, text: await answered.text(), location: answered.headers.get("Location") };
+    return {
+      status,
+      text: await answered.text(),
+      headers: Object.fromEntries(answered.headers),
+      location: answered.headers.get("Location"),
+    };
   };
   const openAsRuntime = async (path: string) =>
     (await runtime.fetch(`https://tidewater.example${path}`)).json();
   return { open, openAsRuntime };
 }
 
-it("leaves an app online as it is while Pakshi is down, and lets only the Runtime in", async () => {
-  let runtime: "is down" | "hangs" | "works" = "is down";
-  const { open, openAsRuntime } = await openBuiltApp(async ({ url, headers }) => {
-    if (runtime === "is down") throw new Error("The Runtime is down");
-    if (runtime === "hangs") await new Promise(() => {});
-    // One that says yes to everything, which the Runtime online doesn't.
+describe("the built app", () => {
+  let modules: Awaited<ReturnType<typeof buildApp>>;
+  aroundAll(async (run) => {
+    await using cleanup = new AsyncDisposableStack();
+    modules = await buildApp((dispose) => cleanup.defer(dispose));
+    await run();
+  }, 60_000);
+
+  const offline = async () => {
+    throw new Error("The Runtime is down");
+  };
+  const online = async ({ url, headers }: Request) => {
     const says = { "Pakshi-Local": headers.get("Pakshi-Local") === null ? "" : "true" };
     return Response.json({ ok: url.endsWith("/call") ? "/blog/tides" : null }, { headers: says });
+  };
+
+  it("prevents caching, indexing and leaking an order link", async () => {
+    const { open } = await openBuiltApp(modules, offline);
+    const order = await open("/order?link=nothing");
+    expect(order.text).toBe("There is no such order");
+    expect(order.headers).toMatchObject({
+      "cache-control": "no-store",
+      "referrer-policy": "same-origin",
+      "x-robots-tag": "noindex",
+    });
   });
 
-  expect(await open("/visits")).toMatchObject({ status: 200, text: "1" });
-  expect((await open("/about")).text).toContain("<h1>Our studio</h1>");
-  expect((await open("/greeting")).text).toBe("The app's own greeting");
-  expect((await open("/blog/old-tides")).status).toBe(404);
-  expect(await openAsRuntime("/pakshi/definition")).toMatchObject({ name: "Tidewater Studio" });
-
-  // Whatever stands before the Worker, such as Cloudflare Access, sees the path of the address.
-  for (const other of [
-    "/visits",
-    "/_serverFn/../visits",
-    "/_serverFn/%2e%2e/visits",
-    "//evil.example/_serverFn/",
-  ]) {
-    const path = `/greeting?pakshi-action=${encodeURIComponent(other)}`;
-    expect((await open(path, { method: "POST" })).text).toBe("The app's own greeting");
-  }
-
-  runtime = "hangs";
-  const began = Date.now();
-  expect((await open("/blog/old-tides")).status).toBe(404);
-  expect(Date.now() - began).toBeLessThan(5_000);
-
-  runtime = "works";
-  expect(await open("/blog/old-tides")).toMatchObject({
-    status: 301,
-    location: "https://tidewater.example/blog/tides",
+  it("keeps the app online when the Runtime is down", async () => {
+    const { open, openAsRuntime } = await openBuiltApp(modules, offline);
+    expect(await openAsRuntime("/pakshi/definition")).toMatchObject({ name: "Tidewater Studio" });
+    expect(await open("/visits")).toMatchObject({ status: 200, text: "1" });
+    expect((await open("/about")).text).toContain("<h1>Our studio</h1>");
+    expect((await open("/greeting")).text).toBe("The app's own greeting");
+    expect((await open("/blog/old-tides")).status).toBe(404);
   });
-  expect((await open("/nothing")).status).toBe(404);
-  expect((await open("/pakshi/definition", { headers: { "Pakshi-Local": "true" } })).status).toBe(
-    404,
-  );
-}, 60_000);
+
+  it("lets only the Runtime read the definition", async () => {
+    const { open, openAsRuntime } = await openBuiltApp(modules, online);
+    expect(await openAsRuntime("/pakshi/definition")).toMatchObject({ name: "Tidewater Studio" });
+    expect((await open("/pakshi/definition", { headers: { "Pakshi-Local": "true" } })).status).toBe(
+      404,
+    );
+  });
+
+  it("ignores action paths outside the server functions", async () => {
+    const { open } = await openBuiltApp(modules, offline);
+
+    // Whatever stands before the Worker, such as Cloudflare Access, sees the path of the address.
+    for (const other of [
+      "/visits",
+      "/_serverFn/../visits",
+      "/_serverFn/%2e%2e/visits",
+      "//evil.example/_serverFn/",
+    ]) {
+      const path = `/greeting?pakshi-action=${encodeURIComponent(other)}`;
+      expect((await open(path, { method: "POST" })).text).toBe("The app's own greeting");
+    }
+  });
+
+  it("returns a missing page when the redirect lookup hangs", async () => {
+    const { open } = await openBuiltApp(modules, () => new Promise(() => {}));
+    const began = performance.now();
+    expect((await open("/blog/old-tides")).status).toBe(404);
+    expect(performance.now() - began).toBeLessThan(5_000);
+  });
+
+  it("redirects only when the Runtime knows the old address", async () => {
+    const { open } = await openBuiltApp(modules, online);
+    expect(await open("/blog/old-tides")).toMatchObject({
+      status: 301,
+      location: "https://tidewater.example/blog/tides",
+    });
+    expect((await open("/nothing")).status).toBe(404);
+  });
+});

@@ -201,10 +201,14 @@ it("gives everybody the same Runtime after a rewind", async (context) => {
     second: true,
     third: true,
   });
-  await activate(await prepare("first", true));
+  const first = await prepare("first", true);
+  await activate(first);
   const release = await prepare("second", true);
   await activate(release);
+  expect(await ask(first)).toBe("first");
+  expect(await ask(release)).toBe("second");
   await switchTo("third");
+  expect(await ask(first)).toBe("third");
   expect(await ask(release)).toBe("third");
 });
 

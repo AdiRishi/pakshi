@@ -1,9 +1,8 @@
-import { createHash } from "node:crypto";
 import { glob, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { chromium, expect } from "@playwright/test";
-import { it, onTestFinished } from "vitest";
+import { type Browser, chromium, expect } from "@playwright/test";
+import { aroundAll, describe, it, onTestFinished } from "vitest";
 
 import { buildSite, openBuiltSite } from "./built-site";
 
@@ -142,102 +141,146 @@ export const Route = createFileRoute("/count")({
   "src/routes/mine.tsx": route("/mine", "loader: () => mine(), component: () => null"),
 };
 
-it("gives a page its queries and actions, and none of the code beside them", async () => {
-  const site = await buildSite(files);
-  const scripts = await Array.fromAsync(glob("**/*.js", { cwd: site.assets }), (file) =>
-    readFile(join(site.assets, file), "utf8"),
-  );
-  expect(scripts.join("\n")).toContain("Thank you!");
-  for (const hidden of ["only-on-the-server", "Not with this word.", "AsyncLocalStorage"])
-    expect(scripts.join("\n")).not.toContain(hidden);
+describe("page functions in a production build", () => {
+  let site: Awaited<ReturnType<typeof buildSite>>;
+  let browser: Browser;
+  aroundAll(async (run) => {
+    await using cleanup = new AsyncDisposableStack();
+    site = await buildSite(
+      {
+        ...files,
+        "vite.config.ts": `
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import react from "@vitejs/plugin-react";
+import { pakshi } from "pakshi/vite";
+import { defineConfig } from "vite";
 
-  const idOf = (name: string) =>
-    createHash("sha256")
-      .update(`src/wishes.ts--${name}__page_createServerFn_handler`)
-      .digest("hex");
+const start = tanstackStart({
+  serverFns: { generateFunctionId: ({ functionName }) => functionName.split("_")[0] },
+});
+export default defineConfig({ plugins: [pakshi(), start, react()] });
+`,
+      },
+      "starter",
+      (release) => cleanup.defer(release),
+    );
+    browser = await chromium.launch();
+    cleanup.defer(() => browser.close());
+    await run();
+  }, 60_000);
 
-  const { address } = await openBuiltSite(site);
-  const ask = (name: string) =>
-    fetch(`${address}/_serverFn/${idOf(name)}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
-  expect((await ask("wishes")).status).toBe(200);
-  // No page uses it, so nobody can call it, however they found its address.
-  expect((await ask("count")).status).toBe(404);
-  expect(await (await fetch(`${address}/count`)).json()).toMatchObject({
-    value: "Counted by the server",
+  it("omits server code and refusal text from browser scripts", async () => {
+    const scripts = await Array.fromAsync(glob("**/*.js", { cwd: site.assets }), (file) =>
+      readFile(join(site.assets, file), "utf8"),
+    );
+    expect(scripts.join("\n")).toContain("Thank you!");
+    for (const hidden of ["only-on-the-server", "Not with this word.", "AsyncLocalStorage"])
+      expect(scripts.join("\n")).not.toContain(hidden);
   });
-  const failed = await Promise.all([
-    fetch(`${address}/broken`),
-    ask("broken"),
-    fetch(`${address}/unfinished`),
-    ask("unfinished"),
-  ]);
-  for (const answer of failed) {
-    const text = await answer.text();
-    expect(text).toContain("Please tell the Wishes team about error");
-    expect(text).not.toContain("The bank said");
+
+  it("exposes only functions used by pages and hides server errors", async () => {
+    const { address } = await openBuiltSite(site);
+    const ask = (name: string) =>
+      fetch(`${address}/_serverFn/${name}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
+    expect((await ask("wishes")).status).toBe(200);
+    // No page uses it, so nobody can call it, however they found its address.
+    expect((await ask("count")).status).toBe(404);
+    expect(await (await fetch(`${address}/count`)).json()).toMatchObject({
+      value: "Counted by the server",
+    });
+    const failed = await Promise.all([
+      fetch(`${address}/broken`),
+      ask("broken"),
+      fetch(`${address}/unfinished`),
+      ask("unfinished"),
+    ]);
+    for (const answer of failed) {
+      const text = await answer.text();
+      expect(text).toContain("Please tell the Wishes team about error");
+      expect(text).not.toContain("The bank said");
+    }
+  });
+
+  async function openPage() {
+    const { address } = await openBuiltSite(site);
+    const page = await browser.newPage();
+    onTestFinished(() => page.close());
+    await page.goto(address, { waitUntil: "networkidle" });
+    const said = page.locator("output");
+    const send = async (text: string, photo?: { name: string; bytes: number }) => {
+      await page.getByLabel("Wish").fill(text);
+      if (photo)
+        await page.getByLabel("Photo").setInputFiles({
+          name: photo.name,
+          mimeType: "image/jpeg",
+          buffer: Buffer.alloc(photo.bytes, 1),
+        });
+      await page.getByRole("button", { name: "Send" }).click();
+    };
+
+    return { address, page, said, send };
   }
 
-  const browser = await chromium.launch();
-  onTestFinished(() => browser.close());
-  const page = await browser.newPage();
-  await page.goto(address, { waitUntil: "networkidle" });
-  const said = page.locator("output");
-  const send = async (text: string, photo?: { name: string; bytes: number }) => {
-    await page.getByLabel("Wish").fill(text);
-    if (photo)
-      await page.getByLabel("Photo").setInputFiles({
-        name: photo.name,
-        mimeType: "image/jpeg",
-        buffer: Buffer.alloc(photo.bytes, 1),
-      });
-    await page.getByRole("button", { name: "Send" }).click();
-  };
+  it("shows local and server refusals without leaking the exception", async () => {
+    const { page, said, send } = await openPage();
+    await page.context().setOffline(true);
+    await send("A wheel");
+    await expect(said).toHaveText("failed: Check your wishes before sending this one again.");
+    await page.context().setOffline(false);
+    await send("");
+    await expect(said).toHaveText("invalid: Please fill this in.");
+    await send("damn");
+    await expect(said).toHaveText("rude: Not with this word.");
+    await send("break");
+    await expect(said).toHaveText(/^failed: This didn't work\./u);
+    await expect(said).not.toContainText("only-on-the-server");
+  });
 
-  await page.context().setOffline(true);
-  await send("A wheel");
-  await expect(said).toHaveText("failed: Check your wishes before sending this one again.");
-  await page.context().setOffline(false);
-  await send("");
-  await expect(said).toHaveText("invalid: Please fill this in.");
-  await send("damn");
-  await expect(said).toHaveText("rude: Not with this word.");
-  await send("break");
-  await expect(said).toHaveText(/^failed: This didn't work\./u);
-  await expect(said).not.toContainText("only-on-the-server");
-  await send("A wheel", { name: "wheel.jpg", bytes: 2_000_000 });
-  await expect(said).toHaveText("invalid: Please correct this and send it again.");
-  await send("A wheel", { name: "wheel.jpg", bytes: 2000 });
-  await expect(said).toHaveText("Done wheel.jpg");
-  // The answer comes when the page shows what it changed.
-  expect(await page.locator("li").allTextContents()).toEqual(["A wheel"]);
+  it("uploads a smaller photo after refusal and refreshes the list before redirecting", async () => {
+    const { page, address, said, send } = await openPage();
+    await send("A wheel", { name: "wheel.jpg", bytes: 2_000_000 });
+    await expect(said).toHaveText("invalid: Please correct this and send it again.");
+    await send("A wheel", { name: "wheel.jpg", bytes: 2000 });
+    await expect(said).toHaveText("Done wheel.jpg");
+    // The answer comes when the page shows what it changed.
+    expect(await page.locator("li").allTextContents()).toEqual(["A wheel"]);
 
-  // The browser stays the same one for the limit, although nobody has signed in.
-  const vote = page.getByRole("button", { name: "Vote" });
-  await vote.click();
-  await expect(said).toHaveText(/^Counted/u);
-  await vote.click();
-  await expect(said).toHaveText(/^CountedCounted/u);
-  await vote.click();
-  await expect(said).toHaveText("too_many");
+    await send("Go");
+    await expect(page.getByText("2 wishes. Thank you!")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/thanks");
 
-  const saving = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save the list" }).click();
-  const saved = await saving;
-  expect(saved.suggestedFilename()).toBe("wishes é.csv");
-  expect(await readFile(await saved.path(), "utf8")).toBe("a wish in 2027");
+    expect((await page.goto(`${address}/wish/A%20wheel`))?.status()).toBe(200);
+    expect((await page.goto(`${address}/wish/Another`))?.status()).toBe(404);
+  });
 
-  await send("Go");
-  await expect(page.getByText("2 wishes. Thank you!")).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/thanks");
+  it("counts repeated votes by the same guest", async () => {
+    const { page, said } = await openPage();
+    const vote = page.getByRole("button", { name: "Vote" });
+    await vote.click();
+    await expect(said).toHaveText(/^Counted/u);
+    await vote.click();
+    await expect(said).toHaveText(/^CountedCounted/u);
+    await vote.click();
+    await expect(said).toHaveText("too_many");
+  });
 
-  expect((await page.goto(`${address}/wish/A%20wheel`))?.status()).toBe(200);
-  expect((await page.goto(`${address}/wish/Another`))?.status()).toBe(404);
-  await page.goto(address, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Who am I?" }).click();
-  await page.waitForURL(`${address}/pakshi/sign-in?returnTo=%2F`);
-  await page.goto(`${address}/mine`);
-  expect(page.url()).toBe(`${address}/pakshi/sign-in?returnTo=%2Fmine`);
-}, 60_000);
+  it("downloads the list with its filename and contents", async () => {
+    const { page } = await openPage();
+    const saving = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save the list" }).click();
+    const saved = await saving;
+    expect(saved.suggestedFilename()).toBe("wishes é.csv");
+    expect(await readFile(await saved.path(), "utf8")).toBe("a wish in 2027");
+  });
+
+  it("preserves the return address when a query requires sign-in", async () => {
+    const { address, page } = await openPage();
+    await page.getByRole("button", { name: "Who am I?" }).click();
+    await page.waitForURL(`${address}/pakshi/sign-in?returnTo=%2F`);
+    await page.goto(`${address}/mine`);
+    expect(page.url()).toBe(`${address}/pakshi/sign-in?returnTo=%2Fmine`);
+  });
+});
 
 /** A page that uses the file of queries in this way. */
 const pageWith = (code: string, component = "() => null") => ({

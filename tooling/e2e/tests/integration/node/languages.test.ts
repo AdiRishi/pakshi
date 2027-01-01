@@ -1,7 +1,7 @@
-import { chromium, expect, type Route } from "@playwright/test";
+import { type Browser, chromium, expect, type Route } from "@playwright/test";
 import type { CallMessage } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
-import { it, onTestFinished } from "vitest";
+import { aroundAll, it, onTestFinished } from "vitest";
 
 import { buildSite, openBuiltSite } from "./built-site";
 
@@ -124,12 +124,28 @@ export const Route = createFileRoute("/_school/$language/courses/$slug")({
 `,
   "src/routes/_school.$language.slow.tsx": `
 import { createFileRoute } from "@tanstack/react-router";
-import { readSlowly } from "../school";
+import { useState } from "react";
+import { openHome, readSlowly } from "../school";
 
 export const Route = createFileRoute("/_school/$language/slow")({
-  loader: () => readSlowly(),
-  component: () => <h1>{Route.useLoaderData()}</h1>,
+  loader: async () => {
+    const title = await readSlowly();
+    performance.mark(title);
+    return title;
+  },
+  component: Slow,
 });
+
+function Slow() {
+  const [home, setHome] = useState("");
+  return (
+    <>
+      <h1>{Route.useLoaderData()}</h1>
+      <button onClick={async () => setHome(await openHome())}>Read home</button>
+      <output>{home}</output>
+    </>
+  );
+}
 `,
   "src/routes/$language.tsx": `
 import { createFileRoute, Outlet } from "@tanstack/react-router";
@@ -146,15 +162,18 @@ export const Route = createFileRoute("/$language/feed")({
 `,
 };
 
-it("shows everything on a page in the language of its address, also while another page loads", async () => {
-  const counting = Promise.withResolvers<void>();
-  const finishCount = Promise.withResolvers<void>();
-  const { address, runtime } = await openBuiltSite(await buildSite(files), async (body) => {
-    const { call }: CallMessage = JSON.parse(new TextDecoder().decode(body));
-    if (call !== "data.count") return;
-    counting.resolve();
-    await finishCount.promise;
-  });
+let build: Awaited<ReturnType<typeof buildSite>>;
+let browser: Browser;
+aroundAll(async (run) => {
+  await using cleanup = new AsyncDisposableStack();
+  build = await buildSite(files, "starter", (release) => cleanup.defer(release));
+  browser = await chromium.launch();
+  cleanup.defer(() => browser.close());
+  await run();
+}, 60_000);
+
+async function school(letThrough?: (body: ArrayBuffer) => Promise<void>) {
+  const { address, runtime } = await openBuiltSite(build, letThrough);
   const staff = createStaffClient({ send: runtime.askAsStaff });
   const publish = async (
     collection: string,
@@ -186,15 +205,19 @@ it("shows everything on a page in the language of its address, also while anothe
   });
   await publish("courses", crypto.randomUUID(), { en: { title: "Breath", slug: "breath" } });
 
-  const browser = await chromium.launch();
-  onTestFinished(() => browser.close());
   const page = await browser.newPage({ locale: "hi-IN", timezoneId: "America/New_York" });
+  onTestFinished(() => page.close());
   const problems: string[] = [];
   page.on("console", (line) => line.type() === "error" && problems.push(line.text()));
   const title = page.getByRole("heading");
   const courses = page.getByRole("navigation");
   const link = (name: string) => page.getByRole("link", { name, exact: true });
 
+  return { address, page, problems, title, courses, link };
+}
+
+it("uses the page language for times, the shared layout and actions", async () => {
+  const { address, page, problems, title, courses, link } = await school();
   // An address without a language has that of the browser.
   await page.goto(address);
   await expect(title).toHaveText("स्वागत");
@@ -219,7 +242,12 @@ it("shows everything on a page in the language of its address, also while anothe
   await page.getByRole("button", { name: "Say" }).click();
   await expect(page.getByRole("status")).toHaveText("स्वागत hi");
 
-  // Nobody has translated it, and the page says where it belongs.
+  expect(problems).toEqual([]);
+});
+
+it("links an untranslated course back to its English address", async () => {
+  const { address, page, problems, title, link } = await school();
+  await page.goto(`${address}/hi`, { waitUntil: "networkidle" });
   const html = await (await fetch(`${address}/hi/courses/breath`)).text();
   expect(html).toContain("<title>Breath</title>");
   await link("Breath").click();
@@ -228,6 +256,20 @@ it("shows everything on a page in the language of its address, also while anothe
   const canonical = page.locator('link[rel="canonical"]');
   await expect(canonical).toHaveAttribute("href", `${address}/en/courses/breath`);
 
+  expect(problems).toEqual([]);
+});
+
+it("keeps the language of the chosen page when another navigation finishes late", async () => {
+  const counting = Promise.withResolvers<void>();
+  const finishCount = Promise.withResolvers<void>();
+  const { address, page, problems, title, courses, link } = await school(async (body) => {
+    const { call }: CallMessage = JSON.parse(new TextDecoder().decode(body));
+    if (call !== "data.count") return;
+    counting.resolve();
+    await finishCount.promise;
+  });
+  const canonical = page.locator('link[rel="canonical"]');
+  await page.goto(`${address}/hi`, { waitUntil: "networkidle" });
   // Somebody looks at the other language, and then opens a page in their own.
   await link("English").click();
   await expect(title).toHaveText("Welcome");
@@ -277,19 +319,30 @@ it("shows everything on a page in the language of its address, also while anothe
   await page.goBack({ waitUntil: "networkidle" });
 
   // Hold English at the Runtime. Playwright routing disables the cache that can hold up Hindi.
+  const hindi = `${address}/hi/slow`;
   try {
     await link("Slow in English").click();
     await expect(page).toHaveURL(`${address}/en/slow`);
     await counting.promise;
     await link("Slow in Hindi").click();
+    await expect(page).toHaveURL(hindi);
     await expect(title).toHaveText("Slow in hi");
     await expect(courses).toHaveText("राग");
   } finally {
     finishCount.resolve();
   }
+  // Once the browser has read English, ask for fresh data on the page that won.
+  await page.waitForFunction(() => performance.getEntriesByName("Slow in en", "mark").length > 0);
+  await page.getByRole("button", { name: "Read home" }).click();
+  await expect(page.getByRole("status")).toHaveText("स्वागत");
+  await expect(page).toHaveURL(hindi);
+  await expect(title).toHaveText("Slow in hi");
+  await expect(courses).toHaveText("राग");
   expect(problems).toEqual([]);
+}, 60_000);
 
-  // Only a language of the site can stand there.
+it("serves only the configured languages at translated routes", async () => {
+  const { address } = await openBuiltSite(build);
   const open = async (path: string) => {
     const answer = await fetch(address + path, { headers: { Accept: "text/html" } });
     return [answer.status, await answer.text()] as const;

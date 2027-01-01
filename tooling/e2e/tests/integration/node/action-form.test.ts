@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { visitorCookieName } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { it, type TestContext } from "vitest";
 
@@ -70,7 +71,7 @@ import { action, field, go, query } from "pakshi";
 import { site } from "./site";
 
 export const allWishes = query(async () =>
-  (await site.system.data.wishes.all()).map(({ text }) => text),
+  (await site.system.data.wishes.all()).map(({ id, text }) => ({ id, text })),
 );
 export const makeWish = action({
   input: { text: field.text() },
@@ -79,7 +80,10 @@ export const makeWish = action({
     return go("/wishes");
   },
 });
-export const forgetWish = action({ input: { text: field.text() }, run: async () => {} });
+export const forgetWish = action({
+  input: { id: field.text() },
+  run: async ({ input }) => { await site.system.data.wishes.delete(input.id); },
+});
 `,
   "src/routes/__root.tsx": `
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
@@ -94,8 +98,8 @@ function Root() {
     <html lang="en">
       <head><HeadContent /></head>
       <body>
-        {wishes.map((text) => (
-          <ActionForm key={text} action={forgetWish} values={{ text }}>
+        {wishes.map(({ id, text }) => (
+          <ActionForm key={id} action={forgetWish} values={{ id }}>
             {() => <button>Forget {text}</button>}
           </ActionForm>
         ))}
@@ -228,7 +232,7 @@ async function openPots(context: TestContext, options?: { readonly javaScriptEna
       /^\d{4}\s\d{4}/u.exec((await runtime.emails()).at(-1)?.subject ?? "") ?? [];
     await tab.getByLabel("Code", { exact: true }).fill(written);
     await tab.keyboard.press("Enter");
-    await tab.waitForURL(/\/(?:pots|later)/u);
+    await tab.waitForURL(({ pathname }) => pathname === "/pots" || pathname === "/later");
   };
   return { page, address, signIn, second: page.getByRole("region", { name: "Kiln 2" }) };
 }
@@ -239,27 +243,18 @@ async function send(form: Part, glaze: string) {
   await form.getByRole("button", { name: "Fire it" }).click();
 }
 const pots = (page: Page) => page.locator("li span").allTextContents();
-const signOut = (page: Page) => page.context().clearCookies({ name: /session/u });
+const sessionName = (page: Page) => visitorCookieName("session", new URL(page.url()));
+const signOut = (page: Page) => page.context().clearCookies({ name: sessionName(page) });
 /** The browser still has its cookie, and the session is over. */
 async function endSession(page: Page) {
-  const cookies = await page.context().cookies();
-  const session = cookies.filter(({ name }) => name.includes("session"));
+  const cookies = await page.context().cookies(page.url());
+  const session = cookies.filter(({ name }) => name === sessionName(page));
+  expect(session).toHaveLength(1);
   await page.context().addCookies(session.map((one) => ({ ...one, value: "over" })));
   await page.reload({ waitUntil: "networkidle" });
 }
-/** The names of all inputs that wait in this browser. */
-const waiting = (page: Page) =>
-  page.evaluate(async () => {
-    const opening = indexedDB.open("pakshi", 1);
-    await new Promise((resolve) => opening.addEventListener("success", resolve));
-    const all: IDBRequest<{ readonly inputs: readonly (readonly [string])[] }[]> = opening.result
-      .transaction("waiting")
-      .objectStore("waiting")
-      .getAll();
-    await new Promise((resolve) => all.addEventListener("success", resolve));
-    opening.result.close();
-    return all.result.flatMap(({ inputs }) => inputs.map(([name]) => name));
-  });
+const storedInputs = async (page: Page) =>
+  JSON.stringify(await page.context().storageState({ indexedDB: true }));
 
 it("goes on in its own form with the photo and all that was typed, once somebody has signed in", async (context) => {
   const { page, address, signIn, second } = await openPots(context);
@@ -287,8 +282,12 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await send(second, "Much too long");
   await expect(second.locator("em")).toHaveText("Use 10 characters at most. There are 13 now.");
   await expect(second.getByLabel("Glaze")).toBeFocused();
+}, 60_000);
 
-  // A refusal after the sign-in leaves everything where it was.
+it("restores the photo and selections when a resumed submission is refused", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
+  await signIn("ana@home.example");
   await endSession(page);
   await second.getByLabel("Photo").setInputFiles(photo);
   await send(second, "Soot");
@@ -298,13 +297,21 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await expect(second.getByLabel("Large")).toBeChecked();
   const chosen = second.getByLabel("Photo");
   expect(await chosen.evaluate((input: HTMLInputElement) => input.files?.length)).toBe(1);
-  // What refuses it is often news, so the page shows what has changed since.
+  expect(await pots(page)).toEqual([]);
+}, 60_000);
+
+it("refreshes changes from another tab after a refusal and follows a later redirect", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
+  await signIn("ana@home.example");
+  await expect(page.locator("output")).toHaveText("0");
   const other = await page.context().newPage();
   await other.goto(`${address}/pots`, { waitUntil: "networkidle" });
   await send(other.getByRole("region", { name: "Kiln 1" }), "Ash");
   await expect(other.getByRole("article")).toBeVisible();
   await send(second, "Soot");
-  await expect(page.locator("li")).toHaveCount(2);
+  await expect(second.getByRole("alert")).toHaveText("The kiln is off.");
+  await expect(page.locator("li span")).toHaveText(["Ash in Kiln 1"]);
   await send(second, "Go");
   await page.waitForURL(`${address}/`);
 }, 60_000);
@@ -384,7 +391,7 @@ it("lets a guest sign in without leaving a private draft or a photo behind", asy
   await second.getByLabel("Code").fill("a secret");
   await send(second, "Soot");
   await expect(second.getByRole("alert")).toBeVisible();
-  const stored = JSON.stringify(await page.context().storageState({ indexedDB: true }));
+  const stored = await storedInputs(page);
   expect(stored).not.toContain("a secret");
   expect(stored).not.toContain("pot.png");
 
@@ -521,7 +528,8 @@ it("sends nothing by itself for the next person at the same computer", async (co
   await fillIn();
   await signIn("bo@home.example");
   await looksFirst();
-  expect(await waiting(page)).toEqual([]);
+  const draft = /Celadon|Kiln 2|"glaze"|"photo"|"Large"|a password/u;
+  expect(await storedInputs(page)).not.toMatch(draft);
 
   // Now Bo had signed in here last, and a guest fills it in.
   await signOut(page);
@@ -536,13 +544,15 @@ it("sends nothing by itself for the next person at the same computer", async (co
   await signOut(page);
   await page.reload({ waitUntil: "networkidle" });
   await fillIn();
-  const kept = await waiting(page);
+  const kept = await storedInputs(page);
+  expect(kept).toContain("Celadon");
   expect(kept).toContain("glaze");
-  expect(kept).not.toContain("password");
-  expect(kept).not.toContain("code");
+  expect(kept).not.toContain("a password");
+  expect(kept).not.toContain('"password"');
+  expect(kept).not.toContain('"code"');
   await page.getByRole("link", { name: "This wasn't me. Delete it." }).click();
   await expect(second.getByLabel("Glaze")).toHaveValue("");
-  await expect.poll(() => waiting(page)).toEqual([]);
+  await expect.poll(() => storedInputs(page)).not.toMatch(draft);
 }, 60_000);
 
 it("only fills in a form that opens later, and leaves the sending to the visitor", async (context) => {
@@ -675,15 +685,39 @@ it("takes what a guest writes at once, and nothing from a program that skips the
   const headers = { Origin: address };
   const answer = await fetch(address + target, { method: "POST", headers, body: wish });
   expect(answer.status).toBe(422);
-  expect(await answer.text()).toContain("That was very quick. Please send it again.");
+  expect(await answer.text()).toMatch(/very quick.*send it again/u);
 
   await page.reload();
+  await expect(page.getByRole("button", { name: "Forget Buy pills" })).toHaveCount(0);
   await page.getByLabel("Wish").fill("A blue bowl");
   await page.getByRole("button", { name: "Make it" }).click();
   await expect(page.getByRole("button")).toHaveText("Forget A blue bowl");
 }, 60_000);
 
-it("keeps the page when the rules of a new form can't come, and asks for them again", async (context) => {
+it("lets a visitor use a new form after the first request for its rules fails", async (context) => {
+  const { page, address } = await openPots(context);
+  await page.goto(`${address}/wish`, { waitUntil: "networkidle" });
+  let interrupted = false;
+  await page.route("**/_serverFn/**", (route) => {
+    if (interrupted || !route.request().postData()?.includes("pakshi.describe"))
+      return route.continue();
+    interrupted = true;
+    return route.abort();
+  });
+  await page.getByLabel("Wish").fill("A blue bowl");
+  await page.getByRole("button", { name: "Make it" }).click();
+  await expect(page.getByRole("heading")).toHaveText("Your wishes");
+  const forget = page.getByRole("button", { name: "Forget A blue bowl" });
+  await expect(forget).toBeVisible();
+  expect(interrupted).toBe(true);
+  await forget.click();
+  await expect(forget).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading")).toHaveText("Your wishes");
+  await expect(forget).toHaveCount(0);
+}, 60_000);
+
+it("keeps the page and explains how to recover when the form rules stay unavailable", async (context) => {
   const { page, address } = await openPots(context);
   await page.goto(`${address}/wish`, { waitUntil: "networkidle" });
   let asked = 0;

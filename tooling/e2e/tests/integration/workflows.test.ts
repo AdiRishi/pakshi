@@ -39,14 +39,19 @@ export const thankPatient = action(() => thank.start({ email: patientEmail }, { 
 export const visitSummary = query(() => thankPatient());
 
 let failures = 2;
+let priceToday = 25;
+let billingReady = false;
 const bill = site.workflow("bill", {
   input: { email: field.text() },
   async run({ input, step }) {
     const { price, on } = await step.do("ask the bank", async () => {
       if ((failures -= 1) >= 0) throw new Error("The bank is closed.");
-      return { price: money(25, "GBP"), on: new Date("2027-03-01") };
+      return { price: money(priceToday, "GBP"), on: new Date("2027-03-01") };
     });
-    await step.do("send", () => send(input.email, `${price.text} in ${on.getFullYear()}`));
+    await step.do("send", async () => {
+      if (!billingReady) throw new Error("The billing service is offline.");
+      await send(input.email, `${price.text} in ${on.getFullYear()}`);
+    });
   },
 });
 const book = site.workflow("book", {
@@ -74,8 +79,20 @@ const appointment = site.workflow("appointment", {
   },
 });
 
-const local = await startTestSite(site);
+const local = await startTestSite(site, { now: new Date("2027-02-14T12:00:00Z") });
 afterAll(() => local.stop());
+async function failedJobs() {
+  const runtime = connectToRuntime({
+    address: "http://127.0.0.1",
+    send: (request) => env.RUNTIME.fetch(request),
+    leave: async () => null,
+  });
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  const problem = (await staff.call("attention.list", {})).find((item) => item.failedJobs);
+  assert.isDefined(problem?.failedJobs);
+  return { staff, ids: problem.failedJobs.ids };
+}
+
 const visitor = await local.visitor();
 const sentTo = async (email: string) =>
   (await local.emails()).flatMap(({ to, subject }) => (to === email ? [subject] : []));
@@ -99,14 +116,22 @@ it("sends a follow-up three days later, and not before", async () => {
 });
 
 it("refuses to move the clock by a time that it can't read", async () => {
+  const before = site.today();
   // @ts-expect-error A test in plain JavaScript, or one that nobody checked, still gets here.
-  await expect(local.advance("1 month")).rejects.toThrow('"1 month" isn\'t a length of time.');
-  await expect(local.advance(new Date("soon"))).rejects.toThrow("a date that isn't one");
+  await expect(local.advance("1 month")).rejects.toThrow(/1 month.*minutes.*weeks/u);
+  await expect(local.advance(new Date("soon"))).rejects.toThrow(/forwards.*date/u);
+  expect(site.today()).toBe(before);
 });
 
-it("tries a step again until it works, and keeps its answer", async () => {
+it("keeps the original bank quote when staff retry a failed bill", async () => {
   const email = "ravi@clinic.example";
   await visitor.run(() => bill.start({ email }, { id: "visit 1" }));
+  expect(await sentTo(email)).toEqual([]);
+  const { staff, ids } = await failedJobs();
+  priceToday = 40;
+  billingReady = true;
+  await staff.call("jobs.run_again", { ids });
+  await visitor.run(async () => {});
   expect(await sentTo(email)).toEqual(["£25.00 in 2027"]);
 });
 
@@ -125,20 +150,12 @@ it("says which rule was full when a step is refused", async () => {
 });
 
 it("lets staff fix a failed confirmation without booking the room a second time", async () => {
-  const runtime = connectToRuntime({
-    address: "http://127.0.0.1",
-    send: (request) => env.RUNTIME.fetch(request),
-    leave: async () => null,
-  });
-  const staff = createStaffClient({ send: runtime.askAsStaff });
   const email = "anne@clinic.example";
   await visitor.run(() => appointment.start({ email }, { id: "appointment 7" }));
-  const problem = (await staff.call("attention.list", {})).find((item) => item.failedJobs);
-  assert.isDefined(problem?.failedJobs);
+  const { staff, ids } = await failedJobs();
   expect(await sentTo(email)).toEqual([]);
 
   canSend = true;
-  const { ids } = problem.failedJobs;
   await staff.call("jobs.run_again", { ids });
   await visitor.run(async () => {});
   expect(await sentTo(email)).toEqual(["Room 7"]);
