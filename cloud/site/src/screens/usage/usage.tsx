@@ -251,6 +251,7 @@ function Allowance({
           [labels.reset, time(until)],
         ]}
       />
+      {"used" in balance && balance.used === null && <p>{audio.transferred}</p>}
       <p className="text-muted-foreground">{labels.description}</p>
     </Section>
   );
