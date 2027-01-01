@@ -89,6 +89,10 @@ type PersonOf<S> = S extends {
   ? P
   : never;
 
+type TestEmail = {
+  [K in "to" | "replyTo" | "subject" | "text" | "html"]: OutgoingEmail[K];
+};
+
 export interface TestSite<S extends AnySite> {
   /**
    * Someone on the website, whose browser keeps its cookies. With an email, they are signed in.
@@ -151,7 +155,7 @@ export interface TestSite<S extends AnySite> {
   /** What staff read in a tile, as a number or an amount. */
   tile(name: string): Promise<number | Money>;
   /** Everything the site sent, oldest first. */
-  emails(): Promise<readonly Pick<OutgoingEmail, "to" | "replyTo" | "subject" | "text" | "html">[]>;
+  emails(): Promise<readonly TestEmail[]>;
   /** What the services in `webhooks` of the definition got, oldest first. */
   sentTo(webhook: keyof DefinitionOf<S>["webhooks"] & string): readonly Json[];
   /** What staff do with the shop. */
