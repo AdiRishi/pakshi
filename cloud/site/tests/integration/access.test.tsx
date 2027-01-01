@@ -1,3 +1,4 @@
+import { isNotFound } from "@tanstack/react-router";
 import { expect, it, onTestFinished } from "vitest";
 
 import { listReleased } from "../../src/installation/runtimes";
@@ -45,14 +46,19 @@ it("shows which sites somebody can work on through each organization, before wha
   const [fern, moss] = [await invite("fern"), await invite("moss")];
   const { id } = await join(fern, "robin@example.com", "member", ["site.read"]);
   const page = await draw(ada, `/people/${id}`);
-  expect(page.text).toMatch(
-    /They have permissions for 1 site.+Organization of fern.+fern-site.+Member/u,
+  expect(page.text).toContain("permissions for 1 site");
+  const organization = page.rows.find(({ links }) =>
+    links.includes(`/organizations/${fern.organizationId}`),
   );
+  expect.assert(organization);
+  expect(organization.text).toContain("Organization of fern");
+  expect(organization.text).toContain("fern-site");
+  expect(organization.text).toContain("Member");
   expect(page.text).not.toMatch(/moss|Remove from/u);
-  expect((await draw(fern.visitor, `/people/${id}`)).text).toContain("This page isn&#x27;t here");
+  expect((await draw(fern.visitor, `/people/${id}`)).text).toContain("This page isn't here");
   await expect(
     moss.visitor.run(() => openOrganization({ id: fern.organizationId })),
-  ).rejects.toBeDefined();
+  ).rejects.toSatisfy(isNotFound);
 });
 
 it("says what a removal still has to do until each Studio has answered", async () => {
@@ -67,13 +73,22 @@ it("says what a removal still has to do until each Studio has answered", async (
   );
   await remove(id);
   await local.advance("0 minutes");
-  const open = "the Studio of elder-site, which hasn&#x27;t responded yet";
-  expect((await draw(ada, "/people/removed")).text).toMatch(
-    new RegExp(`heron@example.com .+${open}.+Removal in progress`, "u"),
-  );
-  expect((await draw(ada, `/people/${id}`)).text).toContain(open);
+  const removal = async () => {
+    const { rows } = await draw(ada, "/people/removed");
+    const row = rows.find(({ links }) => links.includes(`/people/${id}`));
+    expect.assert(row);
+    expect(row.text).toContain("heron@example.com");
+    return row.text;
+  };
+  const pending = await removal();
+  expect(pending).toContain("Removal in progress");
+  expect(pending).toContain("Studio of elder-site");
+  const detail = (await draw(ada, `/people/${id}`)).text;
+  expect(detail).toContain("Studio of elder-site");
+  expect(detail).toContain("hasn't responded");
   recover();
   await local.advance("2 minutes");
+  expect(await removal()).toContain("Removed from every Studio");
   expect((await draw(ada, `/people/${id}`)).text).toContain(
     "no longer have access to this console or any Studio",
   );
@@ -92,9 +107,14 @@ it("puts a version that has stopped before everything else about the installatio
       await ada.run(() => runtimes.update(current.id, { stopped: false, refusedBy: null }));
     });
   });
-  expect((await draw(ada, "/installation")).text).toMatch(
-    /1 item needs attention.+has stopped.+The update failed for birch-site.+Next steps/u,
-  );
+  const { text, rows } = await draw(ada, "/installation");
+  expect(text).toContain("1 item needs attention");
+  const stopped = rows.find((row) => row.text.includes("has stopped"));
+  expect.assert(stopped);
+  expect(stopped.text).toContain("birch-site");
+  expect(stopped.buttons).toContain("Continue rollout");
+  expect(text).toContain("Next steps");
+  expect(text.indexOf("Continue rollout")).toBeLessThan(text.indexOf("Next steps"));
 });
 
 it("has one page of organizations, with all of them only for an administrator", async () => {

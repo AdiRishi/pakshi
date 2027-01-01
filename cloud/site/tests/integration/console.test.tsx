@@ -19,7 +19,7 @@ import {
   openInstallation,
   showBuild,
 } from "../cloud";
-import { draw } from "../draw";
+import { draw, textIn } from "../draw";
 
 it("pauses deployments of a site that visitors never had, without saying that it was online", async () => {
   const fig = await invite("fig");
@@ -33,7 +33,7 @@ it("pauses deployments of a site that visitors never had, without saying that it
 
   const paused = await draw(fig.visitor, address);
   expect(paused.text).toContain("Allow deployments");
-  expect(paused.text).toContain("The menu isn&#x27;t ready");
+  expect(paused.text).toContain("The menu isn't ready");
   expect(paused.text).not.toMatch(/online again|took this site offline/u);
   await expect(fig.deploy("one")).rejects.toThrow("Deployments of fig-site are paused");
 
@@ -102,11 +102,18 @@ it("finds the sites of somebody's own organizations, and people only for an admi
 it("gives a site its own menu, and somebody without that site only the menu of everything", async () => {
   const [bay, rue] = [await invite("bay"), await invite("rue")];
   const own = await draw(bay.visitor, "/sites/bay-site/domains");
-  expect(own.menu).toMatch(/All sites .*Overview .*Releases .*Domains .*Secrets/u);
+  expect(Object.fromEntries(own.links)).toMatchObject({
+    "All sites": "/sites",
+    Overview: "/sites/bay-site",
+    Releases: "/sites/bay-site/releases",
+    Domains: "/sites/bay-site/domains",
+    Secrets: "/sites/bay-site/secrets",
+  });
   const other = await draw(rue.visitor, "/sites/bay-site/domains");
-  expect(other.text).toContain("This page isn&#x27;t here");
-  expect(other.menu).toContain("Sites");
+  expect(other.text).toContain("This page isn't here");
+  expect(other.links.get("Sites")).toBe("/sites");
   expect(other.menu).not.toContain("Domains");
+  expect([...other.links.values()].some((href) => href.includes("bay-site"))).toBe(false);
 });
 
 it.each([
@@ -140,31 +147,36 @@ it("offers every open review of a site before its launch, and says what came onl
   const second = await showBuild(site, "two");
   const before = await draw(visitor, `/sites/${params.project}`);
   expect(before.text).toContain("Not online yet");
-  for (const { address, build } of [first, second]) {
-    expect(before.html).toContain(`href="${address}"`);
-    expect(before.text).toContain(`Build ${build.slice(0, 8)}`);
-  }
-  expect(before.text.match(/Publish this build/gu)).toHaveLength(2);
+  const review = (page: typeof before, preview: typeof first) => {
+    const row = page.rows.find(({ links }) => links.includes(preview.address));
+    expect.assert(row);
+    expect(row.text).toContain(`Build ${preview.build.slice(0, 8)}`);
+    return row;
+  };
+  const publish = "Publish this build";
+  expect(before.buttons.filter((button) => button === publish)).toHaveLength(2);
+  for (const preview of [first, second]) expect(review(before, preview).buttons).toContain(publish);
 
   await visitor.run(() => publishPreview({ name: params.project, id: first.id, replaces: null }));
   await local.advance("0 minutes");
   const after = await draw(visitor, `/sites/${params.project}`);
-  expect(after.text).toMatch(
-    new RegExp(`Build ${first.build.slice(0, 8)} Made [^.]+\\. Ends [^.]+\\. Online now`, "u"),
-  );
-  expect(after.text).toContain("put release 1 online after this preview was made");
-  expect(after.text.match(/Publish this build/gu)).toHaveLength(1);
+  expect(after.buttons.filter((button) => button === publish)).toHaveLength(1);
+  const live = review(after, first);
+  expect(live.text).toContain("Online now");
+  expect(live.buttons).not.toContain(publish);
+  const waiting = review(after, second);
+  expect(waiting.text).toContain("put release 1 online after this preview was made");
+  expect(waiting.buttons).toContain(publish);
 });
 
 const warning = (plan: Plan, language: "en" | "fr") =>
-  renderToStaticMarkup(
-    <Provider language={language}>
-      <SavedDataNotice plan={plan} />
-    </Provider>,
-  )
-    .replaceAll(/<[^>]+>/gu, " ")
-    .replaceAll(/\s+/gu, " ")
-    .replaceAll("&#x27;", "'");
+  textIn(
+    renderToStaticMarkup(
+      <Provider language={language}>
+        <SavedDataNotice plan={plan} />
+      </Provider>,
+    ),
+  );
 
 it("warns that edits can overwrite nested fields before all supported releases expire", async () => {
   const shop = await invite("old-prices");

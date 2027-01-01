@@ -113,7 +113,9 @@ it("ends everything that somebody can do, in every project, and keeps them out",
   expect(await readBackup()).toBe(404);
   expect(await findRemoved("eve@example.com")).toMatchObject({ by: named, open: null });
   const { ownerless } = await visitor.run(listRemoved);
+  expect(await other.isOnStaff("eve@example.com")).toBe(false);
   expect(ownerless).not.toContain("other-site");
+  expect(await other.isOnStaff("owner@example.com")).toBe(true);
   expect(await dora.status()).toMatchObject({ live: { release: 1 } });
 
   // An owner can't bring back whom an administrator removed.

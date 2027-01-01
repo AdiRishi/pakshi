@@ -9,9 +9,13 @@ import { site } from "../../src/site";
 import { invite, local, named, openInstallation, reviewOffer } from "../cloud";
 
 const { visitor: admin } = await openInstallation();
-const messages = async () =>
-  (await local.emails()).filter(({ subject }) => subject.includes("Remote search"));
-const history = async () =>
+async function watchMessages() {
+  const before = (await local.emails()).length;
+  return async () =>
+    (await local.emails()).slice(before).filter(({ subject }) => subject.includes("Remote search"));
+}
+
+const searchHistory = async () =>
   (await admin.run(() => readDeeds({ area: "installation" }))).items.filter(({ what }) =>
     what.startsWith("limits.search"),
   );
@@ -29,6 +33,9 @@ it("groups three limits, survives a lost queue reply and sends exhaustion only o
   const second = await invite("glass");
   const owner = await ownerOf(seller);
   const other = await ownerOf(second);
+  const messages = await watchMessages();
+  const earlier = new Set((await searchHistory()).map(({ id }) => id));
+  const history = async () => (await searchHistory()).filter(({ id }) => !earlier.has(id));
   const until = await monthEnd();
   using readings = vi.spyOn(env.ENGINE, "searchWarnings");
   const publish = (level: SearchWarning) =>
@@ -76,7 +83,10 @@ it("groups three limits, survives a lost queue reply and sends exhaustion only o
     "glass@example.com",
   ]);
   expect(secondBatch[0]?.text).toContain("monthly limit reached");
-  expect(await history()).toHaveLength(6);
+  expect((await history()).map(({ what }) => what).toSorted()).toEqual([
+    ...Array(3).fill("limits.search_near"),
+    ...Array(3).fill("limits.search_spent"),
+  ]);
   publish("near");
   await warn();
   expect(await messages()).toHaveLength(6);
@@ -90,7 +100,7 @@ it("skips the seller when a transfer finishes while the operator warning is queu
   const seller = await invite("paper");
   const buyer = await invite("press");
   await seller.deploy("one");
-  const before = (await messages()).length;
+  const messages = await watchMessages();
   const until = await monthEnd();
   const owner = await ownerOf(seller);
   using readings = vi.spyOn(env.ENGINE, "searchWarnings");
@@ -123,26 +133,21 @@ it("skips the seller when a transfer finishes while the operator warning is queu
   const current = await ownerOf(seller, 1);
   expect(current.organizationId).toBe(buyer.organizationId);
   await warn();
-  expect((await messages()).slice(before).map(({ to }) => to)).toEqual([named]);
+  expect((await messages()).map(({ to }) => to)).toEqual([named]);
   readings.mockResolvedValue({
     until,
     installation: null,
     sites: [{ owner: current, site: "spent", organization: null }],
   });
   await warn();
-  expect(
-    (await messages())
-      .slice(before)
-      .map((m) => m.to)
-      .toSorted(),
-  ).toEqual([named, "press@example.com"]);
+  expect((await messages()).map((m) => m.to).toSorted()).toEqual([named, "press@example.com"]);
 });
 
 it("covers a burst through both thresholds in one digest and avoids a late 80% reminder", async () => {
   const shop = await invite("wood");
   const owner = await ownerOf(shop);
   const until = await monthEnd();
-  const before = (await messages()).length;
+  const messages = await watchMessages();
   using readings = vi.spyOn(env.ENGINE, "searchWarnings");
   const publish = (level: SearchWarning) =>
     readings.mockResolvedValue({
@@ -152,10 +157,10 @@ it("covers a burst through both thresholds in one digest and avoids a late 80% r
     });
   publish("spent");
   await warn();
-  const sent = (await messages()).slice(before);
+  const sent = await messages();
   expect(sent.map(({ to }) => to).toSorted()).toEqual([named, "wood@example.com"]);
   expect(sent[0]?.text).toContain("at least 80% used, monthly limit reached");
   publish("near");
   await warn();
-  expect(await messages()).toHaveLength(before + 2);
+  expect(await messages()).toHaveLength(2);
 });

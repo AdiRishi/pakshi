@@ -5,8 +5,9 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { openInstallation as overview } from "../../src/pages/installation";
 import { readReleases } from "../../src/pages/site";
+import { saveSecrets } from "../../src/projects/secrets";
 import { takeOffline } from "../../src/projects/wanted";
-import { before, intercept, invite, local, loseStart, openInstallation } from "../cloud";
+import { before, intercept, invite, join, local, loseStart, openInstallation } from "../cloud";
 
 it("reports an unconfirmed start and recovers the first deployment without another upload", async () => {
   const lake = await invite("waiting-lake");
@@ -220,4 +221,26 @@ it("keeps deployment progress and records one release when the workflow start re
   expect(await tea.page()).toBe("one");
   const { items } = await tea.visitor.run(() => readReleases({ name: tea.params.project }));
   expect(items).toMatchObject([{ number: 1, build }]);
+});
+
+it("doesn't go on with a deployment that was stopped while a colleague set its secret", async () => {
+  const { remove } = await openInstallation();
+  const owner = await invite("while");
+  await owner.deploy("one");
+  const ann = await join(owner, "ann.s@example.com", "member", ["releases.deploy"]);
+  const build = await owner.upload("shop");
+  await ann.ask((cloud) =>
+    cloud.project.deploy({ params: owner.params, payload: owner.saved(build) }),
+  );
+  await local.advance("0 minutes");
+  expect((await owner.status()).refused?.reason).toContain("WEATHER_KEY");
+  const project = await owner.opened();
+  before("/secrets", () => remove(ann.id));
+  const secret = { name: "WEATHER_KEY", value: "x", reader: "site" } as const;
+  await owner.visitor.run(() => saveSecrets(project, [secret]));
+  await local.advance("6 minutes");
+  expect(await owner.ask((cloud) => cloud.secrets.list({ params: owner.params }))).toMatchObject({
+    site: ["WEATHER_KEY"],
+  });
+  expect(await owner.page()).toBe("one");
 });

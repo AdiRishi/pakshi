@@ -140,14 +140,14 @@ it("identifies each project only on the Runtime shared by the live site and its 
   }
 });
 
-it("keeps the search index usable when rolling back to a searchable build", async () => {
+it("retains the search bindings across a release without search and a rollback", async () => {
   const walks = await openWalks();
   const original = await walks.wantBuild(buildOf("one", { search }));
   foundBy(await walks.converge());
   const identity = { installation: "try", projectId: "walks-id", previewId: null };
   expect(walks.boundTo("VERSION")?.json).toMatchObject({ search: identity });
   const index = walks.boundTo("AI_SEARCH")?.instance_name;
-  expect(index).toBeDefined();
+  expect(index).toBe("try-walks-id-search-1");
   await walks.deploy(buildOf("two"), "second");
   expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe(index);
   expect(walks.boundTo("VERSION")?.json?.search).toEqual(identity);
@@ -157,6 +157,7 @@ it("keeps the search index usable when rolling back to a searchable build", asyn
   expect(await walks.page()).toMatchObject({ page: "one", release: 3 });
   expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe(index);
   expect(walks.boundTo("VERSION")?.json?.search).toEqual(identity);
+  expect(walks.boundTo("AI")).toBeDefined();
 });
 
 it("runs the modules that the site of a project added, until another site is live", async () => {
@@ -229,13 +230,14 @@ it("defers concurrent changes to a secret until deployment finishes", async () =
   expect(await walks.page()).toMatchObject({ page: "one", secrets: { CRM_KEY: "b" } });
 });
 
-it("publishes 300 assets with only 60 Cloudflare requests to spare", async () => {
+it("publishes 300 assets with at most 60 Cloudflare requests", async () => {
   const walks = await openWalks();
   await walks.wantBuild(buildOf("one", {}, { scripts: 300 }));
   // Leave 100 requests in reserve for the other projects.
   walks.account.allowRequests(160);
   expect(await walks.converge()).toEqual(done(1));
   expect(walks.account.visit("walks", "/assets/one-299.js").status).toBe(200);
+  expect(walks.account.remainingRequests()).toBeGreaterThanOrEqual(100);
 });
 
 it("reconnects the same build to a replacement edge Worker", async () => {

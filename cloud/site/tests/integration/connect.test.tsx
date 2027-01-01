@@ -8,13 +8,8 @@ import { commandOf, invite, join, local, login } from "../cloud";
 import { draw } from "../draw";
 
 async function open(visitor: TestVisitor, address: string) {
-  const { text, html } = await draw(visitor, address);
-  return {
-    text,
-    /** Which choice is made for them. */
-    chosen: /<input[^>]* checked="" value="(\w+)"/u.exec(html)?.[1],
-    canAllow: /<button[^>]*data-variant="solid"/u.test(html),
-  };
+  const { text, checked, buttons } = await draw(visitor, address);
+  return { text, checked, approvals: buttons.filter((label) => label.startsWith("Allow ")) };
 }
 
 function linkFor(project?: string, hostname = "Workshop") {
@@ -39,12 +34,12 @@ async function allow(visitor: TestVisitor, project: string, access: ProjectGrant
 it("asks about one site with the organization that has it, and leaves production to a choice", async () => {
   const mint = await invite("mint");
   await join(await invite("cocoa"), "mint@example.com", "owner", ["previews.create"]);
-  const { text, chosen, canAllow } = await open(mint.visitor, linkFor("mint-site").address());
+  const { text, checked, approvals } = await open(mint.visitor, linkFor("mint-site").address());
   expect(text).toContain("Let Workshop access mint-site?");
   expect(text).toContain("Organization of mint");
   expect(text).not.toContain("cocoa");
-  expect(chosen).toBe("preview");
-  expect(canAllow).toBe(true);
+  expect(checked).toEqual(["preview"]);
+  expect(approvals).toEqual(["Allow previews and show the code"]);
 });
 
 it("says when the same computer has a login that the choice can't limit", async () => {
@@ -66,31 +61,36 @@ it("never shows a link for one site as one for all sites", async () => {
     headers: { "Sec-Fetch-Site": "same-origin" },
     redirect: "manual",
   });
-  const { text, canAllow } = await open(visitor, headers.get("Location") ?? "");
+  const { text, approvals } = await open(visitor, headers.get("Location") ?? "");
   expect(text).toContain("Copy the whole link");
-  expect(canAllow).toBe(false);
+  expect(approvals).toEqual([]);
 });
 
 it("gives somebody outside of the organization nothing to allow", async () => {
   await invite("thyme");
   const { visitor } = await invite("clove");
-  const { text, canAllow } = await open(visitor, linkFor("thyme-site").address());
+  const { text, approvals } = await open(visitor, linkFor("thyme-site").address());
   expect(text).toContain("thyme-site");
   expect(text).not.toContain("Organization of thyme");
-  expect(canAllow).toBe(false);
+  expect(approvals).toEqual([]);
 });
 
 it("shows on the account what each computer may do, and where", async () => {
   const { visitor } = await invite("anise");
   await allow(visitor, "anise-site", "preview");
   await allow(visitor, "anise-site", "production");
-  const { text } = await open(visitor, "/account");
-  expect(text).toMatch(/Workshop Can create previews of anise-site\. .+? Previews only/u);
-  expect(text).toMatch(
-    /Workshop Can deploy anise-site to production\. .+?t roll back releases\. .+? Can deploy/u,
-  );
-  expect(text).toMatch(
-    /anise&#x27;s laptop Has the same access to your sites as you\. .+? All sites/u,
+  const { rows } = await draw(visitor, "/account");
+  const computers = rows.map(({ text }) => text);
+  expect(computers).toEqual(
+    expect.arrayContaining([
+      expect.stringMatching(
+        /Workshop .*create previews of anise-site.*Can't deploy.*Previews only/u,
+      ),
+      expect.stringMatching(
+        /Workshop .*deploy anise-site to production.*Can't roll back.*Can deploy/u,
+      ),
+      expect.stringMatching(/anise's laptop .*same access to your sites.*All sites/u),
+    ]),
   );
 });
 

@@ -52,9 +52,9 @@ import { site } from "../src/site";
 import type { Cloud } from "./fake-cloud";
 
 const Answer = z.object({ page: z.string() });
-type Page = "mail" | "one" | "two" | "broken" | "shop";
+type Page = "mail" | "one" | "two" | "broken" | "shop" | "weather";
 
-const account = new URL(crypto.randomUUID(), inject("accounts"));
+export const account = new URL(crypto.randomUUID(), inject("accounts"));
 const response = await fetch(account, { method: "POST" });
 export const cloud: Cloud = await response.json();
 afterAll(async () => {
@@ -144,7 +144,10 @@ export const outside = (happens: {
   readonly records?: readonly { readonly name: string; readonly value: string }[];
   readonly hostnames?: "active" | "pending" | "renewing";
   readonly staff?: { readonly project: string; readonly emails: readonly string[] };
-  readonly webhooks?: readonly { provider: string; account: string; url: string }[];
+  readonly webhooks?: {
+    readonly project: string;
+    readonly entries: readonly { provider: string; account: string; url: string }[];
+  };
   readonly history?: Date;
 }) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
 

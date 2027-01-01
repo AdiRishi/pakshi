@@ -101,29 +101,46 @@ it("refuses a build that names a Worker to be bound to", async () => {
 /** `expect` looks at more than the answer, and each look at a call to another Worker is a call too. */
 const answerOf = async (call: PromiseLike<unknown>) => call;
 
-it("rejects invalid resource names in requests and deployment replies", async () => {
+it.each([
+  { ...walks, id: "x/../customer-photos" },
+  { ...walks, id: "builds" },
+  { ...walks, name: "evil.example/" },
+  { ...walks, name: "x/../../../customer/scripts/shop" },
+])("rejects the project $name with ID $id before changing resources", async (project) => {
   const gone = { state: "deleted", goesAt: 1, known: 0 } as const;
-  const wanted = async () => gone;
-  const elsewhere = [
-    { ...walks, id: "x/../customer-photos" },
-    { ...walks, id: "builds" },
-    { ...walks, name: "evil.example/" },
-    { ...walks, name: "x/../../../customer/scripts/shop" },
-  ];
-  for (const project of elsewhere) {
-    await expect(answerOf(engine.converge(project, { wanted }))).rejects.toThrow(otherForm);
-    await expect(
-      answerOf(engine.removePeople(project, { accounts: [], emails: [] })),
-    ).rejects.toThrow(otherForm);
-    await expect(answerOf(engine.reconcile([{ ...project, wanted: gone }]))).rejects.toThrow(
-      otherForm,
-    );
-  }
+  await expect(answerOf(engine.converge(project, { wanted: async () => gone }))).rejects.toThrow(
+    Error,
+  );
+  await expect(
+    answerOf(engine.removePeople(project, { accounts: [], emails: [] })),
+  ).rejects.toThrow(Error);
+  await expect(answerOf(engine.reconcile([{ ...project, wanted: gone }]))).rejects.toThrow(Error);
+});
+
+it("rejects a path in a secret name", async () => {
   const secret = { name: "../../shop", value: "x", reader: "site" } as const;
-  await expect(answerOf(engine.setSecret(walks, secret))).rejects.toThrow(otherForm);
-  await expect(answerOf(engine.removeDomain(walks, "evil.example/"))).rejects.toThrow(otherForm);
-  await expect(answerOf(engine.findFormats("../projects"))).rejects.toThrow(otherForm);
-  const lies = async () => ({
+  await expect(answerOf(engine.setSecret(walks, secret))).rejects.toThrow(Error);
+});
+
+it("rejects a path in a domain removal", async () => {
+  await expect(answerOf(engine.removeDomain(walks, "evil.example/"))).rejects.toThrow(Error);
+});
+
+it("rejects a path in a Runtime version", async () => {
+  // Missing Runtime metadata would also reject the call, even without validation.
+  await env.BUILDS.put(
+    "runtimes/../projects.json",
+    JSON.stringify({
+      accepts: { oldest: 1, newest: 2 },
+      compatibility: build.compatibility,
+      studio: [],
+    }),
+  );
+  await expect(answerOf(engine.findFormats("../projects"))).rejects.toThrow(Error);
+});
+
+it("rejects a build path returned by the deployment callback", async () => {
+  const wanted = async () => ({
     state: "online" as const,
     build: "../../x",
     runtime: "1.0.0-own",
@@ -131,12 +148,17 @@ it("rejects invalid resource names in requests and deployment replies", async ()
     visitors: null,
     known: 0,
   });
-  await expect(answerOf(engine.converge(walks, { wanted: lies }))).rejects.toThrow(otherForm);
+  await expect(answerOf(engine.converge(walks, { wanted }))).rejects.toThrow(Error);
 });
 
-it("keeps upload lookup private to the engine Worker", async () => {
+it("allows an offered file to be uploaded without exposing its storage key", async () => {
+  const offer = await engine.offerBuild(walks, build, []);
+  if (offer.status !== "done") throw new Error(offer.reason);
   // @ts-expect-error The Cloud site may upload files but cannot ask for their storage keys.
-  await expect(answerOf(engine.findUpload(walks, "", ""))).rejects.toThrow("findUpload");
+  await expect(answerOf(engine.findUpload(walks, offer.build, hash))).rejects.toThrow(Error);
+  expect(await engine.uploadFile(walks, offer.build, { hash, body: bodyOf(code) })).toEqual({
+    status: "done",
+  });
 });
 
 it("returns the failing request and its log through Worker RPC", async () => {

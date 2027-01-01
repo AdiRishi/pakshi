@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { chooseLanguage } from "../../src/pages/frame";
 import { chooseAdministrator } from "../../src/pages/people";
@@ -28,9 +28,11 @@ import { recovery } from "../succession";
 
 const { visitor: admin } = await openInstallation();
 
+const read = () => admin.run(() => readProjectLimits());
+
 type Edit = Partial<Parameters<typeof reviewProjectLimits>[0]>;
 async function change(input: Edit) {
-  const { revision } = await admin.run(() => readProjectLimits());
+  const { revision } = await read();
   const review = await admin.run(() =>
     reviewProjectLimits({ kind: "defaults", revision, reason: "Trial", ...input }),
   );
@@ -41,22 +43,29 @@ async function change(input: Edit) {
   });
 }
 
+afterEach(async () => {
+  const { defaults } = await read();
+  if (defaults && defaults.profile !== "private") await change({ kind: "private" });
+});
+
 const create = (shop: Invited, name: string) =>
   shop.visitor.run(() => createSite({ name, organization: shop.organizationId, visitors: "asia" }));
 
 it("gives only one organization the last installation slot", async () => {
   const a = await invite("boards");
   const b = await invite("cards");
-  await change({ sites: 3 });
+  const sites = (await read()).installation.used + 1;
+  await change({ sites });
   const results = await Promise.all([create(a, "boards-two"), create(b, "cards-two")]);
   expect(results.filter((result) => result.ok)).toHaveLength(1);
-  await change({ kind: "private" });
+  expect((await read()).installation.used).toBe(sites);
 });
 
 it("does not charge a start to the site that loses the last preview slot", async () => {
   const a = await invite("bottles");
   const b = await invite("baskets");
-  await change({ previews: 1, previewHour: 1 });
+  const previews = (await read()).previews.used + 1;
+  await change({ previews, previewHour: 1 });
   const result = await Promise.allSettled([showBuild(a, "one"), showBuild(b, "one")]);
   expect(result.filter((answer) => answer.status === "fulfilled")).toHaveLength(1);
   const winner = result[0].status === "fulfilled" ? a : b;
@@ -70,12 +79,10 @@ it("does not charge a start to the site that loses the last preview slot", async
   expect((await usage(winner)).previewsLeft).toBe(0);
   expect((await usage(loser)).previewsLeft).toBe(1);
   expect((await showBuild(loser, "two")).address).toBeTruthy();
-  await change({ kind: "private" });
 });
 
 const usage = (shop: Invited, name = shop.params.project) =>
   shop.visitor.run(() => openProjectCapacity({ name }));
-const read = () => admin.run(() => readProjectLimits());
 
 it("keeps the private limits until explicitly changed and admits a single new deploy under the trial", async () => {
   const shop = await invite("linen");
@@ -107,7 +114,6 @@ it("keeps the private limits until explicitly changed and admits a single new de
   await local.advance("0 minutes");
   expect(await shop.page()).toBe("one");
   expect(await usage(shop)).toMatchObject({ deployHour: { used: 2 } });
-  await change({ kind: "private" });
 });
 
 it("lets a lost workflow start recover with no attempts remaining", async () => {
@@ -177,7 +183,6 @@ it("checks the receiving organization on acceptance, preserves site spend and re
   });
   expect(JSON.stringify(inherited)).not.toContain(from.organizationId);
   await expect(usage(from)).rejects.toMatchObject({ isNotFound: true });
-  await change({ kind: "private" });
 });
 
 it("reviews current impact again on undo and never lets a member see or replay the operator's choice", async () => {
@@ -259,7 +264,6 @@ it("keeps a recoverable site in the organization count and never charges a faile
   const both = await Promise.all([create(shop, "fine-salt"), create(shop, "coarse-salt")]);
   expect(both.filter((result) => result.ok)).toHaveLength(1);
   expect(await create(shop, "sea-salt")).toMatchObject({ ok: false });
-  await change({ kind: "private" });
 });
 
 it("does not revive an outstanding review when the same administrator returns", async () => {
@@ -329,7 +333,6 @@ it("lets a quiet site deploy while another exhausts its private or trial budget"
   }
   expect((await usage(busy)).deployHour).toMatchObject({ used: 4, remaining: 2 });
   expect((await usage(quiet)).deployHour).toMatchObject({ used: 2, remaining: 4 });
-  await change({ kind: "private" });
 });
 
 it("holds the receiving organization's last slot while Studio ends an active recovery", async () => {
@@ -361,7 +364,6 @@ it("holds the receiving organization's last slot while Studio ends an active rec
   expect(await project.assignment({ ownership: 1 })).toMatchObject({
     organizationId: recipient.organizationId,
   });
-  await change({ kind: "private" });
 });
 
 it("releases a destination slot on withdrawal and rejects the delayed acceptance", async () => {
@@ -385,7 +387,6 @@ it("releases a destination slot on withdrawal and rejects the delayed acceptance
   });
   expect(await buyer.visitor.run(() => takeSite(offer))).toMatchObject({ ok: false });
   expect(await source.status()).toMatchObject({ name: offer.name });
-  await change({ kind: "private" });
 });
 
 it("reclaims an abandoned slot and refuses the delayed transfer after a retry", async () => {
@@ -413,7 +414,6 @@ it("reclaims an abandoned slot and refuses the delayed transfer after a retry", 
     organizationId: buyer.organizationId,
   });
   expect(await create(buyer, "harbor")).toMatchObject({ ok: false });
-  await change({ kind: "private" });
 });
 
 it("returns a slot immediately after an interrupted advance and still checks capacity on retry", async () => {
@@ -439,5 +439,4 @@ it("returns a slot immediately after an interrupted advance and still checks cap
   expect(await accept()).toMatchObject({ ok: false });
   await change({ organization: 3 });
   expect(await accept()).toMatchObject({ ok: true });
-  await change({ kind: "private" });
 });

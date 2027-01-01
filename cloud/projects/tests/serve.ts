@@ -34,11 +34,14 @@ const Outside = Schema.fromJsonString(
     staff: Schema.optionalKey(
       Schema.Struct({ project: Schema.String, emails: Schema.Array(Schema.String) }),
     ),
-    /** What stays at payment companies when any project goes. */
+    /** What stays at payment companies when this project goes. */
     webhooks: Schema.optionalKey(
-      Schema.Array(
-        Schema.Struct({ provider: Schema.String, account: Schema.String, url: Schema.String }),
-      ),
+      Schema.Struct({
+        project: Schema.String,
+        entries: Schema.Array(
+          Schema.Struct({ provider: Schema.String, account: Schema.String, url: Schema.String }),
+        ),
+      }),
     ),
     /** A time from which Cloudflare still knows the records of all projects. They have changed since then. */
     history: Schema.optionalKey(Schema.DateFromString),
@@ -71,7 +74,11 @@ export async function serveFakeCloud() {
     } = await Schema.decodePromise(Outside)(await text(request));
     for (const { name, value } of records) account.texts.set(name, value);
     if (hostnames) for (const found of account.hostnames.values()) found.status = hostnames;
-    if (webhooks) for (const database of account.databases.values()) database.webhooks = webhooks;
+    if (webhooks) {
+      const database = account.databases.get(scriptOf.runtime(webhooks.project));
+      if (!database) throw new Error("Missing project database");
+      database.webhooks = webhooks.entries;
+    }
     if (staff)
       for (const [key, database] of account.databases)
         if (key === scriptOf.runtime(staff.project)) database.owners = staff.emails;
@@ -94,6 +101,11 @@ export async function serveFakeCloud() {
   });
   return {
     account,
+    bookings(project: string) {
+      const database = account.databases.get(scriptOf.runtime(project));
+      if (!database) throw new Error("Missing project database");
+      return database.sql.prepare("SELECT person, night FROM bookings ORDER BY person").all();
+    },
     address: server.address,
     domains: outside,
     /** For `standIn` of `cloud/engine`. The version of the Runtime is there from the start. */

@@ -1,6 +1,6 @@
 import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
-import { expect, it } from "vitest";
+import { expect, inject, it } from "vitest";
 
 import { endKey, listKeys, addKey } from "../../src/command/keys";
 import { openOrganization, setRole } from "../../src/pages/people";
@@ -110,8 +110,14 @@ it("lets a deploy key save the source and never read it", async () => {
 it("takes one new commit for the branch from a push, and nothing else", async () => {
   const roman = await invite("roman");
   const { params, token, visitor, ask } = roman;
-  await ask((cloud) => cloud.source.open({ params }));
-  const [none, commit] = ["0".repeat(40), "a".repeat(40)];
+  const source = () => ask((cloud) => cloud.source.open({ params }));
+  expect(await source()).toEqual({ newest: null });
+  const objects = await fetch(new URL("/push", inject("accounts")));
+  const first = objects.headers.get("X-First");
+  const commit = objects.headers.get("X-Next");
+  expect.assert(first && commit);
+  const pack = await objects.arrayBuffer();
+  const none = "0".repeat(40);
   const line = (text: string) => (text.length + 4).toString(16).padStart(4, "0") + text;
   const push = async (...lines: readonly string[]) => {
     const response = await visitor.fetch(
@@ -122,13 +128,19 @@ it("takes one new commit for the branch from a push, and nothing else", async ()
           Authorization: `Bearer ${token}`,
           [commandVersionHeader]: String(commandVersion),
         },
-        body: `${lines.map(line).join("")}0000`,
+        body: new Blob([`${lines.map(line).join("")}0000`, pack]),
       },
     );
     return response.status;
   };
-  const main = `${none} ${commit} refs/heads/main\0 report-status`;
-  expect(await push(`shallow ${commit}`, main)).toBe(200);
+  expect(await push(`${none} ${first} refs/heads/main\0 report-status`)).toBe(200);
+  expect((await source()).newest?.commit).toBe(first);
+  const main = `${first} ${commit} refs/heads/main\0 report-status`;
+  expect(await push(`shallow ${first}`, main)).toBe(200);
+  expect((await source()).newest).toMatchObject({
+    commit,
+    text: expect.stringContaining("New site"),
+  });
   expect(await push(`${none} ${commit} refs/heads/other\0 report-status`)).toBe(409);
   expect(await push(`${none} ${commit} refs/tags/v1\0 report-status`)).toBe(409);
   expect(await push(`${commit} ${none} refs/heads/main\0 report-status`)).toBe(409);

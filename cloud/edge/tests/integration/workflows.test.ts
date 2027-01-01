@@ -1,4 +1,3 @@
-import { nights } from "@repo/definition/hosting";
 import {
   runDurableObjectAlarm,
   introspectWorkflow,
@@ -128,7 +127,7 @@ it("shares the workflow allowance across a school's previews and keeps productio
   expect((await env.BUILDS.list({ prefix: "slots/" })).objects).toHaveLength(2);
 });
 
-it("includes a visitor's booking in the nightly backup even after a burst", async () => {
+it("recovers a visitor's booking from the nightly backup even after a burst", async () => {
   let full = false;
   const walks = await openWalks({ limit: async () => ({ success: !full }) });
   const booking = await walks.book(new FormData());
@@ -139,10 +138,17 @@ it("includes a visitor's booking in the nightly backup even after a burst", asyn
   const [backup] = await backups.get();
   if (!backup) throw new Error("No nightly backup started");
   await backup.waitForStatus("complete");
-  const { objects } = await env.FILES.list({ prefix: nights });
-  const records = objects.find((file) => file.key.endsWith("/records/0"));
-  if (!records) throw new Error("No records in nightly backup");
-  const text = await (await env.FILES.get(records.key))?.text();
-  expect(text).toContain("Asha");
-  expect(text).toContain(booking);
+  const read = () =>
+    walks.call("data.get", {
+      collection: "bookings",
+      language: null,
+      by: { id: booking },
+      include: [],
+      withPrivate: true,
+    });
+  await walks.clearBookings();
+  expect(await read()).toEqual({ ok: null });
+
+  await walks.restoreBookings();
+  expect(await read()).toMatchObject({ ok: { id: booking, name: "Asha" } });
 });

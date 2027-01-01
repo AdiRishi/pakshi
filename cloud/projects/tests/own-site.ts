@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   Account,
   backUp,
+  openBackup,
   Cloudflare,
   Credentials,
   deploySite,
@@ -11,6 +12,7 @@ import {
   type SiteBuild,
 } from "@repo/deploy";
 import { accountId, fakeAccount, type FakeAccount } from "@repo/testing/cloudflare";
+import { fillShop } from "@repo/testing/cloudflare/shop-data";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -21,6 +23,34 @@ import { quickClock } from "./clock.ts";
 import { readPage, runtimeOf, siteOf } from "./project.ts";
 
 export { siteOf };
+
+/** What the `pakshi` command does on the computer of whoever makes or restores a backup. */
+export const onComputer = <A, E>(
+  work: Effect.Effect<
+    A,
+    E,
+    Layer.Success<typeof NodeServices.layer | typeof FetchHttpClient.layer>
+  >,
+  fetch: typeof globalThis.fetch,
+) =>
+  Effect.runPromise(
+    work.pipe(
+      Effect.provide([NodeServices.layer, FetchHttpClient.layer]),
+      Effect.provideService(FetchHttpClient.Fetch, fetch),
+      Effect.provideService(Clock.Clock, quickClock()),
+    ),
+  );
+
+export async function shopBackup(folder: string) {
+  const shop = openOwnSite("shop");
+  const build = siteOf("shop");
+  await shop.deploy(build);
+  const database = shop.account.databases.get("shop-runtime");
+  if (!database) throw new Error("Missing shop database");
+  fillShop(database.sql, shop.account.files, 5, build.definition);
+  await shop.backUp(folder);
+  return onComputer(openBackup(folder), shop.account.fetch);
+}
 
 /** A site in its owner's Cloudflare account, and what the `pakshi` command does with it. */
 export function openOwnSite(name: string, account: FakeAccount = fakeAccount()) {
