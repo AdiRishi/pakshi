@@ -1,3 +1,5 @@
+import { accounts } from "@repo/accounts/contract";
+import { tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { assert, expect, it } from "vitest";
 
@@ -52,6 +54,46 @@ async function bookStay(site: TestSite) {
   });
   return { guest, deposit, rest, stay: id };
 }
+
+it("keeps a refused subscription refund pending for the buyer until the provider confirms it", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy(club);
+  const [plan] = await buyer.plans();
+  assert(plan);
+  const history = async () => {
+    const sections = await site.during(
+      tell(accounts, "section", { account: "asha", language: "en-GB" }),
+    );
+    return [
+      (await buyer.get(plan.manageUrl)).text,
+      sections
+        .flat()
+        .map(({ text }) => text)
+        .join(""),
+    ];
+  };
+  await site.bank.feel({ refunds: "refused" });
+  await refund(site, id);
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    goingBack: money(1200),
+    confirmed: money(0),
+    transfers: [],
+  });
+  for (const page of await history()) {
+    expect(page).not.toContain("£12.00 went back");
+    expect(page).toContain("£12.00 refund pending");
+  }
+  expect(await buyer.payment(id)).toMatchObject({ goingBack: money(1200), confirmed: money(0) });
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(day);
+  expect(await buyer.payment(id)).toMatchObject({ goingBack: money(0), confirmed: money(1200) });
+  for (const page of await history()) {
+    expect(page).toContain("£12.00 went back");
+    expect(page).not.toContain("refund pending");
+  }
+});
 
 it("tells the site once whose free booking was cancelled", async () => {
   const site = await openSite();

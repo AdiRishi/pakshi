@@ -172,6 +172,7 @@ export const fr = translation<typeof en>()({
   kept: "Il continue comme avant.",
   payments: "Paiements",
   none: "Il n'y a pas encore de paiements.",
+  refundPending: "Remboursement de {amount} en attente",
   refunded: "{amount} remboursés",
   processing: "en route",
   manage: "Le modifier ou l'arrêter",

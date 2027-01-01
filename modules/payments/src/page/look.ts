@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import type { Payment } from "../books/rows.ts";
 import { orderMoney } from "../contract/orders.ts";
 import { dateText, moneyText } from "../money-text.ts";
+import { refundsFor } from "../reading/refunds.ts";
 import { siteAddress, siteTimeZone } from "../site.ts";
 import { onSite, returnUrl } from "../starting/addresses.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -26,6 +27,26 @@ export const writingFor = Effect.fnUntraced(function* ({ language }: Pick<Visit,
       moneyText({ minorUnits, currency }, language.locale),
     date: (time: number) => dateText(time, language.locale, timeZone),
   };
+});
+
+export const paymentHistory = Effect.fnUntraced(function* (
+  payments: readonly Payment[],
+  { say, money, date }: Effect.Success<ReturnType<typeof writingFor>>,
+  showTitle: boolean,
+) {
+  const totals = yield* refundsFor(payments);
+  return payments.map((payment) => {
+    const { title, amount, currency, paidAt, createdAt, state } = payment;
+    const { confirmed, goingBack } = totals(payment);
+    return html`<p>
+      ${date(paidAt ?? createdAt)}:
+      ${showTitle && `${title}, `}<strong>${money(amount, currency)}</strong>${
+        state === "processing" && `, ${say("processing")}`
+      }${confirmed > 0 && `, ${say("refunded", { amount: money(confirmed, currency) })}`}${
+        goingBack > 0 && `, ${say("refundPending", { amount: money(goingBack, currency) })}`
+      }
+    </p>`;
+  });
 });
 
 /** Several things in a sentence, such as `"Coast" and "Fens"`. */

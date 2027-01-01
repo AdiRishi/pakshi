@@ -11,6 +11,7 @@ import { isGivenBack } from "../rules/money.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { manageUrl } from "../starting/addresses.ts";
 import { paymentLinks } from "./links.ts";
+import { refundsFor } from "./refunds.ts";
 
 const oneRecord = (record: RecordName | null) => record && { [record.collection]: record.id };
 
@@ -72,7 +73,8 @@ const describePayments = Effect.fnUntraced(function* (payments: readonly Payment
   const links = yield* paymentLinks(
     payments.map((one) => ({ record: recordFor(one), opens: one.opens })),
   );
-  return (payment: Payment) => describe(payment, plans, links);
+  const totals = yield* refundsFor(payments);
+  return (payment: Payment) => describe(payment, plans, links, totals);
 });
 
 export const presentPayments = (payments: readonly Payment[]) =>
@@ -90,10 +92,12 @@ function describe(
   payment: Payment,
   plans: ReadonlyMap<string, Contract.Subscription>,
   links: Effect.Success<ReturnType<typeof paymentLinks>>,
+  totals: Effect.Success<ReturnType<typeof refundsFor>>,
 ) {
   const { id, title, amount, currency, refunded, paidAt, accountId, opens, once } = payment;
   const { metadata, subscriptionId, renewal } = payment;
   const status = statusOf(payment);
+  const { confirmed, goingBack, disputed } = totals(payment);
   return {
     id,
     source: soldBy(payment),
@@ -102,6 +106,9 @@ function describe(
     amount: wireMoney(amount, currency),
     status,
     refunded: refunded > 0 || status === "refunded" ? wireMoney(refunded, currency) : null,
+    confirmed: wireMoney(confirmed, currency),
+    goingBack: wireMoney(goingBack, currency),
+    disputed: wireMoney(disputed, currency),
     paidAt: paidAt === null ? null : wireDate(new Date(paidAt)),
     buyer: buyerOfRow(payment),
     accountId,

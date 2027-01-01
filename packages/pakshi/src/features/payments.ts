@@ -39,8 +39,14 @@ export interface Payment<
   readonly amount: Money<C>;
   /** "processing" means that the buyer has paid and the bank hasn't answered. It can take days. */
   readonly status: "unpaid" | "processing" | "paid" | "failed" | "refunded";
-  /** What goes back, also while it is on its way. The status is "refunded" once it is everything. */
+  /** Includes pending refunds and disputes. A fully committed payment has status "refunded" even before a transfer. */
   readonly refunded: Money<C> | null;
+  /** Refunds confirmed by the provider or recorded as complete by staff, less returns. */
+  readonly confirmed: Money<C>;
+  /** Approved refunds still owed, including refused transfers awaiting a retry. */
+  readonly goingBack: Money<C>;
+  /** Money the bank has withheld in a dispute. */
+  readonly disputed: Money<C>;
   /** When the money arrived, or `null` until then. */
   readonly paidAt: Date | null;
   readonly buyer: { readonly name: string | null; readonly email: string };

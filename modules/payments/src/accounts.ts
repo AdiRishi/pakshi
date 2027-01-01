@@ -8,7 +8,7 @@ import type { Statement } from "effect/sql/Statement";
 import { Books } from "./books/books.ts";
 import { forgetBuyer, guestOf } from "./books/personal.ts";
 import { sweepSoon } from "./jobs.ts";
-import { writingFor } from "./page/look.ts";
+import { paymentHistory, writingFor } from "./page/look.ts";
 import { tellOrder } from "./settling/order-changed.ts";
 import { manageUrl } from "./starting/addresses.ts";
 import { forStaff } from "./texts/staff/index.ts";
@@ -165,7 +165,8 @@ export const showBooks = Effect.fnUntraced(function* ({
 }) {
   const books = yield* Books;
   const { sql } = books;
-  const { say, money, date } = yield* writingFor({ language: yield* readerFor(language) });
+  const words = yield* writingFor({ language: yield* readerFor(language) });
+  const { say, money, date } = words;
   const payments = yield* books.payments.latest(
     sql`account_id = ${account} AND state IN ('paid', 'processing') AND amount > 0`,
     50,
@@ -197,15 +198,7 @@ export const showBooks = Effect.fnUntraced(function* ({
       ? [
           html`<section>
             <h2>${say("payments")}</h2>
-            ${payments.map(
-              ({ title, amount, currency, paidAt, createdAt, state, refunded }) =>
-                html`<p>
-                  ${date(paidAt ?? createdAt)}: ${title},
-                  <strong>${money(amount, currency)}</strong>${
-                    state === "processing" && `, ${say("processing")}`
-                  }${refunded > 0 && `, ${say("refunded", { amount: money(refunded, currency) })}`}
-                </p>`,
-            )}
+            ${yield* paymentHistory(payments, words, true)}
           </section>`,
         ]
       : []),

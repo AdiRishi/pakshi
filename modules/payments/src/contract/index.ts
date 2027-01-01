@@ -49,6 +49,9 @@ const paid = {
 };
 export const Payment = Schema.Struct({
   ...paid,
+  confirmed: WireMoney,
+  goingBack: WireMoney,
+  disputed: WireMoney,
   orderId: Text,
   source: Schema.Union([
     Schema.Literals(["site", "shop", "staff"]),
