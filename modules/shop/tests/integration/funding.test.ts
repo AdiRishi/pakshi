@@ -98,7 +98,7 @@ it("allows another balance attempt only after a confirmed decline, even after th
   });
 });
 
-it("traces each returned shirt to its original tender and leaves the coat on the balance", async () => {
+it("keeps the first shirt on the deposit when a transfer pays for the second shirt and coat", async () => {
   const { shop, id, show } = await splitOrder();
   const { lines, funding } = await show();
   const [first, second, coat] = lines;

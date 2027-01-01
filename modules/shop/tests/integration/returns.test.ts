@@ -253,7 +253,7 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
       { payment: balance, state: "pending", amount: pounds(3000), nextCheckAt: expect.any(Number) },
     ],
   });
-  expect(await shop.staff("shop.sales", range)).toMatchObject({
+  expect.soft(await shop.staff("shop.sales", range), "Sales before confirmation").toMatchObject({
     orders: 1,
     total: pounds(12000),
     refunded: pounds(3000),
@@ -262,7 +262,7 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
     tax: pounds(1000),
     credited: pounds(6000),
   });
-  expect(await buyer.order(id)).toMatchObject({
+  expect.soft(await buyer.order(id), "Buyer receipts before confirmation").toMatchObject({
     paid: pounds(12000),
     tax: pounds(2000),
     refunded: pounds(3000),
@@ -275,14 +275,14 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
     due: pounds(0),
   });
   const sent = await sentOrders();
-  expect(sent.items).toMatchObject([
+  expect.soft(sent.items, "Sent orders before confirmation").toMatchObject([
     {
       id,
       review: null,
       funding: { refunded: pounds(3000), goingBack: pounds(3000), retained: pounds(9000) },
     },
   ]);
-  expect((await show()).funding).toMatchObject({
+  expect.soft((await show()).funding, "Order funding before confirmation").toMatchObject({
     retained: pounds(9000),
     payments: [
       { id: deposit, confirmed: pounds(3000), retained: pounds(0) },
@@ -292,7 +292,7 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
   const person = (await show()).personId;
   assert.isNotNull(person);
   const history = () => shop.staff("orders.history", { person });
-  expect(await history()).toMatchObject({
+  expect.soft(await history(), "Customer history before confirmation").toMatchObject({
     totals: [
       {
         orders: 1,
@@ -315,7 +315,8 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
       },
     ],
   });
-  expect(await shop.staff("money.payment", { id: balance })).toMatchObject({
+  const receipt = await shop.staff("money.payment", { id: balance });
+  expect.soft(receipt, "Balance before confirmation").toMatchObject({
     sharesOrder: true,
     retained: pounds(9000),
     confirmed: pounds(0),
@@ -376,16 +377,16 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
     });
     expect(response.status).toBe(200);
     await shop.settle();
+    expect(await refunds(), `After callback ${i + 1}`).toMatchObject([
+      {
+        parts: [
+          { payment: deposit, state: "confirmed", nextCheckAt: null },
+          { payment: balance, state: "confirmed", nextCheckAt: null },
+        ],
+      },
+    ]);
   }
-  expect(await refunds()).toMatchObject([
-    {
-      parts: [
-        { payment: deposit, state: "confirmed" },
-        { payment: balance, state: "confirmed" },
-      ],
-    },
-  ]);
-  expect((await history()).totals).toMatchObject([
+  expect.soft((await history()).totals, "Customer history after confirmation").toMatchObject([
     {
       orders: 1,
       paid: pounds(12000),
@@ -416,7 +417,7 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
       expect.objectContaining({ payment: b.reference, minorUnits: 3000 }),
     ]),
   );
-  expect(await buyer.order(id)).toMatchObject({
+  expect.soft(await buyer.order(id), "Buyer receipts after confirmation").toMatchObject({
     paid: pounds(12000),
     refunded: pounds(6000),
     goingBack: pounds(0),
@@ -431,14 +432,14 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
       { number: "CN-0001", credit: { amount: pounds(6000), tax: pounds(1000) } },
     ],
   });
-  expect(await show()).toMatchObject({
+  expect.soft(await show(), "Staff order after confirmation").toMatchObject({
     total: pounds(12000),
     tax: pounds(2000),
     lines: [{ returned: 1 }, { returned: 1 }, { returned: 0 }],
     returns: [{ resolution: "refund", amount: pounds(6000) }],
     funding: { retained: pounds(6000) },
   });
-  expect(await shop.staff("shop.sales", range)).toMatchObject({
+  expect.soft(await shop.staff("shop.sales", range), "Sales after confirmation").toMatchObject({
     orders: 1,
     total: pounds(12000),
     refunded: pounds(6000),

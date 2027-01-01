@@ -153,7 +153,7 @@ it("gives the last large coat to only one reviewed order and preserves the other
   expect((await shop.staff("orders.revisions", { id: second.id })).history).toEqual([]);
 });
 
-it("keeps prices and revision controls out of a packer's order reads", async () => {
+it("requires both order editing and payment access to read, review or apply revisions", async () => {
   const { shop, place } = await clothingShop();
   const { id, change } = await place("sophie");
   const approved = await review(shop, change);
