@@ -19,16 +19,14 @@ export const minutesOf = (moment: string) =>
 
 /** The moment so many minutes after a day begins. The end of a day is the next one's midnight. */
 export function momentOf(day: Day, minutes: number): string {
-  if (minutes >= minutesInDay) return momentOf(addDays(day, 1), minutes - minutesInDay);
-  const [hour, minute] = [Math.floor(minutes / 60), minutes % 60];
-  return `${day}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+  return later(`${day}T00:00`, minutes);
 }
 
 /** A moment so many minutes later, on a clock that nobody turns back. */
 export const later = (moment: string, minutes: number) =>
-  new Date(Date.parse(`${moment}Z`) + minutes * 60_000).toISOString().slice(0, 16);
+  Temporal.PlainDateTime.from(moment).add({ minutes }).toString({ smallestUnit: "minute" });
 export const minutesBetween = (start: string, end: string) =>
-  (Date.parse(`${end}Z`) - Date.parse(`${start}Z`)) / 60_000;
+  Temporal.PlainDateTime.from(start).until(end, { largestUnit: "minute" }).total("minutes");
 
 interface Lasting {
   readonly start: string;

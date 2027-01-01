@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/time";
+import { addDays } from "@repo/definition/time";
 import { decimalsOf } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { partOf } from "@repo/invoices/rules";
@@ -32,7 +32,7 @@ import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
-import { useSite } from "../../shell/site.ts";
+import { useClock } from "../../shell/site.ts";
 import {
   placeId,
   taxPlacesQuery,
@@ -118,12 +118,7 @@ function RatesPage({ place, kind }: RatesPageProps) {
   );
 }
 
-/** The last day before another one. */
-function dayBefore(day: string) {
-  const date = new Date(`${day}T00:00Z`);
-  date.setUTCDate(date.getUTCDate() - 1);
-  return date.toISOString().slice(0, 10);
-}
+const dayBefore = (day: string) => addDays(day, -1);
 
 function Rates({ kind }: { kind: TaxKind }) {
   const text = useWords(words);
@@ -256,10 +251,9 @@ function RateForm({ place, kind }: RatesPageProps) {
   const client = useQueryClient();
   const { day, money } = useFormat();
   const { rate } = useRateText();
-  const { timeZone } = useSite();
+  const { today } = useClock();
   const seesAmounts = useCan()("payments.read");
   const currencies = useCurrenciesIn(place);
-  const [today] = useState(() => dayOf(Date.now(), timeZone));
   const [first, second] = kind?.now?.parts ?? [];
   const lower = kind?.now?.cheaper;
   const form = useForm<Values>({

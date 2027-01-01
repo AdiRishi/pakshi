@@ -45,7 +45,7 @@ export function Access({ accountId, name, hasAccount }: AccessProps) {
   const sayUntil = (until: number) =>
     dayOf(until, clock.timeZone) === dayOf(until - 1, clock.timeZone)
       ? text.until(momentInside(until))
-      : text.untilDay(dayText(dayOf(until - 1, clock.timeZone), clock.locale));
+      : text.untilDay(dayText(dayOf(until - 1, clock.timeZone), clock.locale, clock.today));
   const partOf = (collection: string) =>
     accounts?.opens.find((one) => one.collection === collection)?.label;
   const whatIs = ({ collection, opens }: Grant) => {

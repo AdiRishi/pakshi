@@ -1,3 +1,4 @@
+import { dayOf } from "@repo/definition/time";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
@@ -67,7 +68,7 @@ function Medium({ opened }: { opened: Opened }) {
   const text = useWords(words);
   const names = usePageNames();
   const { momentInside, day } = useFormat();
-  const { locale } = useClock();
+  const { locale, timeZone } = useClock();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
   const client = useQueryClient();
@@ -191,7 +192,7 @@ function Medium({ opened }: { opened: Opened }) {
                       {one.name}
                       <br />
                       <span className="text-muted-foreground">
-                        {text.until(day(new Date(one.until).toISOString().slice(0, 10)))}
+                        {text.until(day(dayOf(one.until, timeZone)))}
                       </span>
                     </p>
                     {canReplace && (

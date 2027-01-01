@@ -91,7 +91,7 @@ export function useDescribe() {
       case "boolean":
         return readBoolean(value) ? text.yes : text.no;
       case "date":
-        return dayText(readText(value) ?? "", locale);
+        return dayText(readText(value) ?? "", locale, clock.today);
       case "time":
         return timeOfDayText(readText(value) ?? "", locale);
       case "datetime": {

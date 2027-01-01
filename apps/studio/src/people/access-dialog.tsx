@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/time";
+import { dayOf, addDays, startOfDay } from "@repo/definition/time";
 import { wireDate } from "@repo/definition/wire";
 import {
   DateField,
@@ -9,11 +9,10 @@ import {
   useForm,
   type Day,
   type Found,
+  useNow,
 } from "@repo/ui";
 
 import type { Question } from "../api.ts";
-import { addDays, fromLocalInput } from "../format/clock.ts";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { searchEntries } from "../lists/filters.ts";
 import { useClock, useSite } from "../shell/site.ts";
@@ -56,8 +55,8 @@ export function AccessDialog({ parts, does, title, why, send, onClose }: AccessD
       const opens = scope === "all" ? everything : entry?.value;
       if (part === null || opens === undefined) return;
       // It ends with the last day, by the clock of the site.
-      const ends = lastDay && fromLocalInput(`${addDays(lastDay, 1)}T00:00`, clock);
-      await send({ [part]: opens }, ends ? wireDate(new Date(ends)) : null);
+      const ends = lastDay && startOfDay(addDays(lastDay, 1), clock.timeZone);
+      await send({ [part]: opens }, typeof ends === "number" ? wireDate(new Date(ends)) : null);
       onClose();
     },
   });

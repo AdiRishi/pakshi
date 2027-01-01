@@ -80,6 +80,8 @@ export const english = {
     timeOf: (label: string) => `${label}: time`,
     unreadable: "This isn't a day that you can choose.",
     timeMissing: "Add a time.",
+    skipped: "The clocks skip this time. Choose another time.",
+    offset: (label: string) => `${label}: UTC offset`,
     dayMissing: "Add a day.",
     /** What a screen reader says for a part of a time that has no number yet. */
     empty: "Empty",

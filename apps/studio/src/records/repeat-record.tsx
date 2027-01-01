@@ -1,3 +1,4 @@
+import { daysBetween } from "@repo/definition/time";
 import { StaffRefusal } from "@repo/staff-client";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -6,7 +7,7 @@ import { useWords } from "../i18n/words.ts";
 import { useClock, type Collection } from "../shell/site.ts";
 import { refreshRecords, type SavedRecord } from "./data.ts";
 import { RepeatDialog } from "./repeat-dialog.tsx";
-import { datesIn, daysBetween, movedBy, wasSavedBefore } from "./repeat.ts";
+import { datesIn, movedBy, wasSavedBefore } from "./repeat.ts";
 import { editable } from "./use-record-form.ts";
 import { words } from "./words.ts";
 

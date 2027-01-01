@@ -1,12 +1,11 @@
 import { dayOf } from "@repo/definition/time";
 import type { WireMoney } from "@repo/definition/wire";
-import { LinkList, Loaded, Section, TextLink, useFormat, type LinkRow } from "@repo/ui";
+import { LinkList, Loaded, Section, TextLink, useFormat, type LinkRow, useNow } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CreditCard, ShoppingBag, Truck, Undo2 } from "lucide-react";
 
 import { ask, type Answer } from "../../api.ts";
-import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { InvoiceLinks, useInvoicesOf } from "../../invoices/of-payment.tsx";
 import { useMoney } from "../../money/names.ts";

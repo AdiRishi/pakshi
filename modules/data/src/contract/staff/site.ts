@@ -44,6 +44,8 @@ const Collection = Schema.Struct({
   todo: Schema.NullOr(Filter),
   /** The collection views in Studio. The first one opens. */
   views: Schema.Array(RecordsViewSchema),
+  /** Date pairs whose end is the first unoccupied day. */
+  exclusiveEnds: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
   /** Everybody reads its records once staff have approved them. */
   moderated: Schema.Boolean,
   /** The reference that selects the assignment. Set it on creation and leave it fixed on edits. */

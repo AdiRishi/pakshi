@@ -53,7 +53,7 @@ export function Month(props: DaysProps) {
                   {isByDay ? (
                     <time
                       dateTime={day}
-                      aria-label={dayText(day, language)}
+                      aria-label={dayText(day, language, today)}
                       aria-current={day === today ? "date" : undefined}
                       className="aria-[current=date]:bg-foreground aria-[current=date]:text-background inline-grid h-6 min-w-6 place-items-center px-1 tabular-nums"
                     >
@@ -62,7 +62,7 @@ export function Month(props: DaysProps) {
                   ) : (
                     <BaseButton
                       data-variant="quiet"
-                      aria-label={dayText(day, language)}
+                      aria-label={dayText(day, language, today)}
                       aria-current={day === today ? "date" : undefined}
                       className="aria-[current=date]:bg-foreground aria-[current=date]:text-background h-6 min-w-6 px-1 tabular-nums"
                       onClick={() => onView({ day, span: "week" })}
@@ -93,7 +93,7 @@ export function Month(props: DaysProps) {
                   {more > 0 && (
                     <BaseButton
                       data-variant="plain"
-                      aria-label={`${dayText(day, language)}: ${texts.calendar.more(more)}`}
+                      aria-label={`${dayText(day, language, today)}: ${texts.calendar.more(more)}`}
                       className="text-muted-foreground px-1 text-xs hover:underline"
                       onClick={() => onView({ day, span: "week" })}
                     >

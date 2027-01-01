@@ -1,5 +1,5 @@
 import { productsCollection } from "@repo/definition";
-import { dayOf } from "@repo/definition/time";
+import { dayOf, addDays } from "@repo/definition/time";
 import { nameOfThing } from "@repo/definition/values";
 import {
   Failed,
@@ -11,14 +11,13 @@ import {
   useFormat,
   useUi,
   type LinkRow,
+  useNow,
 } from "@repo/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { ask, type Answer } from "../api.ts";
 import { entriesQuery } from "../content/data.ts";
-import { addDays } from "../format/clock.ts";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { daysFrom } from "../reports/times.ts";

@@ -24,11 +24,11 @@ import {
   TextField,
   TimeField,
   useUi,
+  useNow,
 } from "@repo/ui";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 
-import { fromLocalInput, isElsewhere, timeZoneName, toLocalInput } from "../format/clock.ts";
-import { useNow } from "../format/now.ts";
+import { fromLocalInput, isElsewhere, timeZoneName, toMomentInput } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { loadPart } from "../shell/part.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
@@ -443,7 +443,7 @@ function MomentEdit({ value, onChange, ...props }: EditProps<"datetime">) {
     <MomentField
       {...own}
       hint={[own.hint, note].filter(Boolean).join(" ") || undefined}
-      value={time === undefined ? null : toLocalInput(time, clock)}
+      value={time === undefined ? null : toMomentInput(time, clock)}
       onChange={(local) => {
         const next = local === null ? undefined : fromLocalInput(local, clock);
         onChange(next === undefined ? null : wireDate(new Date(next)));

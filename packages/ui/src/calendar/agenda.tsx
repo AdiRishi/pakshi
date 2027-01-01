@@ -25,8 +25,8 @@ export function Agenda({ days, today, events, linkTo, view, isByDay = false }: D
         <li key={day} className="border-border grid gap-2 border-b py-3">
           <h3 className="text-muted-foreground text-xs">
             {day === today
-              ? `${texts.calendar.today}, ${dayText(day, language)}`
-              : dayText(day, language)}
+              ? `${texts.calendar.today}, ${dayText(day, language, today)}`
+              : dayText(day, language, today)}
           </h3>
           {here.length === 0 && <p>{texts.calendar.nothing}</p>}
           <ul className="m-0 grid list-none gap-2 p-0">

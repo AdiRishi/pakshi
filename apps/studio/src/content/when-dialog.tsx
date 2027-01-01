@@ -1,8 +1,7 @@
-import { dayOf } from "@repo/definition/time";
-import { FormDialog, MomentField, useForm, useFormat } from "@repo/ui";
+import { dayOf, addDays } from "@repo/definition/time";
+import { FormDialog, MomentField, useForm, useFormat, useNow } from "@repo/ui";
 
-import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
-import { useNow } from "../format/now.ts";
+import { fromLocalInput, toMomentInput } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
@@ -31,7 +30,7 @@ export function WhenDialog({ asks, title, state, onChoose, onClose }: WhenDialog
       when:
         known === undefined
           ? `${addDays(dayOf(now, clock.timeZone), 7)}T18:00`
-          : toLocalInput(known, clock),
+          : toMomentInput(known, clock),
     },
     required: ["when"],
     check: ({ when }) => {

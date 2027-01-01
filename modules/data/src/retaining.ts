@@ -1,7 +1,6 @@
 import { SaidSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
-import { dayOf, firstDayKept } from "@repo/definition/time";
-import { startOfDay } from "@repo/definition/time";
+import { dayOf, firstDayKept, startOfDay } from "@repo/definition/time";
 import { job } from "@repo/module/contract";
 import { Call, Database, isOneOf, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

@@ -12,6 +12,7 @@ import {
   PickField,
   RadioField,
   TextField,
+  UiClock,
   useForm,
   type Refused,
   type SavingOptions,
@@ -771,4 +772,37 @@ test("editing the link on an existing resource saves its new destination", async
   expect(valueOf("Brochure")).toBe("https://school.example/autumn");
   await press("Save");
   expect(links).toEqual(["https://school.example/autumn"]);
+});
+
+test("a skipped hour blocks saving an optional concert time without clearing it", async () => {
+  const saved: (string | null)[] = [];
+  function Concert() {
+    const form = useForm<{ at: string | null }>({
+      saved: { at: "2027-03-27T01:30" },
+      save: async ({ at }) => {
+        saved.push(at);
+      },
+    });
+    return (
+      <UiClock clock={{ locale: "en-GB", timeZone: "Europe/London" }}>
+        <Page title="Concert">
+          <Form form={form}>
+            <MomentField label="Starts" {...form.field("at")} />
+          </Form>
+        </Page>
+      </UiClock>
+    );
+  }
+  show(<Concert />);
+  const date = screen.getByLabelText("Starts: day");
+  const changeDay = (value: string) => {
+    fireEvent.input(date, { target: { value } });
+    fireEvent.blur(date);
+  };
+  changeDay("28/03/2027");
+  expect(await screen.findByText(/clocks skip/u)).toBeDefined();
+  expect(saved).toEqual([]);
+  changeDay("29/03/2027");
+  await press("Save");
+  expect(saved).toEqual(["2027-03-29T01:30"]);
 });

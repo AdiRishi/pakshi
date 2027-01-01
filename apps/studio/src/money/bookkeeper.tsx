@@ -1,3 +1,4 @@
+import { dayRange } from "@repo/definition/time";
 import {
   DateRangeField,
   download,
@@ -9,7 +10,6 @@ import {
 } from "@repo/ui";
 
 import { api, type Question } from "../api.ts";
-import { addDays, fromLocalInput } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
 import { periodsOf } from "./periods.ts";
@@ -23,7 +23,6 @@ const lastOne = "1";
 export function ChoosePeriod({ onClose }: { onClose: () => void }) {
   const text = useWords(words);
   const clock = useClock();
-  const midnight = (day: string) => fromLocalInput(`${day}T00:00`, clock);
   const form = useForm<{
     each: keyof typeof lengths | "days" | null;
     period: string | null;
@@ -35,7 +34,7 @@ export function ChoosePeriod({ onClose }: { onClose: () => void }) {
     save: async ({ each, period, days, by }) => {
       const chosen =
         each === "days"
-          ? days && { from: midnight(days[0]), until: midnight(addDays(days[1], 1)) }
+          ? days && dayRange(days[0], clock.timeZone, days[1])
           : each && periodsOf(lengths[each], clock)[Number(period)];
       if (chosen?.from === undefined || chosen.until === undefined || !by) return;
       const { from, until } = chosen;

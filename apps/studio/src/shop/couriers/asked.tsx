@@ -1,9 +1,8 @@
-import { Button, NextStep, useFormat } from "@repo/ui";
+import { Button, NextStep, useFormat, useNow } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { api } from "../../api.ts";
-import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { type StepProps, useGoOn } from "../orders/use-send.ts";

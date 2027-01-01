@@ -1,8 +1,7 @@
 import { dayOf } from "@repo/definition/time";
-import { Mark, Section, TextLink, useFormat } from "@repo/ui";
+import { Mark, Section, TextLink, useFormat, useNow } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 
-import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
 import { words as moneyWords } from "../../money/words.ts";

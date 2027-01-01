@@ -1,11 +1,20 @@
 import { dayOf } from "@repo/definition/time";
-import { download, Empty, Figure, Figures, Loaded, Section, TextLink, useFormat } from "@repo/ui";
+import {
+  download,
+  Empty,
+  Figure,
+  Figures,
+  Loaded,
+  Section,
+  TextLink,
+  useFormat,
+  useNow,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 
 import { api, ask, type Answer } from "../api.ts";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { ChooseTime } from "../reports/choose-time.tsx";
 import { MoneyChart, useChange } from "../reports/money-chart.tsx";

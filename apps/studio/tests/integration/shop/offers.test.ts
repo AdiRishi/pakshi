@@ -228,3 +228,16 @@ it("saves only the selected red variant while a broader search is pending", asyn
   press("Create price list");
   await waitFor(() => expect(lists[0]?.prices).toEqual([{ variant: "Red", price: pounds(1200) }]));
 });
+
+it("keeps the second 01:30 when staff change only the discount", async () => {
+  const from = Date.parse("2027-10-31T01:30:55.123Z");
+  const { promotions } = openStudio("shop/promotions/summer", {
+    promotion: { ...summer, from, used: 1, standing: "works" },
+  });
+  await screen.findByRole("textbox", { name: /^Percent off/u }, { timeout: 4000 });
+  expect(screen.getByRole("option", { name: "UTC+00:00", selected: true })).toBeDefined();
+  type(/^Percent off/u, "15");
+  press("Save");
+  await waitFor(() => expect(promotions[0]?.takes).toMatchObject({ percent: 15 }));
+  expect(promotions[0]?.from).toBe(from);
+});

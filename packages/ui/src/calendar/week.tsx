@@ -1,4 +1,4 @@
-import { dayOf, timeOfDayText, timeText } from "@repo/definition/time";
+import { clockTimeOf, timeOfDayText } from "@repo/definition/time";
 import { renderElement, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import clsx from "clsx";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
@@ -90,9 +90,7 @@ export function Week({ label, days, today, hours, events, linkTo, now, ...props 
       inBackground(move.then(() => grid.api.putDown(id)));
     },
   });
-  const nowMinutes = minutesOf(
-    `${dayOf(now, timeZone)}T${timeText(now, { locale: "sv-SE", timeZone })}`,
-  );
+  const nowMinutes = minutesOf(clockTimeOf(now, timeZone));
   // An event that ends at night makes the day longer, and the day still begins where it does.
   const root = useRef<HTMLDivElement>(null);
   const before = (hours[0] - from) / (until - from);

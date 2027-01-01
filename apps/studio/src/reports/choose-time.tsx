@@ -1,9 +1,7 @@
-import { dayOf } from "@repo/definition/time";
-import { DateRangeField, SelectField, useUi } from "@repo/ui";
+import { dayOf, addDays } from "@repo/definition/time";
+import { DateRangeField, SelectField, useUi, useNow } from "@repo/ui";
 import type { ReactNode } from "react";
 
-import { addDays } from "../format/clock.ts";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
 import { words } from "./time-words.ts";

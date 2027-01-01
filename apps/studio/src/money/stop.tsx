@@ -1,9 +1,8 @@
-import { FormDialog, RadioField, toast, useForm } from "@repo/ui";
+import { FormDialog, RadioField, toast, useForm, useNow } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../api.ts";
 import { nameDay } from "../format/dates.ts";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
 import { refreshShopAndMoney, type Membership } from "./data.ts";

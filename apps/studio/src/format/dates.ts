@@ -1,18 +1,15 @@
-import { dayOf, dayText, timeText, type Clock } from "@repo/definition/time";
+import { daysBetween, dayOf, dayText, timeText, type Clock } from "@repo/definition/time";
 import { useUi } from "@repo/ui";
 
 const upper = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
-/** How many days from now, on the site's clock. Yesterday is -1. */
-const daysAway = (time: number, { timeZone }: Clock) =>
-  (Date.parse(dayOf(time, timeZone)) - Date.parse(dayOf(Date.now(), timeZone))) / 86_400_000;
-
 /** "Today", "Tomorrow", or the day itself. */
 export function nameDay(time: number, clock: Clock) {
-  const away = daysAway(time, clock);
+  const day = dayOf(time, clock.timeZone);
+  const away = clock.today ? daysBetween(clock.today, day) : Infinity;
   return Math.abs(away) <= 1
     ? upper(new Intl.RelativeTimeFormat(clock.locale, { numeric: "auto" }).format(away, "day"))
-    : dayText(dayOf(time, clock.timeZone), clock.locale);
+    : dayText(day, clock.locale, clock.today);
 }
 
 /** A moment in full, such as "Tomorrow at 18:00" in words that every language can order itself. */

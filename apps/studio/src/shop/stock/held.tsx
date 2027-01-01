@@ -9,13 +9,13 @@ import {
   SelectField,
   useForm,
   useFormat,
+  useNow,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, ask } from "../../api.ts";
 import { fromLocalInput } from "../../format/clock.ts";
-import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useClock } from "../../shell/site.ts";
