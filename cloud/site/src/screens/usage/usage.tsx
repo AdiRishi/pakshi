@@ -12,6 +12,7 @@ import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { words as frameWords } from "../frame/words";
 import { audioWords, searchWords, mailWords } from "../installation/search-words";
+import { storageWords } from "../installation/storage-words";
 import { workflowWords } from "../installation/workflow-words";
 import { Billing } from "./billing";
 import { ProjectLimits, SiteCapacity } from "./project-limits";
@@ -344,6 +345,83 @@ function MailAllowance({
   );
 }
 
+function FileAllowance({
+  items,
+  days,
+  time,
+}: {
+  items: readonly Site[];
+  days: number | undefined;
+  time: Time;
+}) {
+  const text = useWords(words);
+  const storage = useWords(storageWords);
+  const labels = useWords(searchWords);
+  const { language } = useUi();
+  const link = useSiteLink();
+  const number = (value: number | null) =>
+    value === null ? labels.observe : value.toLocaleString(language);
+  const rows = items.flatMap(
+    ({ name, report }) =>
+      report?.storage.flatMap((entry) => {
+        const warnings = (["site", "organization", "installation"] as const).flatMap((scope) => {
+          const level = entry.warnings[scope];
+          return level ? [text[scope] + " · " + text[level]] : [];
+        });
+        if (days && !warnings.length) return [];
+        return [{ name, entry, warnings }];
+      }) ?? [],
+  );
+  if (!rows.length) return null;
+  return (
+    <Section title={storage.title} description={storage.description}>
+      <Rows label={storage.title}>
+        {rows.map(({ name, entry, warnings }) => {
+          const { preview, used, reserved, refused, limit, remaining, limiting, exception } = entry;
+          const title = preview ? storage.previews : storage.live;
+          const cap = limit === null ? labels.observe : storage.cap(number(limit));
+          return (
+            <Row
+              key={name + title}
+              title={days ? name + " · " + title : title}
+              link={days ? link(name, "/sites/$name/usage", { days }) : undefined}
+              detail={
+                used === null || reserved === null
+                  ? storage.pending + " · " + cap
+                  : [
+                      labels.count(number(used), cap, number(refused)),
+                      storage.reserved(number(reserved)),
+                    ].join(" · ")
+              }
+              state={{
+                tone: warnings.length ? "waiting" : "good",
+                label: storage.remaining + " · " + number(remaining),
+              }}
+            >
+              {warnings.length > 0 && <p>{warnings.join(". ")}</p>}
+              {limiting.length > 0 && (
+                <p>
+                  {labels.limiting} · {limiting.map((scope) => text[scope]).join(", ")}
+                </p>
+              )}
+              {exception && (
+                <p>
+                  {labels.own} ·{" "}
+                  {exception.expires === null
+                    ? text.ongoing
+                    : text.after(time(exception.expires), number(exception.inherited))}
+                </p>
+              )}
+            </Row>
+          );
+        })}
+      </Rows>
+      <p>{storage.scope}</p>
+      <p>{days ? text.review : storage.fallback}</p>
+    </Section>
+  );
+}
+
 function WorkflowAllowance({
   items,
   days,
@@ -445,6 +523,14 @@ function Measurements({
         })
       : [],
   );
+  const inventory = items.flatMap(({ name, report }) =>
+    report
+      ? Array.from(
+          Map.groupBy(report.previewStorage, (row) => row.previewId),
+          ([previewId, samples]) => ({ name, previewId, samples }),
+        )
+      : [],
+  );
   const previews = items.flatMap(({ name, report }) =>
     report
       ? Array.from(
@@ -466,6 +552,7 @@ function Measurements({
   return (
     <>
       <WorkflowAllowance items={items} days={days} time={time} />
+      <FileAllowance items={items} days={days} time={time} />
       <MailAllowance items={items} days={days} time={time} />
       <Allowance meter="search" items={items} days={days} time={time} />
       <Allowance meter="audio" items={items} days={days} time={time} />
@@ -541,6 +628,29 @@ function Measurements({
           </Section>
         );
       })}
+      {inventory.length > 0 && (
+        <Section title={text.previewStorage} description={text.sampled}>
+          <Rows label={text.previewStorage}>
+            {inventory.map(({ name, previewId, samples }) => (
+              <Row
+                key={name + ":" + previewId}
+                title={single ? previewId : name + " · " + previewId}
+              >
+                <Facts
+                  items={samples.map(({ meter, label, bytes, observedAt }) => [
+                    text.labels.get(meter) ?? label,
+                    bytes.toLocaleString(language) +
+                      " " +
+                      (text.units.get("bytes") ?? "bytes") +
+                      " · " +
+                      time(observedAt),
+                  ])}
+                />
+              </Row>
+            ))}
+          </Rows>
+        </Section>
+      )}
       {previews.length > 0 && (
         <Section title={text.previewChecks} description={text.previewPeriod}>
           <Rows label={text.previewChecks}>

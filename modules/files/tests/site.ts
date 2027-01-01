@@ -12,6 +12,7 @@ import * as Redacted from "effect/Redacted";
 import { files, type Sight } from "../src/contract/index.ts";
 import { Files, type Accepts, type FileOwner } from "../src/index.ts";
 import {
+  type FileAccounting,
   fileRoutes,
   filesLayer,
   filesModule,
@@ -56,7 +57,7 @@ const callerOf = ({ session, guest, staff }: Person) => ({
 const all = { theirs: ["pages"], others: [] };
 
 /** Starts the module with a real bucket. */
-export async function openSite() {
+export async function openSite(accounting?: FileAccounting) {
   const clock = { now: Date.parse("2027-05-01T10:00:00Z") };
   const unavailable = new Set<keyof R2Bucket>();
   const bucket = new Proxy(env.FILES, {
@@ -73,6 +74,7 @@ export async function openSite() {
     layer: filesLayer({
       bucket,
       secret: Redacted.make("a secret of this site"),
+      accounting,
     }),
   });
   const web = HttpRouter.toWebHandler(

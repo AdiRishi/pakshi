@@ -62,6 +62,13 @@ export type SiteMail = SiteSearch & {
   readonly roomAt: number | null;
 };
 
+export type FileCapacity = Omit<SiteSearch, "until"> & {
+  readonly used: number | null;
+  readonly reserved: number | null;
+  readonly refused: number;
+  readonly preview: boolean;
+};
+
 export type SiteAudio = SiteSearch & {
   readonly used: number | null;
   readonly refused: number | null;
@@ -84,6 +91,12 @@ export type UsageControl = {
   ) => ReturnType<SearchControl["searchAllowances"]>;
   readonly workflowWarnings: () => Promise<
     readonly (Awaited<ReturnType<UsageControl["searchWarnings"]>> & { meter: WorkflowMeter })[]
+  >;
+  readonly storageAllowances: SearchControl["searchAllowances"];
+  readonly storageWarnings: () => Promise<
+    Awaited<ReturnType<UsageControl["searchWarnings"]>> & {
+      readonly previews: readonly { owner: UsageOwner; site: SearchWarning }[];
+    }
   >;
   readonly initializeMail: (limits: Limits) => Promise<void>;
   readonly mailAllowances: (
@@ -119,6 +132,14 @@ export type UsageControl = {
       audio: SiteAudio;
       mail: readonly SiteMail[];
       workflows: readonly SiteWorkflow[];
+      storage: readonly FileCapacity[];
+      previewStorage: readonly {
+        previewId: string;
+        meter: string;
+        label: string;
+        bytes: number;
+        observedAt: number;
+      }[];
       previewChecks: readonly { previewId: string; meter: string; label: string; total: number }[];
     }[]
   >;

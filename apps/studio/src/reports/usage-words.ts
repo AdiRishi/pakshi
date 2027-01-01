@@ -4,6 +4,12 @@ import { inLanguages } from "../i18n/words.ts";
 
 const labels = new Map([
   ...frenchVerificationLabels,
+  ["files.stored", "Stockage des fichiers gérés"],
+  ["files.reserved", "Espace réservé aux envois"],
+  ["files.variants", "Variantes d’images"],
+  ["backups.stored", "Sauvegardes nocturnes"],
+  ["database.stored", "Base de données du site"],
+  ["builds.stored", "Versions hébergées"],
   ["analytics.events", "Lignes acceptées par le flux"],
   ["analytics.ingested", "Volume JSON accepté"],
   ["analytics.queries", "Tentatives de requête Basin SQL"],
@@ -12,7 +18,6 @@ const labels = new Map([
   ["email.attempted", "Tentatives d’envoi de courriels"],
   ["email.accepted", "Messages acceptés par le fournisseur"],
   ["audio.submitted", "Audio envoyé"],
-  ["files.stored", "Stockage des fichiers gérés"],
 ]);
 
 type UnitForms = readonly [singular: string, plural: string];

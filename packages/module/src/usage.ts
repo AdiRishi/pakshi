@@ -7,6 +7,7 @@ export {
   type ReportingObservation,
   recordReporting,
   recordAudio,
+  recordInventory,
   recordRequest,
   recordUsage,
   refreshFailed,
@@ -20,3 +21,4 @@ export {
   type ProviderObservation,
 } from "./usage/provider.ts";
 export { allocateCharge } from "./usage/allocation.ts";
+export type { FilePage, HostedStorage, StorageSample } from "./usage/storage.ts";

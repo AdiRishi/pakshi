@@ -9,6 +9,7 @@ import { handOut, saveForCaller, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { changesPerBatch, site } from "../site";
 import { admitStart, checkPreview, inventoryChanged } from "./admission";
+import { tryRegisterOwner } from "./ownership";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { isOffline } from "./record";
 
@@ -35,6 +36,7 @@ async function makePreview(asked: Asked, taken: BuildTaken) {
   const { id: buildId, hash: build } = await findBuild(asked, taken);
   const engine = openPlatform();
   const runtime = await engine.previewRuntime();
+  await tryRegisterOwner(asked, "register");
   const until = new Date(site.now().getTime() + week);
   const projectId = asked.id;
   let refusal: Refused | NoProject | undefined;

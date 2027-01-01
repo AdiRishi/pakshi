@@ -110,6 +110,7 @@ export function Installation() {
       <WorkflowAllowances />
       <AllowanceSettings />
       <AllowanceSettings meter="audio" />
+      <AllowanceSettings meter="storage" />
       <Compare />
     </Page>
   );

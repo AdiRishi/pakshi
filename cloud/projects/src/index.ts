@@ -46,7 +46,7 @@ import {
   renewKey,
 } from "./live-runtime.ts";
 import { type Outcome, outcomeOf } from "./outcome.ts";
-import { Platform, type Project } from "./platform.ts";
+import { BucketRemoved, Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
 import { findMoment, rewind } from "./rewind.ts";
 import type { SearchControl } from "./search-allowances.ts";
@@ -76,6 +76,7 @@ export {
   type SiteMail,
   type SiteAudio,
   type SiteWorkflow,
+  type FileCapacity,
   type SearchWarning,
   UsageOwner,
   UsageChange,
@@ -102,6 +103,7 @@ export interface EngineSettings {
   readonly token: string;
   /** The bucket with the builds of all projects. */
   readonly builds: BuildsBucket;
+  readonly bucketRemoved?: (projectId: string, previewId: string | null) => Promise<void>;
   /** What the edge reads. */
   readonly directory: DirectoryNamespace;
   /** The Runtime that this program brings along for the projects. */
@@ -127,6 +129,7 @@ const layerOf = ({
     Layer.provideMerge(
       Layer.mergeAll(
         bucketBindingLayer(builds),
+        settings.bucketRemoved ? Layer.succeed(BucketRemoved, settings.bucketRemoved) : Layer.empty,
         directoryBindingLayer(directory),
         Layer.succeed(RequestsForOthers, requestsForOthers),
         Layer.succeed(Platform, installation),

@@ -12,7 +12,7 @@ import type {
 } from "@cloudflare/workers-types";
 import type { VersionBinding } from "@repo/definition/hosting";
 import type { AudioService, Verifier } from "@repo/module/runtime";
-import type { ReportingObservation } from "@repo/module/usage";
+import type { HostedStorage, ReportingObservation } from "@repo/module/usage";
 import type { VisitsBinding } from "@repo/visits/runtime";
 import * as Context from "effect/Context";
 import * as Predicate from "effect/Predicate";
@@ -49,6 +49,7 @@ export interface Bound {
   /** Private service bound to this environment. Only the service can query Basin. */
   readonly VISITS?: VisitsBinding;
   readonly VISITS_SITE?: string;
+  readonly HOSTED_STORAGE?: HostedStorage;
   readonly HOSTED_REPORTING?: {
     record(observations: readonly ReportingObservation[]): Promise<void>;
   };

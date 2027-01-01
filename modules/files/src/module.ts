@@ -9,7 +9,7 @@ import { Addresses } from "./serving/addresses.ts";
 import { fileRoutes } from "./serving/routes.ts";
 import { cleanUp, cleanUpJob } from "./storing/clean-up.ts";
 import { filesServiceLayer } from "./storing/files.ts";
-import { Storage } from "./storing/storage.ts";
+import { Storage, type FileAccounting } from "./storing/storage.ts";
 import { migrations } from "./tables.ts";
 import { cancelUpload, finishUpload } from "./uploads/finish.ts";
 import { startUpload } from "./uploads/send.ts";
@@ -47,11 +47,12 @@ export const filesModule = defineModule(files, {
 
 export interface FilesOptions {
   readonly bucket: R2Bucket;
+  readonly accounting?: FileAccounting | undefined;
   /** The addresses of private files are signed with a key that is made from it. */
   readonly secret: Redacted.Redacted;
 }
 
-export const filesLayer = ({ bucket, secret }: FilesOptions) =>
+export const filesLayer = ({ bucket, secret, accounting }: FilesOptions) =>
   filesServiceLayer.pipe(
-    Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket), Addresses.layer(secret))),
+    Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket, accounting), Addresses.layer(secret))),
   );

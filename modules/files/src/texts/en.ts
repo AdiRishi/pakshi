@@ -1,4 +1,7 @@
 export const en = {
+  "file.full":
+    "There is not enough storage for this file. Try a smaller file or ask the site owner for more space.",
+  "file.unavailable": "Storage could not be checked. Try again later.",
   "file.empty": "This file is empty.",
   "file.tooLarge": "This file is larger than {size} MB.",
   "file.tooLargeAtOnce": "This file is too large to come in one go.",

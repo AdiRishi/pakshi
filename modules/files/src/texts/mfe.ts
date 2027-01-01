@@ -3,6 +3,9 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
+  "file.full":
+    "Pena ase plas pou sa fisie-la. Eseye avek enn pli tipti fisie ouswa demann proprieter sit-la plis plas.",
+  "file.unavailable": "Pa finn kapav verifie plas disponib. Reesey pli tar.",
   "file.empty": "Sa fisie-la vid.",
   "file.kind": "Sa fisie-la {kind}. Servi {allowed}.",
   "file.tooLarge": "Sa fisie-la depas {size} MB.",

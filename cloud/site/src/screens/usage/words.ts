@@ -17,6 +17,9 @@ export const words = inLanguages({
     after: (time: string, limit: string) => `Site default from ${time} · ${limit}`,
     ongoing: "No expiry",
     protection: "Turnstile checks submissions to",
+    previewStorage: "Preview storage",
+    sampled:
+      "Last observation for each preview in this period and today. Ended previews can appear here. Check managed file storage for the space still in use.",
     previewChecks: "Preview usage",
     previewPeriod:
       "Recorded checks and workflow attempts for each preview during the last full period and today, under the current owner.",
@@ -81,6 +84,9 @@ export const words = inLanguages({
     after: (time, limit) => `Limite par défaut du site à partir du ${time} · ${limit}`,
     ongoing: "Sans expiration",
     protection: "Turnstile vérifie les envois vers",
+    previewStorage: "Stockage des aperçus",
+    sampled:
+      "Dernier relevé de chaque aperçu pour cette période et aujourd’hui. Les aperçus terminés peuvent figurer ici. Consultez le stockage des fichiers gérés pour voir l’espace encore utilisé.",
     previewChecks: "Utilisation des aperçus",
     previewPeriod:
       "Vérifications et tentatives de workflow par aperçu pour la dernière période complète et la journée en cours, pour le propriétaire actuel uniquement.",
@@ -121,6 +127,12 @@ export const words = inLanguages({
     noChange: "Comparaison impossible",
     labels: new Map([
       ...frenchVerificationLabels,
+      ["files.stored", "Stockage des fichiers gérés"],
+      ["files.reserved", "Espace réservé aux envois"],
+      ["files.variants", "Variantes d’images"],
+      ["backups.stored", "Sauvegardes nocturnes"],
+      ["database.stored", "Base de données du site"],
+      ["builds.stored", "Versions hébergées"],
       ["email.attempted", "Tentatives d’envoi de courriels"],
       ["email.accepted", "Messages acceptés par le fournisseur"],
       ["audio.submitted", "Audio envoyé"],
@@ -129,6 +141,7 @@ export const words = inLanguages({
     units: new Map([
       ["requests", "requêtes"],
       ["seconds", "secondes"],
+      ["bytes", "octets"],
     ]),
     how: "À propos des relevés",
     attempts:

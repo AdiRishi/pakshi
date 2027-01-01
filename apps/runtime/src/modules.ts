@@ -15,7 +15,6 @@ import {
 } from "@repo/kernel";
 import { dispatcherOf, payloadVersion } from "@repo/module/host";
 import { Database, type Module, type ServicesOf } from "@repo/module/runtime";
-import { usageModule } from "@repo/module/usage";
 import { modulesWith } from "@repo/modules/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,13 +24,14 @@ import { backupsModule } from "./backup/module.ts";
 import { modeOf, type Bound } from "./bindings.ts";
 import { findProvider } from "./providers.ts";
 import { simulation } from "./simulation/module.ts";
+import { siteUsage } from "./usage.ts";
 
 const pakshis = [
   releasesModule,
   backupsModule,
   jobsModule,
   limitsModule,
-  usageModule,
+  siteUsage,
   activityModule,
   siteModule,
   webhooksModule,

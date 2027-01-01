@@ -15,6 +15,10 @@ import {
 } from "@repo/module/runtime";
 import {
   measurements,
+  type HostedStorage as StorageService,
+  type FilePage,
+  type StorageSample,
+  recordInventory,
   type Meter,
   readHostedUsageReport,
   readUsage,
@@ -45,6 +49,13 @@ import {
 } from "./mail-allowances.ts";
 import { activeOwner, type Assignment, changeOwner } from "./ownership.ts";
 import { manageAllowances, openSearchMonth, allowanceStatus } from "./search-allowances.ts";
+import {
+  type Bucket,
+  fileLedger,
+  storageBook,
+  storageWarnings,
+  siteStorage,
+} from "./storage-allowances.ts";
 import {
   admitWorkflow,
   endWorkflow,
@@ -82,6 +93,53 @@ export class HostedSearch extends WorkerEntrypoint<Bindings, SearchProps> {
 export class HostedMail extends WorkerEntrypoint<Bindings> implements MailService {
   async send(...args: Parameters<MailService["send"]>) {
     return usageOf(this.env).sendMail(...args);
+  }
+}
+
+export class HostedStorage
+  extends WorkerEntrypoint<Bindings, { projectId: string; previewId?: string }>
+  implements StorageService
+{
+  private get bucket(): Bucket {
+    const { projectId, previewId } = this.ctx.props;
+    return { projectId, previewId: previewId ?? null };
+  }
+
+  async reserve(id: string, bytes: number) {
+    return usageOf(this.env).reserveFile(this.bucket, id, bytes);
+  }
+  async retain(id: string, bytes: number) {
+    await usageOf(this.env).retainFile(this.bucket, id, bytes);
+  }
+  async release(ids: readonly string[]) {
+    await usageOf(this.env).releaseFiles(this.bucket, ids);
+  }
+  async revision() {
+    return usageOf(this.env).fileRevision(this.bucket);
+  }
+  async reconcile(page: FilePage) {
+    return usageOf(this.env).reconcileFiles(this.bucket, page);
+  }
+  async observe(sample: StorageSample) {
+    const { projectId, previewId } = this.bucket;
+    let builds: number | undefined;
+    if (previewId === null) {
+      try {
+        builds = 0;
+        const prefix = "projects/" + projectId + "/";
+        let cursor: string | undefined;
+        do {
+          const page = await this.env.BUILDS.list({ prefix, ...(cursor && { cursor }) });
+          for (const file of page.objects)
+            if (file.key.startsWith(prefix + "files/") || file.key.startsWith(prefix + "builds/"))
+              builds += file.size;
+          cursor = page.truncated ? page.cursor : undefined;
+        } while (cursor);
+      } catch {
+        builds = undefined;
+      }
+    }
+    await usageOf(this.env).observeStorage(this.bucket, sample, builds);
   }
 }
 
@@ -364,6 +422,93 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return dailyWarnings(audioDay(storage.kv, Date.now()), assignmentsIn(storage));
   }
 
+  async storageAllowances(
+    ...[administrator, sites, request, authorize]: Parameters<Engine["storageAllowances"]>
+  ) {
+    if (!(await authorize())) return { kind: "stale" } as const;
+    const { storage } = this.ctx;
+    return storage.transactionSync(() =>
+      manageAllowances(
+        storageBook(storage.kv, Date.now()),
+        assignmentsIn(storage),
+        administrator,
+        sites,
+        request,
+      ),
+    );
+  }
+
+  storageWarnings() {
+    const { storage } = this.ctx;
+    return storageWarnings(storage.kv, Date.now(), new Map(assignmentsIn(storage)));
+  }
+
+  private files<A>(
+    bucket: Bucket,
+    change: (ledger: ReturnType<typeof fileLedger>) => A,
+    sample?: StorageSample,
+    builds?: number,
+  ) {
+    const { storage } = this.ctx;
+    const at = Date.now();
+    return storage.transactionSync(() => {
+      const ledger = fileLedger(storage.kv, bucket, at);
+      const before = ledger.revision();
+      const result = change(ledger);
+      const { owner } = ledger;
+      if (owner && (sample || ledger.revision() !== before)) {
+        const { used, reserved } = ledger.totals();
+        recordInventory(
+          storage.sql,
+          at,
+          {
+            "files.stored": used,
+            "files.reserved": reserved,
+            ...(sample && {
+              "files.variants": sample.variants,
+              "backups.stored": sample.backups,
+              "database.stored": sample.database,
+            }),
+            ...(builds !== undefined && { "builds.stored": builds }),
+          },
+          {
+            scope: { ...scopeOf(this.env.INSTALLATION.prefix, owner), previewId: bucket.previewId },
+            since: owner.since.getTime(),
+          },
+        );
+      }
+      return result;
+    });
+  }
+
+  reserveFile(bucket: Bucket, id: string, bytes: number) {
+    return this.files(bucket, (ledger) => ledger.reserve(id, bytes));
+  }
+
+  retainFile(bucket: Bucket, id: string, bytes: number) {
+    this.files(bucket, (ledger) => ledger.retain(id, bytes));
+  }
+
+  releaseFiles(bucket: Bucket, ids: readonly string[]) {
+    this.files(bucket, (ledger) => ledger.release(ids));
+  }
+
+  fileRevision(bucket: Bucket) {
+    return fileLedger(this.ctx.storage.kv, bucket, Date.now()).revision();
+  }
+
+  reconcileFiles(bucket: Bucket, page: FilePage) {
+    return this.files(bucket, (ledger) => ledger.reconcile(page));
+  }
+
+  observeStorage(bucket: Bucket, sample: StorageSample, builds?: number) {
+    this.files(bucket, () => {}, sample, builds);
+  }
+
+  closeBucket(bucket: Bucket) {
+    return this.files(bucket, (ledger) => ledger.close());
+  }
+
   async searchAllowances(
     ...[administrator, sites, request, authorize]: Parameters<Engine["searchAllowances"]>
   ) {
@@ -484,27 +629,42 @@ export class InstallationUsage extends DurableObject<Bindings> {
             search: status.forSite(owner),
             audio: siteAudio(storage.kv, now, owner),
             mail: siteMail(storage.kv, now, owner),
+            capacity: siteStorage(storage.kv, now, owner),
             workflows: siteWorkflows(storage.kv, now, owner),
           }));
       });
       const results = [];
-      for (const { owner, search, mail, audio, workflows } of readings) {
+      for (const { owner, search, mail, audio, workflows, capacity } of readings) {
         const report = yield* readHostedUsageReport(options, {
           scope: scopeOf(installation, owner),
           since: owner.since.getTime(),
         });
+        const previewPeriod = [
+          installation,
+          owner.projectId,
+          owner.organizationId,
+          owner.ownership,
+          Math.max(owner.since.getTime(), report.latestCompleted.since),
+          report.today.until,
+        ] as const;
+        const previewStorage = storage.sql
+          .exec<{ previewId: string; meter: Meter; bytes: number; observedAt: number }>(
+            `SELECT preview AS previewId, meter, quantity AS bytes, max(observed_at) AS observedAt
+             FROM pakshi_usage
+             WHERE installation = ? AND project = ? AND organization = ? AND ownership = ?
+               AND preview != '' AND producer = 'inventory' AND since >= ? AND since < ?
+             GROUP BY preview, meter ORDER BY preview, meter`,
+            ...previewPeriod,
+          )
+          .toArray()
+          .map((row) => ({ ...row, label: measurements[row.meter].label }));
         const previewChecks = storage.sql
           .exec<{ previewId: string; meter: Meter; total: number }>(
             `SELECT preview AS previewId, meter, sum(quantity) AS total FROM pakshi_usage
              WHERE installation = ? AND project = ? AND organization = ? AND ownership = ?
                AND preview != '' AND producer IN ('turnstile', 'workflows', 'runtime') AND since >= ? AND since < ?
              GROUP BY preview, meter ORDER BY preview, meter`,
-            installation,
-            owner.projectId,
-            owner.organizationId,
-            owner.ownership,
-            Math.max(owner.since.getTime(), report.latestCompleted.since),
-            report.today.until,
+            ...previewPeriod,
           )
           .toArray()
           .map((row) => ({ ...row, label: measurements[row.meter].label }));
@@ -516,6 +676,8 @@ export class InstallationUsage extends DurableObject<Bindings> {
           audio,
           workflows,
           previewChecks,
+          storage: capacity,
+          previewStorage,
         });
       }
       return results;

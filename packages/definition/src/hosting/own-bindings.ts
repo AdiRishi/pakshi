@@ -14,6 +14,7 @@ export const ownBindings = [
   "HOSTED_SEARCH",
   "HOSTED_AUDIO",
   "HOSTED_REPORTING",
+  "HOSTED_STORAGE",
   "VISITS",
   "VISITS_SITE",
   "HOURS_HEARD_A_DAY",

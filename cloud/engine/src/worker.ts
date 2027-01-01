@@ -10,6 +10,7 @@ export { HostedTurnstile } from "./turnstile.ts";
 export {
   HostedAudio,
   HostedWorkflows,
+  HostedStorage,
   HostedMail,
   HostedReporting,
   HostedSearch,
@@ -23,6 +24,12 @@ const { findUpload, ...engine } = openEngine({
   account: env.ACCOUNT,
   token: env.TOKEN,
   builds: env.BUILDS,
+  async bucketRemoved(projectId, previewId) {
+    const usage = usageOf(env);
+    while (!(await usage.closeBucket({ projectId, previewId }))) {
+      // Continue in bounded transactions so other sites can still reserve space.
+    }
+  },
   directory: env.DIRECTORY,
   runtime: async (part) => {
     const found = await env.ASSETS.fetch(`https://runtime/${files[part]}`);
@@ -43,6 +50,8 @@ const methods = guard({
   mailWarnings: () => usageOf(env).mailWarnings(),
   audioWarnings: () => usageOf(env).audioWarnings(),
   audioAllowances: (...args) => usageOf(env).audioAllowances(...args),
+  storageWarnings: () => usageOf(env).storageWarnings(),
+  storageAllowances: (...args) => usageOf(env).storageAllowances(...args),
   searchWarnings: () => usageOf(env).searchWarnings(),
   searchAllowances: (...args) => usageOf(env).searchAllowances(...args),
   readBilling: (email, days, refresh) =>

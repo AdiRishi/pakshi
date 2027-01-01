@@ -118,14 +118,16 @@ const make = Effect.gen(function* () {
       const { type, width, height } = found;
       const now = yield* Clock.currentTimeMillis;
       const sent = yield* hashOf(file);
+      yield* storage.reserve(id, body.size);
       // If the Worker stops after writing R2, cleanup must still find the unclaimed object.
       yield* sql`INSERT INTO files_deleted VALUES (${id}, ${now + 86_400_000})`.pipe(Effect.orDie);
-      yield* storage.put(id, body);
+      const bytes = yield* storage.put(id, body);
+      yield* storage.retain(id, bytes);
       yield* transaction(
         Effect.gen(function* () {
           yield* saveFile(
             sql,
-            { id, name: cleanName(file.name), type, bytes: body.size, width, height },
+            { id, name: cleanName(file.name), type, bytes, width, height },
             sent,
           );
           yield* sql`DELETE FROM files_deleted WHERE id = ${id}`;

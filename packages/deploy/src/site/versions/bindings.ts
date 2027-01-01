@@ -77,6 +77,7 @@ export const runtimeBindings = ({
   readonly HOSTED_SEARCH?: HostBinding;
   readonly HOSTED_AUDIO?: HostBinding;
   readonly HOSTED_REPORTING?: HostBinding;
+  readonly HOSTED_STORAGE?: HostBinding;
   readonly BACKUPS: HostBinding | null;
   readonly EMAIL: HostBinding | null;
   readonly SIMULATED?: { readonly type: "plain_text"; readonly text: "preview" };

@@ -6,6 +6,7 @@ import { assert, expect, it } from "vitest";
 
 import { openDeployer, withKey } from "../integration/deployer.ts";
 import { rows } from "../support/database.ts";
+import { bindStorage } from "../support/storage.ts";
 import { openSite, studioAddress } from "../support/studio.ts";
 
 const definition: SiteDefinition = {
@@ -120,16 +121,24 @@ it("says which webhook stays at Stripe when the owner has taken the key back", a
   });
 });
 
+const photoDigest = "d4e24d749a4fe2f161af2de913c0402b04e3ae287dafd0f9dbfa4a5c56c69285";
+const photoUpload = `/deploy/file?key=files%2Fsecret&sha256=${photoDigest}`;
+
+it("refuses to restore a hosted original without storage accounting", async () => {
+  const { put } = await openDeployer("https://runtime", "restore");
+  expect((await put(photoUpload, "a photo")).status).toBe(422);
+  expect(await env.FILES.head("files/secret")).toBeNull();
+});
+
 it("limits hosted backup operations to the purpose of the deploy key", async () => {
+  bindStorage(7);
   const bucket = env.DEPLOYERS;
   assert.isDefined(bucket);
   const { key, file } = await newDeployerKey(Date.now());
   await env.FILES.put(file, "");
-  const photoDigest = "d4e24d749a4fe2f161af2de913c0402b04e3ae287dafd0f9dbfa4a5c56c69285";
-  const path = `/deploy/file?key=files%2Fsecret&sha256=${photoDigest}`;
   const known = await openDeployer();
-  expect((await known.put(path, "a photo")).status).toBe(200);
-  expect((await withKey(key).get(path)).status).toBe(404);
+  expect((await known.put(photoUpload, "a photo")).status).toBe(200);
+  expect((await withKey(key).get(photoUpload)).status).toBe(404);
 
   const email = JSON.stringify({
     email: "me@example.com",
@@ -145,8 +154,8 @@ it("limits hosted backup operations to the purpose of the deploy key", async () 
     await bucket.put(file, "");
     const { get, post, put } = withKey(change(key));
     const answers = [
-      await get(path),
-      await put(path, "a photo"),
+      await get(photoUpload),
+      await put(photoUpload, "a photo"),
       await post("/deploy/first-owner", email),
     ];
     return answers.map(({ status }) => status);

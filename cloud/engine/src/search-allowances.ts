@@ -16,7 +16,13 @@ import { type Assignment, sameOwnership } from "./ownership.ts";
 type Arguments = Parameters<Engine["searchAllowances"]>;
 type Site = Arguments[1][number];
 export type Store = Pick<SyncKvStorage, "get" | "put">;
-export type Count = { used: number; refused: number; until?: number; pending?: boolean };
+export type Count = {
+  used: number;
+  reserved?: number;
+  refused: number;
+  until?: number;
+  pending?: boolean;
+};
 export type Book = {
   kv: Store;
   at: number;
@@ -26,6 +32,7 @@ export type Book = {
   read: (scope: string) => Count | undefined;
   write: (scope: string, count: Count, first?: boolean) => void;
   total: Count | undefined;
+  previews?: boolean;
   combined?: (owner: Site) => number | null;
 };
 
@@ -104,14 +111,20 @@ export function openSearchMonth(storage: DurableObjectStorage, installation: str
 export const tighter = (remaining: number | null, combined: number | null) =>
   combined !== null && (remaining === null || combined < remaining);
 
-function counters({ read, write, until, total, combined }: Book, policy: SearchPolicy) {
+function counters({ read, write, until, total, combined, previews }: Book, policy: SearchPolicy) {
   function counter(count: Count = empty, limit: number | null) {
-    return { ...count, limit, remaining: limit === null ? null : Math.max(0, limit - count.used) };
+    return {
+      ...count,
+      limit,
+      remaining: limit === null ? null : Math.max(0, limit - count.used - (count.reserved ?? 0)),
+    };
   }
   const installation = counter(total, policy.installation);
-  function forSite({ projectId, organizationId }: Site) {
+  function forSite({ projectId, organizationId }: Site, preview = false) {
     const own = policy.exceptions.find((one) => one.projectId === projectId);
-    const site = counter(read("site:" + projectId), own ? own.limit : policy.site);
+    const site = preview
+      ? counter(read("previews:" + projectId), (own ? own.previews : policy.previews) ?? null)
+      : counter(read("site:" + projectId), own ? own.limit : policy.site);
     const organization = counter(read("organization:" + organizationId), policy.organization);
     const limits = [site, organization, installation].flatMap(({ remaining }) =>
       remaining === null ? [] : [remaining],
@@ -141,6 +154,10 @@ function counters({ read, write, until, total, combined }: Book, policy: SearchP
         installation,
         sites: sites.map((owner) => {
           const counts = forSite(owner);
+          if (previews) {
+            const pool = forSite(owner, true);
+            return { ...counts, previews: { ...pool.site, remaining: pool.remaining } };
+          }
           const shared = combined?.(owner) ?? null;
           return tighter(counts.remaining, shared)
             ? { ...counts, combined: true, remaining: shared }
@@ -157,11 +174,12 @@ const policyOf = ({ kv, resource, initial = observe }: Book) =>
 export function warning({
   limit,
   used,
-}: Pick<SearchReport["installation"], "limit" | "used">): SearchWarning {
+  reserved = 0,
+}: Pick<SearchReport["installation"], "limit" | "used" | "reserved">): SearchWarning {
   if (limit === null) return null;
   if (limit === 0) return "paused";
-  if (used >= limit) return "spent";
-  return used >= limit - Math.floor(limit / 5) ? "near" : null;
+  if (used + reserved >= limit) return "spent";
+  return used + reserved >= limit - Math.floor(limit / 5) ? "near" : null;
 }
 
 export function allowanceStatus(book: Book) {
@@ -173,7 +191,7 @@ export function allowanceStatus(book: Book) {
     start,
     installation,
     counts: forSite,
-    forSite(owner: Site, counts = forSite(owner)): SiteSearch {
+    forSite(owner: Site, counts = forSite(owner), preview = false): SiteSearch {
       const { site, organization, remaining } = counts;
       const own = policy.exceptions.find((one) => one.projectId === owner.projectId);
       const scopes = { site, organization, installation };
@@ -182,7 +200,9 @@ export function allowanceStatus(book: Book) {
         remaining,
         limit: site.limit,
         until,
-        exception: own ? { expires: own.expires, inherited: policy.site } : null,
+        exception: own
+          ? { expires: own.expires, inherited: preview ? (policy.previews ?? null) : policy.site }
+          : null,
         limiting: order.filter((key) => remaining !== null && scopes[key].remaining === remaining),
         warnings: { site: warning(site), organization: warning(organization), installation: host },
       };
@@ -223,6 +243,7 @@ function proposed(
     case "defaults":
       return {
         site: edit.site,
+        ...(edit.previews !== undefined && { previews: edit.previews }),
         organization: edit.organization,
         installation: edit.installation,
         exceptions: policy.exceptions,
@@ -235,7 +256,12 @@ function proposed(
       if (edit.kind === "exception") {
         const { limit, expires } = edit;
         if (expires !== null && expires <= at) return null;
-        exceptions.push({ projectId, limit, expires });
+        exceptions.push({
+          projectId,
+          limit,
+          expires,
+          ...(edit.previews !== undefined && { previews: edit.previews }),
+        });
       }
       return { ...policy, exceptions };
     }
@@ -250,6 +276,7 @@ function impact(sites: Arguments[1], registered: readonly string[], report: Sear
     report.until,
     report.policy,
     report.sites.filter((site) => site.site.pending).map((site) => site.projectId),
+    report.sites.filter((site) => site.previews?.remaining === 0).map((site) => site.projectId),
     report.sites.filter((site) => site.remaining === 0).map((site) => site.projectId),
   ]);
 }
@@ -302,6 +329,11 @@ export function manageAllowances(
     case "review": {
       if (request.revision !== revision) return stale;
       const { edit, reason } = request;
+      if (
+        (edit.kind === "defaults" || edit.kind === "exception") &&
+        (edit.previews !== undefined) !== !!book.previews
+      )
+        return stale;
       const policy = proposed(state, edit, sites, at);
       if (!policy) return stale;
       const report = counters(book, policy).report(sites);

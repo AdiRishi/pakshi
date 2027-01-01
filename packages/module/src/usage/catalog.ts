@@ -21,6 +21,16 @@ const verification = (label: string) =>
     unit: "requests",
   }) as const;
 
+const inventory = (feature: string, label: string) =>
+  ({
+    feature,
+    label,
+    producer: "inventory",
+    visibility: "site",
+    aggregation: "gauge",
+    unit: "bytes",
+  }) as const;
+
 const submissions = {
   "turnstile.email.verified": verification("Email code requests verified"),
   "turnstile.email.rejected": verification("Email code requests rejected"),
@@ -131,14 +141,12 @@ export const measurements = {
     aggregation: "total",
     unit: "seconds",
   },
-  "files.stored": {
-    feature: "files",
-    label: "Managed file storage",
-    producer: "inventory",
-    visibility: "site",
-    aggregation: "gauge",
-    unit: "bytes",
-  },
+  "files.stored": inventory("files", "Managed file storage"),
+  "files.reserved": inventory("files", "Reserved upload space"),
+  "files.variants": inventory("files", "Image variants"),
+  "backups.stored": inventory("backups", "Nightly backups"),
+  "database.stored": inventory("database", "Site database"),
+  "builds.stored": inventory("deployments", "Hosted builds"),
 } as const satisfies Record<string, Measurement>;
 
 export type Catalog = typeof measurements;

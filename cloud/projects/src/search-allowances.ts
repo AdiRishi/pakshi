@@ -13,11 +13,17 @@ export const SearchSites = Schema.Array(
   }),
 );
 
-const defaults = { installation: ceiling, organization: ceiling, site: ceiling };
+const defaults = {
+  installation: ceiling,
+  organization: ceiling,
+  site: ceiling,
+  previews: Schema.optionalKey(ceiling),
+};
 const Defaults = Schema.Struct(defaults);
 const Exception = Schema.Struct({
   projectId: id,
   limit: ceiling,
+  previews: Schema.optionalKey(ceiling),
   expires: Schema.NullOr(count),
 });
 
@@ -41,7 +47,7 @@ export const SearchRequest = Schema.Union([
 ]);
 export type SearchRequest = typeof SearchRequest.Type;
 
-/** Remote pages per UTC month, mail recipients per day or submitted audio seconds per UTC day. Null observes without a ceiling. Zero stops new starts. */
+/** Limits use the unit and window of each resource. Null observes without a ceiling. Zero stops new starts. */
 export type SearchPolicy = typeof Defaults.Type & {
   readonly exceptions: readonly (typeof Exception.Type)[];
 };
@@ -56,6 +62,7 @@ export interface SearchChange {
 
 interface Counter {
   readonly used: number;
+  readonly reserved?: number;
   readonly refused: number;
   readonly limit: number | null;
   readonly remaining: number | null;
@@ -71,6 +78,7 @@ export interface SearchReport {
     readonly projectId: string;
     readonly combined?: boolean;
     readonly site: Counter;
+    readonly previews?: Counter;
     readonly organization: Counter;
     readonly remaining: number | null;
   }[];

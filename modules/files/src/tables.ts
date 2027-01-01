@@ -52,4 +52,5 @@ export const migrations: Migrations = [
       staff_id TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX files_upload_receipts_due ON files_upload_receipts (expires_at)`,
   ],
+  ["ALTER TABLE files_uploads ADD COLUMN state TEXT NOT NULL DEFAULT 'prior'"],
 ];

@@ -194,11 +194,11 @@ const checkCollection = Effect.fnUntraced(function* (operation: string, input: J
 });
 
 /** Runs what staff ask of these modules for the member who is signed in, if they may do that. */
-export const answerStaff = <Services, Version>(
+export const answerStaff = <Services, Version, Usage>(
   modules: readonly Module<Services>[],
   runtimeVersion: Effect.Effect<string, never, Version>,
   reviewRuntime: Effect.Effect<(release: number) => string | null, never, Version>,
-  usage: Effect.Effect<ReadUsage | null, never, Version>,
+  usage: Effect.Effect<ReadUsage | null, never, Usage>,
 ) => {
   const groups = modules.flatMap(({ staff }) => staff ?? []);
   const openToStaff = [

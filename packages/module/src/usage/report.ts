@@ -136,7 +136,7 @@ const activeMeters = Effect.fnUntraced(function* (hosted: Hosted | undefined, wi
   const { sql } = yield* Database;
   const found = yield* meterRows(sql`SELECT m.value ->> 'meter' AS meter
     FROM json_each(${candidates}) m
-    WHERE (${hosted ? 0 : 1} AND m.value ->> 'producer' != 'turnstile')
+    WHERE (${hosted ? 0 : 1} AND m.value ->> 'producer' != 'turnstile' AND m.value ->> 'meter' != 'builds.stored')
       OR EXISTS (SELECT 1 FROM pakshi_usage
       WHERE installation = ${scope?.installation ?? ""} AND project = ${scope?.projectId ?? ""}
         AND organization = ${scope?.organizationId ?? ""} AND ownership = ${scope?.ownership ?? 0}

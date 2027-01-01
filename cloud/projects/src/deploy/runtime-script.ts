@@ -32,13 +32,16 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   const { runtime, search, config } = input;
   const { domain, place, secretsChange } = config;
   const preview = isPreviewName(project.name);
+  const scope: { projectId: string; previewId?: string } = config.previewOf
+    ? { projectId: config.previewOf, previewId: project.id }
+    : { projectId: project.id };
   const toEdge = yield* edgeOf(project);
   const { prefix, visitsWorker } = yield* Platform;
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
   const studio = yield* studioAddress(project);
   type Search = "none" | "identity" | "hosted";
-  type Layout = { search: Search; reporting: boolean; audio?: boolean };
+  type Layout = { search: Search; reporting: boolean; audio?: boolean; storage?: boolean };
   const bindingsOf = (id: string, layout: Layout) =>
     runtimeBindings({
       place,
@@ -47,14 +50,20 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       address,
       studioAddress: studio,
       visits: visitsWorker ? { service: visitsWorker, site: `hosted-${bucket}` } : null,
+      ...(layout.storage && {
+        HOSTED_STORAGE: {
+          type: "service",
+          service: prefix + "-engine",
+          entrypoint: "HostedStorage",
+          props: scope,
+        },
+      }),
       ...(layout.reporting && {
         HOSTED_REPORTING: {
           type: "service",
           service: `${prefix}-engine`,
           entrypoint: "HostedReporting",
-          props: config.previewOf
-            ? { projectId: config.previewOf, previewId: project.id }
-            : { projectId: project.id },
+          props: scope,
         },
       }),
       ...(config.turnstile && {
@@ -111,10 +120,13 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     search: search && !preview ? "hosted" : "none",
     reporting: !preview || !!config.previewOf,
     audio: !preview,
+    storage: !preview || !!config.previewOf,
   };
+  const previous = { ...current, storage: false };
   const older: Layout[] = [
-    { ...current, reporting: false },
-    { ...current, audio: false },
+    previous,
+    { ...previous, reporting: false },
+    { ...previous, audio: false },
     { search: "none", reporting: false },
   ];
   if (search && !preview)
