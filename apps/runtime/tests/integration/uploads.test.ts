@@ -1,3 +1,4 @@
+import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
 import { guides } from "../support/guide.ts";
@@ -80,4 +81,31 @@ it("refuses a page that is called a picture", async () => {
     cursor: null,
   });
   expect(library.items).toEqual([]);
+});
+
+it("lets staff cancel a video while the connection is down and send it again", async () => {
+  await openSite(siteOf({}));
+  const olga = await openAsOwner();
+  const video = videoOf(17 * mebibyte);
+  const lost = Promise.withResolvers<void>();
+  let isDown = true;
+  const studio = createStaffClient({
+    send: async (path, init) => {
+      if (!isDown || init.method !== "PUT") return olga.send(path, init);
+      lost.resolve();
+      throw new TypeError("Failed to fetch");
+    },
+  });
+  const cancel = new AbortController();
+  const cancelled = studio.upload(video, { accepts: anything, signal: cancel.signal });
+  await lost.promise;
+  // By now it waits a second before it sends the part again.
+  await scheduler.wait(50);
+  cancel.abort();
+  await expect(
+    Promise.race([cancelled, scheduler.wait(500).then(() => "still waiting")]),
+  ).rejects.toBe(cancel.signal.reason);
+
+  isDown = false;
+  expect(await studio.upload(video, { accepts: anything })).toMatchObject({ bytes: video.size });
 });

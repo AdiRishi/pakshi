@@ -38,9 +38,19 @@ interface Steps {
 const waits = [1, 3, 8, 15, 30];
 
 const wait = (seconds: number) =>
-  new Promise((resolve) => {
+  new Promise<void>((resolve) => {
     setTimeout(resolve, seconds * 1000);
   });
+
+async function unlessAborted(work: Promise<void>, signal: AbortSignal | undefined) {
+  signal?.throwIfAborted();
+  await Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }),
+  ]);
+}
 
 async function persist<Answer>(send: () => Promise<Answer>, signal: AbortSignal | undefined) {
   for (const seconds of waits) {
@@ -48,7 +58,7 @@ async function persist<Answer>(send: () => Promise<Answer>, signal: AbortSignal 
       return await send();
     } catch (error) {
       if (signal?.aborted || !(error instanceof StaffCallFailed)) throw error;
-      await wait(seconds);
+      await unlessAborted(wait(seconds), signal);
     }
   }
   return send();
