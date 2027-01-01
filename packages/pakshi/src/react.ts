@@ -1,5 +1,6 @@
 export { currentOption } from "./data/current-option.ts";
 export { previewField } from "./page/preview-field.ts";
+export { Turnstile } from "./react/turnstile.tsx";
 export { ActionForm } from "./react/action-form.tsx";
 export { Form } from "./react/form.tsx";
 export { Image } from "./react/image.tsx";

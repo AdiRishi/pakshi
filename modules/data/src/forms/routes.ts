@@ -1,11 +1,14 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { inputsOf, labelOf, sentByVisitors } from "@repo/definition";
 import { write } from "@repo/definition/texts";
-import { formInputs } from "@repo/definition/wire";
+import { formInputs, challengeToken, formProtected, turnstileAction } from "@repo/definition/wire";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import {
   Call,
+  Turnstile,
+  recordVerification,
+  verifySubmission,
   type Database,
   type Events,
   type Jobs,
@@ -27,6 +30,7 @@ import { questionsOf } from "./questions.ts";
 import { thanksFor } from "./settings.ts";
 import { findSpam, mayStillSend } from "./spam.ts";
 import { submit } from "./submit.ts";
+import { turnstileScript } from "./turnstile.ts";
 
 type Services =
   | Database
@@ -60,7 +64,11 @@ const showQuestions = Effect.gen(function* () {
   if (!collection) return HttpServerResponse.text("There is no such form.", { status: 404 });
   const { [collection.name]: questions = [] } = yield* questionsOf({ forms: [collection.name] });
   return HttpServerResponse.jsonUnsafe(
-    { questions, inputs: inputsOf(sentByVisitors(collection.definition.fields)) },
+    {
+      questions,
+      turnstile: formProtected((yield* Call).release.definition, collection.name),
+      inputs: inputsOf(sentByVisitors(collection.definition.fields)),
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 });
@@ -76,16 +84,32 @@ const receive = Effect.gen(function* () {
   if (yield* onlyLooks) return yield* refuse(403, say("form.preview"));
   if (Number(request.headers.get("Content-Length") ?? 0) > mostBytes)
     return yield* refuse(413, say("form.tooLarge"));
-  if (!(yield* mayStillSend(collection.name))) return yield* refuse(429, say("form.tooOften"));
+  const protectedForm = formProtected((yield* Call).release.definition, collection.name);
+  if (!(yield* mayStillSend(collection.name))) {
+    if (protectedForm) yield* recordVerification("form", "limited");
+    return yield* refuse(429, say("form.tooOften"));
+  }
   const form = yield* Effect.option(Effect.tryPromise(() => request.formData()));
   if (form._tag === "None") return yield* refuse(400, say("form.unreadable"));
-  const spam = yield* findSpam(request, form.value);
+  const spam = yield* findSpam(request, form.value, protectedForm);
   if (spam) return yield* refuse(422, say(`form.${spam}`));
 
   const { [collection.name]: questions = [] } = yield* questionsOf({ forms: [collection.name] });
   const revisions = form.value.getAll(formInputs.questions);
   if (revisions.length > 1 || revisions[0] !== questions[0]?.revision)
     return yield* refuse(409, say("form.changed"));
+  if (protectedForm) {
+    const result = yield* verifySubmission("form", {
+      hostname: new URL(request.url).hostname,
+      action: yield* Effect.promise(() => turnstileAction("form", collection.name)),
+      token: challengeToken(form.value),
+    }).pipe(Effect.result);
+    if (result._tag === "Failure") {
+      const { code, says, message } = result.failure;
+      return yield* refuse(code === "condition" ? 503 : 422, write(says ?? message, language));
+    }
+    form.value.delete(formInputs.turnstile);
+  }
   return yield* submit(collection, questions, form.value, language.tag).pipe(
     Effect.andThen(thanksFor({ form: collection.name, language: language.tag })),
     Effect.flatMap((thanks) => sent(sender, collection.name, thanks)),
@@ -131,6 +155,32 @@ export const formRoutes = HttpRouter.use(
         Services | Call | HttpServerRequest.HttpServerRequest | HttpRouter.RouteContext
       >,
     ) => work.pipe(Effect.orDie, Effect.provideContext(services));
+    yield* router.add(
+      "GET",
+      "/pakshi/turnstile.js",
+      Effect.succeed(HttpServerResponse.text(turnstileScript, { contentType: "text/javascript" })),
+    );
+    yield* router.add(
+      "GET",
+      "/pakshi/turnstile",
+      answer(
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.toWeb(
+            yield* HttpServerRequest.HttpServerRequest,
+          );
+          const service = yield* Turnstile;
+          const sitekey =
+            service &&
+            (yield* Effect.tryPromise(() => service.sitekey(new URL(request.url).hostname)).pipe(
+              Effect.orElseSucceed(() => null),
+            ));
+          return HttpServerResponse.jsonUnsafe(
+            { sitekey },
+            { status: sitekey ? 200 : 503, headers: { "Cache-Control": "no-store" } },
+          );
+        }),
+      ),
+    );
     yield* router.add("GET", "/pakshi/forms/:form", answer(showQuestions));
     yield* router.add("POST", "/pakshi/forms/:form", answer(receive));
   }),

@@ -1,6 +1,7 @@
 import type { UsageReport } from "@repo/definition/schema";
+import { protectedOperations } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { type Database, type Refusal, staffRefusal } from "@repo/module/runtime";
+import { Call, type Database, type Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
@@ -18,5 +19,6 @@ export const usage = Effect.fnUntraced(function* ({ days }: InputOf<typeof team,
   const read = yield* UsageReader;
   if (!read) return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
   yield* signedInOwner;
-  return yield* read(days);
+  const operations = protectedOperations((yield* Call).release.definition);
+  return { ...(yield* read(days)), ...(operations.length && { turnstile: operations }) };
 });

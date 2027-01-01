@@ -71,6 +71,7 @@ export interface CollectionOptions {
   readonly staff?: "edit" | "read" | "hidden";
   readonly todo?: ValueObject;
   readonly views?: readonly RecordsView[];
+  readonly turnstile?: boolean;
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
   readonly reply?: string;
@@ -528,6 +529,8 @@ export function form<
   };
   /** Staff can add questions of their own in Studio. `<Form>` shows them, and each record has `answers`. */
   staffQuestions?: Q;
+  /** Inherit the site's Turnstile setting, require it, or keep a no-script form with the standard spam checks. */
+  turnstile?: boolean;
   /** Who gets an email about each one. It needs `email` in the definition. */
   notify?: T;
   /**

@@ -114,7 +114,9 @@ ${page.script !== undefined && run(page.script)}
   const policy = [
     "default-src 'none'",
     ["script-src", `'nonce-${nonce}'`, ...origins].join(" "),
-    ...(page.script === undefined ? [] : [["connect-src 'self'", ...origins].join(" ")]),
+    ...(page.script === undefined && page.embeds?.script === undefined
+      ? []
+      : [["connect-src 'self'", ...origins].join(" ")]),
     ...(origins.length ? [["frame-src", ...origins].join(" ")] : []),
     `style-src 'nonce-${nonce}'`,
     ["img-src 'self'", ...origins].join(" "),

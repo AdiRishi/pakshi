@@ -82,6 +82,8 @@ export const googleRoutes = [
       }
       const progress = progressOf(visit);
       const isFromSite = progress !== null && "isAtGoogle" in progress;
+      if (back.email !== null && back.needsCode && (yield* Call).release.definition.turnstile)
+        return yield* showSignIn(visit, href, { email: back.email });
       if (back.email !== null && back.needsCode)
         return yield* isFromSite
           ? backToSite(visit, href, { askCodeOf: back.email })

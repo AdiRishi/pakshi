@@ -50,6 +50,7 @@ export interface SiteBindings {
 
 export interface SiteParts {
   readonly site: AnySite;
+  readonly turnstileActions?: readonly string[];
   /** What `src/texts` holds. */
   readonly texts?: FilesOfTexts;
   readonly studio?: StudioFiles;
@@ -69,9 +70,18 @@ interface Opened {
 const isForRuntime = (path: string) => path === "/pakshi/handle" || path === "/pakshi/definition";
 
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
-export function joinSite({ site, texts, look, serverFunctions, studio }: SiteParts) {
+export function joinSite({
+  site,
+  texts,
+  look,
+  serverFunctions,
+  studio,
+  turnstileActions,
+}: SiteParts) {
   const { definition, registry, sitemap, beforeRequest } = partsOfSite(site, texts, look, studio);
-  const release = introduce(definition);
+  const release = introduce(
+    turnstileActions?.length ? { ...definition, turnstileActions } : definition,
+  );
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
   const askAsBusiness = callerOf({ ...own, actor: "business" });

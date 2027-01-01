@@ -57,6 +57,14 @@ export type {
   TakenBack,
 } from "./wire/payment-provider.ts";
 export { goOnParameter, isOnlyKept, isSentAfterwards, markOf } from "./wire/going-on.ts";
+export {
+  challengeToken,
+  protectedOperations,
+  frenchVerificationLabels,
+  formProtected,
+  turnstileAction,
+  emailAction,
+} from "./wire/turnstile.ts";
 export { formAnchor, formInputs, leastTimeOpen } from "./wire/form-inputs.ts";
 export { closedPath, onlyPreviewPath, signInPage } from "./wire/pages.ts";
 export { requestingPage } from "./wire/own-page.ts";

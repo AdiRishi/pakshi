@@ -110,8 +110,15 @@ interface Owner {
   readonly since: number;
 }
 
-export function recordSearchStart(sql: SiteStorage["sql"], at: number, owner?: Owner) {
-  increment(sql, "search.remote", at, 1, owner);
+type RequestMeter = Extract<Meter, "search.remote" | `turnstile.${string}`>;
+
+export function recordRequest(
+  meter: RequestMeter,
+  sql: SiteStorage["sql"],
+  at: number,
+  owner?: Owner,
+) {
+  increment(sql, meter, at, 1, owner);
 }
 
 export function recordReporting(
@@ -144,7 +151,7 @@ export function recordReporting(
 /** Standalone restores and hosted transfers both split the current UTC day. */
 function increment(
   sql: SiteStorage["sql"],
-  meter: "search.remote" | "analytics.events" | "analytics.ingested" | "analytics.queries",
+  meter: RequestMeter | "analytics.events" | "analytics.ingested" | "analytics.queries",
   at: number,
   quantity: number,
   owner: Owner | undefined,

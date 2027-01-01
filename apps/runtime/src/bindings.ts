@@ -11,6 +11,7 @@ import type {
   WorkerVersionMetadata,
 } from "@cloudflare/workers-types";
 import type { VersionBinding } from "@repo/definition/hosting";
+import type { Verifier } from "@repo/module/runtime";
 import type { ReportingObservation } from "@repo/module/usage";
 import type { VisitsBinding } from "@repo/visits/runtime";
 import * as Context from "effect/Context";
@@ -35,6 +36,10 @@ export interface Bound {
   readonly BROWSER?: BrowserRun;
   /** The private instance for this site environment. */
   readonly AI_SEARCH?: AiSearchInstance;
+  readonly PAKSHI_TURNSTILE?: Verifier;
+  readonly PAKSHI_WIDGET?: string;
+  readonly PAKSHI_WIDGET_SECRET?: string;
+  readonly PAKSHI_WIDGET_HOSTS?: string;
   readonly HOSTED_SEARCH?: {
     search(
       input: Parameters<AiSearchInstance["search"]>[0],
@@ -138,6 +143,6 @@ export class Bindings extends Context.Service<Bindings, Bound>()("@repo/runtime/
 export const settingValues = (bound: Bound) =>
   Object.fromEntries(
     Object.entries(bound).flatMap(([name, value]) =>
-      Predicate.isString(value) ? [[name, value]] : [],
+      name !== "PAKSHI_WIDGET_SECRET" && Predicate.isString(value) ? [[name, value]] : [],
     ),
   );

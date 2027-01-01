@@ -1,3 +1,5 @@
+import type { Submission, Verification } from "../turnstile.ts";
+
 type Measurement = {
   readonly feature: string;
   readonly label: string;
@@ -9,8 +11,37 @@ type Measurement = {
   | { readonly aggregation: "total"; readonly unit: "bytes"; readonly provider?: "basin.scanned" }
 );
 
+const verification = (label: string) =>
+  ({
+    feature: "Turnstile",
+    label,
+    producer: "turnstile",
+    visibility: "site",
+    aggregation: "total",
+    unit: "requests",
+  }) as const;
+
+const submissions = {
+  "turnstile.email.verified": verification("Email code requests verified"),
+  "turnstile.email.rejected": verification("Email code requests rejected"),
+  "turnstile.email.expired": verification("Email code requests with expired or reused tokens"),
+  "turnstile.email.unavailable": verification("Email code requests without a verification service"),
+  "turnstile.email.limited": verification("Email code requests rate limited"),
+  "turnstile.form.verified": verification("Public forms verified"),
+  "turnstile.form.rejected": verification("Public forms rejected"),
+  "turnstile.form.expired": verification("Public forms with expired or reused tokens"),
+  "turnstile.form.unavailable": verification("Public forms without a verification service"),
+  "turnstile.form.limited": verification("Public forms rate limited"),
+  "turnstile.action.verified": verification("Actions verified"),
+  "turnstile.action.rejected": verification("Actions rejected"),
+  "turnstile.action.expired": verification("Actions with expired or reused tokens"),
+  "turnstile.action.unavailable": verification("Actions without a verification service"),
+  "turnstile.action.limited": verification("Actions rate limited"),
+} satisfies Record<`turnstile.${Submission}.${Verification}`, Measurement>;
+
 /** Only a compressed scan count can explain the provider's scanned bytes. */
 export const measurements = {
+  ...submissions,
   "analytics.events": {
     feature: "analytics",
     label: "Rows accepted by the stream",

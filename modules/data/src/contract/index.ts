@@ -374,6 +374,9 @@ export const forms = contract("forms", {
       input: {
         /** Each one is counted by itself. */
         action: Schema.String,
+        turnstile: Schema.optionalKey(
+          Schema.Struct({ origin: Schema.String, token: Schema.String }),
+        ),
         isTrapped: Schema.Boolean,
         waited: Schema.NullOr(Schema.Finite),
         opened: Schema.NullOr(Schema.Finite),

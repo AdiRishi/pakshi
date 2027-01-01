@@ -187,6 +187,7 @@ export const accounts = contract("accounts", {
       input: {
         browser: FromBrowser,
         ...signingIn,
+        token: Schema.optionalKey(Schema.String),
         /** `null` for the one that got the last code from this browser. */
         email: Schema.NullOr(Schema.String),
       },

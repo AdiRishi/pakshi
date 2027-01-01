@@ -19,6 +19,7 @@ import {
   type SiteStorage,
   Studio,
   CodesADay,
+  Turnstile,
   WorkersAi,
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
@@ -39,6 +40,7 @@ import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
 import { Releases } from "./release-access.ts";
 import { pretendProviders, previewSite } from "./simulation/index.ts";
+import { verifier } from "./turnstile.ts";
 import { meteredVisits } from "./visits-usage.ts";
 import { online, wholeErrors } from "./watching.ts";
 
@@ -61,6 +63,7 @@ const kernelOf = ({ bound, storage, key, begin, waitUntil }: Options) => {
   });
   return Layer.mergeAll(
     Layer.succeed(Bindings, bound),
+    Layer.succeed(Turnstile, verifier(bound, storage.sql)),
     AudienceSelections.layer,
     Layer.sync(Releases, () => new Map()),
     Modules.layer(modulesFor(bound), { areAll: true }),

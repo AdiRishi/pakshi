@@ -110,6 +110,8 @@ type StudioMenu = readonly (
 )[];
 
 export interface SiteDefinition {
+  /** Require Turnstile for public forms and email sign-in requests. Individual forms can opt out. */
+  turnstile?: boolean;
   /** Answer before the Worker reads a visitor's cookies, or return undefined to continue. */
   beforeRequest?: (request: Request) => Response | undefined;
   name: string;

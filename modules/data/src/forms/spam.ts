@@ -1,5 +1,12 @@
 import { formInputs, leastTimeOpen } from "@repo/definition/wire";
-import { Call, Limits, networkOf, Refusal } from "@repo/module/runtime";
+import {
+  Call,
+  Limits,
+  networkOf,
+  Refusal,
+  recordVerification,
+  verifySubmission,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -48,8 +55,10 @@ const judge = ({ isTrapped, waited, opened }: Signs, now: number) => {
 export const findSpam = Effect.fnUntraced(function* (
   request: Request,
   form: FormData,
+  protectedForm = false,
 ): Effect.fn.Return<"elsewhere" | "trap" | "tooFast" | null, never, Call> {
   if (isFromElsewhere(request)) return "elsewhere";
+  if (protectedForm) return signsIn(form).isTrapped ? "trap" : null;
   return judge(signsIn(form), yield* Clock.currentTimeMillis);
 });
 
@@ -69,16 +78,27 @@ const mostOfAction = 60;
 /** The same for a form of the site that runs an action. TanStack Start knows where it comes from. */
 export const checkSender = Effect.fn("forms.check_sender")(function* ({
   action,
+  turnstile,
   ...signs
 }: DataInput<"forms.check_sender">) {
-  const reason = judge(signs, yield* Clock.currentTimeMillis);
+  const reason =
+    turnstile && !signs.isTrapped ? null : judge(signs, yield* Clock.currentTimeMillis);
   if (reason)
     return yield* new Refusal({
       code: "invalid",
       message: "This looks as if a program had filled in the form.",
       says: forVisitors.said(`form.${reason}`),
     });
-  if (yield* mayStillSend(action, mostOfAction)) return null;
+  if (yield* mayStillSend(action, mostOfAction)) {
+    if (turnstile)
+      yield* verifySubmission("action", {
+        hostname: new URL(turnstile.origin).hostname,
+        action,
+        token: turnstile.token,
+      });
+    return null;
+  }
+  if (turnstile) yield* recordVerification("action", "limited");
   return yield* new Refusal({
     code: "too_many",
     message: "This form was sent too often from one network.",

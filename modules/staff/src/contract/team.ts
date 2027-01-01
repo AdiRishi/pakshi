@@ -76,7 +76,10 @@ export const team = contract("staff", {
     usage: operation({
       says: "Shows usage and list-price estimates for this standalone site.",
       input: { days: UsageDays },
-      output: UsageReport,
+      output: Schema.Struct({
+        ...UsageReport.fields,
+        turnstile: Schema.optionalKey(Schema.Array(Schema.String)),
+      }),
       who: owners,
       reads: true,
     }),

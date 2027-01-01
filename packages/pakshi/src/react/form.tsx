@@ -1,7 +1,8 @@
-import { formAnchor, formInputs } from "@repo/definition/wire";
+import { formAnchor, formInputs, turnstileAction } from "@repo/definition/wire";
 import {
   use,
   useState,
+  useRef,
   useTransition,
   type ComponentProps,
   type ReactNode,
@@ -11,6 +12,8 @@ import {
 import { sentForm, thanksOf, wasSent } from "#form-page";
 
 import { connectionBroke, formMissing } from "../page/offline.ts";
+import { addProof } from "../page/turnstile.ts";
+import { watchDraft } from "./filled.ts";
 import {
   type AnyFormParts,
   type FormChildren,
@@ -53,7 +56,7 @@ async function send(to: string, body: FormData): Promise<FormAnswer> {
 
 /**
  * Sends its inputs to a collection made with form(). Name each input after its field. If staff added
- * questions, it shows them between your inputs and the button. It works without JavaScript.
+ * questions, it shows them between your inputs and the button. Forms with Turnstile require JavaScript.
  */
 export function Form<const N extends FormName>({
   to,
@@ -82,8 +85,11 @@ export function Form<const N extends FormName>({
   );
   const [pending, startSending] = useTransition();
   const [problems, setProblems] = useState<Problems | null>(null);
+  const mount = useRef<HTMLDivElement>(null);
+  const sending = useRef<ReturnType<typeof watchDraft> | null>(null);
+  const [edited, setEdited] = useState(false);
   const anchor = formAnchor(to);
-  if (sent)
+  if (sent && !edited)
     return (
       <div id={anchor} data-thanks={sent.thanks ?? undefined}>
         {showThanks(<Paragraphs text={sent.thanks ?? thanks} />)}
@@ -93,7 +99,7 @@ export function Form<const N extends FormName>({
   const asked = sentForm(to);
   const opened = asked instanceof Promise ? use(asked) : asked;
   if (!opened) return <Unseen messages={[formMissing()]} />;
-  const { questions, inputs } = opened;
+  const { questions, inputs, turnstile } = opened;
   const errors = problems?.errors ?? {};
   // What is about a group stands at its first input, and what has none stands above the button.
   const placeOf = (name: string) =>
@@ -128,13 +134,27 @@ export function Form<const N extends FormName>({
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const written = new FormData(event.currentTarget);
-    if (!pending)
-      startSending(async () => {
-        await sayTimeOpen(written);
+    if (sending.current) return;
+    const draft = watchDraft(event.currentTarget);
+    sending.current = draft;
+    if (turnstile) setProblems(null);
+    setSent(null);
+    startSending(async () => {
+      try {
+        if (turnstile && mount.current) {
+          const error = await addProof(written, mount.current, await turnstileAction("form", to));
+          if (error) return setProblems({ message: error.message, errors: {} });
+        } else await sayTimeOpen(written);
         const answer = await send(to, written);
-        if ("sent" in answer) setSent(answer);
-        else setProblems(answer);
-      });
+        if ("sent" in answer) {
+          setEdited(draft.hasEdits());
+          setProblems(null);
+          setSent(answer);
+        } else setProblems(answer);
+      } finally {
+        sending.current = null;
+      }
+    });
   }
 
   return (
@@ -146,6 +166,10 @@ export function Form<const N extends FormName>({
       method="post"
       encType="multipart/form-data"
       onSubmit={submit}
+      onInputCapture={(event) => {
+        sending.current?.touch();
+        props.onInputCapture?.(event);
+      }}
       data-form={JSON.stringify(opened)}
     >
       {/* A browser can have filled in the hidden one. After a refusal it's empty again. */}
@@ -162,6 +186,14 @@ export function Form<const N extends FormName>({
         />
       ))}
       <Unseen messages={[...nowhere, ...unseen()]} />
+      {turnstile && (
+        <div ref={mount}>
+          <noscript>{opened.scriptsRequired}</noscript>
+        </div>
+      )}
+      {sent && (
+        <div aria-live="polite">{showThanks(<Paragraphs text={sent.thanks ?? thanks} />)}</div>
+      )}
       {button}
     </form>
   );

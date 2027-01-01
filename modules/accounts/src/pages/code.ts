@@ -22,6 +22,7 @@ import { addressAfter } from "../sign-in/browser.ts";
 import { tooOften, useCode } from "../sign-in/code.ts";
 import { codeMinutes, readCode } from "../sign-in/digits.ts";
 import { forVisitors } from "../texts/index.ts";
+import { codeChallenge } from "./challenge.ts";
 import { codePath, detailsAddress, signInAddress } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 import { showSignIn } from "./sign-in.ts";
@@ -47,7 +48,7 @@ export const codeInput = (visit: Visit, isWrong: boolean) => {
 };
 
 /** Asks for the code that went to an address. */
-export const showCodeForm = (
+export const showCodeForm = Effect.fnUntraced(function* (
   visit: Visit,
   email: string,
   returnTo: string,
@@ -61,7 +62,8 @@ export const showCodeForm = (
     /** The ID that this browser keeps from now on, if it had none. */
     readonly newGuest?: string | null;
   } = {},
-) => {
+) {
+  const challenge = yield* codeChallenge(visit);
   const say = forVisitors.in(visit.language);
   const body = html`<p class="lead">
       ${
@@ -82,17 +84,19 @@ export const showCodeForm = (
         { to: signInPage },
         hidden("returnTo", returnTo),
         hidden("email", email),
+        challenge?.mount,
         button(say("another"), "plain"),
       )}
       <a href="${signInAddress(returnTo)}">${say("otherAddress")}</a>
     </div>`;
-  return show(visit, {
+  return yield* show(visit, {
+    ...(challenge && { embeds: challenge.embeds }),
     title: say("codeTitle"),
     status: isWrong ? 422 : 200,
     body,
     ...(newGuest !== null && { cookies: [guestCookie(newGuest)] }),
   });
-};
+});
 
 /** Leads somebody who has a session where they belong, with the cookies for their browser. */
 export const lead = Effect.fnUntraced(function* (

@@ -1,5 +1,5 @@
 import { writeLine } from "@repo/module/log";
-import { recordSearchStart } from "@repo/module/usage";
+import { recordRequest } from "@repo/module/usage";
 import { searchTimeout } from "@repo/search/runtime";
 
 import { type Bound, type DeploymentBindings, isStandalone } from "./bindings.ts";
@@ -24,7 +24,7 @@ export function withSearchUsage<Env extends SearchBindings>(env: Env, sql: SqlSt
       return index.search(input);
     } finally {
       try {
-        recordSearchStart(sql, at);
+        recordRequest("search.remote", sql, at);
       } catch {
         writeLine("warn", { what: "Couldn't record a remote search", request: null });
       }

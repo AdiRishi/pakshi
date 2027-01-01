@@ -116,6 +116,7 @@ const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
 
 interface PageFunction {
+  readonly emailProof?: string;
   readonly kind: "query" | "action" | "check";
   /** What the entries that it read say about their pages. */
   readonly heads: HeadAt[];
@@ -130,10 +131,12 @@ export const runAs = <Result>(
   kind: "query" | "action",
   work: () => Result,
   heads: HeadAt[] = [],
+  emailProof?: string,
 ) => {
   const around = isInCheck() ? "check" : isInQuery() ? "query" : kind;
-  return pageFunctions.run({ kind: around, heads }, work);
+  return pageFunctions.run({ kind: around, heads, ...(emailProof && { emailProof }) }, work);
 };
+export const emailProof = () => pageFunctions.getStore()?.emailProof;
 export const isInQuery = () => pageFunctions.getStore()?.kind === "query";
 /** What staff wrote about an entry, and the address of the page that shows it. */
 export interface HeadAt {
