@@ -1169,19 +1169,26 @@ it("sends one tracking email when staff retry a resend after losing the reply", 
   expect(await notices()).toHaveLength(2);
 });
 
-it("asks staff to tell the buyer when a parcel waits again after its dispatch email", async () => {
+it("doesn't promise that a buyer gets no email when the page hasn't heard of it yet", async () => {
   const { small } = await addJumper("Harbour scarf", 1);
   await order([small]);
   const { page, id } = await openOrder("Harbour scarf");
   await staff.call("orders.send", { id, tracking: "SCARF1" });
+  await page.reload();
+  await expect(page.getByText("Dispatch email pending.")).toBeVisible();
+  let hasTakenBack = false;
+  await page.route("**/staff/call", (route) => {
+    const asked = route.request().postData() ?? "";
+    if (asked.includes('"orders.step_back"')) hasTakenBack = true;
+    return hasTakenBack || !asked.includes('"orders.get"') ? route.continue() : route.abort();
+  });
   await settle();
   expect((await emails()).filter(({ text }) => text.includes("SCARF1"))).toHaveLength(1);
-  await page.reload();
+  await expect(page.getByText("Dispatch email pending.")).toBeVisible();
   await page.getByRole("button", { name: "What to do with parcel 1" }).click();
   await page.getByRole("menuitem", { name: "It wasn't sent after all" }).click();
   const message = messagesOn(page)
     .getByText(/waits again/u)
     .first();
-  await expect(message).toContainText("may already have the dispatch email");
-  await expect(message).not.toContainText("gets no email");
+  await expect(message).toContainText("If the buyer already has the dispatch email, tell them");
 });

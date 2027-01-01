@@ -262,9 +262,7 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
                     icon: <RotateCcw aria-hidden />,
                     onAction: async () => {
                       await call("orders.step_back", { id: order.id, parcel: id, from: "sent" });
-                      toast.success(
-                        (isTold ? text.isTakenBackLate : text.isTakenBack)(nameOf(order)),
-                      );
+                      toast.success(text.wasNotSent(nameOf(order)));
                     },
                   },
                   // Once the courier has it, only the courier can say what happens.
