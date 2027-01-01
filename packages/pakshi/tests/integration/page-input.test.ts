@@ -79,3 +79,25 @@ test("refuses a single default when a dynamic field needs several choices", asyn
   const book = action({ input: { venues: venues(true) }, run: ({ input }) => input.venues });
   expect((await visit(() => book())).result).toMatchObject({ ok: false, code: "invalid" });
 });
+
+test("takes a donation in rupees and refuses one that the visitor wrote in pounds", async ({
+  local,
+}) => {
+  const { visit } = await local.site(school);
+  const give = action({
+    input: { amount: field.money({ currency: "INR" }) },
+    run: ({ input }) => input.amount.minorUnits,
+  });
+  const send = async (amount: string) => {
+    const form = new FormData();
+    form.set(formInputs.trap, "");
+    form.set(formInputs.waited, "60000");
+    form.set("amount", amount);
+    // SAFETY: It is an action of this site.
+    return (await visit(() => serve(give as never, form))).result;
+  };
+  expect(await send("₹1,23,456.78")).toMatchObject({ answer: { ok: true, value: 12_345_678 } });
+  expect(await send("£4,999.50")).toMatchObject({
+    answer: { ok: false, code: "invalid", fields: { amount: expect.any(String) } },
+  });
+});

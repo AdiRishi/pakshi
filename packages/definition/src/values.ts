@@ -1,4 +1,4 @@
-export { numberText, readDecimal } from "./values/amounts.ts";
+export { amountReader, numberText, readDecimal } from "./values/amounts.ts";
 export { decimalsOf, moneyText } from "./values/currencies.ts";
 export { languageName } from "./values/languages.ts";
 export { describeThing, nameOfThing, optionLabel, variantLabel } from "./values/parcel.ts";

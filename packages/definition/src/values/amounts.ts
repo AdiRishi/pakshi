@@ -1,3 +1,4 @@
+import { decimalsOf } from "./currencies.ts";
 import { plainDigits } from "./written.ts";
 
 /** The sign that stands between thousands in a language: "," in English and "." in German. */
@@ -39,6 +40,38 @@ export function readDecimal(text: string, decimals: number, language?: string) {
     value: Number(`${whole}.${part || 0}`),
     /** In the smallest unit, such as pence. */
     units: Number(whole + part.padEnd(decimals, "0")),
+  };
+}
+
+/** What people write beside an amount in this currency, the longest first: "US$" before "$". */
+function marksOf(currency: string, language: string) {
+  const signs = [language, "en"].flatMap((reader) =>
+    (["symbol", "narrowSymbol"] as const).flatMap((currencyDisplay) =>
+      new Intl.NumberFormat(reader, { style: "currency", currency, currencyDisplay })
+        .formatToParts(0)
+        .flatMap(({ type, value }) => (type === "currency" ? [value] : [])),
+    ),
+  );
+  const rupees = currency === "INR" || currency === "MUR" ? ["Rs.", "Rs"] : [];
+  return [...new Set([currency, ...signs, ...rupees].map((mark) => mark.toUpperCase()))].toSorted(
+    (one, other) => other.length - one.length,
+  );
+}
+
+/**
+ * Gives a function that reads an amount in one currency, in its smallest unit: "₹1,250", "1250 INR" and
+ * "1250" for rupees. An amount with the mark of another currency is refused, because its number means
+ * something else. `language` is as in `readDecimal`.
+ */
+export function amountReader(currency: string, language?: string) {
+  const marks = marksOf(currency, language ?? "en");
+  const decimals = decimalsOf(currency);
+  return (written: string) => {
+    const text = written.normalize("NFKC").trim().toUpperCase();
+    const before = marks.find((mark) => text.startsWith(mark)) ?? "";
+    const rest = text.slice(before.length);
+    const after = marks.find((mark) => rest.endsWith(mark)) ?? "";
+    return readDecimal(rest.slice(0, rest.length - after.length), decimals, language)?.units;
   };
 }
 

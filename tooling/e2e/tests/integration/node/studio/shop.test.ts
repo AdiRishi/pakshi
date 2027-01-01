@@ -898,7 +898,11 @@ it("sets prices for several products in the list without republishing them", asy
   const page = await openStudio();
   await openPage(page, "Products", "All products");
   await page.getByRole("button", { name: "Edit prices" }).click();
-  await paste(page.getByLabel("Shetland jumper, S, Regular price"), "23.50\n24");
+  const shetland = page.getByLabel("Shetland jumper, S, Regular price");
+  await paste(shetland, "€23.50\n24");
+  await expect(page.getByText("Paste one price per row")).toBeVisible();
+  await expect(shetland).toHaveValue("18.00");
+  await paste(shetland, "£1,250\n£1,024.50");
   await page.getByLabel("Fair Isle jumper, M, Regular price").fill("26");
   await page.getByRole("button", { name: "Save prices" }).click();
   await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
@@ -906,8 +910,8 @@ it("sets prices for several products in the list without republishing them", asy
   expect(
     Object.fromEntries(prices.map(({ variant, price }) => [variant, price?.$money?.[0]])),
   ).toEqual({
-    [first.small]: 2350,
-    [first.medium]: 2400,
+    [first.small]: 125_000,
+    [first.medium]: 102_450,
     [second.small]: 1800,
     [second.medium]: 2600,
   });

@@ -1,4 +1,4 @@
-import { decimalsOf } from "@repo/definition/values";
+import { amountReader, decimalsOf } from "@repo/definition/values";
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import clsx from "clsx";
 import type { ComponentProps } from "react";
@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { goDownTheColumn } from "../components/down-the-column.ts";
 import { controlClass, Field, type FieldProps } from "../components/field.tsx";
 import { useDecimal } from "../fields/use-decimal.ts";
+import { useClock } from "../shell/site.ts";
 
 /** `null` if nothing is there, and undefined if somebody typed what is no amount. */
 export type Amount = WireMoney | null | undefined;
@@ -30,6 +31,7 @@ export function AmountInput({
   ...field
 }: AmountInputProps) {
   const { i18n } = useTranslation();
+  const { locale } = useClock();
   const decimals = decimalsOf(currency);
   const plain = new Intl.NumberFormat(i18n.language, {
     minimumFractionDigits: decimals,
@@ -38,6 +40,7 @@ export function AmountInput({
   const { problem = field.error, input } = useDecimal({
     value: value?.$money[0],
     decimals,
+    read: (text) => amountReader(currency, locale)(text),
     write: (units) => plain.format(units / 10 ** decimals),
     onRead: (units) => onChange(units == null ? units : wireMoney(units, currency)),
   });

@@ -1,6 +1,6 @@
 import { type FieldDefinition, type Fields, isMinorUnits } from "@repo/definition";
 import { momentOf } from "@repo/definition/time";
-import { decimalsOf, readDecimal } from "@repo/definition/values";
+import { amountReader, readDecimal } from "@repo/definition/values";
 import { fromMinor, type Currency, type Value, type ValueObject } from "@repo/module/site";
 
 import { languagesIn } from "./languages.ts";
@@ -21,10 +21,6 @@ export interface Writer {
   readonly reads: string;
   readonly timeZone: string;
 }
-
-/** The number in what somebody wrote as an amount: "£1,250" or "1250 GBP". */
-const withoutCurrency = (text: string, currency: string) =>
-  text.replaceAll(/\p{Sc}/gu, "").replace(new RegExp(`^${currency}|${currency}$`, "iu"), "");
 
 function loosenOne(field: FieldDefinition, value: Value, writer: Writer): Value {
   if (field.kind === "group" && isObject(value)) return loosen(field.fields, value, writer);
@@ -55,11 +51,7 @@ function loosenOne(field: FieldDefinition, value: Value, writer: Writer): Value 
       if (!text) return null;
       const { currency } = field;
       const [language] = languagesIn(writer.reads);
-      const units = readDecimal(
-        withoutCurrency(text, currency),
-        decimalsOf(currency),
-        language,
-      )?.units;
+      const units = amountReader(currency, language)(text);
       return units !== undefined && isMinorUnits(units)
         ? // SAFETY: The definition of the site only takes these currencies.
           fromMinor(units, currency as Currency)

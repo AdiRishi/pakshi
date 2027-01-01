@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { readDecimal } from "../../src/values.ts";
+import { amountReader, moneyText, readDecimal } from "../../src/values.ts";
 
 it.each([
   ["12.50", 12.5, 1250],
@@ -40,3 +40,28 @@ it.each(["1,250", "12.505", "nope", "", "1,25,0.5", "1,23,45", "1.23.456", "12."
     expect(readDecimal(text, 2)).toBeUndefined();
   },
 );
+
+it.each([
+  ["INR", "en-IN", 12_345_678],
+  ["GBP", "en-GB", 125_050],
+  ["AUD", "en", 125_050],
+  ["USD", "fr", 125_050],
+  ["MUR", "en-MU", 125_050],
+  ["JPY", "en-GB", 4_999],
+  ["KWD", "fr", 1_250],
+])("reads back the %s amount that Pakshi writes for %s", (currency, language, units) => {
+  expect(amountReader(currency, language)(moneyText(units, currency, language))).toBe(units);
+});
+
+it("accepts a rupee price with any of its marks and no other currency", () => {
+  const read = amountReader("INR", "en-IN");
+  for (const price of ["₹4,999", "Rs. 4,999", "4,999 inr", "4999"])
+    expect(read(price)).toBe(499_900);
+  for (const price of ["£4,999", "$4,999", "USD 4,999"]) expect(read(price)).toBeUndefined();
+  expect(amountReader("USD", "en")("A$12")).toBeUndefined();
+});
+
+it("leaves ₹4,999 unread when nobody says which language it is in", () => {
+  expect(amountReader("INR")("₹4,999")).toBeUndefined();
+  expect(amountReader("INR")("₹1,23,456.78")).toBe(12_345_678);
+});

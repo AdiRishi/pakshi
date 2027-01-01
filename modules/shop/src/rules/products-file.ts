@@ -1,5 +1,5 @@
 import { hasExtraCells, readCsv } from "@repo/definition/csv";
-import { decimalsOf, optionLabel, readDecimal } from "@repo/definition/values";
+import { amountReader, optionLabel, readDecimal } from "@repo/definition/values";
 import { type WireMoney, wireMoney } from "@repo/definition/wire";
 
 import { tagsIn } from "./tags.ts";
@@ -112,27 +112,6 @@ export function guessColumns(names: readonly string[]): readonly (ProductColumn 
   });
 }
 
-/** Only a mark for the shop's currency may be left off an amount. */
-function currencyMarks(currency: string) {
-  const symbol = new Intl.NumberFormat("en", {
-    style: "currency",
-    currency,
-    currencyDisplay: "narrowSymbol",
-  })
-    .formatToParts(0)
-    .find(({ type }) => type === "currency")?.value;
-  const marks = [currency];
-  if (symbol) marks.push(symbol);
-  if (currency === "INR" || currency === "MUR") marks.push("Rs.", "Rs");
-  return (text: string) => {
-    for (const mark of marks) {
-      if (text.startsWith(mark)) return text.slice(mark.length).trim();
-      if (text.endsWith(mark)) return text.slice(0, -mark.length).trim();
-    }
-    return text;
-  };
-}
-
 /** Divides names at a sign. One that belongs to a name has a backslash before it. */
 const divide = (text: string, sign: "," | ">") =>
   text.split(new RegExp(`(?<!\\\\)${sign}`, "u")).flatMap((part) => part.trim() || []);
@@ -197,9 +176,8 @@ export function readProductsFile(
     return last;
   });
 
-  const decimals = decimalsOf(currency);
-  const withoutCurrency = currencyMarks(currency);
   const language = hasDecimalComma ? "de" : "en";
+  const readAmount = amountReader(currency, language);
   const skus = new Set<string>();
   const readVariant = ({ line, cellOf }: Line, optionNames: readonly (string | null)[]) => {
     const report = (column: ProductColumn, is: ProductMistake) =>
@@ -209,7 +187,7 @@ export function readProductsFile(
     const price = (column: "price" | "recommended") => {
       const cell = cellOf(column);
       if (!cell && column === "price") report(column, "no_price");
-      const minor = readDecimal(withoutCurrency(cell), decimals, language)?.units;
+      const minor = readAmount(cell);
       if (minor !== undefined && minor >= 0 && Number.isSafeInteger(minor))
         return wireMoney(minor, currency);
       if (cell) report(column, "not_a_price");

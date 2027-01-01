@@ -77,3 +77,9 @@ it("names a limit exactly, even with more places than the field accepts", () => 
   expect(inEnglish(sayTo({ is: "too small", least: 0.0001 }))).toContain("0.0001");
   expect(inEnglish(sayTo({ is: "too large", most: 1.23456 }))).toContain("1.23456");
 });
+
+it("reads a rupee amount from a form and leaves one in pounds for the check to refuse", () => {
+  const field = { kind: "money", currency: "INR" } as const;
+  expect(fromText(field, "₹1,23,456.78", "Asia/Kolkata")).toEqual({ $money: [12_345_678, "INR"] });
+  expect(fromText(field, "£1,250.50", "Asia/Kolkata")).toBe("£1,250.50");
+});
