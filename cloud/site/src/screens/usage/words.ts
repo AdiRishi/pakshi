@@ -17,9 +17,9 @@ export const words = inLanguages({
     after: (time: string, limit: string) => `Site default from ${time} · ${limit}`,
     ongoing: "No expiry",
     protection: "Turnstile checks submissions to",
-    previewChecks: "Turnstile in previews",
+    previewChecks: "Preview usage",
     previewPeriod:
-      "Recorded checks for each dedicated preview over the last full period and today so far. Only checks during the current ownership period appear here.",
+      "Recorded checks and workflow attempts for each preview during the last full period and today, under the current owner.",
     live: "Live usage",
     compare: "Compare periods of",
     days: (n: number) => (n === 1 ? "1 day" : `${n} days`),
@@ -81,9 +81,9 @@ export const words = inLanguages({
     after: (time, limit) => `Limite par défaut du site à partir du ${time} · ${limit}`,
     ongoing: "Sans expiration",
     protection: "Turnstile vérifie les envois vers",
-    previewChecks: "Turnstile dans les aperçus",
+    previewChecks: "Utilisation des aperçus",
     previewPeriod:
-      "Vérifications enregistrées par aperçu dédié pour la dernière période complète et la journée en cours, pour le propriétaire actuel uniquement.",
+      "Vérifications et tentatives de workflow par aperçu pour la dernière période complète et la journée en cours, pour le propriétaire actuel uniquement.",
     live: "Utilisation en production",
     compare: "Comparer des périodes de",
     days: (n) => (n === 1 ? "1 jour" : `${n} jours`),

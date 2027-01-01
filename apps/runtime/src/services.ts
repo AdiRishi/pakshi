@@ -23,6 +23,7 @@ import {
   Turnstile,
   WorkersAi,
 } from "@repo/module/runtime";
+import { recordRequest } from "@repo/module/usage";
 import { Books } from "@repo/payments";
 import { SearchIndex } from "@repo/search/runtime";
 import { couriersThroughSite, pretendCouriers, shopLayer } from "@repo/shop/runtime";
@@ -35,7 +36,7 @@ import * as Scheduler from "effect/Scheduler";
 
 import added from "./added-modules.js";
 import { audioUsage } from "./audio-usage.ts";
-import { modeOf, Bindings, type Bound, settingValues } from "./bindings.ts";
+import { isStandalone, modeOf, Bindings, type Bound, settingValues } from "./bindings.ts";
 import { delivery } from "./delivery.ts";
 import { jobVersions, modulesFor } from "./modules.ts";
 import { printer } from "./printer.ts";
@@ -61,6 +62,10 @@ const kernelOf = ({ bound, storage, key, begin, waitUntil }: Options) => {
   const site = Site.layer({
     ...(added.studioPages && { studioPages: added.studioPages }),
     send: (request) => bound.SITE.fetch(request),
+    ...(isStandalone(bound) && {
+      workflowAttempt: (restart, at) =>
+        recordRequest(restart ? "workflow.restarted" : "workflow.started", storage.sql, at),
+    }),
     address: bound.SITE_ADDRESS,
   });
   return Layer.mergeAll(

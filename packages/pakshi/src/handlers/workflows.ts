@@ -26,7 +26,8 @@ export interface Workflow<I extends Fields> {
    * The same `id` starts it only once. Any text works, such as an event's `eventId`, and another
    * workflow can use it too. It is forgotten some days after the run ended, 3 at the earliest, and
    * then it starts the workflow again. A selection outside the current options or count limits
-   * throws an `invalid` refusal before the run starts.
+   * throws an `invalid` refusal before the run starts. Pakshi Cloud can queue a start until
+   * capacity is available. Check time-sensitive conditions when the workflow runs.
    */
   start(input: New<I>, options: { id: string }): Promise<void>;
 }

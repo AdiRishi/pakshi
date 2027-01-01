@@ -75,6 +75,7 @@ export {
   type SiteSearch,
   type SiteMail,
   type SiteAudio,
+  type SiteWorkflow,
   type SearchWarning,
   UsageOwner,
   UsageChange,

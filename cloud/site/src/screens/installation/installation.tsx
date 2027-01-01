@@ -36,7 +36,7 @@ import { useRepairs } from "../site/use-repairs";
 import { words as siteWords } from "../site/words";
 import { words as sitesWords } from "../sites/words";
 import { orRefuseForm, orSay } from "../use-do";
-import { MailAllowances, AllowanceSettings } from "./allowances";
+import { WorkflowAllowances, MailAllowances, AllowanceSettings } from "./allowances";
 import { missedIn, Outcomes, type Version } from "./outcomes";
 import { words } from "./words";
 
@@ -107,6 +107,7 @@ export function Installation() {
       <FirstSteps />
       <Versions />
       <MailAllowances />
+      <WorkflowAllowances />
       <AllowanceSettings />
       <AllowanceSettings meter="audio" />
       <Compare />

@@ -237,7 +237,7 @@ export function open(host: ObjectHost<Bound>) {
     isOpen: () =>
       !isClosed && !waitsForSite && !host.resting.get() && local === undefined && hasTables(),
     isLive: () => versions.live() === version,
-    mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
+    bound,
   });
 
   const follower = bound.FOLLOWS_SITE

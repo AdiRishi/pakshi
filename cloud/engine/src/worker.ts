@@ -9,6 +9,7 @@ import { usageOf } from "./usage.ts";
 export { HostedTurnstile } from "./turnstile.ts";
 export {
   HostedAudio,
+  HostedWorkflows,
   HostedMail,
   HostedReporting,
   HostedSearch,
@@ -37,6 +38,8 @@ const methods = guard({
   readSiteUsage: (owners, days) => usageOf(env).readSiteUsage(owners, days),
   initializeMail: (limits) => usageOf(env).initializeMail(limits),
   mailAllowances: (...args) => usageOf(env).mailAllowances(...args),
+  workflowAllowances: (...args) => usageOf(env).workflowAllowances(...args),
+  workflowWarnings: () => usageOf(env).workflowWarnings(),
   mailWarnings: () => usageOf(env).mailWarnings(),
   audioWarnings: () => usageOf(env).audioWarnings(),
   audioAllowances: (...args) => usageOf(env).audioAllowances(...args),

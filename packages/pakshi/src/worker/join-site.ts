@@ -100,6 +100,16 @@ export function joinSite({
       askRuntime: (call) => release.ask(env, call, work, readUser),
       findSecret: (name) => findText(env, name),
       workflows: env.WORKFLOWS,
+      ...(env.VERSION &&
+        "timestamp" in env.VERSION && {
+          workflowAttempt: async (restart) => {
+            try {
+              await askAsBusiness("workflows.attempted", { restart });
+            } catch (error) {
+              tellFailure("Could not record a workflow attempt", work, {}, error, "warn");
+            }
+          },
+        }),
       onlyLooks: env.PREVIEW !== undefined,
       origin,
     });

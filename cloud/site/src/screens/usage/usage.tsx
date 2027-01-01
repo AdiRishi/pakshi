@@ -1,3 +1,4 @@
+import { countsOpen } from "@repo/cloud-contract/limits";
 import { usageDays } from "@repo/definition/wire";
 import { Facts, Notice, Section, SelectField, useUi } from "@repo/ui";
 import { getRouteApi, isNotFound, isRedirect, Link, useRouter } from "@tanstack/react-router";
@@ -11,6 +12,7 @@ import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { words as frameWords } from "../frame/words";
 import { audioWords, searchWords, mailWords } from "../installation/search-words";
+import { workflowWords } from "../installation/workflow-words";
 import { Billing } from "./billing";
 import { ProjectLimits, SiteCapacity } from "./project-limits";
 import { InstallationTraffic, SiteTraffic } from "./traffic";
@@ -342,6 +344,76 @@ function MailAllowance({
   );
 }
 
+function WorkflowAllowance({
+  items,
+  days,
+  time,
+}: {
+  items: readonly Site[];
+  days: number | undefined;
+  time: Time;
+}) {
+  const workflows = useWords(workflowWords);
+  const text = useWords(words);
+  const labels = useWords(searchWords);
+  const siteLink = useSiteLink();
+  const { language } = useUi();
+  const count = (value: number | null) =>
+    value === null ? labels.observe : value.toLocaleString(language);
+  const scopes = ["site", "organization", "installation"] as const;
+  const rows = items.flatMap(
+    ({ name, report }) =>
+      report?.workflows.flatMap((entry) => {
+        const warnings = scopes.flatMap((scope) => {
+          const level = entry.warnings[scope];
+          return level ? [text[scope] + " · " + text[level]] : [];
+        });
+        return days && !warnings.length ? [] : [{ name, entry, warnings }];
+      }) ?? [],
+  );
+  if (!rows.length) return null;
+  return (
+    <Section title={workflows.title} description={workflows.description}>
+      <Rows label={workflows.title}>
+        {rows.map(({ name, entry, warnings }) => {
+          const { meter, remaining, limit, used, refused, until, limiting, exception } = entry;
+          const cap = limit === null ? labels.observe : labels.cap(count(limit));
+          return (
+            <Row
+              key={name + ":" + meter}
+              title={days ? name + " · " + workflows[meter] : workflows[meter]}
+              link={days ? siteLink(name, "/sites/$name/usage", { days }) : undefined}
+              detail={
+                used === null || refused === null
+                  ? cap + " · " + workflows.transferred
+                  : workflows.count(count(used), cap, count(refused))
+              }
+              state={{
+                tone: warnings.length ? "waiting" : "good",
+                label: workflows.remaining + " · " + count(remaining),
+              }}
+            >
+              {warnings.length > 0 && <p>{warnings.join(". ")}</p>}
+              <p>{countsOpen(meter) ? workflows.noReset : workflows.reset + " · " + time(until)}</p>
+              {limiting.some((scope) => scope !== "site") && (
+                <p>
+                  {labels.limiting} · {limiting.map((scope) => text[scope]).join(", ")}
+                </p>
+              )}
+              {exception && exception.expires !== null && (
+                <p>{text.after(time(exception.expires), count(exception.inherited))}</p>
+              )}
+            </Row>
+          );
+        })}
+      </Rows>
+      <p>
+        {workflows.consequence} {days ? text.review : workflows.remedy}
+      </p>
+    </Section>
+  );
+}
+
 function Measurements({
   items,
   order,
@@ -393,6 +465,7 @@ function Measurements({
   );
   return (
     <>
+      <WorkflowAllowance items={items} days={days} time={time} />
       <MailAllowance items={items} days={days} time={time} />
       <Allowance meter="search" items={items} days={days} time={time} />
       <Allowance meter="audio" items={items} days={days} time={time} />

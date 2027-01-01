@@ -126,3 +126,11 @@ site.on("request.phoned", {
   },
 });
 ```
+
+## Allow for a delayed start
+
+On Pakshi Cloud, a successful `start` can mean the host queued the run. The host checks [workflow limits](./host.mdx#set-workflow-limits) again before it sends the request to Cloudflare. A relative sleep starts when the workflow reaches that step. For a fixed deadline, pass the deadline in the input and check it again before acting. Keep the same workflow ID if you retry.
+
+Scheduled jobs use a separate queue. They can also run late. Check the current record and its deadline before publishing or sending a reminder. Pakshi checks the expiry of time-limited delivery jobs when they run.
+
+On a standalone site, redeploy the site and Runtime to see workflow start attempts, restarts and Runtime job attempts in Usage. The counts can be incomplete if a Worker stops before it reports the attempt.

@@ -59,11 +59,8 @@ it("labels partial attempts and hides the comparison when only one period has re
       estimate: null,
       observedAt: null,
     } as const;
-    return reports.map(({ projectId, report, search, mail, audio }) => ({
-      audio,
-      mail,
-      search,
-      projectId,
+    return reports.map(({ report, ...rest }) => ({
+      ...rest,
       previewChecks: [
         {
           previewId: "draft-123",
@@ -103,7 +100,7 @@ it("labels partial attempts and hides the comparison when only one period has re
   expect(page.text).toContain("92 Partial, Stale Unpriced");
   expect(page.text).toContain("No comparison");
   expect(page.text).toContain("Dedicated previews");
-  expect(page.text).toContain("Turnstile in previews");
+  expect(page.text).toContain("Preview usage");
   expect(page.text).toContain("draft-123");
   expect(page.text).toContain("Public forms verified");
   expect(page.text).not.toContain("pottery-site");

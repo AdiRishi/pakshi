@@ -17,6 +17,7 @@ import {
   Site,
   tellSoon,
 } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -39,6 +40,13 @@ const schedulesOf = ({ timeZone, handlers }: SiteDefinition) =>
       timeZone,
     };
   });
+
+const attempted = Effect.fnUntraced(function* ({
+  restart,
+}: InputOf<typeof workflows, "attempted">) {
+  const site = yield* Site;
+  site.workflowAttempt?.(restart, yield* Clock.currentTimeMillis);
+});
 
 const failed = Effect.fnUntraced(function* ({
   workflow,
@@ -91,7 +99,8 @@ const refuseLoop = (handler: string) =>
 export const siteModule: Module<Database | Jobs | Site> = {
   id: "site",
   migrations: [],
-  operations: defineModule(workflows, { migrations: [], handlers: { failed } }).operations,
+  operations: defineModule(workflows, { migrations: [], handlers: { attempted, failed } })
+    .operations,
   // The site's own code, as jobs. A handler that fails runs again.
   work: [
     doing(

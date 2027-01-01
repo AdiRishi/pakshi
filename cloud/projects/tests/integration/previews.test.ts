@@ -184,6 +184,11 @@ it("gives the preview no live secrets or delivery services and never switches pr
   const resources = Object.fromEntries(runtime.bindings.map((binding) => [binding.name, binding]));
   expect(resources["VERSION"]?.json).toEqual({ id: expect.any(String) });
   expect(resources).toMatchObject({
+    HOSTED_REPORTING: {
+      type: "service",
+      entrypoint: "HostedReporting",
+      props: { projectId: project.id, previewId: name.slice(3) },
+    },
     SIMULATED: { type: "plain_text", text: "preview" },
     SITE: { entrypoint: "ToSite", props: { project: name } },
     SITE_ADDRESS: { text: review.address },
@@ -194,7 +199,6 @@ it("gives the preview no live secrets or delivery services and never switches pr
     "AI_SEARCH",
     "HOSTED_SEARCH",
     "HOSTED_AUDIO",
-    "HOSTED_REPORTING",
     "BROWSER",
     "VISITS",
     "VISITS_SITE",

@@ -141,6 +141,7 @@ const place = Effect.fnUntraced(function* (
   const settings = yield* runtimeSettingsOf(preview, {
     runtime: candidate.version,
     config: {
+      previewOf: project.id,
       ...(turnstile && { turnstile: project.id }),
       domain: null,
       place: null,

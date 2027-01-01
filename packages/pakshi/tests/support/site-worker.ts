@@ -16,7 +16,7 @@ interface Surroundings {
   /** Whether the Runtime says that it kept something for this browser. */
   readonly remembersGuest?: boolean;
   /** As Cloudflare runs it, and not a developer's computer. */
-  readonly isOnline?: boolean;
+  readonly isOnline?: boolean | "standalone";
   /** The site's pages, where a test needs real ones. */
   readonly pages?: (request: Request) => Promise<Response>;
 }
@@ -65,7 +65,12 @@ export function openSite(
     SMS_KEY: "sms-1",
     ...secrets,
     ...(workflows && { WORKFLOWS: workflows }),
-    ...(isOnline && { VERSION: { id: "v1" } }),
+    ...(isOnline && {
+      VERSION:
+        isOnline === "standalone"
+          ? { id: "v1", tag: "", timestamp: "2027-01-01T00:00:00Z" }
+          : { id: "v1" },
+    }),
   };
   const fetch = (request: Request, caller?: SiteCaller) => worker.fetch(request, env, caller);
   const open = (path: string, init?: RequestInit, caller?: SiteCaller) =>

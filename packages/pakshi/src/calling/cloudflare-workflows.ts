@@ -31,7 +31,7 @@ export interface WorkflowsBinding {
     readonly errors: readonly { readonly code: number; readonly message: string }[];
   }>;
   get(id: string): Promise<{
-    status(): Promise<{ readonly status: string }>;
+    status(): Promise<{ readonly status: string; readonly restarted?: boolean }>;
     restart(options: { readonly from?: StepPlace }): Promise<void>;
   }>;
 }

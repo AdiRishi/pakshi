@@ -1,5 +1,9 @@
 import { nights } from "@repo/definition/hosting";
-import { introspectWorkflow, introspectWorkflowInstance } from "cloudflare:test";
+import {
+  runDurableObjectAlarm,
+  introspectWorkflow,
+  introspectWorkflowInstance,
+} from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -69,15 +73,6 @@ it("ends a waiting reminder without delivering it when the project is deleted", 
   expect(await directory.get("gone:walks")).toBe("1");
 });
 
-it("refuses a restart once the project has used its 300 starts this minute", async () => {
-  const workflows = exports.Workflows({ props: { project: "walks" } });
-  await workflows.createBatch({ instances: [{ id: "1", params: {} }] });
-  const run = await workflows.get("1");
-  const usage = env.USAGE.getByName("walks");
-  expect(await usage.take("workflows", 299, { most: 300, seconds: 60 })).toBeNull();
-  expect(await run.restart({}).catch(String)).toContain("300");
-});
-
 const review = "p--0123456789abcdef0123456789abcdef";
 const expiry = (project: string) => `previews/${project}/until`;
 const workflowsFor = (project: string) =>
@@ -118,12 +113,19 @@ it("shares the workflow allowance across a school's previews and keeps productio
   const other = "p--123456789abcdef0123456789abcdef0";
   for (const project of [review, other])
     await env.BUILDS.put(expiry(project), String(Date.now() + 60_000));
-  await env.USAGE.getByName("previews:school").take("workflows", 299, { most: 300, seconds: 60 });
+  await env.BUILDS.put("school/previews/paused", "1");
   const instances = [{ id: "same", params: {} }];
   expect(await workflowsFor(review).createBatch({ instances })).toEqual({ errors: [] });
-  expect(await workflowsFor(other).createBatch({ instances }).catch(String)).toContain("300");
+  expect(await workflowsFor(other).createBatch({ instances })).toEqual({ errors: [] });
   const live = exports.Workflows({ props: { project: "school" } });
   expect(await live.createBatch({ instances })).toEqual({ errors: [] });
+  expect((await env.BUILDS.list({ prefix: "slots/" })).objects).toHaveLength(1);
+  await env.BUILDS.delete("school/previews/paused");
+  await env.BUILDS.delete(expiry(other));
+  await using lesson = await introspectWorkflowInstance(env.WORKFLOWS, review + "_same");
+  await runDurableObjectAlarm(env.USAGE.getByName("previews:school"));
+  await lesson.waitForStepResult({ name: "Reserve the lesson" });
+  expect((await env.BUILDS.list({ prefix: "slots/" })).objects).toHaveLength(2);
 });
 
 it("includes a visitor's booking in the nightly backup even after a burst", async () => {

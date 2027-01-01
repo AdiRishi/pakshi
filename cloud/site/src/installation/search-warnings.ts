@@ -1,6 +1,11 @@
-import type { EmailMeter } from "@repo/cloud-contract/limits";
+import {
+  countsOpen,
+  isWorkflowMeter,
+  type WorkflowMeter,
+  type EmailMeter,
+} from "@repo/cloud-contract/limits";
 import type { Engine } from "@repo/cloud-projects";
-import { day } from "@repo/definition/time";
+import { day, hour } from "@repo/definition/time";
 
 import { ignore } from "../data/refusals";
 import { openPlatform } from "../platform";
@@ -9,9 +14,15 @@ import { say } from "../say";
 import { site } from "../site";
 import { type Alert, notifyLimits } from "./limit-warnings";
 
-type Snapshot = Awaited<ReturnType<Engine["searchWarnings"]>> & { meter?: EmailMeter | "audio" };
+type Snapshot = Awaited<ReturnType<Engine["searchWarnings"]>> & {
+  meter?: EmailMeter | WorkflowMeter | "audio";
+};
 const names = {
   audio: "Transcription",
+  starts: "Live workflow starts",
+  open: "Open live workflows",
+  previewStarts: "Preview workflow starts",
+  previewOpen: "Open preview workflows",
   code: "Sign-in codes",
   notice: "Notices",
   letter: "Letters",
@@ -78,6 +89,11 @@ export async function warnAboutSearch() {
   await notify(await openPlatform().searchWarnings(), now);
 }
 
+export async function warnAboutWorkflows() {
+  const now = site.now();
+  for (const snapshot of await openPlatform().workflowWarnings()) await notify(snapshot, now);
+}
+
 export async function warnAboutMail() {
   const now = site.now();
   for (const snapshot of await openPlatform().mailWarnings()) await notify(snapshot, now);
@@ -92,17 +108,24 @@ export async function warnAboutAudio() {
 async function notify(snapshot: Snapshot, now: Date) {
   const { meter, until } = snapshot;
   const { alerts, organizations } = await activeAlerts(snapshot);
-  const expires = meter ? until + day : until;
+  const workflows = meter && isWorkflowMeter(meter);
+  const paused = [...alerts.values()].every(({ level }) => level === "paused");
+  const retry = workflows ? (countsOpen(meter) || paused ? 0 : 3 * hour) : meter ? day : 0;
+  const expires = until + retry;
   if (!alerts.size || expires <= now.getTime()) return;
   const ended = until <= now.getTime();
 
   if (meter) for (const alert of alerts.values()) alert.resource = names[meter];
+  const resource = workflows
+    ? "workflow." + meter
+    : meter === "audio"
+      ? "audio.submitted"
+      : meter
+        ? "email." + meter
+        : "search.remote";
   await notifyLimits({
-    topic: meter === "audio" ? "audio" : meter ? "mail" : "search",
-    period:
-      (meter === "audio" ? "audio.submitted" : meter ? "email." + meter : "search.remote") +
-      ":" +
-      until,
+    topic: workflows ? "workflows" : meter === "audio" ? "audio" : meter ? "mail" : "search",
+    period: resource + ":" + until,
     until: expires,
     ended,
     alerts,
@@ -122,6 +145,19 @@ async function notify(snapshot: Snapshot, now: Date) {
         return ended
           ? `This count reset on ${reset}. Check Usage for current limits.\n\n${next}`
           : `New pieces wait until enough seconds are available. Completed transcripts stay readable. Daily counts reset on ${reset}. A pause stays in place until the limit changes.\n\n${next}`;
+      }
+      if (workflows) {
+        const period = paused
+          ? "The administrator paused this pool."
+          : countsOpen(meter)
+            ? "Places free up as runs finish."
+            : "Minute ending " + say(new Date(until)) + ".";
+        const next = operator
+          ? "Review workflow limits under Installation."
+          : "Ask the installation administrator to review workflow limits.";
+        if (ended)
+          return `This count reset on ${say(new Date(until))}. Check Usage for current limits.\n\n${next}`;
+        return `${period} New starts and restarts wait for capacity. Active runs continue. A pause stays in place until the limit changes.\n\n${next}`;
       }
       if (meter) {
         const next = operator

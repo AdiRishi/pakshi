@@ -530,3 +530,48 @@ it("queries the entire spring Sunday in London without including Monday", () => 
   });
   expect(() => site.dayRange("2027-02-29")).toThrow("calendar day");
 });
+
+it("keeps a standalone workflow when an older Runtime cannot record the attempt", async () => {
+  const site = makeSite();
+  const { workflows, pending } = workflowQueue();
+  const reminder = inHandlers(() =>
+    site.workflow("reminder", {
+      input: { student: field.text() },
+      async run() {},
+    }),
+  );
+  const { visit, calls } = openSite(site, {
+    isOnline: "standalone",
+    workflows,
+    answer: () => ({ failed: "Unknown operation" }),
+  });
+  await visit(() => reminder.start({ student: "Asha" }, { id: "cello" }));
+  expect(pending).toMatchObject([{ payload: { input: { student: "Asha" } } }]);
+  expect(calls.find(({ call }) => call === "workflows.attempted")?.input).toEqual({
+    restart: false,
+  });
+});
+
+it("keeps a pending staff restart until the host confirms the workflow resumed", async () => {
+  const site = makeSite();
+  inHandlers(() => site.workflow("reminder", { input: {}, async run() {} }));
+  let resumed = false;
+  const { handle } = openSite(site, {
+    workflows: {
+      ...workflowQueue().workflows,
+      async get() {
+        return {
+          status: async () =>
+            resumed ? { status: "waiting", restarted: true } : { status: "errored" },
+          async restart() {
+            throw new Error("The workflow restart has not been confirmed.");
+          },
+        };
+      },
+    },
+  });
+  const retry = () => handle("workflow:reminder", { id: "appointment", from: null });
+  expect(await retry()).toEqual({ failed: "The workflow restart has not been confirmed." });
+  resumed = true;
+  expect(await retry()).toEqual({ ok: null });
+});

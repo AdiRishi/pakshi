@@ -78,9 +78,9 @@ const none = { secret: 0, site: 0, pakshi: 0, cut: 0 };
  * memory of its own, so its jobs go on beside that, and one of those that were cut off at a time.
  * Messages for other services have places of their own.
  */
-export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
+export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms, at?: number) {
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
+  const now = at ?? (yield* Clock.currentTimeMillis);
   yield* sql`UPDATE pakshi_jobs SET state = 'waiting', lease_until = NULL, was_cut_off = 1, failures = failures + 1,
       due_at = CASE WHEN failures >= ${jobRetries} THEN ${now}
         ELSE ${now} + ${firstRetry} * (1 << failures) END

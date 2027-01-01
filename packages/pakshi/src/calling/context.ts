@@ -25,6 +25,7 @@ export interface Context {
   readonly findSecret: (name: string) => string | undefined;
   /** A deployment only makes the binding for a site that has workflows. */
   readonly workflows: WorkflowsBinding | undefined;
+  readonly workflowAttempt?: (restart: boolean) => Promise<void>;
   /** Somebody looks at a draft, or at a build that visitors don't get, so nothing may change. */
   readonly onlyLooks: boolean;
   /** Which deployment is answering, when Cloudflare gives it a version. */
@@ -84,7 +85,14 @@ export interface Context {
 /** What the surroundings of a site say about every piece of its work. */
 type Surroundings = Pick<
   Context,
-  "work" | "site" | "askRuntime" | "findSecret" | "workflows" | "onlyLooks" | "origin"
+  | "work"
+  | "site"
+  | "askRuntime"
+  | "findSecret"
+  | "workflows"
+  | "workflowAttempt"
+  | "onlyLooks"
+  | "origin"
 >;
 
 /** For work without a visitor. Whoever starts it adds what it knows. */
