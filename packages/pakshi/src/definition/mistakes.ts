@@ -1,11 +1,10 @@
-import type { OwnName, StarterRole } from "@repo/definition";
+import type { OwnName, searchableKinds, SearchFields, StarterRole } from "@repo/definition";
 import type { FirstWordOfPakshi } from "@repo/definition/check";
 import type { Places } from "@repo/definition/texts";
 import type { EmailDefaults, SiteEmailMessage } from "@repo/definition/wire";
 import type {
   Collection,
   Collections,
-  Fields,
   Problem,
   ReferenceField,
   Rule,
@@ -161,22 +160,26 @@ type AccountFields<
           : F[K];
 };
 type SingleWithPath = Collection<"single"> & { readonly hasPage: true };
-/** Search looks in what staff published. */
-type SearchProblems<D, X> = {
-  readonly [N in keyof X]: X[N] extends readonly []
-    ? Problem<"Name the fields to look in.">
-    : N extends keyof D
-      ? D[N] extends Collection<"content"> | SingleWithPath
-        ? WordProblems<N, D[N]["fields"], X[N]>
-        : Problem<`Search looks in what staff publish. "${N & string}" isn't content(), or a single() with a path.`>
-      : Problem<`There is no collection "${N & string}" in data.`>;
+type Searchable<F> = {
+  readonly [
+    K in keyof F as F[K] extends { kind: (typeof searchableKinds)[number] } ? K : never
+  ]?: F[K] extends { private: true } ? "fullText" : SearchFields[string];
 };
-type WordProblems<N, F extends Fields, Names> = {
-  readonly [I in keyof Names]: Names[I] extends keyof F
-    ? F[Names[I]] extends { kind: "text" | "richText" | "transcript" | "list" | "blocks" }
-      ? Names[I]
-      : Problem<`Search needs words, and "${Names[I] & string}" has none.`>
-    : Problem<`"${N & string}" has no field "${Names[I] & string}".`>;
+export type SearchMap<D> = {
+  readonly [
+    N in keyof D as D[N] extends Collection<"content"> | SingleWithPath ? N : never
+  ]?: D[N] extends { fields: infer F } ? Searchable<F> : never;
+};
+type SearchProblems<D, X> = {
+  readonly [N in keyof X]: N extends keyof SearchMap<D>
+    ? keyof X[N] extends never
+      ? Problem<"Name the fields to look in.">
+      : {
+          readonly [K in keyof X[N]]: K extends keyof NonNullable<SearchMap<D>[N]>
+            ? NonNullable<SearchMap<D>[N]>[K]
+            : Problem<`Choose a field with words in "${N & string}".`>;
+        }
+    : Problem<`Search needs content() or a single() with a path. Check "${N & string}" in data.`>;
 };
 type PageNames<D> = {
   [N in keyof D]: D[N] extends SingleWithPath ? N : never;

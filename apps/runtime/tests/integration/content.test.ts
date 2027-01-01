@@ -96,7 +96,7 @@ it("never overwrites what a colleague saved in the meantime", async () => {
 });
 
 it("rebuilds search from each live translation without historical versions or pending edits", async () => {
-  await openSite({ ...newspaper, search: { articles: ["title"] } });
+  await openSite({ ...newspaper, search: { articles: { title: "fullText" } } });
   const owner = await openAsOwner();
   const writer = await openAsColleague(owner, "Wes", "writer");
   const article = { collection: "articles", id: "weather" };
@@ -131,7 +131,7 @@ it("rebuilds search from each live translation without historical versions or pe
     (
       await askAsSite(
         "search.find",
-        { words, languages: ["fr", "en"], in: ["articles"], limit: 5 },
+        { mode: "fullText", words, languages: ["fr", "en"], in: ["articles"], limit: 5 },
         null,
         { guest: "reader" },
       )

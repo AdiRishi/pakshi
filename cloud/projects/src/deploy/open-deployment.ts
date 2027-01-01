@@ -1,3 +1,4 @@
+import { needsSearchIndex } from "@repo/definition";
 import { findMissingSecrets } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
@@ -35,7 +36,7 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
   const { required, payments } = findMissingSecrets(manifest.definition, secrets);
   yield* checkBuild(manifest, runtime, found.site, required);
   // A project keeps its search, because an earlier build can come back.
-  const hasSearch = !!manifest.definition.search || found.runtime?.search === "yes";
+  const hasSearch = needsSearchIndex(manifest.definition) || found.runtime?.search === "yes";
   const runtimeSettings = yield* runtimeSettingsOf(project, {
     runtime: runtime.version,
     ...(hasSearch && { search: "yes" }),

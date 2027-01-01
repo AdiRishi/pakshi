@@ -3,7 +3,7 @@ title: "Search published articles"
 description: "Show readers a matching passage and a link that opens the published story."
 ---
 
-Local development and isolated previews use word matches. On a live site, Cloudflare AI Search also ranks public passages by meaning. New text can take minutes to appear in those results. Pakshi checks matches against current publications and the reader's access.
+Start with local word search. It works in development, in previews and on a live site without an AI Search instance. To let readers describe what they need in different words, add [search by meaning](#search-by-meaning).
 
 ## Choose what readers can find
 
@@ -27,11 +27,11 @@ export const site = defineSite({
       },
     }),
   },
-  search: { stories: ["title", "body"] },
+  search: { stories: { title: "fullText", body: "fullText" } },
 });
 ```
 
-You can search published `content()` with or without a path. Give it a `path` to get `entry.url` for each result. A searchable `single()` always needs a path. Choose fields that contain words.
+You can search published `content()` with or without a path. Give it a `path` to get `entry.url` for each result. A searchable `single()` always needs a path. Choose text, rich text, transcript, list or block fields. Pakshi skips fields you leave out. It also skips private fields inside lists and blocks.
 
 ## Find the passage and open the story
 
@@ -51,7 +51,11 @@ export const find = query({
       if (refused(error, "too_many")) return null;
       throw error;
     }
-    const matches = await site.search.find(input.words, { in: ["stories"], limit: 5 });
+    const matches = await site.search.find(input.words, {
+      mode: "fullText",
+      in: ["stories"],
+      limit: 5,
+    });
     return matches.map(({ entry, passage }) => ({
       id: entry.id,
       title: entry.title,
@@ -139,11 +143,38 @@ function Search() {
 
 ## Adjust the results
 
-- For a complete code in its own text field or an entry ID, use `site.search.find("WH-1000XM5", { exact: true })`. Case and punctuation matter.
-- To apply [filters](./records.mdx), name one collection. For example, use `site.search.find("harbour", { in: ["stories"], where: { title: "Port closures" } })`.
-- For related articles, use `site.search.like({ stories: id }, { limit: 3 })`. Both methods return the best matches first. The default limit is 10 and the maximum is 20. Live requests can incur [AI Search charges](https://developers.cloudflare.com/ai-search/platform/limits-pricing/).
+- For a complete code in its own text field or an entry ID, use `site.search.find("NAV-101", { mode: "exact" })`. Case and punctuation matter. Exact lookup uses the local index.
+- To apply [filters](./records.mdx), name one collection. For example, use `site.search.find("harbour", { mode: "fullText", in: ["stories"], where: { title: "Port closures" } })`.
+- For related articles, use `site.search.like({ stories: id }, { mode: "fullText", limit: 3 })`. Both methods return the best matches first. The default limit is 10 and the maximum is 20.
 - For results as the reader types, import `useQuery` from `pakshi/react`. Render a results component for nonempty input. In that component, call `useQuery(find, { words })` and update `words` when the reader pauses. Show `pending` alongside the previous `data` and handle `error`.
 
-Pakshi keeps private passages in SQLite. Only readers with access can match them. They receive the field name and a seek time for a transcript, with `null` for `passage.text`.
+## Search by meaning
+
+Each field has one setting. For example, change the story definition to `search: { stories: { title: "both", body: "semantic" } }`. A word search can now match the title. A search by meaning can match the title or body. To let word searches match the body too, use `"both"` there.
+
+Choose a mode each time you call `find` or `like`.
+
+| Mode       | What Pakshi searches                                                                 |
+| ---------- | ------------------------------------------------------------------------------------ |
+| `fullText` | Words in SQLite, including fields marked `both`.                                     |
+| `semantic` | Cloudflare AI Search by meaning alone.                                               |
+| `hybrid`   | Word matches from SQLite combined with matches by meaning from Cloudflare AI Search. |
+| `exact`    | A whole local passage or entry ID. Only `find` accepts this mode.                    |
+
+For example, `site.search.find("rough seas", { mode: "semantic" })` can find a story about a storm. Use `site.search.like({ stories: id }, { mode: "hybrid", limit: 3 })` to suggest three other stories. Pakshi samples the source story separately for each index. It only sends public text marked `semantic` or `both` to Cloudflare. A field marked `semantic` can match by meaning alone, even in a hybrid search. If a page from an earlier release asks for related stories, both releases must allow the source text to leave the site. A query typed by the reader can contain anything, including a local code.
+
+Semantic search needs a live site with a semantic index. If the service is unavailable, including in development and isolated previews, catch `refused(error, "condition")` and offer a word search. Hybrid search still returns local matches.
+
+## Privacy and publication
+
+Choose `fullText` for every private field you want readers to search. Pakshi keeps private passages in SQLite. Only readers with access can match them. They receive the field name and a seek time for a transcript, with `null` for `passage.text`.
+
+Publishing updates the local index and queues changes for Cloudflare. New remote matches can take minutes to appear. Removing a field or changing its index in a release also queues a rebuild. Pakshi checks the current publication, filters and reader access on every request, even while Cloudflare still has a withdrawn passage.
 
 Pakshi checks for missing index items nightly. Staff with `settings.edit` can queue a rebuild with `search.rebuild` through the staff API. Visitors can still search during the rebuild.
+
+## Check usage
+
+Before deploying a field marked `semantic` or `both`, check [AI Search pricing](https://developers.cloudflare.com/ai-search/platform/limits-pricing/). Related stories can trigger a request on every page view. A bilingual search can start a request for each language. A long article can fill the first page, so Pakshi can request up to three pages per language.
+
+The Runtime reuses identical provider pages for up to 30 seconds per site. It keeps passage IDs and scores in memory under a digest of the request. It never caches a reader's final results. On a standalone site, check [Remote search attempts](./deploy.mdx#check-standalone-usage). The count includes failed attempts. Local queries and cache hits add none.

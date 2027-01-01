@@ -531,3 +531,20 @@ it.each([
   expect(await walks.page()).toMatchObject({ page: "winner", release: 3 });
   expect(walks.activated()).toBe(3);
 });
+
+it("adds the hosted index only when a release first searches by meaning", async () => {
+  const walks = await openWalks();
+  const collections = {
+    articles: { made: "content", fields: { title: { kind: "text" } } },
+  } as const;
+  await walks.deploy(
+    buildOf("local", { collections, search: { articles: { title: "fullText" } } }),
+  );
+  expect(walks.boundTo("AI_SEARCH")).toBeUndefined();
+  expect(walks.boundTo("HOSTED_SEARCH")).toBeUndefined();
+  await walks.deploy(
+    buildOf("remote", { collections, search: { articles: { title: "semantic" } } }),
+  );
+  expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe("try-walks-id-search-1");
+  expect(walks.boundTo("HOSTED_SEARCH")?.entrypoint).toBe("HostedSearch");
+});

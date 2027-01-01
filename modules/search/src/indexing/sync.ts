@@ -1,5 +1,5 @@
 import { job } from "@repo/module/contract";
-import { Database, Jobs, rowsOf, transaction } from "@repo/module/runtime";
+import { Call, Database, Jobs, releaseIdentity, rowsOf, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -51,15 +51,19 @@ const remove = Effect.fn("search.remove")(function* (
 
 const syncBatch = Effect.fnUntraced(function* (instance: SearchBinding) {
   const { sql } = yield* Database;
+  const { release } = yield* Call;
   const changes =
     yield* readChanges(sql`SELECT c.number, c.id, i.item, p.collection, p.entry, p.language, p.text
     FROM search_changes c LEFT JOIN search_items i USING (id)
-    LEFT JOIN passages p ON p.id = c.id AND p.private = 0
+    LEFT JOIN semantic_passages p ON p.id = c.id
     ORDER BY c.number LIMIT ${batch}`);
   yield* Effect.forEach(
     changes,
     Effect.fnUntraced(function* (change) {
       const { id, number } = change;
+      // Earlier uploads in this batch may have waited across a release switch.
+      if (change.text !== null && (yield* releaseIdentity("live"))?.number !== release.number)
+        return;
       const item =
         change.text === null
           ? yield* remove(instance, change)
@@ -80,19 +84,20 @@ const syncBatch = Effect.fnUntraced(function* (instance: SearchBinding) {
           yield* sql`DELETE FROM search_changes WHERE number = ${number}`;
           // An older request can finish after the opposite change has already finished.
           yield* sql`INSERT OR IGNORE INTO search_changes (id) SELECT ${id}
-        WHERE EXISTS (SELECT 1 FROM passages WHERE id = ${id} AND private = 0) <> ${item ? 1 : 0}`;
+        WHERE EXISTS (SELECT 1 FROM semantic_passages WHERE id = ${id}) <> ${item ? 1 : 0}`;
         }),
       );
     }),
     { concurrency: 3, discard: true },
   );
+  return changes.length;
 });
 
 export const sync = Effect.fn("search.sync")(function* () {
   const index = yield* SearchIndex;
   if (!index) return false;
   // A replacement job owns the retry even if the previous upload is still running.
-  yield* index.writer.withPermit(syncBatch(index.instance));
+  if (yield* index.writer.withPermit(syncBatch(index.instance))) index.pages.clear();
   // Check after releasing the permit. A publication during the batch left its changes for us.
   const { sql } = yield* Database;
   return (yield* sql`SELECT 1 FROM search_changes LIMIT 1`).length > 0;
@@ -136,13 +141,13 @@ export const audit = Effect.fn("search.audit")(function* ({
     SELECT value ->> 'id', value ->> 'item', ${scan} FROM json_each(${json})`;
   yield* sql`INSERT OR IGNORE INTO search_changes (id)
     SELECT value ->> 'id' FROM json_each(${json}) WHERE value ->> 'retry' OR
-    NOT EXISTS (SELECT 1 FROM passages p WHERE p.id = value ->> 'id' AND private = 0)`;
+    NOT EXISTS (SELECT 1 FROM semantic_passages p WHERE p.id = value ->> 'id')`;
   if (result.length === pageSize) {
     yield* (yield* Jobs).send(auditJob, { page: page + 1, scan });
     return false;
   }
   yield* sql`INSERT OR IGNORE INTO search_changes (id)
-    SELECT p.id FROM passages p LEFT JOIN search_items i USING (id)
-    WHERE p.private = 0 AND i.observed IS NOT ${scan}`;
+    SELECT p.id FROM semantic_passages p LEFT JOIN search_items i USING (id)
+    WHERE i.observed IS NOT ${scan}`;
   return true;
 });

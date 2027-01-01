@@ -1,4 +1,4 @@
-import { hasStaffScope, type LeftBehind, refuseFormat } from "@repo/definition";
+import { needsSearchIndex, hasStaffScope, type LeftBehind, refuseFormat } from "@repo/definition";
 import { nameOfPlace, type Place, placeOf } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
@@ -98,10 +98,10 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   if (asked.visitsWorker && !(yield* findWorker(asked.visitsWorker)))
     return yield* new ServiceMissing({ binding: "VISITS", worker: asked.visitsWorker });
   const { names, site, runtime, bucket, workflows } = found;
-  const { search, timeZone } = build.definition;
-  // Only looked up for a site with a search, because the others need no permission for it.
-  const hasSearchIndex =
-    search !== undefined && (yield* hasSearchInstance(names.searchIndex, names.mark));
+  const { timeZone } = build.definition;
+  const search = needsSearchIndex(build.definition);
+  // Only looked up for a site with semantic search, because the others need no permission for it.
+  const hasSearchIndex = search && (yield* hasSearchInstance(names.searchIndex, names.mark));
 
   const bound = (name: string) => runtime?.live?.bindings?.find((binding) => binding.name === name);
   const isSearchBound = hasSearchIndex && bound("AI_SEARCH")?.instance_name === names.searchIndex;
@@ -111,7 +111,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const uploadRuntime =
     runtime?.label?.build !== runtimeFingerprint(deployment.runtime, asked.visitsWorker) ||
     isNew ||
-    (search !== undefined && !isSearchBound);
+    (search && !isSearchBound);
 
   // The live release runs with the new Runtime until visitors get the next one.
   const liveFormat = site?.label?.format;

@@ -12,6 +12,7 @@ import type { Json } from "../wire/wire.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
 import type { Join } from "./join.ts";
 import type { SiteLook } from "./look.ts";
+import { searchIndexes } from "./search.ts";
 import { studioPages, type StudioPage } from "./studio-pages.ts";
 
 const optional = Schema.optionalKey;
@@ -395,7 +396,9 @@ export const SiteDefinitionSchema = Schema.Struct({
       taxProviders: optional(Schema.Record(Name, TaxProvider)),
     }),
   ),
-  search: optional(Schema.Record(Name, Names)),
+  search: optional(
+    Schema.Record(Name, Schema.Union([Names, Schema.Record(Name, Schema.Literals(searchIndexes))])),
+  ),
   menus: optional(Schema.Record(Name, Menu)),
   studio: optional(StudioSchema),
   pages: Schema.Struct({

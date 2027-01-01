@@ -7,7 +7,10 @@ export const site = defineSite({
   email: { from: "bonzour@cinemakoz.example" },
   payments: { currencies: { MUR: "mips" } },
   accounts: { join: "anyone" },
-  search: { articles: ["title", "opening", "rest"], talks: ["title", "transcript"] },
+  search: {
+    articles: { title: "both", opening: "both", rest: "fullText" },
+    talks: { title: "both", transcript: "fullText" },
+  },
   data: {
     plans: single({
       fields: {

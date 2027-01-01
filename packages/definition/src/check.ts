@@ -13,6 +13,7 @@ import { checkCurrencyFrom } from "./check/payments.ts";
 import { checkPermissions } from "./check/permissions.ts";
 import { checkRetain } from "./check/retain.ts";
 import { checkSchedule } from "./check/schedule.ts";
+import { checkSearch } from "./check/search.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
 import { checkStaffScopes } from "./check/staff-scope.ts";
@@ -68,6 +69,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkDeleting(site),
     ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),
     ...checkCurrencyFrom(site),
+    ...checkSearch(site),
     ...checkShop(site),
     ...checkLook(site),
     ...checkMenus(site),

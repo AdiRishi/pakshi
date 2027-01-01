@@ -9,7 +9,7 @@ export const ask = action({
   refusals: { too_many: "Give it a minute, and ask again." },
   refresh: false,
   run: async ({ input }) => {
-    const found = await site.search.find(input.question, { limit: 12 });
+    const found = await site.search.find(input.question, { mode: "hybrid", limit: 12 });
     return found.map(({ collection, entry, passage }) => ({
       kind: collection,
       title: collection === "quotes" ? null : entry.title,
@@ -22,7 +22,10 @@ export const ask = action({
 export const moreLikeThis = query({
   input: { talkId: field.text() },
   run: async ({ input }) => {
-    const found = await site.search.like({ talks: input.talkId }, { in: ["talks"], limit: 3 });
+    const found = await site.search.like(
+      { talks: input.talkId },
+      { mode: "semantic", in: ["talks"], limit: 3 },
+    );
     return found.map(({ entry }) => ({ title: entry.title, url: entry.url }));
   },
 });

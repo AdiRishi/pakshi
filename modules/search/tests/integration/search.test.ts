@@ -9,7 +9,12 @@ const archive = siteOf(
     talks: { title: text, transcript: { kind: "transcript", private: true } },
     essays: { title: text, body: text },
   },
-  { search: { talks: ["title", "transcript"], essays: ["title", "body"] } },
+  {
+    search: {
+      talks: { title: "both", transcript: "fullText" },
+      essays: { title: "both", body: "both" },
+    },
+  },
 );
 const subtitles = (...lines: readonly string[]) =>
   new File(
@@ -93,9 +98,10 @@ it("uses a retimed cue even when AI Search still returns the old second", async 
   const site = await openSite(
     siteOf(
       { talks: { transcript: { kind: "transcript" } } },
-      { search: { talks: ["transcript"] } },
+      { search: { talks: { transcript: "both" } } },
     ),
     instance,
+    { useTestClock: true },
   );
   const id = await site.publish("talks", {
     transcript: subtitles(long("Greetings."), long("Please forgive.")),
@@ -108,6 +114,7 @@ it("uses a retimed cue even when AI Search still returns the old second", async 
   expect(await site.find("mercy")).toEqual([]);
   expect((await site.find("forgive"))[0]?.passage.at).toBe(10.5);
   instance.catchUp();
+  await site.elapse(30_000);
   expect((await site.find("mercy"))[0]?.passage.at).toBe(10.5);
 });
 
@@ -118,7 +125,7 @@ it("finds what is published now, and nothing else", async () => {
     if (query === "furious" && text.startsWith("Rage")) return 0.87;
     return 0;
   });
-  const site = await openSite(archive, instance);
+  const site = await openSite(archive, instance, { useTestClock: true });
   const rain = await site.publish("essays", { title: "Rain", body: "It fell all night." });
   const bed = await site.publish("essays", { title: "Early to bed", body: "Put the phone away." });
   await site.settle();
@@ -136,6 +143,7 @@ it("finds what is published now, and nothing else", async () => {
 
   expect(await site.find("furious")).toEqual([]);
   instance.catchUp();
+  await site.elapse(30_000);
   expect(await site.find("furious", { visitor: true })).toMatchObject([
     {
       entry: { title: "Early to bed", body: "Rage keeps you awake." },
@@ -160,7 +168,12 @@ it("doesn't let one long talk hide the other entries", async () => {
         talks: { title: text, transcript: { kind: "transcript" } },
         essays: { title: text, body: text },
       },
-      { search: { talks: ["title", "transcript"], essays: ["title", "body"] } },
+      {
+        search: {
+          talks: { title: "both", transcript: "both" },
+          essays: { title: "both", body: "both" },
+        },
+      },
     ),
     instance,
   );
@@ -184,7 +197,7 @@ it("looks in the language of the visitor, also for words without spaces or accen
   const site = await openSite(
     siteOf(
       { pages: { body } },
-      { languages: ["fr", "hi", "ja", "th", "ar", "tr"], search: { pages: ["body"] } },
+      { languages: ["fr", "hi", "ja", "th", "ar", "tr"], search: { pages: { body: "both" } } },
     ),
   );
   const id = await site.publish(
@@ -217,7 +230,7 @@ it("looks in the language of the visitor, also for words without spaces or accen
 it("looks in several languages at once, and shows each entry in the one that answers best", async () => {
   const body = { ...text, translated: true } as const;
   const site = await openSite(
-    siteOf({ pages: { body } }, { languages: ["en", "fr"], search: { pages: ["body"] } }),
+    siteOf({ pages: { body } }, { languages: ["en", "fr"], search: { pages: { body: "both" } } }),
     instanceInMemory((_, text) =>
       text === "Rain." ? 0.98 : text.startsWith("Pluie") ? 0.8 : text === "De l’eau." ? 0.9 : 0,
     ),
@@ -243,7 +256,9 @@ it("looks in several languages at once, and shows each entry in the one that ans
 it("finds an entry by the words in the site's own blocks inside a text", async () => {
   const lines: FieldDefinition = { kind: "list", fields: { fact: text } };
   const body: FieldDefinition = { kind: "richText", blocks: { facts: { title: text, lines } } };
-  const site = await openSite(siteOf({ stories: { body } }, { search: { stories: ["body"] } }));
+  const site = await openSite(
+    siteOf({ stories: { body } }, { search: { stories: { body: "both" } } }),
+  );
   const values = { title: "Who paid", lines: [{ id: "a", fact: "The harbour board" }] };
   const document = {
     type: "doc",
@@ -262,7 +277,7 @@ it("shows only words that visitors can read now", async () => {
   const bookOf = (notes: FieldDefinition) =>
     siteOf(
       { books: { title: text, chapters: { kind: "list", fields: { heading: text, notes } } } },
-      { search: { books: ["title", "chapters"] } },
+      { search: { books: { title: "both", chapters: "both" } } },
     );
   const site = await openSite(bookOf(text), instanceInMemory());
   await site.publish("books", {
@@ -331,7 +346,7 @@ it("is right again after a release that searched less, or nothing", async () => 
 
   // Somebody rolls back before the index is made, at any moment.
   for (const jobs of [0, 1, 2]) {
-    await site.release({ ...archive, search: { essays: ["title"] } });
+    await site.release({ ...archive, search: { essays: { title: "both" } } });
     for (let done = 0; done < jobs; done += 1) await site.work();
     await site.release(archive);
     await site.settle();
@@ -351,24 +366,15 @@ it("is right again after a release that searched less, or nothing", async () => 
   expect(titles(await site.find("tulips"))).toEqual(["New tulips"]);
 });
 
-it("empties the index once no release that searched can come back", async () => {
-  const clock = { now: Date.parse("2027-01-01T00:00:00Z") };
+it("withdraws the index when search is removed and republishes it on rollback", async () => {
   const instance = instanceInMemory();
-  const site = await openSite(archive, instance, { clock });
+  const site = await openSite(archive, instance);
   await site.publish("essays", { title: "Secret nettles", body: "None." });
   await site.settle();
   const { search: _, ...withoutSearch } = archive;
-  clock.now = Date.parse("2027-01-02T00:00:00Z");
   await site.release(withoutSearch);
-  const nightly = async (time: string) => {
-    clock.now = Date.parse(time);
-    await site.tidy();
-    await site.nightly();
-    await site.settle();
-    return instance.texts();
-  };
-  expect((await nightly("2027-01-30T04:00:00Z")).sort()).toEqual(["None.", "Secret nettles"]);
-  expect(await nightly("2027-02-02T04:00:00Z")).toEqual([]);
+  await site.settle();
+  expect(instance.texts()).toEqual([]);
   await site.release(archive);
   await site.settle();
   expect(instance.texts().sort()).toEqual(["None.", "Secret nettles"]);
@@ -392,11 +398,11 @@ it("indexes what was there before a release adds it to the search", async () => 
   await site.nightly();
   await site.settle();
   expect(instance.ingested).toEqual([]);
-  await site.release(siteOf(collections, { search: { essays: ["title"] } }));
+  await site.release(siteOf(collections, { search: { essays: { title: "both" } } }));
   await site.settle();
   expect(titles(await site.find("spring"))).toEqual(["Early spring"]);
   expect(await site.find("marigolds")).toEqual([]);
-  const search = { books: ["title", "chapters"] };
+  const search = { books: { title: "both", chapters: "both" } } as const;
   await site.release(siteOf(collections, { search }));
   await site.settle();
   expect(instance.texts().sort()).toEqual(["A garden", "Marigolds"]);
@@ -426,9 +432,9 @@ it("finds a replacement code immediately, without treating similar codes as equa
   await site.publish("essays", { title: "WH 1000XM5", body: "Spare case" });
   await site.settle();
   await site.publish("essays", { title: "WH-2200XM7" }, { id });
-  expect(titles(await site.find("WH-2200XM7", { exact: true }))).toEqual(["WH-2200XM7"]);
-  expect(titles(await site.find(id, { exact: true }))).toEqual(["WH-2200XM7"]);
-  expect(await site.find("WH-1000XM5", { exact: true })).toEqual([]);
+  expect(titles(await site.find("WH-2200XM7", { mode: "exact" }))).toEqual(["WH-2200XM7"]);
+  expect(titles(await site.find(id, { mode: "exact" }))).toEqual(["WH-2200XM7"]);
+  expect(await site.find("WH-1000XM5", { mode: "exact" })).toEqual([]);
 });
 
 it("applies current field filters before limiting search results", async () => {
@@ -444,7 +450,7 @@ it("applies current field filters before limiting search results", async () => {
 
 const lectures = siteOf(
   { talks: { title: text, transcript: { kind: "transcript" }, series: text } },
-  { search: { talks: ["title", "transcript"] } },
+  { search: { talks: { title: "both", transcript: "both" } } },
 );
 const spring = { visitor: true, in: ["talks"], where: { series: "Spring" } };
 const lectureIndex = () =>
@@ -548,7 +554,10 @@ it("checks hybrid results against the requested language, collection and current
       talks: { title: text },
       essays: { title: translated, body: translated },
     },
-    { languages: ["en", "fr"], search: { talks: ["title"], essays: ["title", "body"] } },
+    {
+      languages: ["en", "fr"],
+      search: { talks: { title: "both" }, essays: { title: "both", body: "both" } },
+    },
   );
   const site = await openSite(definition, {
     ...instance,
@@ -615,8 +624,9 @@ it("stops suggesting related articles if the source goes offline during retrieva
   await site.settle();
   expect(titles(await site.like("essays", id))).toEqual(["Umbrellas"]);
   withdraw = () => site.unpublish("essays", id);
+  expect(await site.like("essays", id, { mode: "semantic", in: ["essays"] })).toEqual([]);
   expect(await site.like("essays", id)).toEqual([]);
-  expect(await site.find("Rain", { exact: true })).toEqual([]);
+  expect(await site.find("Rain", { mode: "exact" })).toEqual([]);
 });
 
 it("finds a public title even when a private transcript matches the same word better", async () => {
@@ -636,21 +646,21 @@ it("keeps a public result when many private passages match the same code", async
       {
         notes: { title: text, memo: { kind: "text", private: true } },
       },
-      { search: { notes: ["title", "memo"] } },
+      { search: { notes: { title: "both", memo: "fullText" } } },
     ),
   );
   for (let index = 0; index < 51; index++)
     await site.publish("notes", { title: `Memo ${index}`, memo: "AB-2049" });
   await site.publish("notes", { title: "AB-2049", memo: "Confirmed" });
   await site.publish("notes", { title: "Where to find AB-2049", memo: "Confirmed" });
-  expect(titles(await site.find("AB-2049", { visitor: true, exact: true }))).toEqual(["AB-2049"]);
+  expect(titles(await site.find("AB-2049", { visitor: true, mode: "exact" }))).toEqual(["AB-2049"]);
   expect(titles(await site.find("2049", { visitor: true }))).toContain("Where to find AB-2049");
 });
 
 it("sends one copy of each passage when a publication overlaps a backlog upload", async () => {
   const instance = instanceInMemory();
   const site = await openSite(
-    siteOf({ stories: { title: text } }, { search: { stories: ["title"] } }),
+    siteOf({ stories: { title: text } }, { search: { stories: { title: "both" } } }),
     instance,
     { scheduled: true },
   );
@@ -688,7 +698,7 @@ it.each([
 ])("delivers a failed upload after staff replace a running $job", async ({ count }) => {
   const instance = instanceInMemory();
   const site = await openSite(
-    siteOf({ stories: { title: text } }, { search: { stories: ["title"] } }),
+    siteOf({ stories: { title: text } }, { search: { stories: { title: "both" } } }),
     instance,
     { scheduled: true },
   );
@@ -709,4 +719,176 @@ it.each([
   await rebuild();
   await Promise.all([first, site.work(upload.fail)]);
   expect(instance.texts().toSorted()).toEqual(titles.sort());
+});
+
+const courses = siteOf(
+  { courses: { code: text, title: text, summary: text, notes: text } },
+  { search: { courses: { code: "fullText", title: "both", summary: "semantic" } } },
+);
+
+it("uses each index independently and combines results only for hybrid queries", async () => {
+  const instance = instanceInMemory((query, text, retrieval) => {
+    if (query === text && retrieval === "hybrid") return 1;
+    return query === "ocean" && text === "Tides" ? 0.9 : 0;
+  });
+  const site = await openSite(courses, instance);
+  await site.publish("courses", {
+    code: "NAV-3",
+    title: "Ocean safety",
+    summary: "Sailing",
+    notes: "Staff",
+  });
+  await site.publish("courses", {
+    code: "NAV-4",
+    title: "Currents",
+    summary: "Tides",
+    notes: "Staff",
+  });
+  await site.settle();
+  expect(instance.texts().toSorted()).toEqual(["Currents", "Ocean safety", "Sailing", "Tides"]);
+  expect(titles(await site.find("ocean", { mode: "fullText" }))).toEqual(["Ocean safety"]);
+  expect(titles(await site.find("ocean", { mode: "semantic" }))).toEqual(["Currents"]);
+  expect(titles(await site.find("ocean", { mode: "hybrid" }))).toEqual([
+    "Ocean safety",
+    "Currents",
+  ]);
+  expect(await site.find("Tides", { mode: "fullText" })).toEqual([]);
+  expect(await site.find("Tides", { mode: "hybrid" })).toEqual([]);
+  expect(await site.find("Staff", { mode: "hybrid" })).toEqual([]);
+  expect(titles(await site.find("NAV-4", { mode: "exact" }))).toEqual(["Currents"]);
+});
+
+it("uses separate local and remote source text for related entries", async () => {
+  const instance = instanceInMemory((query, text) =>
+    query.includes("Sailing") &&
+    query.includes("Ocean") &&
+    !query.includes("Dinghy") &&
+    !query.includes("Staff") &&
+    text === "Tides"
+      ? 0.9
+      : 0,
+  );
+  const site = await openSite(courses, instance);
+  const source = await site.publish("courses", {
+    code: "Dinghy",
+    title: "Sailing",
+    summary: "Ocean",
+    notes: "Staff",
+  });
+  await site.publish("courses", {
+    code: "Dinghy",
+    title: "Race",
+    summary: "Speed",
+    notes: "Private",
+  });
+  await site.publish("courses", {
+    code: "NAV",
+    title: "Currents",
+    summary: "Tides",
+    notes: "None",
+  });
+  await site.settle();
+  expect(titles(await site.like("courses", source, { mode: "semantic" }))).toEqual(["Currents"]);
+  expect(titles(await site.like("courses", source, { mode: "fullText" }))).toEqual(["Race"]);
+  expect(titles(await site.like("courses", source, { mode: "hybrid" }))).toEqual([
+    "Currents",
+    "Race",
+  ]);
+});
+
+it("withdraws remote passages when a release switches to local search", async () => {
+  const instance = instanceInMemory();
+  const site = await openSite(courses, instance);
+  await site.publish("courses", {
+    code: "Dinghy",
+    title: "Currents",
+    summary: "Tides",
+    notes: "None",
+  });
+  await site.settle();
+  expect(instance.texts().toSorted()).toEqual(["Currents", "Tides"]);
+  await site.release({ ...courses, search: { courses: { summary: "fullText" } } });
+  await site.settle();
+  await site.rebuild();
+  await site.settle();
+  expect(instance.texts()).toEqual([]);
+  expect(await site.find("Dinghy", { mode: "fullText" })).toEqual([]);
+  expect(titles(await site.find("Tides", { mode: "fullText" }))).toEqual(["Currents"]);
+});
+
+it("checks cached passage IDs against current filters and publication for each reader", async () => {
+  const instance = instanceInMemory((_, text) => (text === "Tides" ? 0.92 : 0));
+  const site = await openSite(courses, instance);
+  const id = await site.publish("courses", {
+    code: "NAV",
+    title: "Currents",
+    summary: "Tides",
+    notes: "Spring",
+  });
+  await site.settle();
+  const query = (notes: string) =>
+    site.find("ocean", {
+      visitor: true,
+      mode: "semantic",
+      in: ["courses"],
+      where: { notes },
+    });
+  expect(titles(await query("Spring"))).toEqual(["Currents"]);
+  instance.fail();
+  expect(await query("Autumn")).toEqual([]);
+  await site.publish("courses", { title: "Waves", notes: "Autumn" }, { id });
+  expect(await query("Spring")).toEqual([]);
+  expect(titles(await query("Autumn"))).toEqual(["Waves"]);
+  await site.unpublish("courses", id);
+  expect(await query("Autumn")).toEqual([]);
+});
+
+it("stops sending a backlog when the live release makes the text local", async () => {
+  const instance = instanceInMemory();
+  const late: string[] = [];
+  let switched = false;
+  let switching: Promise<void> | undefined;
+  const site = await openSite(courses, {
+    ...instance,
+    items: {
+      ...instance.items,
+      async upload(key, content, options) {
+        if (switched && typeof content === "string") late.push(content);
+        switching ??= site.release({ ...courses, search: { courses: { summary: "fullText" } } });
+        await switching;
+        switched = true;
+        return instance.items.upload(key, content, options);
+      },
+    },
+  });
+  await site.settle();
+  for (const code of ["A", "B", "C", "D"]) {
+    await site.publish("courses", {
+      code,
+      title: "Weather",
+      summary: "Forecast " + code,
+      notes: "None",
+    });
+  }
+  await site.settle();
+  expect(switched).toBe(true);
+  expect(late).toEqual([]);
+  expect(instance.texts()).toEqual([]);
+});
+
+it("indexes publication from an older release under the live field settings", async () => {
+  const instance = instanceInMemory();
+  const site = await openSite(courses, instance);
+  const draft = await site.draft("courses", {
+    code: "A",
+    title: "Weather",
+    summary: "Forecast",
+    notes: "None",
+  });
+  await site.release({ ...courses, search: { courses: { summary: "fullText" } } });
+  await site.settle();
+  await site.publishDraft(draft, 1);
+  await site.settle();
+  expect(instance.ingested).toEqual([]);
+  expect(titles(await site.find("forecast", { mode: "fullText" }))).toEqual(["Weather"]);
 });

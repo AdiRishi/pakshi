@@ -15,7 +15,13 @@ interface Document extends AiSearchItemInfo {
 }
 
 /** The item API acknowledges a write before the hybrid index sees it. */
-export function instanceInMemory(score: (question: string, text: string) => number = () => 0) {
+export function instanceInMemory(
+  score: (
+    question: string,
+    text: string,
+    retrieval: "vector" | "hybrid" | "keyword" | undefined,
+  ) => number = () => 0,
+) {
   const items = new Map<string, Document>();
   const ingested: string[] = [];
   let beforeUpload: (() => Promise<void>) | undefined;
@@ -67,7 +73,7 @@ export function instanceInMemory(score: (question: string, text: string) => numb
     async search({ query = "", ai_search_options }) {
       available();
       const retrieval = ai_search_options?.retrieval;
-      if (retrieval?.retrieval_type !== "hybrid") throw new Error("Expected hybrid retrieval");
+      if (!retrieval) throw new Error("Missing retrieval options");
       const filters = retrieval.filters;
       const excluded = filters?.entry;
       const included = filters?.collection;
@@ -91,7 +97,7 @@ export function instanceInMemory(score: (question: string, text: string) => numb
           item: { key },
           type: "text",
           text,
-          score: score(query, text),
+          score: score(query, text, retrieval.retrieval_type),
         }))
         .filter((item) => item.score > 0)
         .sort((a, b) => b.score - a.score)

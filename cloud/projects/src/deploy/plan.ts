@@ -1,3 +1,4 @@
+import { needsSearchIndex } from "@repo/definition";
 import {
   type BuildManifest,
   checkScopeReplacement,
@@ -54,7 +55,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
       ? []
       : [
           ...(liveRuntime === null ? ["Create the database and the bucket"] : []),
-          ...(manifest.definition.search && liveRuntime?.search !== "yes"
+          ...(needsSearchIndex(manifest.definition) && liveRuntime?.search !== "yes"
             ? ["Create the search"]
             : []),
           ...(missing ? [`Upload ${missing === 1 ? "1 file" : `${missing} files`}`] : []),

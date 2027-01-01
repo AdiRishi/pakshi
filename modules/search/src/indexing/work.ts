@@ -9,7 +9,6 @@ import {
   Jobs,
   Refusal,
   rowsOf,
-  storedDefinitions,
   transaction,
 } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
@@ -31,7 +30,7 @@ const updateLocal = Effect.fnUntraced(function* () {
   const { search, languages, collections } = definition;
   const { sql } = yield* Database;
   const [made] = yield* readMade(sql`SELECT what FROM pakshi_search_made_for`);
-  if (!search && (!made || (yield* storedDefinitions).some((site) => site.search))) return false;
+  if (!search && !made && !(yield* sql`SELECT 1 FROM passages LIMIT 1`).length) return false;
   const searched = Object.entries(search ?? {}).map(([name, fields]) => [
     name,
     fields,
@@ -79,7 +78,7 @@ export const rebuild = Effect.fn("search.rebuild")(function* () {
     Effect.gen(function* () {
       yield* sql`DELETE FROM pakshi_search_made_for`;
       if (yield* SearchIndex)
-        yield* sql`INSERT OR REPLACE INTO search_changes (id) SELECT id FROM passages WHERE private = 0`;
+        yield* sql`INSERT OR REPLACE INTO search_changes (id) SELECT id FROM semantic_passages`;
       yield* yield* (yield* Jobs).save(workJob, {}, { key: "rebuild" });
     }),
   );
@@ -90,7 +89,7 @@ export const checkIndex = Effect.fn("search.check")(function* () {
   const { search } = (yield* Call).release.definition;
   if (
     !search &&
-    !(yield* sql`SELECT 1 FROM pakshi_search_made_for UNION ALL SELECT 1 FROM search_changes LIMIT 1`)
+    !(yield* sql`SELECT 1 FROM pakshi_search_made_for UNION ALL SELECT 1 FROM search_changes UNION ALL SELECT 1 FROM passages LIMIT 1`)
       .length
   )
     return;

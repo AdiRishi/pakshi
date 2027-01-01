@@ -24,8 +24,8 @@ export const site = defineSite({
     }),
   },
   search: {
-    talks: ["title", "transcript"],
-    quotes: ["words"],
-    essays: ["title", "body"],
+    talks: { title: "both", transcript: "both" },
+    quotes: { words: "fullText" },
+    essays: { title: "both", body: "both" },
   },
 });

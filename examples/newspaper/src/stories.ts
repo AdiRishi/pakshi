@@ -121,7 +121,11 @@ export async function readNext(story: Story, chosen: readonly Story[]) {
 
 /** Each story with the sentences that answer, or its standfirst if the reader sees another language. */
 export async function searchStories(question: string) {
-  const found = await site.search.find(question, { language: languages, limit: 20 });
+  const found = await site.search.find(question, {
+    mode: "hybrid",
+    language: languages,
+    limit: 20,
+  });
   const ids = found.map(({ entry }) => entry.id);
   const stories = await site.data.stories.all({ fallback: true, where: { id: { in: ids } } });
   const byId = new Map(stories.map((story) => [story.id, story]));
