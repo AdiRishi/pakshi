@@ -5,6 +5,12 @@ import * as Schema from "effect/Schema";
 /** What the site tells about its own work. */
 export const workflows = contract("workflows", {
   operations: {
+    attempted: operation({
+      says: "A standalone site attempted to start or restart a workflow.",
+      input: { restart: Schema.Boolean },
+      output: Schema.Void,
+      log: "never",
+    }),
     /**
      * Staff can start it again, unless it was refused what the person who pressed its button may not
      * do. It would be refused again.

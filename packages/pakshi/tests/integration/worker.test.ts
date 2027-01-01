@@ -530,3 +530,24 @@ it("queries the entire spring Sunday in London without including Monday", () => 
   });
   expect(() => site.dayRange("2027-02-29")).toThrow("calendar day");
 });
+
+it("keeps a standalone workflow when an older Runtime cannot record the attempt", async () => {
+  const site = makeSite();
+  const { workflows, pending } = workflowQueue();
+  const reminder = inHandlers(() =>
+    site.workflow("reminder", {
+      input: { student: field.text() },
+      async run() {},
+    }),
+  );
+  const { visit, calls } = openSite(site, {
+    isOnline: "standalone",
+    workflows,
+    answer: () => ({ failed: "Unknown operation" }),
+  });
+  await visit(() => reminder.start({ student: "Asha" }, { id: "cello" }));
+  expect(pending).toMatchObject([{ payload: { input: { student: "Asha" } } }]);
+  expect(calls.find(({ call }) => call === "workflows.attempted")?.input).toEqual({
+    restart: false,
+  });
+});

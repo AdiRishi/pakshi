@@ -101,6 +101,7 @@ export const recordUsage = Effect.fn("recordUsage")(function* (
 }, transaction);
 
 export type ReportingObservation = { readonly at: number } & (
+  | { readonly kind: "jobs"; readonly amount: number }
   | { readonly kind: "accepted"; readonly bytes: number }
   | { readonly kind: "query" }
 );
@@ -112,7 +113,11 @@ interface Owner {
 
 type RequestMeter = Extract<
   Meter,
-  "search.remote" | "email.attempted" | "email.accepted" | `turnstile.${string}`
+  | "search.remote"
+  | `workflow.${string}`
+  | "email.attempted"
+  | "email.accepted"
+  | `turnstile.${string}`
 >;
 
 export function recordRequest(
@@ -133,20 +138,25 @@ export function recordReporting(
   observations: readonly ReportingObservation[],
   owner?: Owner,
 ) {
-  const days = new Map<number, { at: number; events: number; bytes: number; queries: number }>();
+  const days = new Map<
+    number,
+    { at: number; jobs: number; events: number; bytes: number; queries: number }
+  >();
   for (const observation of observations) {
     const { at } = observation;
     const day = midnightOf(at);
-    const totals = days.get(day) ?? { at, events: 0, bytes: 0, queries: 0 };
+    const totals = days.get(day) ?? { at, jobs: 0, events: 0, bytes: 0, queries: 0 };
     totals.at = Math.max(at, totals.at);
-    if (observation.kind === "query") totals.queries++;
+    if (observation.kind === "jobs") totals.jobs += observation.amount;
+    else if (observation.kind === "query") totals.queries++;
     else {
       totals.events++;
       totals.bytes += observation.bytes;
     }
     days.set(day, totals);
   }
-  for (const { at, events, bytes, queries } of days.values()) {
+  for (const { at, jobs, events, bytes, queries } of days.values()) {
+    if (jobs) increment(sql, "jobs.started", at, jobs, owner);
     if (events) {
       increment(sql, "analytics.events", at, events, owner);
       increment(sql, "analytics.ingested", at, bytes, owner);
@@ -161,6 +171,7 @@ function increment(
   meter:
     | RequestMeter
     | "audio.submitted"
+    | "jobs.started"
     | "analytics.events"
     | "analytics.ingested"
     | "analytics.queries",

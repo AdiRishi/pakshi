@@ -1,3 +1,5 @@
+import type { DurableObjectStorage } from "@cloudflare/workers-types";
+import { minute } from "@repo/definition/time";
 import { type Json } from "@repo/definition/wire";
 import {
   isOfLaterRelease,
@@ -10,10 +12,20 @@ import {
   tick,
 } from "@repo/kernel";
 import { runHandler, sendJob, tellJob } from "@repo/module/host";
-import { Call, log, ModuleFailed, type SiteStorage, tellSoon } from "@repo/module/runtime";
+import {
+  Call,
+  log,
+  ModuleFailed,
+  type SiteStorage,
+  tellSoon,
+  transaction,
+} from "@repo/module/runtime";
+import { recordReporting, type ReportingObservation } from "@repo/module/usage";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { isStandalone, type Bound } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { installed } from "./modules.ts";
 
@@ -115,7 +127,8 @@ function nextIn({ sql }: SiteStorage, { after }: { readonly after: number }) {
 }
 
 interface Surroundings {
-  readonly storage: SiteStorage;
+  readonly storage: DurableObjectStorage;
+  readonly bound: Bound;
   /** Lets the object do its work then, or earlier. */
   readonly wakeAt: (time: number) => void;
   readonly waitUntil: (work: Promise<unknown>) => void;
@@ -127,8 +140,6 @@ interface Surroundings {
    * answers the new release for a moment, and it can lack a module that a job needs.
    */
   readonly isLive: () => boolean;
-  /** For a site on Pakshi Cloud, whose code can be anything. `Infinity` for no limit. */
-  readonly mostAMinute: number;
 }
 export type BackgroundServices =
   | Effect.Services<typeof startSchedules>
@@ -141,19 +152,40 @@ export type BackgroundServices =
  * for the processor.
  */
 export function openWork(site: Surroundings) {
-  let begun = { minute: 0, site: 0, pakshi: 0, services: 0 };
+  const { storage, bound } = site;
+  const most = Number(bound.JOBS_A_MINUTE ?? Infinity);
+  const take = Effect.gen(function* () {
+    const at = yield* Clock.currentTimeMillis;
+    const window = Math.floor(at / minute);
+    const empty = { window, site: 0, pakshi: 0, services: 0 };
+    const known = Number.isFinite(most) ? storage.kv.get<typeof empty>("job-starts") : null;
+    const begun = known?.window === window ? known : empty;
+    const one = most - forTheOther;
+    const taken = yield* takeJobs(
+      {
+        secret: { places: places.secret, left: Infinity },
+        pakshi: { places: places.pakshi, left: one - begun.pakshi },
+        site: { places: places.site, left: one - begun.site },
+        both: { places: places.both, left: most - begun.site - begun.pakshi },
+        services: { places: places.aService, left: most - begun.services },
+      },
+      at,
+    );
+    if (Number.isFinite(most) && taken.length) {
+      for (const job of taken) if (job.secret === null) begun[kindOf(job)] += 1;
+      storage.kv.put("job-starts", begun);
+    }
+    return { taken, at };
+  }).pipe(transaction, Effect.orDie);
 
-  function roomsNow() {
-    const minute = Math.floor(Date.now() / 60_000);
-    if (minute !== begun.minute) begun = { minute, site: 0, pakshi: 0, services: 0 };
-    const [one, both] = [site.mostAMinute - forTheOther, site.mostAMinute];
-    return {
-      secret: { places: places.secret, left: Infinity },
-      pakshi: { places: places.pakshi, left: one - begun.pakshi },
-      site: { places: places.site, left: one - begun.site },
-      both: { places: places.both, left: both - begun.site - begun.pakshi },
-      services: { places: places.aService, left: both - begun.services },
-    };
+  async function report(at: number, amount: number) {
+    const rows: ReportingObservation[] = [{ kind: "jobs", at, amount }];
+    try {
+      if (isStandalone(bound)) recordReporting(storage.sql, rows);
+      else await bound.HOSTED_REPORTING?.record(rows);
+    } catch (error) {
+      await site.run(log.warning("Couldn't record Runtime job starts", error));
+    }
   }
 
   /**
@@ -174,11 +206,9 @@ export function openWork(site: Surroundings) {
   /** Starts the jobs that are due and fit in, and says when to come again. */
   async function start(woken: number) {
     if (!site.isLive()) return Date.now();
-    const taken = await site.run(takeJobs(roomsNow()).pipe(Effect.orDie));
-    for (const job of taken) {
-      if (job.secret === null) begun[kindOf(job)] += 1;
-      site.waitUntil(doOne(job, woken));
-    }
+    const { taken, at } = await site.run(take);
+    if (taken.length) site.waitUntil(report(at, taken.length));
+    for (const job of taken) site.waitUntil(doOne(job, woken));
     return nextIn(site.storage, { after: Date.now() });
   }
 
