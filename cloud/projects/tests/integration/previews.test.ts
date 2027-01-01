@@ -413,6 +413,22 @@ it("withholds an inbox reply when its review ends during the read", async () => 
   expect(account.databases.size).toBe(0);
 });
 
+it("asks a reviewer to try again when the preview's inbox fails, and opens it afterwards", async () => {
+  const walks = await openWalks();
+  const { account, cloud, project } = walks;
+  const { id } = await preview(walks, "tea");
+  for (const failure of ["no reply", "an error page"]) {
+    const failing = walks.cloudWith(async (input, init) => {
+      const request = new Request(input, init);
+      if (!request.url.includes("/simulation/emails")) return account.fetch(request);
+      if (failure === "no reply") throw new TypeError("Connection reset");
+      return new Response("<html>Cloudflare has a problem.", { status: 503 });
+    });
+    expect((await failing.previewEmails(project, id, 0)).status).toBe("later");
+  }
+  expect(foundBy(await cloud.previewEmails(project, id, 0)).emails).toEqual([]);
+});
+
 it("returns the review URL even when the preview has not reached the edge yet", async () => {
   const walks = await openWalks();
   const { account, project } = walks;

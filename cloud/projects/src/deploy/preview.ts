@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { previewExpiry, previewParent } from "@repo/cloud-edge/names";
 import { SimulationApi } from "@repo/definition/deployment-api";
+import { day } from "@repo/definition/time";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import {
   createBucket,
@@ -101,7 +102,7 @@ export const endPreview = Effect.fn("endPreview")(function* (project: Project, i
   );
 });
 
-const week = 7 * 24 * 60 * 60 * 1000;
+const week = 7 * day;
 
 const reserve = Effect.fnUntraced(function* (
   project: Project,
@@ -288,7 +289,12 @@ export const previewEmails = (project: Project, id: string, skip: number) =>
         baseUrl: yield* studioAddress(preview),
         transformClient: HttpClient.mapRequest(HttpClientRequest.setHeaders(headers)),
       });
-      const messages = yield* client.simulation.emails({ query: { skip } });
+      const messages = yield* client.simulation.emails({ query: { skip } }).pipe(
+        Effect.timeout("10 seconds"),
+        Effect.catchTag(["HttpClientError", "TimeoutError"], () =>
+          Effect.fail(new Later({ reason: "The preview's Studio didn't answer." })),
+        ),
+      );
       const emails: readonly PreviewEmail[] = messages.map(({ id, to, subject, text }) => ({
         id,
         to,
