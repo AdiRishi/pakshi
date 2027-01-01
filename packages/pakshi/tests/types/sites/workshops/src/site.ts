@@ -22,7 +22,7 @@ export const site = defineSite({
   },
 });
 
-site.action("requests", "approve", {
+export const approve = site.action("requests", "approve", {
   label: "Approve",
   needs: "requests.approve",
   when: { approved: false },

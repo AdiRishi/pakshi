@@ -3,6 +3,10 @@ import { field } from "pakshi";
 
 import { site } from "../site";
 import { meetingOn } from "../timetable";
+import type { arrived } from "./concerts";
+import type { answer } from "./homework";
+import type { months, quietStudents } from "./reports";
+import type { cancel, repeat } from "./timetable";
 
 const { bookings, classes, daysOff, freePlaces } = site.system.data;
 
@@ -21,7 +25,7 @@ async function paymentFor(paymentId: string) {
   };
 }
 
-site.report("today", {
+const register = site.report("today", {
   label: "Today's register",
   needs: "register.read",
   help: "Group classes in Chennai, including classes without bookings.",
@@ -85,7 +89,7 @@ site.report("today", {
   },
 });
 
-site.action("bookings", "attendance", {
+const mark = site.action("bookings", "attendance", {
   ...attendance,
   confirm: "The student sees this in their room.",
   async run(call) {
@@ -95,3 +99,10 @@ site.action("bookings", "attendance", {
     return markAttendance(site, bookings, call);
   },
 });
+
+declare module "pakshi" {
+  interface Register {
+    actions: typeof mark | typeof arrived | typeof answer | typeof cancel | typeof repeat;
+    reports: typeof register | typeof months | typeof quietStudents;
+  }
+}

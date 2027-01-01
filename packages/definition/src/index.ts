@@ -63,6 +63,13 @@ export type {
 export { domainsIn, isAtDomain, isOpenTo, type Join } from "./site/join.ts";
 export { menuLabelFor, menuTextFor } from "./site/menu-texts.ts";
 export { navigationFor, opensPage, studioPages, type StudioPage } from "./site/studio-pages.ts";
+export {
+  isForRecordings,
+  isTableField,
+  tableColumns,
+  viewKind,
+  type TableFieldKind,
+} from "./site/views.ts";
 export type { SiteLook } from "./site/look.ts";
 export {
   extensionPermissions,

@@ -17,6 +17,7 @@ interface Options {
   collection: Collection;
   titles: Titles;
   playing: Playing;
+  selected: readonly string[] | null;
   isDeleted: boolean;
   /** Staff approve them here, so all that waits in each is there to read. */
   isForReview: boolean;
@@ -28,10 +29,23 @@ export const whatWaits = "$waits";
 const shortName = 40;
 
 /** The fields of a record, whom it belongs to, and since when it is there. */
-export function useColumns({ collection, titles, playing, isDeleted, isForReview }: Options) {
+export function useColumns({
+  collection,
+  titles,
+  playing,
+  selected,
+  isDeleted,
+  isForReview,
+}: Options) {
   const text = useWords(words);
   const { moment } = useFormat();
-  const ofFields = useFieldColumns<Row>({ collection, titles, playing, isInOneOrder: isDeleted });
+  const ofFields = useFieldColumns<Row>({
+    collection,
+    titles,
+    playing,
+    selected,
+    isInOneOrder: isDeleted,
+  });
   const added = collection.made === "form" ? text.sent : text.added;
   /** All that somebody approves with a row. The name beside it can be the beginning of a longer text. */
   const waitingIn = ({ title, values }: Row) =>

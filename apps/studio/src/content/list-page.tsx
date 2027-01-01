@@ -213,14 +213,15 @@ function Entries({ collection, add, team }: EntriesProps) {
     enabled: !isBroken,
     placeholderData: keepPreviousData,
   };
-  const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
+  const page = { ...asked, limit: pageSize, ...(view.columns && { columns: view.columns }) };
+  const firstPage = { ...page, cursor: null, total: true };
   const { data: { total, seen } = {} } = useQuery({
     ...entriesPage(firstPage),
     ...shown,
     select: ({ total, seen }) => ({ total: total ?? 0, seen: seen ?? "" }),
   });
   const query = useQuery({
-    ...entriesPage(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
+    ...entriesPage(cursor === null ? firstPage : { ...page, cursor }),
     ...shown,
   });
   const found = query.data?.items;
@@ -233,6 +234,7 @@ function Entries({ collection, add, team }: EntriesProps) {
     collection,
     rows: rows ?? [],
     filters: view.filters,
+    selected: view.columns,
     titles: query.data?.titles ?? [],
     playing,
   });
@@ -308,10 +310,7 @@ function Entries({ collection, add, team }: EntriesProps) {
   );
 }
 
-interface EntryColumnsOptions extends Omit<
-  Parameters<typeof useFieldColumns>[0],
-  "sent" | "collection"
-> {
+interface EntryColumnsOptions extends Omit<Parameters<typeof useFieldColumns>[0], "collection"> {
   collection: Collection;
   rows: readonly Row[];
   filters: ListView["filters"];
@@ -327,12 +326,11 @@ function useEntryColumns({ collection, rows, filters, ...options }: EntryColumns
   const ofFields = useFieldColumns<Row>({
     ...options,
     collection,
-    sent: collection.columns,
     usual: 2,
   });
   const columns: Column<Row>[] = [
     {
-      name: "state",
+      name: collection.fields.state ? "$state" : "state",
       label: text.state,
       onPhone: "beside",
       cell: (row) => <EntryMark state={row} collection={collection.name} />,

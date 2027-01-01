@@ -1,6 +1,6 @@
 import { site } from "../site";
 
-site.action("tickets", "arrived", {
+export const arrived = site.action("tickets", "arrived", {
   label: "They are here",
   needs: "tickets.edit",
   when: { arrived: false },

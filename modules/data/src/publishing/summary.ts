@@ -1,4 +1,4 @@
-import { isGallery, type FieldDefinition } from "@repo/definition";
+import { isForRecordings, isGallery, type FieldDefinition } from "@repo/definition";
 import { foldedValues, isMoney, itemsIn, keyOf, type StoredValue } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -7,10 +7,6 @@ import { columnTypeOf, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { type Draft } from "./draft.ts";
 import { valuesIn } from "./values-in.ts";
-
-/** Staff play these from the list. Any other file only has a name to show. */
-export const isForRecordings = (field: FieldDefinition) =>
-  field.kind === "file" && field.types?.some((type) => /^(?:audio|video)\//u.test(type)) === true;
 
 /** What a list can show. Longer texts and lists stay in the draft, which can be large. */
 export const fitsInList = (field: FieldDefinition) =>

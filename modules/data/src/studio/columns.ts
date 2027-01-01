@@ -1,7 +1,8 @@
+import { isForRecordings } from "@repo/definition";
 import { holdsMoney } from "@repo/fields";
 
 import { comparable } from "../conditions/tests.ts";
-import { fitsInList, isForRecordings } from "../publishing/summary.ts";
+import { fitsInList } from "../publishing/summary.ts";
 import type { ShownCollections } from "../schema/collections.ts";
 import { isContent, type Collection, type ShownCollection } from "../schema/layout.ts";
 import { titleOf } from "../titles/title.ts";

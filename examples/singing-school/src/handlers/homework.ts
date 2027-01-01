@@ -3,7 +3,7 @@ import { field } from "pakshi";
 import { site } from "../site";
 import { hoursAfter } from "../when";
 
-site.action("homework", "answer", {
+export const answer = site.action("homework", "answer", {
   label: "Answer",
   needs: "homework.edit",
   input: {

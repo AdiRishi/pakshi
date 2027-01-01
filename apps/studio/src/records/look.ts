@@ -1,4 +1,4 @@
-import type { RecordsView } from "@repo/definition";
+import { viewKind } from "@repo/definition";
 import { isDay } from "@repo/definition/values";
 import * as z from "zod/mini";
 
@@ -33,12 +33,9 @@ export const lookedAt = (address: ListAddress, { look, day, span }: Looked): Rec
   ...(span && { span }),
 });
 
-const lookOf = (view: RecordsView): Look =>
-  view === "table" ? view : "board" in view ? "board" : "calendar";
-
 /** The ways that the site has for these records. The first one opens. */
 export function looksOf({ views }: Pick<Collection, "views">): readonly Look[] {
-  const looks = views.map(lookOf);
+  const looks = views.map(viewKind);
   return looks.includes("table") ? looks : [...looks, "table"];
 }
 

@@ -3,6 +3,7 @@ import type {
   Fields as FieldDefinitions,
   OwnName,
   RecordsView,
+  TableFieldKind,
 } from "@repo/definition";
 
 import type { Problem } from "./advice.ts";
@@ -81,6 +82,17 @@ type Retain = `${number} ${"day" | "month" | "year"}${"" | "s"}`;
 type WhenAccountDeleted = "delete" | "keep" | "refuse" | "refuseIfUsed";
 export type Scalar<F extends Fields> = keyof Where<F> & string;
 export type OwnedName<O> = O extends true ? "accountId" : never;
+
+type TableKey<F extends Fields, OmitField = never> = {
+  [K in keyof F]: F[K] extends { staff: "hidden" } | OmitField
+    ? never
+    : F[K] extends { kind: TableFieldKind }
+      ? K
+      : never;
+}[keyof F] &
+  string;
+type TableView<Key extends string> = "table" | { readonly table: readonly [Key, ...Key[]] };
+
 /** Fields of these kinds with one value, which staff see. */
 type Seen<F extends Fields, Kinds> = {
   [K in Single<F>]: F[K] extends { staff: "hidden" }
@@ -293,6 +305,10 @@ export function content<
    */
   path?: G;
   fields: FieldsOf<"content", F, [G] extends [never] ? false : true>;
+  /** The initial Studio columns in order. The row title always appears first. */
+  views?: readonly [
+    TableView<TableKey<NoInfer<F>, { multiline: true } | { kind: "link" } | { recording: false }>>,
+  ];
   /** Fields that staff see only when others have these values, as in `{ venue: { kind: "In person" } }`. They must be optional, and read as `null` when hidden. */
   showIf?: ShowIf<NoInfer<F>>;
   /**
@@ -443,26 +459,29 @@ export function records<
       ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
       : unknown);
   /**
-   * How staff can look at these records in Studio, besides a table. The first one opens.
+   * How staff can look at these records in Studio. The first one opens.
    *
+   * - `{ table: ["item", "due", "status"] }`: initial field columns after the row title.
    * - `{ board: "status" }`: a column for each option of a `field.select()`. Staff carry a record from
    *   one to the next, which changes the field.
    * - `{ calendar: "day" }` or `{ calendar: ["startsAt", "endsAt"] }`: by a date or a time.
    *
    * A table is always there. It is the last one, unless you name it: `["table", { board: "status" }]`.
    */
-  views?: readonly (
-    | "table"
-    | { readonly board: Seen<NoInfer<F>, "select"> }
-    | {
-        readonly calendar:
-          | Seen<NoInfer<F>, "date" | "datetime">
-          | readonly [
-              start: Seen<NoInfer<F>, "date" | "datetime">,
-              end: Seen<NoInfer<F>, "date" | "datetime">,
-            ];
-      }
-  )[];
+  views?: V extends "hidden"
+    ? never
+    : readonly (
+        | TableView<TableKey<NoInfer<F>>>
+        | { readonly board: Seen<NoInfer<F>, "select"> }
+        | {
+            readonly calendar:
+              | Seen<NoInfer<F>, "date" | "datetime">
+              | readonly [
+                  start: Seen<NoInfer<F>, "date" | "datetime">,
+                  end: Seen<NoInfer<F>, "date" | "datetime">,
+                ];
+          }
+      )[];
 }): Collection<
   "records",
   F,
@@ -494,6 +513,8 @@ export function form<
    * in Studio, and what a visitor sends for it is refused. It needs a default or `optional: true`.
    */
   fields: FieldsOf<"form", F, false, "edit", Q>;
+  /** The initial Studio columns in order. The row title always appears first. */
+  views?: readonly [TableView<TableKey<NoInfer<F>>>];
   /**
    * The answers that staff still have to do something with, as in `{ answered: false }`. Studio counts
    * them on its first page and in the menu. Name a field with `visitor: "hidden"`, because staff can't
