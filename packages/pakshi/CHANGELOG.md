@@ -1,5 +1,24 @@
 # pakshi
 
+## 0.1.0-alpha.5
+
+### Patch Changes
+
+- Concurrent `.left()` calls for the same collection and capacity rule now share Runtime requests. A 14-night calendar can check every night with one request using `Promise.all`. Each call still returns its own count or refusal. Booking a place checks capacity again. ([#929](https://github.com/AdiRishi/pakshi/pull/929))
+
+  For self-hosted sites, update `@pakshi/cli` with `pakshi` and redeploy so the Runtime accepts the new availability request.
+
+- The site SDK checks `staffScope` on records and suggests required single references. The Runtime can prepare these definitions but refuses to activate or serve them until it can enforce staff assignments and require staff review. New builds use site format 6. Update the CLI with the SDK. ([#904](https://github.com/AdiRishi/pakshi/pull/904))
+- Extensions can declare staff permissions for actions, reports and tiles. Each site's owner can grant them in Settings under Roles. The default Manager role receives no new extension permissions. Record lists and opened records now show only actions the current staff member can run. ([#901](https://github.com/AdiRishi/pakshi/pull/901))
+- Pakshi stores a compressed private copy of ordinary email for 31 days. Set `email.archiveDays` to a whole number of days or use `0` to turn off copies. Copies of order and payment emails keep the wording and mark where Pakshi removed private links. Pakshi skips sensitive messages and any email with links it cannot safely remove. Backups omit the private copies. ([#885](https://github.com/AdiRishi/pakshi/pull/885))
+- Hosted sites keep the console origin alongside the project name in `pakshi.json`. If the file only has `cloud`, confirm the console with the owner and add `origin` before signing in. For a new site, pass `--origin` to the starter, run `npx pakshi login`, then select a project with `npx pakshi link <project>`. Deploy keys still require a matching `PAKSHI_CLOUD` in CI. ([#895](https://github.com/AdiRishi/pakshi/pull/895))
+- Use `pakshi host --public-registration` on a new installation to let anyone sign in and create organizations. Signing in alone grants no membership. Private registration remains the default, and upgrades keep the original policy. ([#894](https://github.com/AdiRishi/pakshi/pull/894))
+- Studio owners can use the staff client to review how a prepared release would change record access and approve that change. An approval does not deploy the site. Changes to the team, assignments or reviewed records require a fresh review. Scoped releases still cannot activate. ([#918](https://github.com/AdiRishi/pakshi/pull/918))
+- Studio owners can use the staff client to list and save role assignments for individual directory records or all current and future records. Assignments appear in activity and backup checks. They do not yet grant access to records or change anyone's site role. ([#902](https://github.com/AdiRishi/pakshi/pull/902))
+- Staff apps can ask for the destinations where a member can create a scoped record. Lists and open records report the member's edit and delete rights at the saved destination. Custom Studio pages can read the available actions and version on each record. Scoped sites still cannot activate. ([#923](https://github.com/AdiRishi/pakshi/pull/923))
+- The Runtime keeps versioned list prices and provider readings separate from daily usage. Standalone backups omit this reporting data. A missing price or charge leaves the cost unknown. ([#890](https://github.com/AdiRishi/pakshi/pull/890))
+- The Runtime reserves the module name `usage` for daily usage summaries. Standalone backups omit these summaries. A restored site needs fresh measurements before it can report past usage. ([#889](https://github.com/AdiRishi/pakshi/pull/889))
+
 ## 0.1.0-alpha.4
 
 ### Patch Changes

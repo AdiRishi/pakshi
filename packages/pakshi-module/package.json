@@ -1,6 +1,6 @@
 {
   "name": "@pakshi/module",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-alpha.5",
   "description": "What the authors of modules, extensions, email providers and payment providers for Pakshi import.",
   "license": "MIT",
   "repository": {
