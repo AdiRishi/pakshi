@@ -1073,6 +1073,36 @@ it("puts a removed menu entry back without losing what changed since", async () 
   ]);
 });
 
+it("keeps one of each menu entry when somebody discards a removal and then undoes it", async () => {
+  const link = (id: string) => ({
+    id,
+    label: { "en-GB": id },
+    to: { address: { "en-GB": "/visit" } },
+  });
+  await staff.call("menus.save", {
+    name: "main",
+    revision: null,
+    entries: [
+      { ...link("Clubs"), items: [link("Pottery")] },
+      { ...link("Contact"), items: [] },
+    ],
+  });
+  const page = await openStudio();
+  await openPage(page, "Website", "Menus");
+  for (const name of ["Pottery", "Clubs"]) {
+    const entry = page.getByRole("button", { name: `Actions for “${name}”` });
+    await entry.click();
+    await page.getByRole("menuitem", { name: "Take out" }).click();
+    await expect(entry).toHaveCount(0);
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(entry).toHaveCount(1);
+    await messagesOn(page).getByRole("button", { name: "Undo" }).first().click();
+    await expect(messagesOn(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
+    await expect(entry).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
+  }
+});
+
 it("puts a page into the menu of the website, below another entry", async () => {
   await addFair();
   const page = await openStudio();

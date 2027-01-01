@@ -26,16 +26,24 @@ export function withEntry(entries: Entries, id: string, next: Link | null): Entr
 
 /**
  * With one that `before` had and somebody took out since. It comes back behind the one that stood before
- * it, and everything that changed meanwhile stays.
+ * it, and everything that changed meanwhile stays. What is there again already comes back only once.
  */
 export function withBack(entries: Entries, before: Entries, id: string): Entries {
+  const there = new Set(entries.flatMap((one) => [one.id, ...one.items.map((item) => item.id)]));
+  if (there.has(id)) return entries;
   const behind = <One extends Link>(now: readonly One[], then: readonly One[], back: One) => {
-    const earlier = then.slice(0, then.indexOf(back));
+    const earlier = then.slice(
+      0,
+      then.findIndex((one) => one.id === id),
+    );
     const at = now.findLastIndex((one) => earlier.some((other) => other.id === one.id));
     return now.toSpliced(at + 1, 0, back);
   };
   const entry = before.find((one) => one.id === id);
-  if (entry) return behind(entries, before, entry);
+  if (entry) {
+    const items = entry.items.filter((item) => !there.has(item.id));
+    return behind(entries, before, { ...entry, items });
+  }
   const parent = before.find(({ items }) => items.some((item) => item.id === id));
   const item = parent?.items.find((one) => one.id === id);
   if (!parent || !item) return entries;
