@@ -1,5 +1,37 @@
 # pakshi
 
+## 0.1.0-alpha.8
+
+### Patch Changes
+
+- The copied account block now says to leave out `optional` for the details in `accounts.required`. Without that change, the block doesn't compile on a site that requires a name or a phone number. ([#1018](https://github.com/AdiRishi/pakshi/pull/1018))
+- Staff can close a return they approved, for example when the buyer keeps the items. Before, the request stayed in **Return requests** for good, and the buyer could not ask to return those items again. Items you already received stay recorded and can still be refunded. The buyer's email says what arrived and whether return shipping is still deducted. ([#1015](https://github.com/AdiRishi/pakshi/pull/1015))
+
+  If you cancel an order with an open return request, you can decline or close the request and the buyer gets your reply by email. You can no longer approve it.
+
+  In a staff app, call `decideReturn` with the new decision `"closed"`. `"declined"` still only answers a pending request, so it cannot undo an approval that a colleague made in the meantime.
+
+- The limits guide now covers return requests on the private order page and one-off notices to an audience. The error guide lists the current messages for search settings, rewind times and missing project access. Links about delivery, tax, cash and payment setup open the guide with the steps. ([#1006](https://github.com/AdiRishi/pakshi/pull/1006))
+- Use `local.emails()` in site tests to check the HTML body and reply address alongside the subject and plain text. The email, reminder and sailing club guides now test private messages, unanswered requests and confirmed refunds. ([#980](https://github.com/AdiRishi/pakshi/pull/980))
+- The guides now explain who can still read a collection with `staff: "hidden"`. Staff with `people.export` get its records and files when they download someone's personal data. Owners and the default Manager role have that permission. Check those roles before you promise a visitor a private journal. ([#1006](https://github.com/AdiRishi/pakshi/pull/1006))
+- Enter or paste amounts as Pakshi writes them, such as ₹1,23,456.78, in Studio, product price files and the site's forms and actions. Studio also reads ₹4,999, and pasting several prices into the product list now accepts the currency sign. An amount with the sign of another currency is refused. Before, a visitor or a member of staff who wrote £50 in a rupee field got ₹50. ([#1010](https://github.com/AdiRishi/pakshi/pull/1010))
+- A job that calls `site.shop.markets()` now names `site.system.shop` in its error. It used to name a part that doesn't exist. An invalid day in `site.dayRange()` now gets an example of `dayRange` instead of `site.at()`. The editor help for `site.job` shows the business client. ([#1018](https://github.com/AdiRishi/pakshi/pull/1018))
+- Text from `html()`, `markdown()` and imported product descriptions keeps where a linked picture leads. A ticket button that links to your booking page no longer opens the picture of the button. ([#1004](https://github.com/AdiRishi/pakshi/pull/1004))
+- Studio shows the market and currency when you edit prices in the product list. You can now change regular prices during a sale. The list edits the main market even when you filter by availability in another market. To change prices for another market, open the product. ([#1000](https://github.com/AdiRishi/pakshi/pull/1000))
+- The sailing club guide now refunds a sailor only until the trip leaves, even from a page they left open. If you copied its `cancel` action, add the departure check before the refund. Ask the owner who can cancel, until when and how much money goes back. ([#1006](https://github.com/AdiRishi/pakshi/pull/1006))
+- The compiler now rejects a file or image in the input of a `query` and points to `action`. Before, the call failed in the browser. The editor help for `query` says that it can run again at any time, so booking, email and charges belong in an action. ([#1018](https://github.com/AdiRishi/pakshi/pull/1018))
+- The payment provider guide and Studio now list the Stripe Billing operations to check before enabling card renewals, including cancellation and voiding unpaid renewal invoices. ([#999](https://github.com/AdiRishi/pakshi/pull/999))
+- Studio keeps commas in product options such as "Blue, Grey". To enter several values at once, separate them with semicolons or paste one per line. For products with many combinations, choose the values of the variant you want to add. ([#991](https://github.com/AdiRishi/pakshi/pull/991))
+
+  Use `variantLabel(options, title)` from `pakshi/react` to show the same labels as Studio and the cart, checkout and order blocks. Omit the title to show just the options.
+
+- After you take the records of a hosted site back, the **Records** page offers the exact undo for 30 days from that moment, also if somebody asked for another time later and that never began. The Overview still shows it for the first day. The confirmation also says that payments, sent emails and deleted files stay as they are. ([#1023](https://github.com/AdiRishi/pakshi/pull/1023))
+- TypeScript now catches form inputs for hidden groups and visitor account edits to fields protected by `changeNeeds`. Use a staff action or an authorized business update for those fields. ([#998](https://github.com/AdiRishi/pakshi/pull/998))
+
+  Let TypeScript infer the field options and the return types of helpers that build fields. For example, replace `field.select<Role, true>({ options, optional: true, changeNeeds: "staff.edit" })` with `field.select({ options, optional: true, changeNeeds: "staff.edit" })`. Type the choices as `readonly Role[]` if needed.
+
+- Set limits for workflow starts and open runs in Pakshi Cloud. When a limit is reached, new runs wait and active runs continue. Upgrade the host and roll out the Runtime to report job attempts. Redeploy standalone sites to report workflow and job attempts in Studio and the CLI. ([#975](https://github.com/AdiRishi/pakshi/pull/975))
+
 ## 0.1.0-alpha.7
 
 ### Patch Changes

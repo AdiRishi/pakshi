@@ -1,5 +1,11 @@
 # @pakshi/module
 
+## 0.1.0-alpha.8
+
+### Patch Changes
+
+- Studio now checks directory assignments for counts and reminders from installed modules. These items stay out of staff email. For other problems, each kind in a module gets its own reminder interval. ([#996](https://github.com/AdiRishi/pakshi/pull/996))
+
 ## 0.1.0-alpha.7
 
 ### Patch Changes
