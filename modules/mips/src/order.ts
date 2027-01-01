@@ -1,10 +1,11 @@
 import { decimalsOf } from "@repo/definition/values";
-import type { Amount } from "@repo/payments/provider";
-import { ProviderUnclear } from "@repo/payments/provider";
+import { type Amount, Currency, ProviderUnclear } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { MipsApi } from "./api.ts";
+
+export const OrderCurrency = Currency.check(Schema.makeFilter((code) => decimalsOf(code) === 2));
 
 export const Order = Schema.Struct({
   id_order: Schema.String,
@@ -15,7 +16,7 @@ export const Order = Schema.Struct({
       return cents >= 0 && Number.isSafeInteger(cents) && cents / 100 === value;
     }),
   ),
-  currency: Schema.String.check(Schema.makeFilter((code) => decimalsOf(code) === 2)),
+  currency: OrderCurrency,
   order_link: Schema.optionalKey(Schema.NullOr(Schema.String)),
   last_transaction_date: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });

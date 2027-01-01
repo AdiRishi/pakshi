@@ -173,6 +173,8 @@ it.each([
     response: { orders: [paidOrder, { ...paidOrder, order_status: "waiting" }] },
   },
   { problem: "fractional cents", response: { orders: [{ ...paidOrder, amount: 19.991 }] } },
+  { problem: "a currency symbol", response: { orders: [{ ...paidOrder, currency: "Rs" }] } },
+  { problem: "a zero-decimal currency", response: { orders: [{ ...paidOrder, currency: "JPY" }] } },
 ])("leaves a payment unresolved when mIPS returns $problem", async ({ response }) => {
   const { mips, fail } = start();
   mips.lookup = response;
@@ -215,6 +217,12 @@ it("routes duplicate JSON and form notices to the same checkout and ignores fore
   const foreign = mips.encrypted("INV-00011");
   expect(await read(JSON.stringify({ crypted_callback: foreign }))).toBeNull();
   expect(await read(json)).toEqual({ id: checkoutId });
+});
+
+it("rejects settings with no usable order currency", async () => {
+  const { fail } = start();
+  const invalid = withPassword("right-password", "Rs, JPY");
+  expect(await fail(invalid.check)).toMatchObject({ _tag: "ProviderRefused" });
 });
 
 it("refuses disabled currencies before creating an order", async () => {

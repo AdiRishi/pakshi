@@ -13,5 +13,5 @@ export const fr = translation<typeof en>()({
   salt: "Le sel (salt) pour les avis de paiement (IMN) du même message.",
   cipherKey: "La clé de chiffrement (cipher key) pour les avis de paiement (IMN) du même message.",
   currencies:
-    "Les devises que mIPS a acceptées pour vous, par exemple MUR, EUR. mIPS peut prendre EUR, GBP, MUR, USD et ZAR.",
+    "Les codes à trois lettres des devises acceptées par votre compte mIPS, séparés par des virgules. Utilisez uniquement des devises à deux décimales, comme MUR et EUR.",
 });

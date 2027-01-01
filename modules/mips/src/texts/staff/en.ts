@@ -8,5 +8,5 @@ export const en = {
   salt: "The salt for payment notices (IMN) from the same message.",
   cipherKey: "The cipher key for payment notices (IMN) from the same message.",
   currencies:
-    "The currencies that mIPS has approved for you, such as MUR, EUR. mIPS can take EUR, GBP, MUR, USD and ZAR.",
+    "The three-letter codes for currencies your mIPS account accepts, separated by commas. Use only currencies with two decimal places, such as MUR and EUR.",
 } as const;
