@@ -25,7 +25,12 @@ const school = siteOf({
   },
 });
 
-function bind(receive?: (event: Received, at: number | undefined) => void) {
+function bind(
+  receive?: (event: Received, at: number | undefined) => void,
+  explore: VisitsBinding["explore"] = async () => {
+    throw new Error("No reader");
+  },
+) {
   const events: Received[] = [];
   const service = {
     async collect(event, _zone, at) {
@@ -34,6 +39,7 @@ function bind(receive?: (event: Received, at: number | undefined) => void) {
         receive?.(event, at);
       }
     },
+    explore,
     async look() {
       throw new Error("No reader");
     },
@@ -370,4 +376,42 @@ it("refuses consent without a site policy and keeps each reporting scope separat
   const response = await post("allow", cookie, "", "/pakshi/visit/consent");
   expect(response.status).toBe(403);
   expect(response.headers.has("Set-Cookie")).toBe(false);
+});
+
+it("marks a missed click on its site day without affecting a replacement reporting scope", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2040, 6, 1, 23, 30) });
+  const later = Date.UTC(2040, 6, 3, 12);
+  bind(
+    (event) => {
+      if ("kind" in event && event.kind === "button.click") throw new Error("Stream offline");
+    },
+    async () => ({
+      status: "ready",
+      timeZone: "Europe/London",
+      mixedTimeZones: false,
+      linked: true,
+      events: [],
+      properties: [],
+      refreshedAt: later,
+      latestAt: null,
+      series: [{ rows: [], omitted: 0 }],
+    }),
+  );
+  await openSite(school);
+  const owner = await openAsOwner();
+  const click = { kind: "button.click", target: "enquire", page: "/groups" };
+  expect((await post(JSON.stringify(click))).status).toBe(204);
+  vi.setSystemTime(later);
+  const report = () =>
+    owner.call("visits.explore", {
+      query: {
+        first: "2040-07-02",
+        last: "2040-07-02",
+        cards: [{ kind: "counts", match: { event: "button.click" }, by: "name" }],
+      },
+    });
+  expect((await report()).status).toBe("partial");
+  await restart(site());
+  Object.assign(env, { VISITS_SITE: "other-school" });
+  expect((await report()).status).toBe("ready");
 });

@@ -41,7 +41,7 @@ export function eventOf(event: Observation | null, timeZone: string, now: number
     time_zone: timeZone,
     observed_ms: now,
     route: event && "page" in event ? event.page : "",
-    event_kind: action?.kind ?? (view ? "page.view" : "check"),
+    event_kind: action?.kind ?? (view ? ("page.view" as const) : ("check" as const)),
     event_name:
       action && "target" in action
         ? action.target

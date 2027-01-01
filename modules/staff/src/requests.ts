@@ -281,7 +281,10 @@ export const answerStaff = <Services, Version>(
     const call = yield* Call;
     yield* check(operation, input);
     const answered = yield* around(operation, input, answer(operation, input), besides);
-    return "ok" in answered && !seesAmounts(call) ? { ok: withoutAmounts(answered.ok) } : answered;
+    // Visits retains paid orders after a release stops taking payments.
+    const showAmounts =
+      operation === "visits.explore" ? mayDo(call.staff, "payments.read") : seesAmounts(call);
+    return "ok" in answered && !showAmounts ? { ok: withoutAmounts(answered.ok) } : answered;
   });
 
   const doToMany = Effect.fnUntraced(function* (operation: string, sent: Json, asked: ManyAsked) {

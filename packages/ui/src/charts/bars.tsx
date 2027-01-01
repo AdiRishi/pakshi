@@ -11,13 +11,13 @@ export function Bars({ title, items, format }: BarsProps) {
   return (
     <figure className="ui-panel m-0 grid content-start gap-3">
       <figcaption>
-        <h3 className="text-sm">{title}</h3>
+        <h3 className="text-sm wrap-anywhere">{title}</h3>
       </figcaption>
       <ul className="m-0 grid list-none gap-2.5 p-0">
         {items.map(({ label, value }) => (
           <li key={label} className="grid gap-1">
             <span className="flex justify-between gap-4">
-              <span className="min-w-0 truncate">{label}</span>
+              <span className="min-w-0 wrap-anywhere">{label}</span>
               <span className="tabular-nums">{format(value)}</span>
             </span>
             <span aria-hidden className="bg-muted h-1 overflow-hidden rounded-full">

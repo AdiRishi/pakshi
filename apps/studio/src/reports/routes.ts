@@ -22,7 +22,10 @@ export const reportsRoute = createRoute({
 });
 
 export const visitPeriods = ["today", "week", "month", "year"] as const;
-const visitAddress = z.object({ period: z.catch(z.optional(z.enum(visitPeriods)), undefined) });
+const visitAddress = z.object({
+  explore: z.catch(z.optional(z.boolean()), undefined),
+  period: z.catch(z.optional(z.enum(visitPeriods)), undefined),
+});
 
 export const visitsRoute = createRoute({
   getParentRoute: () => shellRoute,

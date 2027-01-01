@@ -13,14 +13,17 @@ import {
   useNow,
 } from "@repo/ui";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 
 import { api, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
+import { useCan } from "../shell/me.ts";
 import { usePageNames } from "../shell/menu.tsx";
 import { Page } from "../shell/page.tsx";
 import { useClock } from "../shell/site.ts";
 import { ChoosePeriod } from "./choose-time.tsx";
+import { words as dashboard } from "./explore-words.ts";
+import { Explore } from "./explore.tsx";
 import { useChange, usePointName } from "./money-chart.tsx";
 import { NotRefreshed, useRefresh, zoneName } from "./refresh.tsx";
 import { visitPeriods } from "./routes.ts";
@@ -51,6 +54,13 @@ function useIsCurrent(period: VisitPeriod) {
 }
 
 export function VisitsPage() {
+  const canExplore = useCan()("website.analytics");
+  const { explore } = route.useSearch();
+  return explore && canExplore ? <Explore /> : <Summary canExplore={canExplore} />;
+}
+
+function Summary({ canExplore }: { canExplore: boolean }) {
+  const { explore } = useWords(dashboard);
   const text = useWords(words);
   const { explain } = useUi();
   const { momentInside } = useFormat();
@@ -77,6 +87,11 @@ export function VisitsPage() {
       title={usePageNames().visits}
       facts={visits && <Freshness data={visits} />}
       actions={[refresh]}
+      mainAction={
+        canExplore
+          ? { label: explore, link: <Link to="/visits" search={{ explore: true }} /> }
+          : undefined
+      }
     >
       <ChoosePeriod
         first={visits?.first}

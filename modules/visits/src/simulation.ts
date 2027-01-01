@@ -1,5 +1,7 @@
 import { keepVisitsFrom } from "@repo/definition/hosting";
 
+import { explore, explorationWindow } from "./explore.ts";
+import type { Exploration, Query } from "./questions.ts";
 import { type Day, type Dimension, type Event, reportOf, type Window } from "./report.ts";
 
 /** A local or preview Runtime owns its sample until it stops or reaches the sample limit. */
@@ -63,5 +65,17 @@ export function simulation() {
       referrer: top("referrer"),
     });
   }
-  return { send, read };
+  function analyse(query: Query, zone: string, identity: boolean, now: number): Exploration {
+    const window = explorationWindow(query, zone, now);
+    if (!window) return { status: "outside_history", series: null };
+    if (discarded >= window.start) return { status: "too_large", series: null };
+    const facts = events
+      .filter(
+        (row) =>
+          row.local_day >= window.start && row.local_day <= window.end && row.observed_ms <= now,
+      )
+      .map((row) => ({ ...row, hits: 1 }));
+    return explore(window, query.cards, facts, identity);
+  }
+  return { send, read, analyse };
 }

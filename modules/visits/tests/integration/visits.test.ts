@@ -5,6 +5,7 @@ import { openModules } from "@repo/testing/modules";
 import { expect, it } from "vitest";
 
 import type { Period, visits } from "../../src/contract.ts";
+import type { Query } from "../../src/questions.ts";
 import { liveVisits, simulatedVisits, visitsModule } from "../../src/runtime.ts";
 
 async function open(
@@ -22,6 +23,7 @@ async function open(
     definition: {
       format: siteFormat,
       name: "A school",
+      analytics: { events: { "lesson.started": { level: ["advanced"] } } },
       languages: ["en"],
       timeZone,
       collections: {},
@@ -137,7 +139,7 @@ it("keeps a page usable during a service failure without reporting zero", async 
   const { ask } = await open(
     "2026-10-01T04:00:00Z",
     "UTC",
-    liveVisits("school", { collect: failed, look: failed }),
+    liveVisits("school", { collect: failed, look: failed, explore: failed }),
   );
   await ask("visits.count", { page: "/shop", arrival });
   expect(await ask("visits.look", { period: "week" })).toMatchObject({
@@ -159,6 +161,7 @@ it("refreshes late arrivals after the sink delay and never carries today's count
     "UTC",
     liveVisits("school", {
       collect: async () => {},
+      explore: (query) => source.ask("visits.explore", { query }),
       look: (period) => source.ask("visits.look", { period }),
     }),
   );
@@ -190,6 +193,7 @@ it.each([
         if (accepted && "arrival" in view) await source.ask("visits.count", view);
         throw new Error("Delivery not confirmed");
       },
+      explore: (query) => source.ask("visits.explore", { query }),
       look: (period) => source.ask("visits.look", { period }),
     });
     const { clock, ask, site } = await open(start, "UTC", layer);
@@ -238,6 +242,7 @@ it("recovers a quiet week when the nightly collection check succeeds on retry", 
         if (offline) throw new Error("Pipeline offline");
         await source.site.runJob("visits.check", {});
       },
+      explore: (query) => source.ask("visits.explore", { query }),
       look: (period) => source.ask("visits.look", { period }),
     }),
     { onFailedJob: (message) => retry.push(message) },
@@ -268,6 +273,7 @@ async function quietWeeks() {
     collect: async () => {
       throw new Error("Delivery not confirmed");
     },
+    explore: (query: Query) => source.ask("visits.explore", { query }),
     look: (period: Period) => source.ask("visits.look", { period }),
   };
 }
@@ -336,6 +342,7 @@ it("keeps a cached report's age when a refresh fails", async () => {
     "UTC",
     liveVisits("school", {
       collect: async () => {},
+      explore: (query) => source.ask("visits.explore", { query }),
       look: (period) => {
         if (offline) throw new Error("No reader");
         return source.ask("visits.look", { period });
@@ -355,4 +362,46 @@ it("keeps a cached report's age when a refresh fails", async () => {
   });
   clock.now = Date.parse("2026-10-13T00:00:00Z");
   expect(await report()).toMatchObject({ status: "unavailable", now: null, refreshedAt: null });
+});
+
+it("keeps a missed custom event across restarts without marking a quiet traffic week incomplete", async () => {
+  const source = await quietWeeks();
+  const live = liveVisits("school", source);
+  const { ask, site } = await open("2026-10-12T12:00:00Z", "UTC", live);
+  await ask("visits.track", { name: "lesson.started", properties: { level: "advanced" } });
+  await site.settle();
+  await site[Symbol.asyncDispose]();
+  const restarted = await open("2026-10-16T04:00:00Z", "UTC", live, { inObject: site.inObject });
+  const query = {
+    first: "2026-10-09",
+    last: "2026-10-15",
+    cards: [{ kind: "counts", match: { event: "custom.lesson.started" }, by: "property.level" }],
+  } as const;
+  expect(await restarted.ask("visits.explore", { query })).toMatchObject({ status: "partial" });
+  expect(await restarted.ask("visits.look", { period: "week" })).toMatchObject({
+    status: "ready",
+    now: { views: 0, visits: 0 },
+  });
+  expect(
+    await restarted.ask("visits.explore", { query: { ...query, first: "2026-10-13" } }),
+  ).toMatchObject({ status: "ready" });
+});
+
+it("keeps a traffic gap when custom events fail before and after the view", async () => {
+  const { ask, site, clock } = await open(
+    "2026-10-12T12:00:00Z",
+    "UTC",
+    liveVisits("school", await quietWeeks()),
+  );
+  const lesson = { name: "lesson.started", properties: { level: "advanced" } };
+  await ask("visits.track", lesson);
+  await site.settle();
+  await ask("visits.count", { page: "/lesson", arrival });
+  await ask("visits.track", lesson);
+  await site.settle();
+  clock.now = Date.UTC(2026, 9, 16, 4);
+  expect(await ask("visits.look", { period: "week" })).toMatchObject({
+    status: "partial",
+    now: null,
+  });
 });

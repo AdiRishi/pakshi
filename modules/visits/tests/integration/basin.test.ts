@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
+import { epochMillis } from "@repo/definition/time";
 import { expect, it, type TestContext } from "vitest";
 
 import { type Basin, basin } from "../../src/basin.ts";
@@ -286,4 +287,160 @@ it("keeps interactions and replayed purchases separate from page rankings and ar
     now: { views: 1, visits: 1 },
     pages: [{ name: "/classes", count: 1 }],
   });
+});
+
+it("connects a Monday referral to Friday's verified purchase without merging anonymous or other sites' activity", async (context) => {
+  const { service, publish, clock } = warehouse(context);
+  const school = service("school");
+  const first = "2026-09-28";
+  const last = "2026-10-02";
+  const browser = { anonymous: "private-browser" };
+  const buyer = { ...browser, account: "private-account" };
+  const page = { page: "/course", arrival, campaign: "spring" };
+  clock.now = epochMillis("2026-09-28T00:00:00Z");
+  await school.collect({ ...page, ...browser }, zone);
+  await school.collect(page, zone);
+  await school.collect({ ...page, anonymous: "withdrawn" }, zone);
+  await school.collect({ ...page, anonymous: "shared-before-signout" }, zone);
+  await service("other").collect({ ...page, ...browser, campaign: "private-other" }, zone);
+  clock.now = epochMillis("2026-10-02T00:00:00Z");
+  await school.collect({ kind: "account.signed_in", ...buyer, id: "private-sign-in" }, zone);
+  clock.now++;
+  await school.collect(
+    { kind: "custom", name: "lesson.started", properties: { level: "basic" }, ...buyer },
+    zone,
+  );
+  clock.now++;
+  const paid = {
+    kind: "order.paid",
+    order: "private-sale",
+    amount: 2400,
+    currency: "AUD",
+  } as const;
+  await school.collect({ ...paid, ...buyer, anonymous: "private-second-device" }, zone);
+  await school.collect({ ...paid, ...buyer, anonymous: "private-second-device" }, zone);
+  await school.collect(
+    { ...paid, order: "private-other-sale", currency: "GBP", amount: 800, ...buyer },
+    zone,
+  );
+  await school.collect({ ...paid, order: "after-withdrawal" }, zone);
+  await school.collect(
+    { ...paid, order: "next", anonymous: "shared-after-signout", account: "next-account" },
+    zone,
+  );
+  await service("other").collect({ ...paid, ...buyer, order: "other" }, zone);
+  publish();
+  clock.now = epochMillis("2026-10-03T00:00:00Z");
+  const start = { event: "page.view", filter: { by: "campaign", value: "spring" } } as const;
+  const sale = { event: "order.paid" } as const;
+  const result = await school.explore(
+    {
+      first,
+      last,
+      cards: [
+        { kind: "counts", by: "property.level", match: { event: "custom.lesson.started" } },
+        {
+          kind: "funnel",
+          steps: [start, { event: "account.signed_in" }, { event: "custom.lesson.started" }, sale],
+        },
+        { kind: "journeys", start },
+        { kind: "attribution", match: sale, by: "campaign" },
+        { kind: "retention", start, returning: sale, days: 4 },
+        { kind: "counts", by: "event", match: {} },
+      ],
+    },
+    zone,
+    true,
+  );
+  expect(result.status).toBe("partial");
+  expect(result.series?.[0]?.rows).toMatchObject([{ label: "basic", count: 1 }]);
+  expect(result.series?.[1]?.rows.map((row) => row.count)).toEqual([3, 1, 1, 1]);
+  expect(result.series?.[2]?.rows).toMatchObject([
+    { count: 2 },
+    { count: 1, label: expect.stringMatching(/course.*signed_in.*lesson.started.*order.paid/u) },
+  ]);
+  expect(result.series?.[3]?.rows).toContainEqual({
+    label: "spring",
+    count: 2,
+    paid: [{ $money: [2400, "AUD"] }, { $money: [800, "GBP"] }],
+  });
+  expect(result.series?.[3]?.rows).toContainEqual(
+    expect.objectContaining({ label: null, count: 2 }),
+  );
+  expect(result.series?.[4]?.rows).toMatchObject([{ label: first, count: 1, eligible: 3 }]);
+  expect(result.series?.[5]?.rows).toContainEqual(
+    expect.objectContaining({ label: "order.paid", count: 4 }),
+  );
+  expect(JSON.stringify(result)).not.toMatch(/private-|withdrawn|shared-|next-account/u);
+});
+
+it("filters a historical choice and counts a return on the next calendar day across a 23 hour day", async (context) => {
+  const { clock, service, publish } = warehouse(context);
+  const club = service("club");
+  const first = "2026-10-04";
+  const last = "2026-10-05";
+  const anonymous = "member";
+  clock.now = epochMillis("2026-10-03T14:02:00Z");
+  await club.collect(
+    { kind: "custom", name: "lesson.started", properties: { level: "old" }, anonymous },
+    zone,
+  );
+  await club.collect(
+    { kind: "custom", name: "lesson.started", properties: { level: "new" } },
+    zone,
+  );
+  await club.collect({ kind: "link.click", target: "join", page: "/lessons", anonymous }, zone);
+  clock.now = epochMillis("2026-10-04T13:01:00Z");
+  await club.collect({ page: "/lessons", anonymous, arrival }, zone);
+  publish();
+  const start = {
+    event: "custom.lesson.started",
+    filter: { by: "property.level", value: "old" },
+  } as const;
+  const query = {
+    first,
+    last,
+    cards: [
+      { kind: "counts", match: start, by: "day" },
+      { kind: "retention", start, returning: { event: "page.view" }, days: 1 },
+      { kind: "funnel", steps: [start, { event: "link.click" }] },
+    ],
+  } as const;
+  expect((await club.explore(query, zone, true)).series?.[1]?.rows).toEqual([]);
+  clock.now = epochMillis("2026-10-05T14:00:00Z");
+  const report = await club.explore(query, zone, true);
+  expect(report).toMatchObject({
+    events: ["custom.lesson.started", "link.click", "page.view"],
+    properties: ["level"],
+    series: [
+      { rows: [{ label: first, count: 1 }] },
+      { rows: [{ label: first, count: 1, eligible: 1 }] },
+      { rows: [{ count: 1 }, { count: 0 }] },
+    ],
+  });
+  expect(await club.explore(query, zone, false)).toMatchObject({
+    linked: false,
+    series: [{ rows: [{ count: 1 }] }, { rows: [] }, { rows: [{ count: 0 }, { count: 0 }] }],
+  });
+});
+
+it("counts a busy day of legacy views without sampling or fetching every page unless requested", async (context) => {
+  const { service, populate } = warehouse(context);
+  populate(`WITH RECURSIVE pages(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM pages WHERE i < 10001)
+    INSERT INTO "default".visits (site, local_day, time_zone, observed_ms, route, page_view, arrival, referrer, referred, country, located)
+    SELECT 'tea', '2026-10-04', 'Australia/Sydney', 1791072000000, '/p/' || i, 1, 1, '', 0, '', 0 FROM pages`);
+  const tea = service("tea");
+  const date = { first: "2026-10-04", last: "2026-10-04" };
+  expect(
+    await tea.explore(
+      { ...date, cards: [{ kind: "counts", by: "event", match: {} }] },
+      zone,
+      false,
+    ),
+  ).toMatchObject({
+    series: [{ rows: [{ label: "page.view", count: 10001 }] }],
+  });
+  expect(
+    await tea.explore({ ...date, cards: [{ kind: "counts", by: "page", match: {} }] }, zone, false),
+  ).toEqual({ status: "too_large", series: null });
 });
