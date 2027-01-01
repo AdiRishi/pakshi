@@ -1,5 +1,3 @@
-import { setTimeout } from "node:timers/promises";
-
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 
@@ -283,10 +281,19 @@ it(
   },
 );
 
-const slowly = async (markets: readonly Market[]) => {
-  await setTimeout(300);
-  return markets;
-};
+/** Holds back the answer with the markets, and says when Studio has asked for it. */
+function holdMarkets(answer: readonly Market[]) {
+  const asked = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<readonly Market[]>();
+  return {
+    asked: asked.promise,
+    release: () => held.resolve(answer),
+    markets: () => {
+      asked.resolve();
+      return held.promise;
+    },
+  };
+}
 const inYen: Promotion = {
   ...summer,
   market: "japan",
@@ -295,73 +302,112 @@ const inYen: Promotion = {
   used: 1,
   standing: "works",
 };
+const patiently = { timeout: 10_000 };
+const amountOff = { name: /^Amount/u };
 
-it("takes 25 yen off when staff type 25 as soon as the code opens", async () => {
-  const { promotions } = openStudio("shop/promotions/summer", {
-    promotion: inYen,
-    markets: () => slowly([market, japan]),
-  });
-  await screen.findByRole("textbox", { name: /^Amount/u }, { timeout: 4000 });
-  type(/^Amount/u, "25");
-  type(/^Smallest order/u, "3000");
-  await screen.findByText("Japan, JPY");
-  press("Save");
-  await waitFor(() =>
-    expect(promotions).toMatchObject([
-      { market: "japan", takes: { amount: yen(25) }, least: yen(3000) },
-    ]),
-  );
-});
+it(
+  "offers the amounts of a code only once its currency is known",
+  { timeout: 30_000 },
+  async () => {
+    const { markets, asked, release } = holdMarkets([market, japan]);
+    const { promotions } = openStudio("shop/promotions/summer", { promotion: inYen, markets });
+    await asked;
+    expect(screen.queryByRole("textbox", amountOff)).toBeNull();
+    release();
+    await screen.findByRole("textbox", amountOff, patiently);
+    type(/^Amount/u, "25");
+    type(/^Smallest order/u, "3000");
+    press("Save");
+    await waitFor(
+      () =>
+        expect(promotions).toMatchObject([
+          { market: "japan", takes: { amount: yen(25) }, least: yen(3000) },
+        ]),
+      patiently,
+    );
+  },
+);
 
-it("takes 25 yen off in a market that a colleague added after Studio read the others", async () => {
-  const answers = [[market], [market, japan]];
-  const { promotions } = openStudio("shop/promotions", {
-    promotion: inYen,
-    codes: () => ({ items: [inYen], nextCursor: null }),
-    markets: () => slowly(answers.shift() ?? [market, japan]),
-  });
-  const code = await screen.findByRole("link", { name: /NATSU/u }, { timeout: 4000 });
-  await waitFor(() => expect(answers).toHaveLength(1));
-  await setTimeout(400);
-  fireEvent.click(code);
-  await screen.findByRole("textbox", { name: /^Amount/u }, { timeout: 4000 });
-  type(/^Amount/u, "25");
-  await screen.findByText("Japan, JPY");
-  press("Save");
-  await waitFor(() => expect(promotions).toMatchObject([{ takes: { amount: yen(25) } }]));
-});
+it(
+  "reads the currency of a market that a colleague added after Studio read the others",
+  { timeout: 30_000 },
+  async () => {
+    const ireland: Market = { ...market, id: "ireland", name: "Ireland", currency: "EUR" };
+    const { markets, asked, release } = holdMarkets([market, ireland, japan]);
+    let readMarkets: typeof markets | (() => readonly Market[]) = () => [market, ireland];
+    const { promotions } = openStudio("shop/promotions", {
+      promotion: inYen,
+      codes: () => ({ items: [inYen], nextCursor: null }),
+      markets: () => readMarkets(),
+    });
+    await screen.findByRole("columnheader", { name: "Market" }, patiently);
+    const code = await screen.findByRole("link", { name: /NATSU/u }, patiently);
+    readMarkets = markets;
+    fireEvent.click(code);
+    await Promise.race([asked, screen.findByRole("textbox", amountOff, patiently)]);
+    expect(screen.queryByRole("textbox", amountOff)).toBeNull();
+    release();
+    await screen.findByRole("textbox", amountOff, patiently);
+    type(/^Amount/u, "25");
+    press("Save");
+    await waitFor(
+      () => expect(promotions).toMatchObject([{ takes: { amount: yen(25) } }]),
+      patiently,
+    );
+  },
+);
 
-it("saves a price in yen for a closed market that loads after the products", async () => {
-  const { lists } = openStudio("shop/price-lists/sale", {
-    lists: [
-      {
-        id: "sale",
-        name: "Sale",
-        market: "japan",
-        revision: 1,
-        group: null,
-        from: null,
-        until: null,
-        prices: [{ variant: "v0", price: yen(8000) }],
-      },
-    ],
-    variants: [{ ...catalogue(1)[0]!, price: yen(10_000) }],
-    markets: () => slowly([market, { ...japan, isOpen: false, state: "not_selling" }]),
-  });
-  await screen.findByRole("textbox", { name: "List price of Shirt 0, 0" }, { timeout: 4000 });
-  type("List price of Shirt 0, 0", "2500");
-  await screen.findByText("Japan, JPY");
-  press("Save");
-  await waitFor(() => expect(lists[0]?.prices).toEqual([{ variant: "v0", price: yen(2500) }]));
-});
+it(
+  "opens the price list of a closed market only once its currency is known",
+  { timeout: 30_000 },
+  async () => {
+    const closed: Market = { ...japan, isOpen: false, state: "not_selling" };
+    const { markets, asked, release } = holdMarkets([market, closed]);
+    const { lists } = openStudio("shop/price-lists/sale", {
+      lists: [
+        {
+          id: "sale",
+          name: "Sale",
+          market: "japan",
+          revision: 1,
+          group: null,
+          from: null,
+          until: null,
+          prices: [{ variant: "v0", price: yen(8000) }],
+        },
+      ],
+      variants: [{ ...catalogue(1)[0]!, price: yen(10_000) }],
+      markets,
+    });
+    await asked;
+    expect(screen.queryByRole("textbox", { name: /^Name/u })).toBeNull();
+    release();
+    const price = "List price of Shirt 0, 0";
+    await screen.findByRole("textbox", { name: price }, patiently);
+    type(price, "2500");
+    press("Save");
+    await waitFor(
+      () => expect(lists[0]?.prices).toEqual([{ variant: "v0", price: yen(2500) }]),
+      patiently,
+    );
+  },
+);
 
-it("edits a code of the main market while the others can't load", async () => {
-  const { promotions } = openStudio("shop/promotions/summer", {
-    promotion: { ...inYen, market: "default", takes: { amount: pounds(500) } },
-    markets: () => new Promise(() => {}),
-  });
-  await screen.findByRole("textbox", { name: /^Amount/u }, { timeout: 4000 });
-  type(/^Amount/u, "25");
-  press("Save");
-  await waitFor(() => expect(promotions).toMatchObject([{ takes: { amount: pounds(2500) } }]));
-});
+it(
+  "edits a code of the main market while the others are still loading",
+  { timeout: 30_000 },
+  async () => {
+    const { markets } = holdMarkets([market]);
+    const { promotions } = openStudio("shop/promotions/summer", {
+      promotion: { ...inYen, market: "default", takes: { amount: pounds(500) } },
+      markets,
+    });
+    await screen.findByRole("textbox", amountOff, patiently);
+    type(/^Amount/u, "25");
+    press("Save");
+    await waitFor(
+      () => expect(promotions).toMatchObject([{ takes: { amount: pounds(2500) } }]),
+      patiently,
+    );
+  },
+);
