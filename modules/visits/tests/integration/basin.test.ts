@@ -161,9 +161,10 @@ it("compares two full years across leap day and refreshes a late arrival in the 
 });
 
 it.each([
-  { reason: "truncated", result: { truncated: true, rows: [] } },
+  { reason: "truncated", error: /truncated/u, result: { truncated: true, rows: [] } },
   {
     reason: "another site's",
+    error: /Invalid daily traffic totals/u,
     result: {
       rows: [
         {
@@ -181,7 +182,7 @@ it.each([
       ],
     },
   },
-])("rejects $reason Basin results", async ({ result }) => {
+])("rejects $reason Basin results", async ({ result, error }) => {
   const service = basin(
     {
       BASIN_ACCOUNT: "example",
@@ -190,10 +191,10 @@ it.each([
       VISITS_STREAM: { send: async () => {} },
     },
     { site: "tea" },
-    () => Date.parse("2026-10-04T00:00:00Z"),
+    () => epochMillis("2026-10-04T00:00:00Z"),
     async () => Response.json({ success: true, result }),
   );
-  await expect(service.look("today", zone)).rejects.toBeInstanceOf(Error);
+  await expect(service.look("today", zone)).rejects.toThrow(error);
 });
 
 it("keeps the original calendar day after a time zone change and flags the history", async (context) => {
