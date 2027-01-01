@@ -82,7 +82,8 @@ Keep your existing `app` and routes. Here the station already serves `/api/playi
 
 ```ts title="src/worker.ts"
 import { Hono } from "hono";
-import { html } from "hono/html";
+import { html, raw } from "hono/html";
+import { formChallenge } from "pakshi";
 import { withPakshi } from "./pakshi.gen";
 import { site } from "./site";
 
@@ -106,16 +107,18 @@ app.get("/journal/:slug", async (c) => {
   );
 });
 
-app.get("/contact", (c) => {
+app.get("/contact", async (c) => {
   c.header("Cache-Control", "no-store");
   if (c.req.query("sent") === "enquiries")
     return c.html('<p id="form-enquiries">Thanks for writing to Surf Radio.</p>');
+  const challenge = await formChallenge("enquiries", "Thanks for writing to Surf Radio.");
   return c.html(html`
     <form id="form-enquiries" method="post" action="/pakshi/forms/enquiries">
       <input type="hidden" name="pakshi.opened" value="${site.now().getTime()}" />
       <label hidden>Website <input name="pakshi.website" autocomplete="off" tabindex="-1" /></label>
       <label>Email <input type="email" name="email" required /></label>
       <label>Message <textarea name="message" maxlength="2000" required></textarea></label>
+      ${raw(challenge)}
       <button>Send</button>
     </form>
   `);
@@ -132,13 +135,7 @@ Replace the original default export with the wrapped handler. For a plain Worker
 
 ## Require verification on a plain HTML form
 
-The example above works without JavaScript. To require JavaScript, change the form to `turnstile: true`. Make the GET handler asynchronous. Import `formChallenge` from `pakshi` and `raw` from `hono/html`. Insert the helper's HTML before the submit button.
-
-```ts
-const challenge = await formChallenge("enquiries", "Thanks for writing to Surf Radio.");
-```
-
-Use `${raw(challenge)}` inside the HTML template. Pass the page nonce as the third argument if your policy requires it. Keep visitor input out of `raw`. Check [the Runtime configuration](./deploy.mdx#enable-turnstile) before publishing.
+The example above works without JavaScript. With `turnstile: false`, `formChallenge` returns an empty string. Change the form to `turnstile: true` to require verification. The helper then adds the challenge next to the button. Pass the page nonce as the third argument if your policy requires it. Keep visitor input out of `raw`. Check [the Runtime configuration](./deploy.mdx#enable-turnstile) before publishing.
 
 For a POST route you own, enable `turnstile: true` in `defineSite`. Declare `const comment = turnstileRoute("guest-comment")` once with a distinct name. Import `turnstileRoute` from `pakshi`. Render `await comment.html()` inside your form. After checking the origin, size and fields, call `await comment.verify(formData)` before saving anything. On refusal, render the draft and the error so the visitor can try again. Pakshi cannot enforce a check your route skips.
 
