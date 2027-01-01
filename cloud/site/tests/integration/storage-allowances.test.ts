@@ -4,8 +4,17 @@ import { warnAboutStorage } from "../../src/installation/search-warnings";
 import { readAllowances, reviewAllowances, applyAllowances } from "../../src/pages/allowances";
 import { readDeeds } from "../../src/pages/installation";
 import { openSiteUsage } from "../../src/pages/usage";
-import { invite, local, named, openInstallation } from "../cloud";
+import { invite, local, named, openInstallation, showBuild } from "../cloud";
 import { draw } from "../draw";
+
+it("reports the first preview's storage before the site goes live", async () => {
+  const shop = await invite("first-pottery");
+  await showBuild(shop, "one");
+  const report = await shop.visitor.run(() =>
+    openSiteUsage({ name: shop.params.project, days: 1 }),
+  );
+  expect(report?.storage).toMatchObject([{ preview: false }, { preview: true, used: 0 }]);
+});
 
 it("pauses pooled previews without stopping live uploads or alerting unrelated owners", async () => {
   const { visitor: admin } = await openInstallation();
