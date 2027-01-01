@@ -56,7 +56,7 @@ const site = siteOf({
 async function enquire(name: string) {
   const body = new URLSearchParams({
     name,
-    visit: "2031-02-14",
+    visit: "2025-02-14",
     firstTime: "on",
     "pakshi.waited": "60000",
   });
@@ -88,8 +88,8 @@ it("emails each authorized reader their own translation and a link to the saved 
   );
   expect(told.map(({ to }) => to).sort()).toEqual(["hal@site.example", "olga@site.example"]);
   for (const [address, date, yes] of [
-    ["hal@site.example", "ven. 14 févr. 2031", "Oui"],
-    ["olga@site.example", "Fri, Feb 14, 2031", "Yes"],
+    ["hal@site.example", "ven. 14 févr. 2025", "Oui"],
+    ["olga@site.example", "Fri, Feb 14, 2025", "Yes"],
   ] as const) {
     const email = told.find(({ to }) => to === address);
     expect(email?.subject).toMatch(/Enquiries.*Asha/u);
@@ -126,7 +126,7 @@ it("tells staff about a form, however much a visitor wrote", async () => {
   await openAsOwner();
   const body = new FormData();
   body.set("name", `https://evil.example/ ${"नमस्ते ".repeat(1200)}`);
-  body.set("visit", "2031-02-14");
+  body.set("visit", "2025-02-14");
   body.set("pakshi.waited", "60000");
   await onSite("/pakshi/forms/enquiries", { method: "POST", body });
   await settle();

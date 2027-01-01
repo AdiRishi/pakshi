@@ -96,7 +96,7 @@ it("names nothing after a collection that the site hides from staff", async () =
           change: "create",
           collection: "visits",
           id: "v",
-          values: { client: "a", day: "2027-03-01" },
+          values: { client: "a", day: "2021-03-01" },
         },
       ],
     },
@@ -107,7 +107,7 @@ it("names nothing after a collection that the site hides from staff", async () =
     show: "all",
     ...listing,
   });
-  expect(visits.items.map(({ title }) => title)).toEqual(["Mon, Mar 1, 2027"]);
+  expect(visits.items.map(({ title }) => title)).toEqual(["Mon, Mar 1, 2021"]);
   const found = await olga.call("find.everything", { words: "asha" });
   expect(found.flatMap(({ items }) => items)).toEqual([]);
   await expect(olga.call("find.everything", { words: " a " })).rejects.toMatchObject({
