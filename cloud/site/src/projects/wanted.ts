@@ -15,7 +15,7 @@ import { hasChanged, save } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
-import { admitStart } from "./admission";
+import { admitStart, inventoryChanged } from "./admission";
 import { completeSecrets, type GivenSecret, limitSecrets } from "./complete-secrets";
 import { privateLimits } from "./limits";
 import { emailOffline, emailPaused } from "./offline-email";
@@ -293,6 +293,7 @@ export async function deleteProject(asked: Asked) {
         {
           alsoSave(data) {
             previews.save(data);
+            inventoryChanged(data);
             by(asked, "site.deleted")(data);
           },
         },

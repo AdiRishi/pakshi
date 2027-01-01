@@ -99,13 +99,16 @@ async function admit<A>(
   }
 }
 
+export function organizationSlots(organizationId: string) {
+  return site.system.data.projects.count({
+    where: { or: [{ organizationId }, { transferToId: organizationId }] },
+  });
+}
+
 async function checkSites(policy: Policy | null, organizationId: string, moving: boolean) {
   const { projects } = site.system.data;
   const { sites, organization } = policy?.settings ?? privateLimits;
-  if (
-    organization !== null &&
-    (await projects.count({ where: { organizationId } })) >= organization
-  )
+  if (organization !== null && (await organizationSlots(organizationId)) >= organization)
     throw new Refused({
       reason:
         "This organization has reached its site limit. Ask the installation administrator for more space.",

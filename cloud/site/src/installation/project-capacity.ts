@@ -30,6 +30,7 @@ export async function inventory(edit?: Edit, now = site.now().getTime()) {
   const defaults = byTarget.get(installation) ?? null;
   const perSite = Map.groupBy(claims, (row) => row.projectId);
   const perOwner = Map.groupBy(rows, (row) => row.organizationId);
+  const incoming = Map.groupBy(rows, (row) => row.transferToId);
   const sites = rows.map((project) => {
     const { id, name, organizationId, ownership } = project;
     return {
@@ -38,7 +39,10 @@ export async function inventory(edit?: Edit, now = site.now().getTime()) {
       ownership,
       organizationId,
       organization: project.organization?.name ?? "",
-      owned: capacity(perOwner.get(organizationId)?.length ?? 0, defaults?.organization ?? null),
+      owned: capacity(
+        (perOwner.get(organizationId)?.length ?? 0) + (incoming.get(organizationId)?.length ?? 0),
+        defaults?.organization ?? null,
+      ),
       ...projectCapacity(
         project,
         perSite.get(id)?.length ?? 0,

@@ -288,6 +288,14 @@ export const site = defineSite({
         ownership: field.number(),
         /** Reserved before a move. Runtime may have accepted it even if its reply was lost. */
         nextOwnership: field.number({ optional: true }),
+        /** The destination holds a site slot until this transfer commits or releases it. */
+        transferToId: field.reference({
+          to: "organizations",
+          optional: true,
+          whenDeleted: "clear",
+        }),
+        transferId: field.text({ optional: true }),
+        transferUntil: field.datetime({ optional: true }),
         /** A new nomination after an interrupted move consumes its reservation without ending site grants. */
         studioOwnership: field.number({ optional: true }),
         studioClaim: field.text({ optional: true }),
@@ -400,6 +408,8 @@ export const site = defineSite({
         ["organizationId", "name"],
         "wantedBy",
         "offeredToId",
+        "transferToId",
+        "transferUntil",
         ["organizationId", "changedAt"],
         "changedAt",
         "staffCheckedAt",

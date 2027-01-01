@@ -24,6 +24,7 @@ import {
   showBuild,
 } from "../cloud";
 import { draw } from "../draw";
+import { recovery } from "../succession";
 
 const { visitor: admin } = await openInstallation();
 
@@ -328,5 +329,115 @@ it("lets a quiet site deploy while another exhausts its private or trial budget"
   }
   expect((await usage(busy)).deployHour).toMatchObject({ used: 4, remaining: 2 });
   expect((await usage(quiet)).deployHour).toMatchObject({ used: 2, remaining: 4 });
+  await change({ kind: "private" });
+});
+
+it("holds the receiving organization's last slot while Studio ends an active recovery", async () => {
+  const { project, start, view } = await recovery("composer");
+  const recipient = await invite("orchestra");
+  const { claim } = await start();
+  await project.ask((cloud) =>
+    cloud.transfer.start({
+      params: project.params,
+      payload: { organization: "Organization of orchestra" },
+    }),
+  );
+  const offer = await reviewOffer(recipient, project);
+  const accept = () => recipient.visitor.run(() => takeSite(offer));
+  await change({ organization: 1 });
+  expect(await accept()).toMatchObject({ ok: false });
+  expect((await view()).claim?.id).toBe(claim.id);
+  await change({ organization: 2 });
+  const advance = env.ENGINE.advanceOwnership;
+  using studio = vi.spyOn(env.ENGINE, "advanceOwnership");
+  let creation: Awaited<ReturnType<typeof create>> | undefined;
+  studio.mockImplementationOnce(async (...args) => {
+    const outcome = await advance(...args);
+    creation = await create(recipient, "competing-site");
+    return outcome;
+  });
+  expect(await accept()).toMatchObject({ ok: true });
+  expect(creation).toMatchObject({ ok: false });
+  expect(await project.assignment({ ownership: 1 })).toMatchObject({
+    organizationId: recipient.organizationId,
+  });
+  await change({ kind: "private" });
+});
+
+it("releases a destination slot on withdrawal and rejects the delayed acceptance", async () => {
+  const source = await invite("urns");
+  const buyer = await invite("archive");
+  await change({ organization: 2 });
+  await source.ask((cloud) =>
+    cloud.transfer.start({
+      params: source.params,
+      payload: { organization: "Organization of archive" },
+    }),
+  );
+  const offer = await reviewOffer(buyer, source);
+  const advance = env.ENGINE.advanceOwnership;
+  using studio = vi.spyOn(env.ENGINE, "advanceOwnership");
+  studio.mockImplementationOnce(async (...args) => {
+    const outcome = await advance(...args);
+    await source.ask((cloud) => cloud.transfer.cancel({ params: source.params }));
+    expect(await create(buyer, "catalogue")).toMatchObject({ ok: true });
+    return outcome;
+  });
+  expect(await buyer.visitor.run(() => takeSite(offer))).toMatchObject({ ok: false });
+  expect(await source.status()).toMatchObject({ name: offer.name });
+  await change({ kind: "private" });
+});
+
+it("reclaims an abandoned slot and refuses the delayed transfer after a retry", async () => {
+  const source = await invite("canoes");
+  const buyer = await invite("marina");
+  await change({ organization: 2 });
+  await source.ask((cloud) =>
+    cloud.transfer.start({
+      params: source.params,
+      payload: { organization: "Organization of marina" },
+    }),
+  );
+  const offer = await reviewOffer(buyer, source);
+  const accept = () => buyer.visitor.run(() => takeSite(offer));
+  const advance = env.ENGINE.advanceOwnership;
+  using studio = vi.spyOn(env.ENGINE, "advanceOwnership");
+  studio.mockImplementationOnce(async (...args) => {
+    const outcome = await advance(...args);
+    await local.advance("11 minutes");
+    expect(await accept()).toMatchObject({ ok: true });
+    return outcome;
+  });
+  expect(await accept()).toMatchObject({ ok: false });
+  expect(await source.assignment({ ownership: 1 })).toMatchObject({
+    organizationId: buyer.organizationId,
+  });
+  expect(await create(buyer, "harbor")).toMatchObject({ ok: false });
+  await change({ kind: "private" });
+});
+
+it("returns a slot immediately after an interrupted advance and still checks capacity on retry", async () => {
+  const source = await invite("cider");
+  const buyer = await invite("orchard");
+  await change({ organization: 2 });
+  await source.ask((cloud) =>
+    cloud.transfer.start({
+      params: source.params,
+      payload: { organization: "Organization of orchard" },
+    }),
+  );
+  const offer = await reviewOffer(buyer, source);
+  const accept = () => buyer.visitor.run(() => takeSite(offer));
+  const advance = env.ENGINE.advanceOwnership;
+  using studio = vi.spyOn(env.ENGINE, "advanceOwnership");
+  studio.mockImplementationOnce(async (...args) => {
+    await advance(...args);
+    return { status: "later", reason: "Studio confirmation interrupted." };
+  });
+  expect(await accept()).toMatchObject({ ok: false });
+  expect(await create(buyer, "apples")).toMatchObject({ ok: true });
+  expect(await accept()).toMatchObject({ ok: false });
+  await change({ organization: 3 });
+  expect(await accept()).toMatchObject({ ok: true });
   await change({ kind: "private" });
 });

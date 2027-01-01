@@ -1,5 +1,6 @@
 import { Refused } from "@repo/cloud-contract";
-import type { BatchOf, RecordOf } from "pakshi";
+import { minute } from "@repo/definition/time";
+import { refused, type BatchOf, type RecordOf } from "pakshi";
 
 import { listKeys } from "../command/keys";
 import { ignore } from "../data/refusals";
@@ -10,7 +11,7 @@ import { type Asked, findStanding, onlyWhileConnected, onlyWith } from "../peopl
 import { authorize, type By, hasChanged, save } from "../people/save";
 import { foundIn, openPlatform, limitTo } from "../platform";
 import { site } from "../site";
-import { admitSite, checkDestination } from "./admission";
+import { admitSite, checkDestination, inventoryChanged } from "./admission";
 import { beginOwnership, endOwnership, finishUsageMove, usageOwner } from "./ownership";
 import { retiringPreviews } from "./previews";
 import { openToChange } from "./projects";
@@ -18,8 +19,11 @@ import { emailDeclined, emailMoved, emailOffer } from "./transfer-emails";
 
 // A transfer changes the project record. The site keeps its data, secrets, domains and Studio.
 
+const noSlot = { transferToId: null, transferId: null, transferUntil: null };
+
 /** The record of a project that no other organization can take over. */
 export const noOffer = {
+  ...noSlot,
   offeredToId: null,
   offerId: null,
   offeredBy: null,
@@ -50,6 +54,7 @@ export async function transferProject(project: Asked, name: string) {
     return { organization: organization.name, hasMoved: true, url };
   }
   await save(project, (data) => {
+    inventoryChanged(data);
     const offerId = noteIn(data, actor, {
       what: "site.offered",
       project,
@@ -57,7 +62,13 @@ export async function transferProject(project: Asked, name: string) {
     });
     data.projects.update(
       project.id,
-      { offeredToId: organization.id, offerId, offeredBy: right.id, offeredTerm: right.ownerTerm },
+      {
+        ...noSlot,
+        offeredToId: organization.id,
+        offerId,
+        offeredBy: right.id,
+        offeredTerm: right.ownerTerm,
+      },
       { if: { organizationId, takenOffline: false, dataGoesAt: null } },
     );
   });
@@ -75,6 +86,7 @@ export async function transferProject(project: Asked, name: string) {
 export async function cancelOffer(project: Asked, offerId: string | null) {
   if (offerId === null) return;
   await save(project, (data) => {
+    inventoryChanged(data);
     data.projects.update(project.id, noOffer, {
       if: { organizationId: project.organizationId, offerId },
     });
@@ -141,6 +153,7 @@ export async function declineOffer(accountId: string, name: string, offerId: str
   const { project, offer, standing } = found;
   const { actor } = standing;
   await save(standing, (data) => {
+    inventoryChanged(data);
     data.projects.update(project.id, noOffer, {
       if: { organizationId: project.organizationId, offerId },
     });
@@ -185,9 +198,11 @@ async function moveProject(
     );
 
   await checkDestination(organization.id);
+  const transferId = crypto.randomUUID();
   const nextOwnership = project.nextOwnership ?? (project.studioOwnership ?? ownership) + 1;
   const unchanged = {
     version,
+    transferId: null,
     organizationId: from,
     ownership,
     offerId,
@@ -197,60 +212,75 @@ async function moveProject(
     restoring: null,
   };
   const reserve = authorize(() =>
-    saveMove((data) => {
-      if (project.studioClaim)
-        data.studioClaims.update(
-          project.studioClaim,
-          {
-            state: "cancelled",
-            outcome: "transfer",
-            endedAt: site.now(),
-            needsNotice: false,
-            pending: null,
-          },
-          { if: { state: { not: "finishing" } } },
-        );
-      data.projects.update(id, { nextOwnership, studioClaim: null }, { if: unchanged });
-    }),
-  );
-  const outcome = await openPlatform().advanceOwnership({ id, name }, nextOwnership, reserve);
-  if (outcome.status === "later")
-    throw new Refused({ reason: "Studio could not confirm the transfer. Try again in a minute." });
-  const { synchronized } = foundIn(outcome);
-  if (!synchronized && project.newestRelease > 0)
-    throw new Refused({
-      reason: "Studio did not confirm the ownership change. Check the site before moving it.",
-    });
-
-  const reserved = await site.system.data.projects.get({ id });
-  if (
-    reserved?.nextOwnership !== nextOwnership ||
-    reserved.ownership !== ownership ||
-    reserved.offerId !== offerId ||
-    reserved.takenOffline ||
-    reserved.dataGoesAt ||
-    reserved.rewindId ||
-    reserved.restoring
-  )
-    throw hasChanged();
-
-  const [keys, owners, previews] = await Promise.all([
-    listKeys(id),
-    listOwners(from),
-    retiringPreviews(project, reserved.version),
-  ]);
-  const cleanup = crypto.randomUUID();
-  const owner = { organizationId: organization.id, ownership: nextOwnership };
-  const after = await openPlatform().updateUsageOwner(await usageOwner(reserved), {
-    kind: "pause",
-    version: reserved.version,
-    ...owner,
-  });
-  if (after === null) throw hasChanged();
-  try {
-    await admitSite(organization.id, true, (guard) =>
+    admitSite(organization.id, true, (guard) =>
       saveMove((data) => {
         guard(data);
+        if (project.studioClaim)
+          data.studioClaims.update(
+            project.studioClaim,
+            {
+              state: "cancelled",
+              outcome: "transfer",
+              endedAt: site.now(),
+              needsNotice: false,
+              pending: null,
+            },
+            { if: { state: { not: "finishing" } } },
+          );
+        data.projects.update(
+          id,
+          {
+            nextOwnership,
+            studioClaim: null,
+            transferToId: organization.id,
+            transferId,
+            transferUntil: new Date(site.now().getTime() + 10 * minute),
+          },
+          { if: unchanged },
+        );
+      }),
+    ),
+  );
+  const commit = async () => {
+    const outcome = await openPlatform().advanceOwnership({ id, name }, nextOwnership, reserve);
+    if (outcome.status === "later")
+      throw new Refused({
+        reason: "Studio could not confirm the transfer. Try again in a minute.",
+      });
+    const { synchronized } = foundIn(outcome);
+    if (!synchronized && project.newestRelease > 0)
+      throw new Refused({
+        reason: "Studio did not confirm the ownership change. Check the site before moving it.",
+      });
+
+    const reserved = await site.system.data.projects.get({ id });
+    if (
+      reserved?.transferId !== transferId ||
+      reserved.nextOwnership !== nextOwnership ||
+      reserved.ownership !== ownership ||
+      reserved.offerId !== offerId ||
+      reserved.takenOffline ||
+      reserved.dataGoesAt ||
+      reserved.rewindId ||
+      reserved.restoring
+    )
+      throw hasChanged();
+
+    const [keys, owners, previews] = await Promise.all([
+      listKeys(id),
+      listOwners(from),
+      retiringPreviews(project, reserved.version),
+    ]);
+    const owner = { organizationId: organization.id, ownership: nextOwnership };
+    const after = await openPlatform().updateUsageOwner(await usageOwner(reserved), {
+      kind: "pause",
+      version: reserved.version,
+      ...owner,
+    });
+    if (after === null) throw hasChanged();
+    try {
+      await saveMove((data) => {
+        inventoryChanged(data);
         const at = new Date(Math.max(site.now().getTime(), after));
         previews.save(data, {
           ...owner,
@@ -261,23 +291,39 @@ async function moveProject(
         endOwnership(data, project, at);
         beginOwnership(data, { id, ...owner }, at);
         for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
-        data.transferCleanups.create({ projectId: id, ownership }, { id: cleanup });
+        data.transferCleanups.create({ projectId: id, ownership }, { id: transferId });
         noteIn(data, actor, {
           what: "site.moved",
           project,
           destination: organization.id,
           about: organization.name,
         });
-      }),
-    );
-  } finally {
-    await finishUsageMove(id, reserved.version);
-  }
-  await finishTransfer(cleanup, project, ownership);
+      });
+    } finally {
+      await finishUsageMove(id, reserved.version);
+    }
+    return { owners, previews };
+  };
+  const { owners, previews } = await commit().catch(async (error) => {
+    await releaseSlot(id, transferId);
+    throw error;
+  });
+  await finishTransfer(transferId, project, ownership);
   await previews.clear();
   for (const to of new Set([...owners, ...(await listOwners(organization.id))]))
     if (to !== actor.email)
       await emailMoved({ to, by: actor.email, project: name, organization: organization.name });
+}
+
+async function releaseSlot(id: string, transferId: string) {
+  try {
+    await site.system.batch((data) => {
+      data.projects.update(id, noSlot, { if: { transferId } });
+      inventoryChanged(data);
+    });
+  } catch (error) {
+    if (!refused(error, "condition", "not_found")) throw error;
+  }
 }
 
 async function finishTransfer(
@@ -297,6 +343,8 @@ async function finishTransfer(
 }
 
 export async function finishTransfers() {
+  const expired = site.system.data.projects.all({ where: { transferUntil: { lte: site.now() } } });
+  for await (const { id, transferId } of expired) if (transferId) await releaseSlot(id, transferId);
   const pending = site.system.data.transferCleanups.all({ include: { project: true } });
   for await (const { id, project, ownership } of pending)
     if (project) await finishTransfer(id, project, ownership);

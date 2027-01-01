@@ -1,6 +1,7 @@
 import { ignore } from "../data/refusals";
 import { listAllOwners } from "../people/members";
 import { openPlatform } from "../platform";
+import { inventoryChanged } from "../projects/admission";
 import { noOffer } from "../projects/transfer";
 import { say } from "../say";
 import { site } from "../site";
@@ -55,8 +56,11 @@ async function endOffers(before: Date) {
     include: { offer: true },
   })) {
     if (!offer || offer.createdAt >= before) continue;
-    await site.system.data.projects
-      .update(id, noOffer, { if: { offerId: offer.id } })
+    await site.system
+      .batch((data) => {
+        inventoryChanged(data);
+        data.projects.update(id, noOffer, { if: { offerId: offer.id } });
+      })
       .catch(ignore("condition"));
   }
 }

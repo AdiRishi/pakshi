@@ -11,6 +11,7 @@ import {
   capacity,
   guardPolicy,
   installation,
+  organizationSlots,
   projectCapacity,
   readPolicy,
 } from "../projects/admission";
@@ -30,7 +31,7 @@ export const openProjectCapacity = query({
         previews.count({ where: { projectId: id } }),
         previews.count(),
         projects.count(),
-        projects.count({ where: { organizationId } }),
+        organizationSlots(organizationId),
       ]);
       if (!project) throw hasChanged();
       const now = site.now().getTime();
