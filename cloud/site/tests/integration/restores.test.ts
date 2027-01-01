@@ -460,3 +460,48 @@ it("ends stale previews and offers without mistaking a matching Git tip for live
     live: { release: live?.release, commit: null },
   });
 });
+
+it("retries the ownership comparison after a restore loses contact with the host", async () => {
+  const { visitor: admin } = await openInstallation();
+  const shop = await invite("fabric");
+  await shop.deploy("one");
+  await local.advance("2 minutes");
+  const original = await shop.assignment({ ownership: 0 });
+  expect.assert(original);
+  await admin.run(async () => {
+    await site.system.data.projectOwnerships.update(original.id, { since: site.now() });
+    await site.system.data.lastTime.update("only", { time: original.since });
+  });
+
+  const unavailable = new Error("Ownership check unavailable");
+  using service = vi.spyOn(env.ENGINE, "updateUsageOwner");
+  service.mockRejectedValueOnce(unavailable);
+  await expect(admin.run(lookForRestore)).rejects.toThrow(unavailable);
+  await local.advance("6 minutes");
+  expect(
+    await admin.run(() => env.ENGINE.updateUsageOwner(original, { kind: "register" })),
+  ).toBeNull();
+});
+
+it("suspends remote search when a restored project has no ownership record", async () => {
+  const { visitor: admin } = await openInstallation();
+  const shop = await invite("linen");
+  await shop.deploy("one");
+  const original = await shop.assignment({ ownership: 0 });
+  expect.assert(original);
+  await admin.run(() => site.system.data.projectOwnerships.delete(original.id, { forever: true }));
+  await admin.run(markDifferences);
+  expect(
+    await admin.run(() => env.ENGINE.updateUsageOwner(original, { kind: "register" })),
+  ).toBeNull();
+  expect(await shop.assignment({ ownership: 0 })).toBeNull();
+  expect(await shop.page()).toBe("one");
+});
+
+it("keeps deployment available when the host cannot record search ownership", async () => {
+  const shop = await invite("denim");
+  using service = vi.spyOn(env.ENGINE, "updateUsageOwner");
+  service.mockRejectedValue(new Error("Usage service unavailable"));
+  await shop.deploy("one");
+  expect(await shop.page()).toBe("one");
+});
