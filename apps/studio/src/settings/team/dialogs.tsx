@@ -12,10 +12,12 @@ import {
   type FormField,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { api, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { SecondStep } from "../../money/second-step.tsx";
+import { useHasSecondStep } from "../../shell/me.ts";
 import { ownerRole, rolesQuery, useRefreshTeam, type Team } from "./data.ts";
 import { recoveryWords } from "./recovery-words.ts";
 import { words } from "./words.ts";
@@ -59,11 +61,17 @@ interface InviteDialogProps {
 export function InviteDialog({ email, role, onLink, onClose }: InviteDialogProps) {
   const text = useWords(words);
   const { powers } = useWords(recoveryWords);
+  const hasSecondStep = useHasSecondStep();
+  const [isConnecting, setIsConnecting] = useState(false);
   const refresh = useRefreshTeam();
   const form = useForm({
     saved: { email, role },
     required: ["email", "role"],
     save: async ({ email, role }) => {
+      if (role === ownerRole && !hasSecondStep) {
+        setIsConnecting(true);
+        return;
+      }
       try {
         const link = await api.call("staff.invite", { email, role: role ?? "" });
         await refresh();
@@ -95,7 +103,13 @@ export function InviteDialog({ email, role, onLink, onClose }: InviteDialogProps
       <RoleField {...form.field("role")} />
     </FormDialog>
   );
-  return role === ownerRole ? <SecondStep onClose={onClose}>{dialog}</SecondStep> : dialog;
+  return role === ownerRole || isConnecting ? (
+    <SecondStep onClose={isConnecting ? () => setIsConnecting(false) : onClose}>
+      {dialog}
+    </SecondStep>
+  ) : (
+    dialog
+  );
 }
 
 export function RoleDialog({

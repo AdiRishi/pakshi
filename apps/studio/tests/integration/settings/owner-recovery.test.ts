@@ -200,6 +200,27 @@ it("asks a new owner to connect an app before inviting another owner", async () 
   expect(await screen.findByRole("dialog", { name: "First, a code from your phone" })).toBeTruthy();
 });
 
+it("keeps the invitation when the owner chooses the owner role and backs out of setup", async () => {
+  openStudio({
+    me: { ...owner, hasAuthenticator: false, needsAuthenticator: true },
+    codes: "no_app",
+    path: "settings/team",
+  });
+  const invite = { name: "Invite someone" };
+  fireEvent.click(await screen.findByRole("button", invite, { timeout: 4000 }));
+  const dialog = within(await screen.findByRole("dialog", invite));
+  fireEvent.input(dialog.getByLabelText("Their email address"), {
+    target: { value: "jo@example.test" },
+  });
+  fireEvent.click(await dialog.findByRole("radio", { name: "Owner" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Invite" }));
+  const setup = await screen.findByRole("dialog", { name: "First, a code from your phone" });
+  fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+  const back = within(await screen.findByRole("dialog", invite));
+  expect(back.getByDisplayValue("jo@example.test")).toBeTruthy();
+  expect(await back.findByRole("radio", { name: "Owner", checked: true })).toBeTruthy();
+});
+
 it("warns the first owner about password resets before setup without email", async () => {
   await setLanguage("en");
   const first = {
