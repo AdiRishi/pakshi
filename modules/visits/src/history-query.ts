@@ -44,7 +44,12 @@ export async function queryHistory(
   const window = explorationWindow(query, zone, now);
   if (!window) return { status: "outside_history", series: null };
   const { first, last, start, end } = window;
-  const ordered = identity && query.cards.some((card) => card.kind !== "counts");
+  const paths = query.cards.some((card) => card.kind !== "counts");
+  const needs = (group: "page" | "country" | "referrer" | "campaign") =>
+    paths ||
+    query.cards.some(
+      (card) => card.kind === "counts" && (card.by === group || card.match.filter?.by === group),
+    );
   const fields = `site, local_day, time_zone, observed_ms, route, page_view, arrival, referrer,
     referred, country, located, event_id, schema_version, event_kind, event_name, properties,
     campaign, anonymous_id, account_key, order_id, amount_minor, currency`;
@@ -67,11 +72,12 @@ export async function queryHistory(
     "anonymous_id",
     "account_key",
   ].join(", ");
-  const identities = ordered
-    ? `CASE WHEN ${inside} THEN anonymous_id END AS anonymous_id,
+  const identities =
+    identity && paths
+      ? `CASE WHEN ${inside} THEN anonymous_id END AS anonymous_id,
       CASE WHEN ${inside} THEN account_key END AS account_key,
       CASE WHEN ${inside} AND anonymous_id IS NOT NULL THEN event_id END AS occurrence`
-    : "NULL AS anonymous_id, NULL AS account_key, NULL AS occurrence";
+      : "NULL AS anonymous_id, NULL AS account_key, NULL AS occurrence";
   const answer = await execute(`WITH deliveries AS (
       SELECT DISTINCT ${fields} ${source} AND schema_version IS NOT NULL
     ), observations AS (
@@ -84,12 +90,12 @@ export async function queryHistory(
       SELECT site, local_day, time_zone, observed_ms, invalid, ${identities},
         CASE WHEN NOT (${inside}) THEN 'check' WHEN event_kind IS NOT NULL THEN event_kind
           WHEN page_view = 1 THEN 'page.view' ELSE 'check' END AS event_kind,
-        CASE WHEN ${inside} THEN route ELSE '' END AS route,
-        CASE WHEN ${inside} THEN referrer ELSE '' END AS referrer,
-        CASE WHEN ${inside} THEN country ELSE '' END AS country,
+        CASE WHEN ${inside} THEN ${needs("page") ? "route" : "''"} ELSE '' END AS route,
+        CASE WHEN ${inside} THEN ${needs("referrer") ? "referrer" : "''"} ELSE '' END AS referrer,
+        CASE WHEN ${inside} THEN ${needs("country") ? "country" : "''"} ELSE '' END AS country,
         CASE WHEN ${inside} THEN event_name END AS event_name,
         CASE WHEN ${inside} THEN properties END AS properties,
-        CASE WHEN ${inside} THEN campaign END AS campaign,
+        CASE WHEN ${inside} THEN ${needs("campaign") ? "campaign" : "NULL"} END AS campaign,
         CASE WHEN ${inside} THEN currency END AS currency, amount_minor
       FROM observations
     )

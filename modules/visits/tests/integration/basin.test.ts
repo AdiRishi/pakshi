@@ -423,3 +423,24 @@ it("filters a historical choice and counts a return on the next calendar day acr
     series: [{ rows: [{ count: 1 }] }, { rows: [] }, { rows: [{ count: 0 }, { count: 0 }] }],
   });
 });
+
+it("counts a busy day of legacy views without sampling or fetching every page unless requested", async (context) => {
+  const { service, populate } = warehouse(context);
+  populate(`WITH RECURSIVE pages(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM pages WHERE i < 10001)
+    INSERT INTO "default".visits (site, local_day, time_zone, observed_ms, route, page_view, arrival, referrer, referred, country, located)
+    SELECT 'tea', '2026-10-04', 'Australia/Sydney', 1791072000000, '/p/' || i, 1, 1, '', 0, '', 0 FROM pages`);
+  const tea = service("tea");
+  const date = { first: "2026-10-04", last: "2026-10-04" };
+  expect(
+    await tea.explore(
+      { ...date, cards: [{ kind: "counts", by: "event", match: {} }] },
+      zone,
+      false,
+    ),
+  ).toMatchObject({
+    series: [{ rows: [{ label: "page.view", count: 10001 }] }],
+  });
+  expect(
+    await tea.explore({ ...date, cards: [{ kind: "counts", by: "page", match: {} }] }, zone, false),
+  ).toEqual({ status: "too_large", series: null });
+});
