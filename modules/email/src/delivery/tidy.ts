@@ -23,11 +23,13 @@ export const tidy = Effect.fn("email.tidy")(function* () {
   const { sql, transaction } = yield* Database;
   const files = yield* Files;
   const now = yield* Clock.currentTimeMillis;
+  // Each failed retry restarts the time that staff have to try again, and the job needs this row.
   const deliveries = transaction(
     Effect.gen(function* () {
       const removed = yield* readIds(sql`DELETE FROM email_deliveries WHERE sequence IN (
         SELECT sequence FROM email_deliveries WHERE queued_at < ${now - remember}
           AND NOT EXISTS (SELECT 1 FROM pakshi_jobs WHERE id = email_deliveries.job)
+          AND NOT EXISTS (SELECT 1 FROM pakshi_jobs_failed WHERE id = email_deliveries.job)
         ORDER BY queued_at, sequence LIMIT ${batch}) RETURNING id`);
       if (removed.length)
         yield* files.forget(

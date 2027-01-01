@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 import { DeliveryCount, DeliveryRecord, type email } from "../contract/index.ts";
 import { dispatchJob } from "../sending/dispatch.ts";
 
-/** Longer than a job or a colleague can bring an email back. */
+/** How far back staff can look. A delivery stays longer while its job can still run. */
 export const remember = 31 * day;
 
 export const providerTimeout = minute;

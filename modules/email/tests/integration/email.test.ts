@@ -296,6 +296,37 @@ it("retries a busy provider but waits for staff after a mailbox is suppressed", 
   ]);
 });
 
+it("sends an old email when staff retry it after a second failure and its history has expired", async () => {
+  const clock = { now: Date.UTC(2027, 0, 4, 9) };
+  let isSetUp = false;
+  const sent: EmailMessageBuilder["to"][] = [];
+  const site = await openSite({
+    clock,
+    binding: {
+      send: async ({ to }) => {
+        if (!isSetUp)
+          throw Object.assign(new Error("No."), { code: "E_SENDER_DOMAIN_NOT_CONFIGURED" });
+        sent.push(to);
+      },
+    },
+  });
+  const retry = async () => {
+    const [problem] = await site.problems();
+    await site.runAgain(problem?.failedJobs?.ids ?? []);
+    await site.deliverAll();
+  };
+  await site.send({ to: "asha@home.example" });
+  await site.deliverAll();
+  clock.now += 20 * 86_400_000;
+  await retry();
+  clock.now += 12 * 86_400_000;
+  await site.runJob("email.tidy", {});
+  isSetUp = true;
+  await retry();
+  expect(sent).toEqual(["asha@home.example"]);
+  expect(await site.problems()).toEqual([]);
+});
+
 const sendCode = (site: Awaited<ReturnType<typeof openSite>>, to: string, until: number) =>
   site.during(
     Effect.flatMap(Email, ({ send }) =>
