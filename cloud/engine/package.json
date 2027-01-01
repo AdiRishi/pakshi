@@ -16,6 +16,7 @@
     "@repo/cloud-contract": "workspace:*",
     "@repo/cloud-projects": "workspace:*",
     "@repo/deploy": "workspace:*",
+    "@repo/module": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

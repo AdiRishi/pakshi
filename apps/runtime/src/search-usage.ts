@@ -1,5 +1,5 @@
 import { writeLine } from "@repo/module/log";
-import { recordLocalSearch } from "@repo/module/usage";
+import { recordSearchStart } from "@repo/module/usage";
 
 import { type Bound, type DeploymentBindings, isStandalone } from "./bindings.ts";
 
@@ -15,7 +15,7 @@ export function withSearchUsage<Env extends SearchBindings>(env: Env, sql: SqlSt
       return index.search(input);
     } finally {
       try {
-        recordLocalSearch(sql, at);
+        recordSearchStart(sql, at);
       } catch {
         writeLine("warn", { what: "Couldn't record a remote search", request: null });
       }

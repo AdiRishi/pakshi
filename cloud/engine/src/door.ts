@@ -1,7 +1,7 @@
 import { Commit } from "@repo/cloud-contract";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
-import { type Engine, Wanted } from "@repo/cloud-projects";
+import { type Engine, UsageOwner, UsageChange, Wanted } from "@repo/cloud-projects";
 import { BuildId, BuildManifest, FileHash, SecretName } from "@repo/deploy/shared";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -59,6 +59,9 @@ const door = {
   findFailures: [Project, Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 }))],
   findRequest: [Project, Schema.String],
   setLimits: [Limits],
+  updateUsageOwner: [UsageOwner, UsageChange],
+  suspendUnassigned: [Id],
+  pausedTransfers: [],
   planDeployment: [Project, BuildManifest, Version],
   findLeftBehind: [Project, BuildId],
   offerBuild: [Project, BuildManifest, Schema.Array(BuildId)],

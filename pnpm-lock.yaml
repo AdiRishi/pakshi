@@ -939,6 +939,9 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
       effect:
         specifier: 4.2.1
         version: 4.2.1

@@ -1,6 +1,6 @@
 import {
   readLocalUsageReport,
-  recordLocalSearch,
+  recordSearchStart,
   recordPrice,
   recordProvider,
   recordUsage,
@@ -39,7 +39,7 @@ it("compares completed UTC days across New Year and keeps the midnight search in
   await audio(earlier, 0);
   await audio(yesterday, 90);
   await audio(yesterday, 120, 2);
-  await inDatabase((sql) => recordLocalSearch(sql, today));
+  await inDatabase((sql) => recordSearchStart(sql, today));
   const result = await report();
   expect(result.today).toMatchObject({ since: today, until: today + 1, subtotal: null });
   expect(result.latestCompleted).toMatchObject({ since: yesterday, until: today });
@@ -68,13 +68,13 @@ it("shows the restore gap until the worker catches up and retains later partial 
     expect(result.restoredAt).toBe(restored);
     return result.meters.find(({ meter }) => meter === "search.remote");
   };
-  await inDatabase((sql) => recordLocalSearch(sql, today));
+  await inDatabase((sql) => recordSearchStart(sql, today));
   expect((await search(today))?.today).toMatchObject({
     total: null,
     gap: "rewind",
     coverage: "unavailable",
   });
-  await inDatabase((sql) => recordLocalSearch(sql, restored));
+  await inDatabase((sql) => recordSearchStart(sql, restored));
   expect((await search(restored))?.today).toMatchObject({
     total: 1,
     gap: "rewind",
@@ -89,7 +89,7 @@ it("shows the restore gap until the worker catches up and retains later partial 
     stale: true,
   });
   const tomorrow = today + day;
-  await inDatabase((sql) => recordLocalSearch(sql, tomorrow));
+  await inDatabase((sql) => recordSearchStart(sql, tomorrow));
   expect(await search(tomorrow)).toMatchObject({
     today: { total: 1, gap: null },
     latestCompleted: { total: 1, coverage: "partial", gap: "rewind", stale: false },

@@ -1,4 +1,4 @@
-import { recordLocalSearch, recordPrice, recordUsage } from "@repo/module/usage";
+import { recordSearchStart, recordPrice, recordUsage } from "@repo/module/usage";
 import { createStaffClient } from "@repo/staff-client";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -62,7 +62,7 @@ it("gives the standalone owner and deployer the same exact report without a sear
   );
   const restoredAt = today + hour;
   await rows("INSERT INTO pakshi_restores VALUES ('rewind', ?, ?)", today, restoredAt);
-  await inDatabase((sql) => recordLocalSearch(sql, restoredAt));
+  await inDatabase((sql) => recordSearchStart(sql, restoredAt));
   const report = await owner.call("staff.usage", { days: 1 });
   expect((await owner.call("staff.me", {})).canReadUsage).toBe(true);
   expect(report).toMatchObject({

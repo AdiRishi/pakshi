@@ -1,0 +1,63 @@
+import type { UsageChange, UsageOwner } from "@repo/cloud-projects";
+
+type Pause = Extract<UsageChange, { kind: "pause" }> & { readonly at: number };
+
+export type Assignment = {
+  readonly owner: UsageOwner;
+} & (
+  | { readonly state: "active" | "retired" | "disputed" }
+  | { readonly state: "paused"; readonly move: Pause }
+);
+
+function same(a: UsageOwner, b: UsageOwner) {
+  return (
+    a.organizationId === b.organizationId &&
+    a.ownership === b.ownership &&
+    a.since.getTime() === b.since.getTime()
+  );
+}
+
+/** A reservation for Studio alone never establishes who owns the project. */
+export function changeOwner(
+  current: Assignment | undefined,
+  owner: UsageOwner,
+  change: UsageChange,
+  now: number,
+): Assignment | null {
+  const matches = !current || same(current.owner, owner);
+  if (current?.state === "retired") return matches && change.kind === "retire" ? current : null;
+  if (current?.state === "paused") {
+    const { move } = current;
+    if (
+      change.kind === "pause" &&
+      change.version === move.version &&
+      matches &&
+      change.organizationId === move.organizationId &&
+      change.ownership === move.ownership
+    )
+      return current;
+    if (change.kind !== "finish" || change.version !== move.version) return null;
+    if (
+      !matches &&
+      (owner.organizationId !== move.organizationId || owner.ownership !== move.ownership)
+    )
+      return null;
+    return { state: "active", owner };
+  }
+  if (change.kind === "check" && current && !matches)
+    return { state: "disputed", owner: current.owner };
+  if (!matches || (current?.state === "disputed" && change.kind !== "check")) return null;
+  switch (change.kind) {
+    case "check":
+    case "register":
+      return { state: "active", owner };
+    case "finish":
+      return current?.state === "active" ? current : null;
+    case "retire":
+      return { state: "retired", owner };
+    case "pause":
+      if (change.ownership <= owner.ownership || change.organizationId === owner.organizationId)
+        return null;
+      return { state: "paused", owner, move: { ...change, at: now } };
+  }
+}
