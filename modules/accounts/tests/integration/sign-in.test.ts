@@ -640,3 +640,16 @@ it("believes Google about a company's address only if Google names the company, 
     isIn: true,
   });
 });
+
+it("confirms only the address returned by Google on a protected Google-only site", async () => {
+  const site = await openWithGoogle("anyone", {}, { turnstile: true, signInWith: ["google"] });
+  const browser = site.browser();
+  const email = "mira@old-company.example";
+  const confirmation = await site.comeWithGoogle(browser, email);
+  expect(confirmation.forms.map((form) => form.action)).not.toContain(signInPage);
+  await browser.open(signInPage, { method: "POST", body: new URLSearchParams({ email: asha }) });
+  expect((await site.emails()).map(({ to }) => to)).toEqual([email]);
+  const done = await browser.submit(confirmation, codePage, { code: await site.codeFor(email) });
+  expect(done.url.pathname).toBe("/courses");
+  expect(visitorOf(browser).session).not.toBeNull();
+});

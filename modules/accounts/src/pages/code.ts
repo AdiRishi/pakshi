@@ -15,7 +15,7 @@ import {
 } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
-import { cleanEmail } from "../people/rows.ts";
+import { accountSettings, cleanEmail } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
 import { arrive, type goFurther, guestCookie } from "../sign-in/arrive.ts";
 import { addressAfter } from "../sign-in/browser.ts";
@@ -63,7 +63,9 @@ export const showCodeForm = Effect.fnUntraced(function* (
     readonly newGuest?: string | null;
   } = {},
 ) {
-  const challenge = yield* codeChallenge(visit);
+  const { signInWith } = yield* Effect.orDie(accountSettings);
+  const canResend = signInWith.includes("email");
+  const challenge = canResend ? yield* codeChallenge(visit) : null;
   const say = forVisitors.in(visit.language);
   const body = html`<p class="lead">
       ${
@@ -80,13 +82,16 @@ export const showCodeForm = Effect.fnUntraced(function* (
       button(say("signIn")),
     )}
     <div class="others">
-      ${formTo(
-        { to: signInPage },
-        hidden("returnTo", returnTo),
-        hidden("email", email),
-        challenge?.mount,
-        button(say("another"), "plain"),
-      )}
+      ${
+        canResend &&
+        formTo(
+          { to: signInPage },
+          hidden("returnTo", returnTo),
+          hidden("email", email),
+          challenge?.mount,
+          button(say("another"), "plain"),
+        )
+      }
       <a href="${signInAddress(returnTo)}">${say("otherAddress")}</a>
     </div>`;
   return yield* show(visit, {

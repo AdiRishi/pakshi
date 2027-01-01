@@ -43,8 +43,16 @@ interface Profile {
 }
 const profiles = new Map<string, Profile>();
 
-export async function openWithGoogle(join: Join = "anyone", pages: SiteDefinition["pages"] = {}) {
-  const site = await openSite({ accounts: { join, signInWith: ["email", "google"] }, pages });
+export async function openWithGoogle(
+  join: Join = "anyone",
+  pages: SiteDefinition["pages"] = {},
+  options: {
+    turnstile?: boolean;
+    signInWith?: NonNullable<SiteDefinition["accounts"]>["signInWith"];
+  } = {},
+) {
+  const { signInWith = ["email", "google"], ...settings } = options;
+  const site = await openSite({ accounts: { join, signInWith }, pages, ...settings });
   const goToGoogle = async (browser: Browser) => {
     const { url } = await browser.submit(
       await browser.open(`/pakshi/sign-in?returnTo=/courses`),

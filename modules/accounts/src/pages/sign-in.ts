@@ -20,7 +20,7 @@ import * as Effect from "effect/Effect";
 import { accountSettings } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
 import { addressAfter } from "../sign-in/browser.ts";
-import { sendCode, tooOften } from "../sign-in/code.ts";
+import { type CodeRequest, sendCode, tooOften } from "../sign-in/code.ts";
 import { pendingRegistration } from "../sign-in/enter.ts";
 import { googleOrigin, googlePath } from "../sign-in/google.ts";
 import { whatWaits } from "../sign-in/waiting.ts";
@@ -119,12 +119,11 @@ export const showSignIn = Effect.fnUntraced(function* (
 /** Sends a code to an address and asks for it. */
 export const sendAndAsk = Effect.fnUntraced(function* (
   visit: Visit,
-  written: string,
+  request: CodeRequest,
   returnTo: string,
-  token = "",
 ) {
-  const again = (tried: Tried) => showSignIn(visit, returnTo, { email: written, ...tried });
-  return yield* sendCode(visit, written, token).pipe(
+  const again = (tried: Tried) => showSignIn(visit, returnTo, { email: request.email, ...tried });
+  return yield* sendCode(visit, request).pipe(
     Effect.flatMap((sent) => {
       switch (sent.is) {
         case "sent":
@@ -170,7 +169,11 @@ export const signInRoutes = [
       const { href } = yield* addressAfter(visit, textIn(form, "returnTo"));
       const { signInWith } = yield* Effect.orDie(accountSettings);
       if (!signInWith.includes("email")) return yield* showSignIn(visit, href);
-      return yield* sendAndAsk(visit, textIn(form, "email"), href, challengeToken(form));
+      return yield* sendAndAsk(
+        visit,
+        { source: "email", email: textIn(form, "email"), token: challengeToken(form) },
+        href,
+      );
     }),
   ),
 ];
