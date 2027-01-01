@@ -110,6 +110,15 @@ test("preserves the text, line breaks and media links of a legacy HTML page", ()
   );
 });
 
+test("keeps where a linked picture leads when only its description can stay", () => {
+  const tickets = link("https://tickets.example/may");
+  const button = `<a href="https://tickets.example/may"><img src="/button.png" alt="Buy tickets"></a>`;
+  expect(readHtml(button)).toEqual(doc(paragraph(text("Buy tickets", tickets))));
+  expect(readHtml(htmlOf("[![Buy tickets](/button.png)](https://tickets.example/may)"))).toEqual(
+    doc(paragraph(text("Buy tickets", tickets))),
+  );
+});
+
 test("omits scripts and unsafe embeds and keeps unsafe links as plain text", () => {
   const written = `<script>alert(1)</script><p><a href="javascript:alert(1)" onclick="alert(1)">Click</a></p><iframe src="javascript:alert(1)"></iframe>`;
   expect(readHtml(written)).toEqual(doc(paragraph(text("Click"))));
