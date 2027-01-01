@@ -3,7 +3,7 @@ import { CheckField, Empty, Fields, Form, Mark, Notice, useForm } from "@repo/ui
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useAction } from "pakshi/react";
 
-import { grantSitePermission, type openSiteGrants, revokeSitePermission } from "../../pages/people";
+import { type openSiteGrants, saveSitePermissions } from "../../pages/people";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
@@ -72,8 +72,7 @@ function Editor({ member }: { readonly member: Member }) {
   const people = useWords(words);
   const text = useWords(permissionWords);
   const describe = useWords(tasks);
-  const granting = useAction(grantSitePermission);
-  const revoking = useAction(revokeSitePermission);
+  const saving = useAction(saveSitePermissions);
   const { id: membershipId, email, role, isBlocked } = member;
   const held = new Map(
     grants.flatMap((grant) =>
@@ -83,20 +82,17 @@ function Editor({ member }: { readonly member: Member }) {
   const form = useForm<Choices>({
     saved: Object.fromEntries(sitePermissions.map((one) => [one, held.has(one)])),
     save: async (_, changes) => {
-      // One at a time, so that a refusal leaves only what is still to do.
+      const edits = [];
       for (const permission of sitePermissions) {
         const isAllowed = changes[permission];
         if (isAllowed === undefined) continue;
-        const { label } = describe[permission];
-        const grantId = held.get(permission);
+        const grantId = isAllowed ? undefined : held.get(permission);
         if (!isAllowed && grantId === undefined)
-          return { problem: text.notSaved(label, text.isOld) };
-        const answer =
-          isAllowed || grantId === undefined
-            ? await granting.run({ projectId, ownership, membershipId, permission })
-            : await revoking.run({ projectId, ownership, grantId });
-        if (!answer.ok) return { problem: text.notSaved(label, answer.message) };
+          return { problem: text.notSaved(describe[permission].label, text.isOld) };
+        edits.push({ permission, grantId });
       }
+      const answer = await saving.run({ projectId, ownership, membershipId, changes: edits });
+      if (!answer.ok) return { problem: answer.message };
       return undefined;
     },
   });

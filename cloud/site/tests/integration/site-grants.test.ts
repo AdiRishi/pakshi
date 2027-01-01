@@ -4,10 +4,9 @@ import { expect, it } from "vitest";
 import { readDeeds } from "../../src/pages/installation";
 import {
   chooseAdministrator,
-  grantSitePermission,
+  saveSitePermissions,
   openOrganization,
   openSiteGrants,
-  revokeSitePermission,
   takeOut,
 } from "../../src/pages/people";
 import { moveToOrganization, takeSite } from "../../src/pages/site";
@@ -49,13 +48,58 @@ it("starts with no grants and lets an owner choose one permission on just one si
   ).toMatchObject({ ok: true });
   expect(
     await visitor.run(() =>
-      grantSitePermission({ projectId, ownership, membershipId, permission: "previews.create" }),
+      saveSitePermissions({
+        projectId,
+        ownership,
+        membershipId,
+        changes: [{ permission: "previews.create" }],
+      }),
     ),
   ).toMatchObject({ ok: true });
   expect((await open(owner)).grants).toMatchObject([
     { membershipId, permission: "previews.create" },
   ]);
   expect((await visitor.run(() => openSiteGrants({ name }))).grants).toEqual([]);
+});
+
+it("keeps earlier changes and stops at a permission that belongs to another member", async () => {
+  const owner = await invite("hills");
+  const member = await join(owner, "guide@example.com", "member");
+  const membershipId = await membershipOf(owner, member.id);
+  const { projectId, ownership } = await open(owner);
+  const mine = await membershipOf(owner, owner.accountId);
+  const { visitor } = owner;
+  await visitor.run(() =>
+    saveSitePermissions({
+      projectId,
+      ownership,
+      membershipId: mine,
+      changes: [{ permission: "source.read" }],
+    }),
+  );
+  const [grant] = (await open(owner)).grants;
+  expect.assert(grant);
+  const answer = await visitor.run(() =>
+    saveSitePermissions({
+      projectId,
+      ownership,
+      membershipId,
+      changes: [
+        { permission: "site.read" },
+        { permission: "source.read", grantId: grant.id },
+        { permission: "releases.deploy" },
+      ],
+    }),
+  );
+  expect(answer).toMatchObject({
+    ok: false,
+    code: "refused",
+    message: expect.stringContaining("Download the source code"),
+  });
+  const { grants } = await open(owner);
+  expect(grants).toHaveLength(2);
+  expect(grants).toContainEqual(grant);
+  expect(grants).toContainEqual(expect.objectContaining({ membershipId, permission: "site.read" }));
 });
 
 it("keeps grant administration with accepted owners, including owners who are also operators", async () => {
@@ -66,11 +110,21 @@ it("keeps grant administration with accepted owners, including owners who are al
   const membershipId = await membershipOf(owner, member.id);
   const give = (visitor: Invited["visitor"]) =>
     visitor.run(() =>
-      grantSitePermission({ projectId, ownership, membershipId, permission: "releases.deploy" }),
+      saveSitePermissions({
+        projectId,
+        ownership,
+        membershipId,
+        changes: [{ permission: "releases.deploy" }],
+      }),
     );
   expect(
     await owner.visitor.run(() =>
-      grantSitePermission({ projectId, ownership, membershipId, permission: "site.read" }),
+      saveSitePermissions({
+        projectId,
+        ownership,
+        membershipId,
+        changes: [{ permission: "site.read" }],
+      }),
     ),
   ).toMatchObject({ ok: true });
   const [grant] = (await open(owner)).grants;
@@ -81,7 +135,14 @@ it("keeps grant administration with accepted owners, including owners who are al
     );
     expect(await give(visitor)).toMatchObject({ ok: false, code: "refused" });
     expect(
-      await visitor.run(() => revokeSitePermission({ projectId, ownership, grantId: grant.id })),
+      await visitor.run(() =>
+        saveSitePermissions({
+          projectId,
+          ownership,
+          membershipId,
+          changes: [{ permission: grant.permission, grantId: grant.id }],
+        }),
+      ),
     ).toMatchObject({ ok: false, code: "refused" });
   }
   expect((await open(owner)).grants).toEqual([grant]);
@@ -100,7 +161,12 @@ it("rejects a membership from a different organization even for an owner of both
   const membershipId = await membershipOf(books, art.accountId);
   expect(
     await art.visitor.run(() =>
-      grantSitePermission({ projectId, ownership, membershipId, permission: "source.read" }),
+      saveSitePermissions({
+        projectId,
+        ownership,
+        membershipId,
+        changes: [{ permission: "source.read" }],
+      }),
     ),
   ).toMatchObject({ ok: false, code: "refused" });
   expect((await open(art)).grants).toEqual([]);
@@ -113,14 +179,26 @@ it("records one concurrent grant and never revokes a replacement with a stale re
   const { projectId, ownership } = await open(owner);
   const give = () =>
     visitor.run(() =>
-      grantSitePermission({ projectId, ownership, membershipId, permission: "site.read" }),
+      saveSitePermissions({
+        projectId,
+        ownership,
+        membershipId,
+        changes: [{ permission: "site.read" }],
+      }),
     );
   const attempts = await Promise.all([give(), give()]);
   expect(attempts.filter(({ ok }) => ok)).toHaveLength(1);
   const [first] = (await open(owner)).grants;
   expect.assert(first);
   const revoke = () =>
-    visitor.run(() => revokeSitePermission({ projectId, ownership, grantId: first.id }));
+    visitor.run(() =>
+      saveSitePermissions({
+        projectId,
+        ownership,
+        membershipId,
+        changes: [{ permission: first.permission, grantId: first.id }],
+      }),
+    );
   expect(await revoke()).toMatchObject({ ok: true });
   expect((await open(owner)).grants).toEqual([]);
   expect(await give()).toMatchObject({ ok: true });
@@ -147,10 +225,12 @@ it("ends grants when a member leaves, even if a second grant races with removal 
   const { projectId, ownership } = await open(owner);
   const target = { projectId, ownership, membershipId };
   expect(
-    await visitor.run(() => grantSitePermission({ ...target, permission: "site.read" })),
+    await visitor.run(() =>
+      saveSitePermissions({ ...target, changes: [{ permission: "site.read" }] }),
+    ),
   ).toMatchObject({ ok: true });
   const give = () =>
-    visitor.run(() => grantSitePermission({ ...target, permission: "data.export" }));
+    visitor.run(() => saveSitePermissions({ ...target, changes: [{ permission: "data.export" }] }));
   const [left] = await Promise.all([
     member.visitor.run(() => takeOut({ organization, id: membershipId })),
     give(),
@@ -173,11 +253,11 @@ it("ends grants on acceptance and refuses an old grant form after a transfer bac
   const membershipId = await membershipOf(sender, sender.accountId);
   const give = (term: number) =>
     visitor.run(() =>
-      grantSitePermission({
+      saveSitePermissions({
         projectId,
         ownership: term,
         membershipId,
-        permission: "previews.create",
+        changes: [{ permission: "previews.create" }],
       }),
     );
   expect(await give(ownership)).toMatchObject({ ok: true });
@@ -245,7 +325,12 @@ it("never carries a concurrent grant to the receiving organization", async () =>
   const take = () => recipient.visitor.run(() => takeSite(offer));
   const give = () =>
     visitor.run(() =>
-      grantSitePermission({ projectId, ownership, membershipId, permission: "data.restore" }),
+      saveSitePermissions({
+        projectId,
+        ownership,
+        membershipId,
+        changes: [{ permission: "data.restore" }],
+      }),
     );
   const [moved, granted] = await Promise.all([take(), give()]);
   expect(moved.ok || granted.ok).toBe(true);
@@ -262,7 +347,9 @@ it("lets the owner revoke a blocked member's access without granting new permiss
   const { projectId, ownership } = await open(owner);
   const target = { projectId, ownership, membershipId };
   const give = () =>
-    owner.visitor.run(() => grantSitePermission({ ...target, permission: "data.export" }));
+    owner.visitor.run(() =>
+      saveSitePermissions({ ...target, changes: [{ permission: "data.export" }] }),
+    );
   expect(await give()).toMatchObject({ ok: true });
   const [grant] = (await open(owner)).grants;
   expect.assert(grant);
@@ -270,7 +357,12 @@ it("lets the owner revoke a blocked member's access without granting new permiss
   await operator.run(() => site.system.accounts.block(member.id));
   expect(
     await owner.visitor.run(() =>
-      revokeSitePermission({ projectId, ownership, grantId: grant.id }),
+      saveSitePermissions({
+        projectId,
+        ownership,
+        membershipId,
+        changes: [{ permission: grant.permission, grantId: grant.id }],
+      }),
     ),
   ).toMatchObject({ ok: true });
   expect(await give()).toMatchObject({ ok: false, code: "refused" });

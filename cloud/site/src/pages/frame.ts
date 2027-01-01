@@ -23,7 +23,7 @@ import { site } from "../site";
 type Language = "en" | "fr";
 
 /** The language that somebody has chosen here, or else that of their browser. */
-const languageOf = (chosen: string | null): Language => {
+export const languageOf = (chosen: string | null): Language => {
   if (chosen === "en" || chosen === "fr") return chosen;
   const [first = ""] = (getRequest().headers.get("Accept-Language") ?? "").split(",");
   return first.trim().toLowerCase().startsWith("fr") ? "fr" : "en";
