@@ -211,6 +211,7 @@ it("keeps erased uploads out of a restored gallery and reports genuinely missing
     expect(await copy.staff.call("records.approve", record)).toMatchObject({
       values: { title: "Revised", sheet: null },
     });
+    expect(await copy.sheet(record.id)).toBeNull();
   }
   expect(await (await copy.get(kept.url)).text()).toBe("glaze");
   expect((await copy.get(missing.url)).status).toBe(500);
@@ -267,6 +268,10 @@ it("restores both editions of a course file and keeps its notes restricted to me
     person: { email: "mira@school.example" },
     invite: false,
   });
+  const other = await staff.call("accounts.create", {
+    person: { email: "kai@school.example" },
+    invite: false,
+  });
   await staff.call("access.give", {
     accountId: member.id,
     opens: { courses: course.id },
@@ -299,6 +304,12 @@ it("restores both editions of a course file and keeps its notes restricted to me
   );
   const url = result.ok.notes.$stored.url;
   expect((await copy.get(url)).status).toBe(403);
+  const nonmember = await copy.runtime.signIn(other.id);
+  const preview = await copy.ask("data.get", read, nonmember);
+  expect(preview).toMatchObject({ ok: { title: "Glazing", opened: false } });
+  expect(preview).not.toHaveProperty("ok.notes");
+  const denied = await copy.get(url, { Cookie: "__Host-pakshi-session=" + nonmember });
+  expect(denied.status).toBe(403);
   const response = await copy.get(url, { Cookie: "__Host-pakshi-session=" + session });
   expect(await response.bytes()).toEqual(Uint8Array.from(notes));
 });
@@ -436,14 +447,7 @@ it.for([
   },
   {
     change: "makes a tutor an observer",
-    apply: async (staff: StaffClient) => {
-      await staff.call("staff.save_role", {
-        id: "observer",
-        label: "Observer",
-        can: ["gallery.read"],
-      });
-      await staff.call("staff.change_role", { id: "lee", role: "observer" });
-    },
+    apply: (staff: StaffClient) => staff.call("staff.change_role", { id: "lee", role: "observer" }),
   },
   {
     change: "reduces tutor permissions",
@@ -452,12 +456,19 @@ it.for([
   },
 ])("refuses the old roster after the owner $change", async ({ apply }, { onTestFinished }) => {
   const source = await staffedSchool(onTestFinished);
+  await source.staff.call("staff.save_role", {
+    id: "observer",
+    label: "Observer",
+    can: ["gallery.read"],
+  });
   const day = await source.night();
-  await apply(source.staff);
   const backup = await downloadNight(onTestFinished, source, day);
-  await expect(
-    run(checkRestoreSource(backup.about, () => source.deploy.restoreSource)),
-  ).rejects.toMatchObject({
+  const read = () => source.deploy.restoreSource;
+  const { recheck } = await run(checkRestoreSource(backup.about, read));
+  await apply(source.staff);
+  await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  const downloaded = await downloadNight(onTestFinished, source, day);
+  await expect(run(checkRestoreSource(downloaded.about, read))).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
 });
@@ -615,6 +626,7 @@ it("refuses to restore a withdrawn family gift even when the members stay the sa
   await run(recheck);
   expect(await source.ask("access.unshare", gift)).toEqual({ ok: null });
   expect(await source.staff.call("access.list", { accountId: id })).toEqual([]);
+  await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
   await expect(run(checkRestoreSource(old.about, read))).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });

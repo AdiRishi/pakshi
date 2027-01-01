@@ -93,23 +93,25 @@ it("requires access to the original site when restoring people but skips it for 
   await run(recheck);
 });
 
-it("refuses an unidentified backup even if the current site reports no erasures", async ({
-  onTestFinished,
-}) => {
-  const run = await computer(onTestFinished, () => ({ ...empty, source: null }));
+it.for([
+  { problem: "an unidentified backup", archived: null, current: null },
+  { problem: "a missing site identity", archived: "original", current: null },
+  { problem: "a replacement site", archived: "original", current: "replacement" },
+])("refuses $problem even without erasures", async ({ archived, current }, { onTestFinished }) => {
+  const run = await computer(onTestFinished, () => ({ ...empty, source: current }));
   await expect(
-    run(checkRestoreSource({ ...backup, source: null }, readRestoreSource)),
+    run(checkRestoreSource({ ...backup, source: archived }, readRestoreSource)),
   ).rejects.toMatchObject({ _tag: "RestoreRefused" });
 });
 
-it.for([
-  { identity: "missing", source: null },
-  { identity: "different", source: "replacement" },
-])("refuses a hosted source with a $identity identity", async ({ source }, { onTestFinished }) => {
+it("stops launch if another site takes the original address during the move", async ({
+  onTestFinished,
+}) => {
+  let source = "original";
   const run = await computer(onTestFinished, () => ({ ...empty, source }));
-  await expect(run(checkRestoreSource(backup, readRestoreSource))).rejects.toMatchObject({
-    _tag: "RestoreRefused",
-  });
+  const { recheck } = await run(checkRestoreSource(backup, readRestoreSource));
+  source = "replacement";
+  await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
 });
 
 it("checks file erasures even when every upload was missing at backup time", async ({
