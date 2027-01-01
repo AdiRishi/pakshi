@@ -228,9 +228,9 @@ export const words = inLanguages({
     takeOutAsk: (who: string, organization: string) => `Remove ${who} from ${organization}?`,
     leaveAsk: (organization: string) => `Leave ${organization}?`,
     takeOutWhy:
-      "They lose the access they have through this organization. Deploy keys they created for its sites stop working, and the organization's previews end. They keep their console account.",
+      "They lose the access they have through this organization. Deploy keys they created for its sites stop working, and the organization's previews end. A backup, import or restore they are running can go on for up to 15 minutes. They keep their console account.",
     leaveWhy:
-      "You lose the access you have through this organization. Deploy keys you created for its sites stop working, and the organization's previews end.",
+      "You lose the access you have through this organization. Deploy keys you created for its sites stop working, and the organization's previews end. A backup, import or restore you are running can go on for up to 15 minutes.",
     rename: "Rename",
     renamed: "Saved",
     deleteOrganization: "Delete organization",
@@ -462,9 +462,9 @@ export const words = inLanguages({
     takeOutAsk: (who, organization) => `Retirer ${who} ${de(organization)} ?`,
     leaveAsk: (organization) => `Quitter ${organization} ?`,
     takeOutWhy:
-      "La personne perd l'accès qu'elle a par cette organisation. Les clés de déploiement qu'elle a créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin. Elle garde son compte sur la console.",
+      "La personne perd l'accès qu'elle a par cette organisation. Les clés de déploiement qu'elle a créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin. Une sauvegarde, un import ou une restauration en cours peut continuer pendant 15 minutes au plus. Elle garde son compte sur la console.",
     leaveWhy:
-      "Vous perdez l'accès que vous avez par cette organisation. Les clés de déploiement que vous avez créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin.",
+      "Vous perdez l'accès que vous avez par cette organisation. Les clés de déploiement que vous avez créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin. Une sauvegarde, un import ou une restauration en cours peut continuer pendant 15 minutes au plus.",
     rename: "Renommer",
     renamed: "Enregistré",
     deleteOrganization: "Supprimer l'organisation",
