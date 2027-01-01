@@ -36,7 +36,7 @@ export class PermissionMissing extends Schema.TaggedError<
   permission: Schema.String,
 }) {
   override get message() {
-    return `Your Cloudflare sign-in isn't allowed to ${this.doing}. Give the API token the permission "${this.permission}" for this account, on https://dash.cloudflare.com/profile/api-tokens, or sign in with \`cf auth login\`, and run the command again.`;
+    return `Your Cloudflare sign-in isn't allowed to ${this.doing}. Set CLOUDFLARE_API_TOKEN to a token with the permission "${this.permission}" for this account and run the command again.`;
   }
 }
 
@@ -45,7 +45,7 @@ export class SignInNeeded extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@repo/deploy/SignInNeeded")("SignInNeeded", { reason: Schema.String }) {
   override get message() {
-    return `${this.reason} Set CLOUDFLARE_API_TOKEN, or sign in with \`npx cf auth login\`.`;
+    return `${this.reason} Set CLOUDFLARE_API_TOKEN to an API token scoped to this account and run the command again.`;
   }
 }
 

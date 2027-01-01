@@ -101,7 +101,7 @@ If you use Pakshi Cloud, ask the installation operator to connect the reporting 
 
 ### Preview the installation
 
-Use Node 26 and the Cloudflare login you use to deploy. You need Workers Paid, an active R2 subscription and edit access to Workers Scripts, Secrets Store, R2, Basin Catalog and Pipelines. Set `CLOUDFLARE_ACCOUNT_ID` to the account you checked. For a standalone site, start with the name from `pakshi.json`.
+Use Node 26 and [Cloudflare deployment credentials](./deploy.mdx#deploy-standalone). You need Workers Paid, an active R2 subscription and edit access to Workers Scripts, Secrets Store, R2, Basin Catalog and Pipelines. Set `CLOUDFLARE_ACCOUNT_ID` to the account you checked. For a standalone site, start with the name from `pakshi.json`.
 
 ```sh
 npx pakshi basin plan --account "$CLOUDFLARE_ACCOUNT_ID" --site harbour-clinic

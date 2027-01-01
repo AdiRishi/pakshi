@@ -76,10 +76,11 @@ For a new site, replace the sample values before saving this file.
 }
 ```
 
-In automation, supply `CLOUDFLARE_API_TOKEN` through the job's secret store and skip the first command. The token takes precedence over browser sign-in.
+Supply [a Cloudflare API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) as `CLOUDFLARE_API_TOKEN` through your secret manager. Limit it to the target account and the permissions the deployment needs. Keep the token out of project files and command arguments.
+
+Pakshi can also use an existing unencrypted `cf` profile. If `cf auth whoami` shows a valid login but Pakshi reports an encrypted profile, keep encryption enabled and supply the API token. The token takes precedence over the profile.
 
 ```sh
-npx cf auth login
 npx pakshi deploy --dry-run
 ```
 
