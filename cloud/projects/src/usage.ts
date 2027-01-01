@@ -62,7 +62,14 @@ export type SiteMail = SiteSearch & {
   readonly roomAt: number | null;
 };
 
+export type SiteAudio = SiteSearch & {
+  readonly used: number | null;
+  readonly refused: number | null;
+};
+
 export type UsageControl = {
+  readonly audioAllowances: SearchControl["searchAllowances"];
+  readonly audioWarnings: UsageControl["searchWarnings"];
   readonly initializeMail: (limits: Limits) => Promise<void>;
   readonly mailAllowances: (
     meter: EmailMeter,
@@ -94,6 +101,7 @@ export type UsageControl = {
       projectId: string;
       report: typeof UsageReport.Type;
       search: SiteSearch;
+      audio: SiteAudio;
       mail: readonly SiteMail[];
       previewChecks: readonly { previewId: string; meter: string; label: string; total: number }[];
     }[]

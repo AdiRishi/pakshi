@@ -74,6 +74,7 @@ export {
 export {
   type SiteSearch,
   type SiteMail,
+  type SiteAudio,
   type SearchWarning,
   UsageOwner,
   UsageChange,

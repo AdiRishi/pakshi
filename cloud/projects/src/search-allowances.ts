@@ -41,7 +41,7 @@ export const SearchRequest = Schema.Union([
 ]);
 export type SearchRequest = typeof SearchRequest.Type;
 
-/** Remote pages per UTC month or mail recipients per day. Null observes without a ceiling. Zero stops new starts. */
+/** Remote pages per UTC month, mail recipients per day or submitted audio seconds per UTC day. Null observes without a ceiling. Zero stops new starts. */
 export type SearchPolicy = typeof Defaults.Type & {
   readonly exceptions: readonly (typeof Exception.Type)[];
 };

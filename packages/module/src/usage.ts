@@ -6,6 +6,7 @@ export { usageModule } from "./usage/tables.ts";
 export {
   type ReportingObservation,
   recordReporting,
+  recordAudio,
   recordRequest,
   recordUsage,
   refreshFailed,

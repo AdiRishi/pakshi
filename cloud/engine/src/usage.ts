@@ -2,12 +2,18 @@ import type { Limits, MailService } from "@repo/cloud-contract/limits";
 import type { Engine, UsageChange, UsageOwner } from "@repo/cloud-projects";
 import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
-import { Database, type Submission, type Verification } from "@repo/module/runtime";
+import {
+  type AudioService,
+  Database,
+  type Submission,
+  type Verification,
+} from "@repo/module/runtime";
 import {
   measurements,
   type Meter,
   readHostedUsageReport,
   readUsage,
+  recordAudio,
   recordRequest,
   type ReportingObservation,
   recordReporting,
@@ -18,6 +24,7 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
+import { admitAudio, audioDay, siteAudio } from "./audio-allowances.ts";
 import { billingReport } from "./billing.ts";
 import type { Bindings } from "./bindings.ts";
 import {
@@ -51,6 +58,15 @@ export class HostedSearch extends WorkerEntrypoint<Bindings, SearchProps> {
 export class HostedMail extends WorkerEntrypoint<Bindings> implements MailService {
   async send(...args: Parameters<MailService["send"]>) {
     return usageOf(this.env).sendMail(...args);
+  }
+}
+
+export class HostedAudio
+  extends WorkerEntrypoint<Bindings, Pick<SearchProps, "projectId">>
+  implements AudioService
+{
+  async submit(...args: Parameters<AudioService["submit"]>) {
+    return usageOf(this.env).submitAudio(this.ctx.props.projectId, ...args);
   }
 }
 
@@ -215,6 +231,57 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return { kind: "sent" };
   }
 
+  async submitAudio(
+    projectId: string,
+    ...[seconds, deadline, start]: Parameters<AudioService["submit"]>
+  ): ReturnType<AudioService["submit"]> {
+    const { storage } = this.ctx;
+    const at = Date.now();
+    const wait = storage.transactionSync(() => {
+      const assignment = storage.kv.get<Assignment>(projectId);
+      if (
+        assignment?.state !== "active" ||
+        at < assignment.owner.since.getTime() ||
+        !(at < deadline) ||
+        !Number.isSafeInteger(seconds) ||
+        seconds <= 0
+      )
+        return { kind: "unavailable" } as const;
+      const { owner } = assignment;
+      const deferred = admitAudio(storage.kv, at, owner, seconds);
+      if (deferred) return deferred;
+      recordAudio(storage.sql, at, seconds, {
+        scope: scopeOf(this.env.INSTALLATION.prefix, owner),
+        since: owner.since.getTime(),
+      });
+      return null;
+    });
+    if (wait) return wait;
+    await start();
+    return { kind: "started" };
+  }
+
+  async audioAllowances(
+    ...[administrator, sites, request, authorize]: Parameters<Engine["audioAllowances"]>
+  ) {
+    if (!(await authorize())) return { kind: "stale" } as const;
+    const { storage } = this.ctx;
+    return storage.transactionSync(() =>
+      manageAllowances(
+        audioDay(storage.kv, Date.now()),
+        assignmentsIn(storage),
+        administrator,
+        sites,
+        request,
+      ),
+    );
+  }
+
+  audioWarnings() {
+    const { storage } = this.ctx;
+    return allowanceStatus(audioDay(storage.kv, Date.now())).warnings(assignmentsIn(storage));
+  }
+
   async searchAllowances(
     ...[administrator, sites, request, authorize]: Parameters<Engine["searchAllowances"]>
   ) {
@@ -329,11 +396,12 @@ export class InstallationUsage extends DurableObject<Bindings> {
           .map((owner) => ({
             owner,
             search: status.forSite(owner),
+            audio: siteAudio(storage.kv, now, owner),
             mail: siteMail(storage.kv, now, owner),
           }));
       });
       const results = [];
-      for (const { owner, search, mail } of readings) {
+      for (const { owner, search, mail, audio } of readings) {
         const report = yield* readHostedUsageReport(options, {
           scope: scopeOf(installation, owner),
           since: owner.since.getTime(),
@@ -353,7 +421,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
           )
           .toArray()
           .map((row) => ({ ...row, label: measurements[row.meter].label }));
-        results.push({ projectId: owner.projectId, report, search, mail, previewChecks });
+        results.push({ projectId: owner.projectId, report, search, mail, audio, previewChecks });
       }
       return results;
     });

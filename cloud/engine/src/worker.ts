@@ -7,7 +7,13 @@ import { uploadsTo } from "./uploads.ts";
 import { usageOf } from "./usage.ts";
 
 export { HostedTurnstile } from "./turnstile.ts";
-export { HostedMail, HostedReporting, HostedSearch, InstallationUsage } from "./usage.ts";
+export {
+  HostedAudio,
+  HostedMail,
+  HostedReporting,
+  HostedSearch,
+  InstallationUsage,
+} from "./usage.ts";
 
 const files = { version: "version.txt", about: "about.json", files: "files.json" };
 
@@ -32,6 +38,8 @@ const methods = guard({
   initializeMail: (limits) => usageOf(env).initializeMail(limits),
   mailAllowances: (...args) => usageOf(env).mailAllowances(...args),
   mailWarnings: () => usageOf(env).mailWarnings(),
+  audioWarnings: () => usageOf(env).audioWarnings(),
+  audioAllowances: (...args) => usageOf(env).audioAllowances(...args),
   searchWarnings: () => usageOf(env).searchWarnings(),
   searchAllowances: (...args) => usageOf(env).searchAllowances(...args),
   readBilling: (email, days, refresh) =>

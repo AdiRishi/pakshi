@@ -6,6 +6,7 @@ import { minute } from "@repo/definition/time";
 import { usageWindows } from "@repo/module/usage";
 import type * as Clock from "effect/Clock";
 
+import { audioDay, siteAudio } from "../src/audio-allowances.ts";
 import { guard } from "../src/door.ts";
 import { initializeMail, mailReview, mailWarnings, siteMail } from "../src/mail-allowances.ts";
 import { activeOwner, type Assignment, changeOwner } from "../src/ownership.ts";
@@ -70,6 +71,13 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
         request,
       );
     },
+    async audioWarnings() {
+      return allowanceStatus(audioDay(store, now())).warnings(owners);
+    },
+    async audioAllowances(administrator, sites, request, authorize) {
+      if (!(await authorize())) return { kind: "stale" };
+      return manageAllowances(audioDay(store, now()), owners, administrator, sites, request);
+    },
     async searchAllowances(administrator, sites, request, authorize) {
       if (!(await authorize())) return { kind: "stale" };
       return manageAllowances(searchMonth(store, now()), owners, administrator, sites, request);
@@ -101,6 +109,7 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
         .map((owner) => ({
           projectId: owner.projectId,
           search: search.forSite(owner),
+          audio: siteAudio(store, at, owner),
           mail: siteMail(store, at, owner),
           previewChecks: [],
           report: {
