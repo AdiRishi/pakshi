@@ -43,7 +43,7 @@ export function simulation() {
         referred: (row?.referred ?? 0) + event.referred,
         located: (row?.located ?? 0) + event.located,
       });
-      if (day >= first && day < until) {
+      if (event.page_view && day >= first && day < until) {
         for (const dimension of ["route", "country", "referrer"] as const) {
           const name = event[dimension];
           const counts = ranks[dimension];

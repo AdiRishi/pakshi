@@ -3,7 +3,7 @@ import { checkJoin, checkLanguages, checkSecrets, checkTimeZone } from "./check/
 import { checkCapacity } from "./check/capacity.ts";
 import { checkDeleting } from "./check/deleting.ts";
 import { checkEmails, checkReply } from "./check/email.ts";
-import { checkEvents } from "./check/events.ts";
+import { checkAnalytics, checkEvents } from "./check/events.ts";
 import { checkFields } from "./check/fields.ts";
 import { checkLook } from "./check/look.ts";
 import { checkMenus } from "./check/menus.ts";
@@ -78,6 +78,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkAudiences(site),
     ...checkEmails(site),
     ...checkEvents(site),
+    ...checkAnalytics(site),
     ...checkWebhooks(site),
     ...(site.handlers?.actions ?? []).flatMap(({ collection, name, input }) =>
       checkFields(`${collection}.${name}.input`, input, site, "action"),

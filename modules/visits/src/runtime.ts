@@ -13,12 +13,13 @@ import * as Schema from "effect/Schema";
 
 import { type Period, type Report, type View, visits } from "./contract.ts";
 import { coverageFor } from "./coverage.ts";
+import type { Observation } from "./events.ts";
 import { eventOf, missing, windowOf } from "./report.ts";
 import { simulation } from "./simulation.ts";
 
 export interface VisitsBinding {
   collect(
-    view: View | null,
+    view: Observation | null,
     timeZone: string,
     occurredAt?: number,
   ): Promise<void | readonly ReportingObservation[]>;
@@ -31,7 +32,7 @@ export interface VisitsBinding {
 export class Traffic extends Context.Service<
   Traffic,
   {
-    readonly send: (view: View | null, timeZone: string, now: number) => Effect.Effect<void>;
+    readonly send: (view: Observation | null, timeZone: string, now: number) => Effect.Effect<void>;
     readonly read: (period: Period, timeZone: string, now: number) => Effect.Effect<Report>;
   }
 >()("@repo/visits/Traffic") {}
@@ -119,10 +120,36 @@ export const liveVisits = (site: string | undefined, binding?: VisitsBinding) =>
     }),
   );
 
-const send = Effect.fn("visits.collect")(function* (view: View | null) {
+const send = Effect.fn("visits.collect")(function* (view: Observation | null) {
   const { release, browser, onlyReads } = yield* Call;
   if (browser?.preview || onlyReads) return;
   yield* (yield* Traffic).send(view, release.definition.timeZone, yield* Clock.currentTimeMillis);
+});
+
+const count = Effect.fnUntraced(function* ({ page, arrival, campaign }: View) {
+  const { analytics } = (yield* Call).release.definition;
+  yield* send({
+    page,
+    arrival,
+    ...(campaign && analytics?.campaigns?.includes(campaign) && { campaign }),
+  });
+});
+
+const track = Effect.fnUntraced(function* ({
+  name,
+  properties,
+}: typeof visits.operations.track.input.Type) {
+  const { release, after } = yield* Call;
+  const events = release.definition.analytics?.events;
+  const choices = events && Object.hasOwn(events, name) && events[name];
+  if (!choices || Object.keys(choices).length !== Object.keys(properties).length) return;
+  for (const [key, value] of Object.entries(properties)) {
+    if (!Object.hasOwn(choices, key) || !choices[key]?.includes(value)) return;
+  }
+  const context = yield* Effect.context<Call | Traffic>();
+  after(
+    send({ kind: "custom", name, properties }).pipe(Effect.provide(context), Effect.ignoreCause),
+  );
 });
 
 const look = Effect.fn("visits.look")(function* ({ period }: { readonly period: Period }) {
@@ -166,7 +193,7 @@ export const visitsModule = defineModule(visits, {
         PRIMARY KEY (site, local_day, time_zone)) STRICT`,
     ],
   ],
-  handlers: { count: send, look },
+  handlers: { count, track, look },
   pages: beacons,
   whenLive: () => send(null),
   jobs: [doing(check, () => send(null))],

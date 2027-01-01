@@ -187,7 +187,7 @@ it.each([
           await source.site.runJob("visits.check", {});
           return;
         }
-        if (accepted) await source.ask("visits.count", view);
+        if (accepted && "arrival" in view) await source.ask("visits.count", view);
         throw new Error("Delivery not confirmed");
       },
       look: (period) => source.ask("visits.look", { period }),

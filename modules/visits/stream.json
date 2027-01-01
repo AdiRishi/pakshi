@@ -17,7 +17,16 @@
       { "name": "located", "type": "int32", "required": true },
       { "name": "event_id", "type": "string", "required": false },
       { "name": "schema_version", "type": "int32", "required": false },
-      { "name": "ingested_ms", "type": "int64", "required": false }
+      { "name": "ingested_ms", "type": "int64", "required": false },
+      { "name": "event_kind", "type": "string", "required": false },
+      { "name": "event_name", "type": "string", "required": false },
+      { "name": "properties", "type": "string", "required": false },
+      { "name": "campaign", "type": "string", "required": false },
+      { "name": "anonymous_id", "type": "string", "required": false },
+      { "name": "account_key", "type": "string", "required": false },
+      { "name": "order_id", "type": "string", "required": false },
+      { "name": "amount_minor", "type": "int64", "required": false },
+      { "name": "currency", "type": "string", "required": false }
     ]
   }
 }

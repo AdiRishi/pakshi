@@ -12,6 +12,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { visits } from "./contract.ts";
+import { eventId, observation } from "./events.ts";
 import {
   type Dimension,
   type Event,
@@ -41,7 +42,7 @@ const scope = Schema.decodeUnknownSync(
     site: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,128}$/u)),
   }),
 );
-const readView = Schema.decodeUnknownSync(Schema.NullOr(visits.operations.count.input), strictly);
+const readEvent = Schema.decodeUnknownSync(Schema.NullOr(observation), strictly);
 const readPeriod = Schema.decodeUnknownSync(visits.operations.look.input.fields.period);
 const count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const complete = Schema.optionalKey(Schema.Literal(false));
@@ -137,11 +138,11 @@ export function basin(
 
   async function read(window: Window, signal: AbortSignal) {
     const { start, end, first, until } = window;
-    // Only the second schema has IDs. Two identical legacy views can be distinct.
+    // The first schema has no IDs. Two identical legacy views can be distinct.
     const source = (from: string, to: string) => {
       const range = `FROM "default"."visits" WHERE site = '${site}' AND local_day >= '${from}' AND local_day < '${to}'`;
       const fields =
-        "site, local_day, time_zone, observed_ms, route, page_view, arrival, referrer, referred, country, located";
+        "site, local_day, time_zone, observed_ms, route, page_view, arrival, referrer, referred, country, located, event_kind, event_name, properties, campaign, anonymous_id, account_key, order_id, amount_minor, currency";
       return `FROM (
         SELECT event_id, schema_version, ${fields} ${range} AND schema_version IS NULL
         UNION ALL
@@ -155,7 +156,7 @@ export function basin(
         MAX(time_zone) AS last_zone, MAX(observed_ms) AS latest, SUM(page_view) AS views,
         COUNT(event_id) - COUNT(DISTINCT event_id) + SUM(CASE
           WHEN schema_version IS NULL AND event_id IS NULL THEN 0
-          WHEN schema_version = 2 AND event_id <> '' THEN 0 ELSE 1 END) AS invalid,
+          WHEN schema_version IN (2, 3) AND event_id <> '' THEN 0 ELSE 1 END) AS invalid,
         SUM(arrival) AS visits, SUM(referred) AS referred, SUM(located) AS located
         ${source(start, end)}
         GROUP BY site, local_day ORDER BY local_day LIMIT 800`,
@@ -182,7 +183,7 @@ export function basin(
         await query(
           signal,
           `SELECT site, ${column} AS name, COUNT(*) AS hits
-          ${source(first, until)} WHERE ${column} <> ''
+          ${source(first, until)} WHERE page_view = 1 AND ${column} <> ''
           GROUP BY site, ${column} ORDER BY hits DESC, ${column} LIMIT 10`,
         ),
       );
@@ -200,9 +201,10 @@ export function basin(
   return {
     async collect(view, zone, occurredAt) {
       const at = now();
-      const event = eventOf(readView(view), zone, occurredAt ?? at);
+      const input = readEvent(view);
+      const event = eventOf(input, zone, occurredAt ?? at);
       const batch = [
-        { site, ...event, event_id: crypto.randomUUID(), schema_version: 2, ingested_ms: at },
+        { site, ...event, event_id: eventId(input), schema_version: 3, ingested_ms: at },
       ];
       await env.VISITS_STREAM.send(batch);
       observe?.({
