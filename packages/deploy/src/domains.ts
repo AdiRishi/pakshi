@@ -60,7 +60,12 @@ const setMainAddress = Effect.fnUntraced(function* (
   if (readText(runtime.live, addressBinding) !== address)
     change.set(addressBinding, { type: "plain_text", name: addressBinding, text: address });
   if (sitekey) {
-    const widget = yield* ensureWidget({ name: names.mark, sitekey, domains: hosts });
+    const widget = yield* ensureWidget({
+      name: names.mark,
+      bucket: names.bucket,
+      sitekey,
+      domains: hosts,
+    });
     if (
       widget.sitekey !== sitekey ||
       widget.modifiedOn !== readText(runtime.live, "PAKSHI_WIDGET_VERSION") ||

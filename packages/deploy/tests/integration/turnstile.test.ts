@@ -59,3 +59,62 @@ it("leaves a working installation alone when another site runs out of widgets", 
     widget.sitekey,
   );
 });
+
+it.each(["before", "after"] as const)(
+  "recovers the confirmed widget when interrupted %s the first Runtime upload",
+  async (when) => {
+    const shop = openShop();
+    const build = buildOf("one", { turnstile: true });
+    await shop.stopAt(build, when, (request) => {
+      const url = new URL(request.url);
+      return url.pathname.endsWith("/shop-runtime/versions") && url.searchParams.has("deploy");
+    });
+    const [widget] = shop.account.widgets.values();
+    expect.assert(widget);
+    const unrelated = { ...widget, sitekey: "unrelated", domains: ["another.example"] };
+    shop.account.widgets.set(unrelated.sitekey, unrelated);
+    await shop.deploy(build, "new");
+    expect(shop.account.widgets.size).toBe(2);
+    expect(shop.account.widgets.get(unrelated.sitekey)).toEqual(unrelated);
+    expect(bindingOf(shop.account.liveVersion("shop-runtime")!, "PAKSHI_WIDGET")?.text).toBe(
+      widget.sitekey,
+    );
+  },
+);
+
+it("removes the widget of an interrupted upgrade even when the old Runtime never used it", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("old"));
+  await shop.stopAt(
+    buildOf("protected", { turnstile: true }),
+    "before",
+    (request) =>
+      request.method === "POST" && new URL(request.url).pathname.endsWith("/shop-runtime/versions"),
+  );
+  await shop.destroy();
+  expect(shop.account.widgets.size).toBe(0);
+});
+
+it("releases a new widget if the account cannot save its sitekey before upload", async () => {
+  const { account } = openShop();
+  const unwritable = openShop({
+    ...account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      if (
+        request.method === "PUT" &&
+        decodeURIComponent(new URL(request.url).pathname).includes("/objects/pakshi/turnstile/")
+      )
+        return Response.json(
+          { success: false, errors: [{ code: 10000, message: "Permission denied" }] },
+          { status: 403 },
+        );
+      return account.fetch(request);
+    },
+  });
+  const build = buildOf("protected", { turnstile: true });
+  await expect(unwritable.deploy(build)).rejects.toThrow(/bucket|Storage/);
+  expect(account.widgets.size).toBe(0);
+  await openShop(account).deploy(build);
+  expect(account.widgets.size).toBe(1);
+});

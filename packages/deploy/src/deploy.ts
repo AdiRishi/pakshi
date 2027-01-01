@@ -124,13 +124,6 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   status: Effect.Success<ReturnType<typeof finishLast>>,
 ) {
   const { site, runtime } = workers;
-  const widget =
-    widgetHosts &&
-    (yield* ensureWidget({
-      name: found.names.mark,
-      sitekey: readText(runtime.live, "PAKSHI_WIDGET") ?? null,
-      domains: [new URL(site.url).hostname, ...widgetHosts],
-    }));
   const isFirst = !hasSiteObject(runtime.live);
   const liveCode = isFirst
     ? null
@@ -164,6 +157,14 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
         : filesOfRuntime(record, studioPageOf(inCharge), code.studio)
       : [],
   );
+  const widget =
+    widgetHosts &&
+    (yield* ensureWidget({
+      name: found.names.mark,
+      bucket: found.names.bucket,
+      sitekey: readText(runtime.live, "PAKSHI_WIDGET") ?? null,
+      domains: [new URL(site.url).hostname, ...widgetHosts],
+    }));
   const version = yield* checkStillLive(runtime).pipe(
     Effect.andThen(
       uploadVersion(

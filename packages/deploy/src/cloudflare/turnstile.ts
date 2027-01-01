@@ -6,6 +6,7 @@ import {
   updateWidget,
 } from "@distilled.cloud/cloudflare/turnstile";
 import type { SiteDefinition } from "@repo/definition";
+import { ownFolder } from "@repo/definition/hosting";
 import { protectedOperations } from "@repo/definition/wire";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
@@ -16,6 +17,7 @@ import { Account } from "./account.ts";
 import { call, orNull } from "./client.ts";
 import { CloudflareError } from "./errors.ts";
 import { provision, removeResource } from "./provision.ts";
+import { leaveFile, listFileKeys } from "./storage.ts";
 import type { NewBinding } from "./workers.ts";
 
 const permission = "Turnstile: Edit";
@@ -65,7 +67,15 @@ const checkSpace = Effect.fnUntraced(function* (accountId: string) {
     );
 });
 
+// A confirmed create can outlive the process uploading the first Runtime with its sitekey.
+const widgetsFolder = ownFolder + "turnstile/";
+export const savedWidgetKeys = (bucket: string) =>
+  Effect.map(listFileKeys(bucket, widgetsFolder), (files) =>
+    files.map((file) => file.slice(widgetsFolder.length)),
+  );
+
 interface Desired {
+  readonly bucket?: string;
   readonly name: string;
   readonly domains: readonly string[];
   readonly sitekey: string | null;
@@ -87,10 +97,25 @@ export const readWidget = Effect.fnUntraced(function* (sitekey: string) {
   );
 });
 
+const removeWidget = (accountId: string, sitekey: string) =>
+  orNull(
+    call({
+      doing: "remove the Turnstile widget",
+      permission,
+      operation: deleteWidget({ accountId, sitekey }),
+      answer: Schema.Unknown,
+    }),
+  );
+
 const provider = Provider.succeed(Managed, {
   read: Effect.fnUntraced(function* ({ olds }) {
-    if (!olds.sitekey) return;
-    const widget = yield* readWidget(olds.sitekey);
+    let widget = olds.sitekey ? yield* readWidget(olds.sitekey) : null;
+    if (!widget && olds.bucket) {
+      for (const key of yield* savedWidgetKeys(olds.bucket)) {
+        widget = yield* readWidget(key);
+        if (widget) break;
+      }
+    }
     if (widget && widget.name !== olds.name)
       return yield* capacity("The stored widget has changed owners. Check its sitekey and name.");
     return widget ?? undefined;
@@ -98,7 +123,7 @@ const provider = Provider.succeed(Managed, {
   reconcile: Effect.fnUntraced(function* ({ news }) {
     const { id: accountId } = yield* Account;
     yield* checkSpace(accountId);
-    return yield* call({
+    const widget = yield* call({
       doing: "create the Turnstile widget",
       permission,
       once: true,
@@ -111,17 +136,15 @@ const provider = Provider.succeed(Managed, {
       }),
       answer: Widget,
     });
+    if (news.bucket)
+      yield* leaveFile(news.bucket, widgetsFolder + widget.sitekey).pipe(
+        Effect.tapError(() => removeWidget(accountId, widget.sitekey)),
+      );
+    return widget;
   }),
   delete: Effect.fnUntraced(function* ({ output }) {
     const { id: accountId } = yield* Account;
-    yield* orNull(
-      call({
-        doing: "remove the Turnstile widget",
-        permission,
-        operation: deleteWidget({ accountId, sitekey: output.sitekey }),
-        answer: Schema.Unknown,
-      }),
-    );
+    yield* removeWidget(accountId, output.sitekey);
   }),
 });
 
