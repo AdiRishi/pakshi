@@ -26,6 +26,54 @@ async function request(
   return { id, decide, token, url, finish };
 }
 
+async function enroll(browser: Awaited<ReturnType<typeof openStudio>>["owner"], token: string) {
+  const prepared = await browser.signIn("sign_in.prepare_successor", {
+    name: "Maya",
+    password,
+    token,
+  });
+  assert("ok" in prepared);
+  const { address, enrollment, recoveryCodes } = Schema.decodeUnknownSync(
+    Schema.Struct({
+      address: Schema.String,
+      enrollment: Schema.String,
+      recoveryCodes: Schema.Array(Schema.String),
+    }),
+  )(prepared.ok);
+  const confirm = (code: string) =>
+    browser.signIn("sign_in.confirm_successor", { token, enrollment, code });
+  return { confirm, address, recoveryCodes };
+}
+
+it("revokes an accepted successor during cleanup before they have a staff account", async () => {
+  const site = await openStudio();
+  const { token, finish } = await request(site);
+  const browser = site.openBrowser();
+  const { confirm, address } = await enroll(browser, token);
+  expect(await confirm(await codeFrom(address))).toEqual({ ok: null });
+  expect(await site.removeOutside([" Maya@Birds.example "])).toMatchObject({
+    removed: [],
+    hasOwner: true,
+  });
+  await expect(finish()).rejects.toThrow(/request has changed/u);
+  expect(await site.owner.get("staff.me")).toMatchObject({ email: old });
+  expect(await browser.start(next)).toEqual(refused("invalid"));
+});
+
+it("stops a pending grant to a blocked mailbox without removing other addresses", async () => {
+  const site = await openStudio();
+  const maya = await site.hire("manager", "Maya");
+  const { token } = await request(site);
+  expect(await site.removeOutside(["maya+desk@birds.example"])).toMatchObject({
+    removed: [],
+    staying: [{ email: next, why: "mailbox" }],
+  });
+  expect(await maya.browser.get("staff.me")).toMatchObject({ role: { id: "manager" } });
+  expect(await site.openBrowser().signIn("sign_in.read_succession", { token })).toEqual(
+    refused("not_found"),
+  );
+});
+
 it("requires confirmed enrollment and one final decision before replacing only the displaced owner", async () => {
   const site = await openStudio({ sendsEmails: false });
   const { owner, hire, openBrowser } = site;
@@ -44,21 +92,7 @@ it("requires confirmed enrollment and one final decision before replacing only t
     ok: { email: next, existing: false },
   });
   expect(await browser.call("staff.me")).toEqual(refused("signed_out"));
-  const prepared = await browser.signIn("sign_in.prepare_successor", {
-    name: "Maya",
-    password,
-    token,
-  });
-  assert("ok" in prepared);
-  const { address, enrollment, recoveryCodes } = Schema.decodeUnknownSync(
-    Schema.Struct({
-      address: Schema.String,
-      enrollment: Schema.String,
-      recoveryCodes: Schema.Array(Schema.String),
-    }),
-  )(prepared.ok);
-  const confirm = (code: string) =>
-    browser.signIn("sign_in.confirm_successor", { token, enrollment, code });
+  const { confirm, address, recoveryCodes } = await enroll(browser, token);
   expect(await confirm("wrong")).toEqual(refused("invalid"));
   await expect(finish()).rejects.toThrow(/request has changed/u);
   const code = await codeFrom(address);
@@ -116,6 +150,7 @@ it("freezes an open invitation on the owner's objection and refuses cancellation
     frozen: false,
   });
   await site.owner.get("staff.object_to_succession", { id });
+  await site.removeOutside([next]);
   expect(await decide({ kind: "cancel" })).toEqual({ state: "frozen" });
   expect(await finish()).toEqual({ state: "frozen" });
   expect(await site.openBrowser().signIn("sign_in.read_succession", { token })).toEqual(

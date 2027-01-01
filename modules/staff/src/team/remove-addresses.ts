@@ -57,6 +57,11 @@ export const removeAddresses = Effect.fn("removeAddresses")(function* (written: 
       }
       if (gone.length) yield* accessChanged(sql);
       yield* sql`DELETE FROM staff_invitations WHERE ${isOneOf(sql, "email", emails)}`;
+      const [successor] = yield* rowsOf(Schema.Struct({ email: Schema.String }))(
+        sql`SELECT email FROM staff_succession WHERE objection IS NULL`,
+      );
+      if (successor && readerOf.has(inboxOf(successor.email)))
+        yield* sql`DELETE FROM staff_succession WHERE email = ${successor.email}`;
       const [owner] = yield* sql`SELECT 1 FROM staff_users WHERE role = ${ownerRole} LIMIT 1`;
       return {
         removed: gone.map(({ email }) => email),
