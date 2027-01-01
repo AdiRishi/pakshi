@@ -33,6 +33,7 @@ export const hi = translation<typeof en>()({
   "return.deliveryChanged":
     "डिलीवरी बदल गई है। ये सामान वापस न भेजें। अगर आपको सामान मिल गया है तो दुकान से संपर्क करें।",
   "return.declined": "वापसी मंज़ूर नहीं हुई",
+  "return.closed": "वापसी बंद हुई",
   "return.received": "वापसी मिली",
   "return.progress": "मिले {received} · क्षतिग्रस्त {damaged} · बाकी {outstanding}",
   "return.invalid": "मात्रा, कारण और वापसी का तरीका जाँचें। कम से कम एक सामान चुनें।",

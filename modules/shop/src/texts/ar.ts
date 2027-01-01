@@ -32,6 +32,7 @@ export const ar = translation<typeof en>()({
   "return.approved": "تمت الموافقة على الإرجاع",
   "return.deliveryChanged": "تغيّرت حالة التسليم. لا تُعد هذه المنتجات. تواصل مع المتجر إذا استلمتها.",
   "return.declined": "رُفض الإرجاع",
+  "return.closed": "أُغلق طلب الإرجاع",
   "return.received": "استلمنا المرتجعات",
   "return.progress": "المستلم {received} · التالف {damaged} · المتبقي {outstanding}",
   "return.invalid": "تحقق من الكميات والسبب وطريقة الإرجاع. اختر منتجًا واحدًا على الأقل.",

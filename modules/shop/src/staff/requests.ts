@@ -6,6 +6,7 @@ import {
   hash,
   readerFor,
   rowsOf,
+  staffRefusal,
   transaction,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -156,12 +157,14 @@ export const decideReturn = Effect.fn("orders.decideReturn")(function* ({
   yield* checkPerson("orders.edit");
   const row = (yield* requestsOf(id)).find((item) => item.id === request);
   if (!row) return yield* orderChanged;
-  if ((row.state === "received" ? "approved" : row.state) === decision && row.message === message)
+  const state = decision === "closed" ? "declined" : decision;
+  if ((row.state === "received" ? "approved" : row.state) === state && row.message === message)
     return;
-  // A buyer can keep the items after approval, so staff can still close the request.
-  if (row.state !== "pending" && !(row.state === "approved" && decision === "declined"))
-    return yield* orderChanged;
+  // A colleague can have answered since. Only an explicit close takes an approval back.
+  if (row.state !== (decision === "closed" ? "approved" : "pending")) return yield* orderChanged;
+  if (state === "approved" && (yield* placedOrder(id)).status === "cancelled")
+    return yield* staffRefusal("condition", forStaff.said("return.orderCancelled"));
   const { sql } = yield* Database;
-  yield* sql`UPDATE shop_return_requests SET state=${decision}, message=${message} WHERE id=${request}`;
+  yield* sql`UPDATE shop_return_requests SET state=${state}, message=${message} WHERE id=${request}`;
   yield* yield* notify(id, request);
 }, transaction);

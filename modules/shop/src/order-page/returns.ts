@@ -6,10 +6,11 @@ import * as Schema from "effect/Schema";
 
 import type { OpenedOrder } from "../contract/index.ts";
 import { requestFields } from "../contract/returns.ts";
+import { toldOf } from "../orders/requests.ts";
 import type { SayToBuyers } from "../texts/index.ts";
 
 export function returnForms(
-  { lines, returnRequests }: OpenedOrder,
+  { lines, status, returnRequests }: OpenedOrder,
   path: string,
   say: SayToBuyers,
   money: (value: WireMoney) => string,
@@ -20,28 +21,28 @@ export function returnForms(
     fee.$money[0] ? say("return.deduction", { amount: money(fee) }) : say("return.noDeduction");
   const item = (line: string) => lines.find((one) => one.id === line)!;
   return html`
-    ${requests.map(
-      (row) =>
-        html`<section class="shipment">
-          <h2>
-            ${say("return.title")}
-            <span>${say("page.parcel", { number: String(row.parcel) })}</span>
-          </h2>
-          <p><strong>${say(`return.${row.state}`)}</strong></p>
-          <ul>
-            ${row.things.map((thing) => {
-              const { received, damaged, outstanding } = thing;
-              return html`<li>
-                ${describeThing(thing)}
-                ${received > 0 && html`<div class="help">${say("return.progress", { received: String(received), damaged: String(damaged), outstanding: String(outstanding) })}</div>`}
-              </li>`;
-            })}
-          </ul>
-          <p>${row.reason} · ${row.shipping}</p>
-          ${(row.state !== "declined" || row.things.some(({ received }) => received > 0)) && html`<p>${deductionText(row.deduction)}</p>`}
-          ${row.message && row.state !== "received" && html`<p class="instructions">${row.message}</p>`}
-        </section>`,
-    )}
+    ${requests.map((row) => {
+      const told = toldOf(row, status === "cancelled");
+      return html`<section class="shipment">
+        <h2>
+          ${say("return.title")}
+          <span>${say("page.parcel", { number: String(row.parcel) })}</span>
+        </h2>
+        <p><strong>${say(`return.${told.state}`)}</strong></p>
+        <ul>
+          ${row.things.map((thing) => {
+            const { received, damaged, outstanding } = thing;
+            return html`<li>
+              ${describeThing(thing)}
+              ${received > 0 && html`<div class="help">${say("return.progress", { received: String(received), damaged: String(damaged), outstanding: String(outstanding) })}</div>`}
+            </li>`;
+          })}
+        </ul>
+        <p>${row.reason} · ${row.shipping}</p>
+        ${told.deducts && html`<p>${deductionText(row.deduction)}</p>`}
+        ${row.message && row.state !== "received" && html`<p class="instructions">${row.message}</p>`}
+      </section>`;
+    })}
     ${offers.map(
       ({ parcel, things }) =>
         html`<section class="shipment">

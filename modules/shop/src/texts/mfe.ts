@@ -35,6 +35,7 @@ export const mfe = translation<typeof en>()({
   "return.deliveryChanged":
     "Livrezon finn sanze. Pa retourn sa bann lartik-la. Kontakte magazin si ou finn gagn zot.",
   "return.declined": "Retour refize",
+  "return.closed": "Retour ferme",
   "return.received": "Retour resevwar",
   "return.progress": "Resevwar {received} · Andomaze {damaged} · Pe atann {outstanding}",
   "return.invalid": "Verifie kantite, rezon ek fason pou retourn lartik. Swazir omwin enn lartik.",

@@ -128,7 +128,7 @@ function RequestDialog({
 function Decision({ order, request }: { order: Order; request: Request }) {
   const text = useWords(words);
   const call = useOrderCall();
-  const [decision, setDecision] = useState<"approved" | "declined">();
+  const [decision, setDecision] = useState<"approved" | "declined" | "closed">();
   const form = useForm({
     saved: { message: "" },
     required: ["message"],
@@ -144,9 +144,15 @@ function Decision({ order, request }: { order: Order; request: Request }) {
     },
   });
   const approving = decision === "approved";
+  const isPending = request.state === "pending";
+  const titles = {
+    approved: text.approveRequest,
+    declined: text.declineRequest,
+    closed: text.closeRequest,
+  };
   return (
     <div className="flex flex-wrap gap-2">
-      {request.state === "pending" && (
+      {isPending && order.status !== "cancelled" && (
         <Button
           label={text.approveRequest}
           onAction={() => {
@@ -156,10 +162,10 @@ function Decision({ order, request }: { order: Order; request: Request }) {
         />
       )}
       <Button
-        label={text.declineRequest}
+        label={isPending ? titles.declined : titles.closed}
         onAction={() => {
           form.change("message", "");
-          setDecision("declined");
+          setDecision(isPending ? "declined" : "closed");
         }}
       />
       {decision && (
@@ -169,12 +175,18 @@ function Decision({ order, request }: { order: Order; request: Request }) {
             if (!open) setDecision(undefined);
           }}
           form={form}
-          title={approving ? text.approveRequest : text.declineRequest}
-          description={text.replyHelp}
+          title={titles[decision]}
+          description={decision === "closed" ? text.closeHelp : text.replyHelp}
           submit={text.reply}
         >
           <LongTextField
-            label={approving ? text.instructions : text.explanation}
+            label={
+              approving
+                ? text.instructions
+                : decision === "closed"
+                  ? text.closing
+                  : text.explanation
+            }
             maxLength={2000}
             {...form.field("message")}
           />
@@ -187,45 +199,49 @@ function Decision({ order, request }: { order: Order; request: Request }) {
 export function Requests({ order }: { order: Order }) {
   const text = useWords(words);
   const money = useMoney();
-  return order.returnRequests?.requests.map((request) => (
-    <Section
-      key={request.id}
-      title={`${text.requestState[request.state]} · ${text.parcel(request.parcel)}`}
-      description={`${request.reason} · ${request.shipping}`}
-    >
-      <ul className="divide-border divide-y">
-        {request.things.map((item) => (
-          <li key={item.line} className="flex flex-wrap justify-between gap-2 py-2">
-            <strong>
-              {item.quantity} × {nameOfThing(item)}
-            </strong>
-            {(request.state !== "declined" || item.received > 0) && (
-              <span>{text.progress(item.received, item.damaged, item.outstanding)}</span>
-            )}
-          </li>
-        ))}
-      </ul>
-      {(request.state !== "declined" || request.things.some((item) => item.received > 0)) && (
-        <p>{text.deduction(money(request.deduction))}</p>
-      )}
-      {request.state !== "pending" && request.message && (
-        <p className="wrap-anywhere whitespace-pre-line">{request.message}</p>
-      )}
-      {request.state === "approved" && (
-        <Button
-          label={text.inspect}
-          link={
-            <Link
-              to="/orders/$order/returns"
-              params={{ order: nameOf(order) }}
-              search={{ step: "buyer", request: request.id }}
-            />
-          }
-        />
-      )}
-      {(request.state === "pending" || request.state === "approved") && (
-        <Decision order={order} request={request} />
-      )}
-    </Section>
-  ));
+  return order.returnRequests?.requests.map((request) => {
+    const ended = request.state === "declined";
+    const received = request.things.some((item) => item.received > 0);
+    return (
+      <Section
+        key={request.id}
+        title={`${ended && received ? text.closed : text.requestState[request.state]} · ${text.parcel(request.parcel)}`}
+        description={`${request.reason} · ${request.shipping}`}
+      >
+        <ul className="divide-border divide-y">
+          {request.things.map((item) => (
+            <li key={item.line} className="flex flex-wrap justify-between gap-2 py-2">
+              <strong>
+                {item.quantity} × {nameOfThing(item)}
+              </strong>
+              {(!ended || item.received > 0) && (
+                <span>{text.progress(item.received, item.damaged, item.outstanding)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        {order.status !== "cancelled" && (!ended || received) && (
+          <p>{text.deduction(money(request.deduction))}</p>
+        )}
+        {request.state !== "pending" && request.message && (
+          <p className="wrap-anywhere whitespace-pre-line">{request.message}</p>
+        )}
+        {request.state === "approved" && (
+          <Button
+            label={text.inspect}
+            link={
+              <Link
+                to="/orders/$order/returns"
+                params={{ order: nameOf(order) }}
+                search={{ step: "buyer", request: request.id }}
+              />
+            }
+          />
+        )}
+        {(request.state === "pending" || request.state === "approved") && (
+          <Decision order={order} request={request} />
+        )}
+      </Section>
+    );
+  });
 }

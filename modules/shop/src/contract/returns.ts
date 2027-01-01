@@ -100,11 +100,12 @@ export const returnOperations = {
     thing: "order",
   }),
   decide_return: operation({
-    says: "Send instructions or decline a return request. No goods or money move.",
+    says: "Approve a pending return request with instructions, decline it, or close an approved one whose remaining items are not coming back. No goods or money move.",
     input: {
       id,
       request: id,
-      decision: Schema.Literals(["approved", "declined"]),
+      /** `closed` ends an approved request. The others answer one that is still pending. */
+      decision: Schema.Literals(["approved", "declined", "closed"]),
       message: id.check(Schema.isTrimmed(), Schema.isMaxLength(2000)),
     },
     output: Schema.Void,

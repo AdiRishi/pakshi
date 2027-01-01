@@ -10,12 +10,14 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
+import type { ReturnRequests } from "../contract/returns.ts";
 import { builtInOrderUrl, orderUrl } from "../order-page/url.ts";
 import { missingOf, type Shortage } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { dueAtDoor } from "./cash.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOfOrder } from "./parcels.ts";
+import type { toldOf } from "./requests.ts";
 import {
   costOf,
   findOrders,
@@ -142,12 +144,11 @@ const lastOrder = <News, Services>(
     return order && (yield* newsIn(order));
   }).pipe(Effect.orDie);
 
-const thingsOf = ({ things }: Pick<OrderNews, "things">) => ({
-  things: things.map(({ title, options, quantity }) => ({
-    title: quantity > 1 ? `${title} × ${quantity}` : title,
-    detail: variantLabel(options),
-  })),
+const itemOf = ({ title, options, quantity }: OrderNews["things"][number]) => ({
+  title: quantity > 1 ? `${title} × ${quantity}` : title,
+  detail: variantLabel(options),
 });
+const thingsOf = ({ things }: Pick<OrderNews, "things">) => ({ things: things.map(itemOf) });
 
 const labels = {
   number: forStaff.said("value.number"),
@@ -437,8 +438,10 @@ export const orderReturn = defineEmail({
   },
   labels,
   write: (
-    order: OrderNews & {
-      approved: boolean;
+    order: Omit<OrderNews, "things"> & {
+      things: ReturnRequests["requests"][number]["things"];
+      state: ReturnType<typeof toldOf>["state"];
+      deducts: boolean;
       message: string;
       deduction: number;
       currency: string;
@@ -451,10 +454,25 @@ export const orderReturn = defineEmail({
       values: { number: order.number, name: order.name },
       url: order.url,
       parts: [
-        thingsOf(order),
-        { text: say(order.approved ? "return.approved" : "return.declined") },
+        {
+          things: order.things.map((thing) => ({
+            ...itemOf(thing),
+            detail: [
+              variantLabel(thing.options),
+              thing.received > 0 &&
+                say("return.progress", {
+                  received: String(thing.received),
+                  damaged: String(thing.damaged),
+                  outstanding: String(thing.outstanding),
+                }),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          })),
+        },
+        { text: say(`return.${order.state}`) },
         { text: order.message },
-        ...(order.approved
+        ...(order.deducts
           ? [
               { text: order.shipping },
               {
@@ -471,7 +489,15 @@ export const orderReturn = defineEmail({
   },
   example: Effect.succeed({
     ...asha,
-    approved: true,
+    things: asha.things.map((thing, index) => ({
+      ...thing,
+      line: String(index),
+      received: 0,
+      damaged: 0,
+      outstanding: thing.quantity,
+    })),
+    state: "approved" as const,
+    deducts: true,
     message: "Bring the items to the shop.",
     deduction: 0,
     currency: "INR",

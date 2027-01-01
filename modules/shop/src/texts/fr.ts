@@ -36,6 +36,7 @@ export const fr = translation<typeof en>()({
   "return.deliveryChanged":
     "La livraison a changé. Ne renvoyez pas ces articles. Contactez la boutique si vous les avez reçus.",
   "return.declined": "Retour refusé",
+  "return.closed": "Retour clôturé",
   "return.received": "Retour reçu",
   "return.progress": "Reçu {received} · Endommagé {damaged} · Encore attendu {outstanding}",
   "return.invalid":
