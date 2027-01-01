@@ -198,8 +198,12 @@ export const words = inLanguages({
     invitationDetail: (by: string, when: string) =>
       `${by} invited you. This invitation expires ${when}.`,
     expires: (when: string) => `Expires ${when}`,
-    invitationEnded:
-      "This invitation can't be accepted any more. It expired, or whoever sent it no longer owns the organization. Resend it to invite them again.",
+    invitationStates: {
+      ended:
+        "This invitation can't be accepted any more. It expired, or whoever sent it no longer owns the organization. Resend it to invite them again.",
+      moved:
+        "This invitation can't be accepted any more, because this person changed their email address. Revoke it and invite the address that they use now.",
+    },
     accept: "Accept",
     decline: "Decline",
     resend: "Resend",
@@ -427,8 +431,12 @@ export const words = inLanguages({
     invitation: (organization, role) => `Rejoindre ${organization} comme ${role}`,
     invitationDetail: (by, when) => `${by} vous invite. L'invitation expire le ${when}.`,
     expires: (when) => `Expire le ${when}`,
-    invitationEnded:
-      "Cette invitation ne peut plus être acceptée. Elle a expiré, ou la personne qui l'a envoyée n'est plus propriétaire de l'organisation. Renvoyez-la pour inviter à nouveau.",
+    invitationStates: {
+      ended:
+        "Cette invitation ne peut plus être acceptée. Elle a expiré, ou la personne qui l'a envoyée n'est plus propriétaire de l'organisation. Renvoyez-la pour inviter à nouveau.",
+      moved:
+        "Cette invitation ne peut plus être acceptée, car cette personne a changé d'adresse e-mail. Annulez-la et invitez l'adresse qu'elle utilise maintenant.",
+    },
     accept: "Accepter",
     decline: "Décliner",
     resend: "Renvoyer",

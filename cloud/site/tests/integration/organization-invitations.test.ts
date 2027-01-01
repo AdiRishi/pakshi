@@ -193,6 +193,10 @@ it("binds an outstanding invitation to both the account and its original address
       ok: false,
     });
   }
+  const { rows } = await draw(visitor, `/organizations/${organization}`);
+  const row = rows.find(({ text }) => text.includes(email));
+  expect(row?.text).toContain("changed their email address");
+  expect(row?.buttons).toEqual(["Revoke"]);
   expect(
     await visitor.run(() => reviseInvitation({ organization, id: pending.id, choice: "resend" })),
   ).toMatchObject({ ok: false });

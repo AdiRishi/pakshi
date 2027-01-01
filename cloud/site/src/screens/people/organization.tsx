@@ -137,27 +137,33 @@ export function Organization() {
       {invitations.length > 0 && (
         <Section title={text.invitations}>
           <Rows label={text.invitations}>
-            {invitations.map(({ id: invitation, email, role, expiresAt, isOpen }) => (
+            {invitations.map(({ id: invitation, email, role, expiresAt, state }) => (
               <Row
                 key={invitation}
                 icon={<UserPlus />}
                 title={email}
                 detail={
-                  isOpen ? text.expires(momentInside(expiresAt.getTime())) : text.invitationEnded
+                  state === "open"
+                    ? text.expires(momentInside(expiresAt.getTime()))
+                    : text.invitationStates[state]
                 }
                 end={text.roles[role]}
                 actions={[
-                  {
-                    label: text.resend,
-                    about: email,
-                    onAction: async () => {
-                      await orSay(revise.run)({
-                        organization: id,
-                        id: invitation,
-                        choice: "resend",
-                      });
-                    },
-                  },
+                  ...(state === "moved"
+                    ? []
+                    : [
+                        {
+                          label: text.resend,
+                          about: email,
+                          onAction: async () => {
+                            await orSay(revise.run)({
+                              organization: id,
+                              id: invitation,
+                              choice: "resend",
+                            });
+                          },
+                        },
+                      ]),
                   {
                     label: text.revoke,
                     about: email,

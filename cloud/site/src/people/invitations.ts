@@ -125,11 +125,13 @@ const isOpen = ({ expiresAt, owner, ownerTerm, administrator }: Sent) =>
 export async function sentInvitations(organizationId: string) {
   const invitations = await site.system.data.invitations.all({
     where: { organizationId },
-    include,
+    include: { ...include, account: true },
   });
   return invitations.filter(hasOrganizationRole).map((invitation) => {
-    const { id, email, role, expiresAt } = invitation;
-    return { id, email, role, expiresAt, isOpen: isOpen(invitation) };
+    const { id, email, role, expiresAt, account } = invitation;
+    // It is for one account and one address, so nobody can accept it or get it again after a change.
+    const state = account?.email !== email ? "moved" : isOpen(invitation) ? "open" : "ended";
+    return { id, email, role, expiresAt, state } as const;
   });
 }
 
