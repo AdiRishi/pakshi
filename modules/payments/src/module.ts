@@ -308,6 +308,8 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
     finds: findPayments,
     waits: findWaiting,
     attention: findAttention,
+    // Nobody else would know of a missing invoice or credit note.
+    keepsFailures: [documentJob],
     explainJob: (name) => {
       const needs = "payments.record";
       if (name === documentJob._tag || name === lateDocumentJob._tag)

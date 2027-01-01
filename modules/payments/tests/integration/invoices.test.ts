@@ -499,6 +499,7 @@ async function openFullSeries(full: "invoice" | "credit_note") {
       }),
     );
   const { id } = await save(null, {}, 999_999);
+  await site.tick();
   const asha = browserOf(site, "asha");
   const buy = () =>
     asha.buy(
@@ -517,36 +518,34 @@ async function openFullSeries(full: "invoice" | "credit_note") {
     shorten: () =>
       save(id, { [full === "invoice" ? "invoiceFormat" : "creditFormat"]: "RJP/{year}-" }, null),
     failed,
-    /** Months pass, and the clock does its nightly work. */
-    wait: async (days: number) => {
-      for (let passed = 0; passed < days; passed += 10) {
-        site.stopRetries();
-        await site.advance(10 * day);
-        await site.tick();
-      }
-      site.stopRetries();
+    /** Nothing runs for so long. Then the clock looks at once for everything that it missed. */
+    sleep: async (days: number) => {
+      site.sleepUntil(site.now() + days * day);
+      await site.tick();
     },
   };
 }
 const missing = "A buyer hasn't got an invoice or credit note";
 
-it("issues and sends both documents once staff fix the numbers months after the sale", async () => {
-  const { site, asha, buy, shorten, failed, wait } = await openFullSeries("invoice");
+it("issues both documents when staff say so, months after the sale and the refund", async () => {
+  const { site, asha, buy, shorten, failed, sleep } = await openFullSeries("invoice");
   await buy();
   const payment = await buy();
-  await wait(80);
-  expect(await failed()).toMatchObject([{ title: missing }]);
+  await sleep(70);
   await asha.refund(payment);
   await site.settleDown();
-  await wait(80);
-  expect(await documentsOf(site, payment)).toEqual([]);
+  await sleep(70);
   const waiting = await failed();
   expect(waiting).toMatchObject([{ title: missing }]);
 
-  const before = site.emails.length;
   await shorten();
-  for (const { ids } of waiting) await site.home("jobs.run_again", { ids });
-  await site.settleDown();
+  await site.hourly();
+  const before = site.emails.length;
+  expect(await documentsOf(site, payment)).toEqual([]);
+  for (const id of waiting.flatMap(({ ids }) => ids)) {
+    await site.home("jobs.run_again", { ids: [id] });
+    await site.settleDown();
+  }
   expect(await documentsOf(site, payment)).toMatchObject([
     { number: "RJP/2027-0001", gross: 11_800 },
     { number: "RJP/2027/C0001", gross: 11_800, corrects: [{ number: "RJP/2027-0001" }] },
@@ -558,14 +557,14 @@ it("issues and sends both documents once staff fix the numbers months after the 
   expect(await failed()).toEqual([]);
 });
 
-it("issues and sends a credit note once staff fix its numbers months after the refund", async () => {
-  const { site, asha, buy, shorten, failed, wait } = await openFullSeries("credit_note");
+it("issues a credit note when staff say so, months after the refund", async () => {
+  const { site, asha, buy, shorten, failed, sleep } = await openFullSeries("credit_note");
   await asha.refund(await buy());
   await site.settleDown();
   const payment = await buy();
   await asha.refund(payment);
   await site.settleDown();
-  await wait(80);
+  await sleep(70);
   const waiting = await failed();
   expect(waiting).toMatchObject([{ title: missing }]);
 
@@ -582,15 +581,22 @@ it("issues and sends a credit note once staff fix its numbers months after the r
   });
 });
 
-it("never issues a document that staff dismissed", async () => {
-  const { site, buy, shorten, failed, wait } = await openFullSeries("invoice");
+it("never issues an invoice that staff dismissed, not even for a refund", async () => {
+  const { site, asha, buy, shorten, failed, sleep } = await openFullSeries("invoice");
   await buy();
   const payment = await buy();
-  for (const { ids } of await failed()) await site.home("jobs.dismiss", { ids });
   await shorten();
-  await wait(20);
+  await site.hourly();
+  for (const { ids } of await failed()) await site.home("jobs.dismiss", { ids });
+  await site.hourly();
+  await asha.refund(payment);
+  await sleep(70);
   expect(await failed()).toEqual([]);
   expect(await documentsOf(site, payment)).toEqual([]);
+  expect(site.emails.at(-1)).toMatchObject({
+    subject: "Your money goes back: A class",
+    attached: [],
+  });
 });
 
 it("asks a buyer in India for their state, because the tax depends on it", async () => {

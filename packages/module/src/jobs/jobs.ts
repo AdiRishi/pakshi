@@ -39,12 +39,6 @@ interface Timing {
   readonly at?: Date;
 }
 
-const Outstanding = Schema.Struct({
-  key: Schema.String,
-  failedAt: Schema.NullOr(Schema.Int),
-});
-const readOutstanding = rowsOf(Outstanding);
-
 interface JobsOptions {
   readonly versions?: ReadonlyMap<string, string>;
   /** Locks the payloads that nobody else may read. */
@@ -111,13 +105,10 @@ export class Jobs extends Context.Service<
       timing: { readonly key: string },
     ) => Statement<object>;
     /**
-     * The jobs of a kind that aren't done, by the key that each was saved under, also those that only
-     * staff can start again. Keep what such a job reads for as long as it is here. One that is done or
-     * that staff dismissed isn't. `failedAt` is `null` while it is tried again by itself.
+     * Selects the key of each job of a kind that isn't done, also of those that only staff can start
+     * again. Keep what such a job reads for as long as its key is here.
      */
-    readonly outstanding: (job: {
-      readonly _tag: string;
-    }) => Effect.Effect<readonly (typeof Outstanding.Type)[], SqlError>;
+    readonly outstanding: (job: { readonly _tag: string }) => Statement<object>;
     /** Starts jobs again that were given up. One that waits under the same key is newer, and stays. */
     readonly runAgain: (ids: readonly string[]) => Effect.Effect<void, RuleBroken | SqlError>;
   }
@@ -220,12 +211,11 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin, versions }: Jobs
     }),
     forgetFailure: (job, { key }) =>
       sql`DELETE FROM pakshi_jobs_failed WHERE id = ${jobId(job, key)}`,
-    outstanding: (job) =>
-      readOutstanding(sql`SELECT substr(id, ${jobId(job, "").length + 1}) AS key,
-          iif(f.status = 'failed' AND j.id IS NULL, f.failed_at, NULL) AS failedAt
-        FROM (SELECT id FROM pakshi_jobs WHERE name = ${job._tag}
-          UNION SELECT id FROM pakshi_jobs_failed WHERE name = ${job._tag} AND can_run_again = 1)
-        LEFT JOIN pakshi_jobs j USING (id) LEFT JOIN pakshi_jobs_failed f USING (id)`),
+    outstanding: (job) => {
+      const key = sql`substr(id, ${jobId(job, "").length + 1})`;
+      return sql`SELECT ${key} FROM pakshi_jobs WHERE name = ${job._tag}
+        UNION SELECT ${key} FROM pakshi_jobs_failed WHERE name = ${job._tag} AND can_run_again = 1`;
+    },
     runAgain: Effect.fnUntraced(function* (ids) {
       const these = isOneOf(sql, "id", ids);
       yield* batch([

@@ -36,6 +36,10 @@ export const settle = async () => {
 export const advanceTo = async (time: number) => {
   await post("/simulation/advance", { to: time });
 };
+/** Moves the clock in one go, as if the site slept until then. */
+export const sleepUntil = async (time: number) => {
+  await post("/simulation/step", { to: time });
+};
 /** The handlers that the Runtime started in the site, the oldest first. */
 export const handlersSeen = async () =>
   (await env.SITE.fetch("https://site/seen")).json<string[]>();

@@ -418,11 +418,9 @@ export async function openSite({
     settleDown: settle,
     /** What the clock does by itself, which also forgets failures that are a month old. */
     tick: async () => {
-      await during(tick(module.schedules?.(site) ?? []));
+      await during(tick(module.schedules?.(site) ?? [], module.keepsFailures));
       await settle();
     },
-    /** Nothing tries these again by itself. Only staff or a schedule can. */
-    stopRetries: () => void unfinished.splice(0),
     fetchPage,
     /** Copies the site's database, and gives back what puts the copy in its place. */
     backUp: () => opened.backUp(["pretend_bank"]),
