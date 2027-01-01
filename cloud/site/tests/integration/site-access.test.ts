@@ -1,10 +1,11 @@
 import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { isNotFound } from "@tanstack/react-router";
-import { expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { expect, it, vi } from "vitest";
 
 import { checkCode } from "../../src/blocks/sign-in-actions";
 import { openDoor, openFrame } from "../../src/pages/frame";
-import { addMember, openOrganization } from "../../src/pages/people";
+import { addMember, openOrganization, takeOut } from "../../src/pages/people";
 import { addDeployKey } from "../../src/pages/settings";
 import {
   openPreviewLink,
@@ -19,7 +20,9 @@ import {
   before,
   commandOf,
   grant,
+  intercept,
   invite,
+  type Invited,
   join,
   local,
   login,
@@ -205,25 +208,106 @@ it("requires permission to set a secret as part of preview publication", async (
   expect(await owner.page()).toBe("shop");
 });
 
+/** Gives what the Runtime answers to this person's key for a backup. */
+async function openBackup({ ask }: Pick<Invited, "ask">, { params }: Pick<Invited, "params">) {
+  const { url, headers } = await ask((cloud) => cloud.data.openBackupDoor({ params }));
+  return async () => (await fetch(`${url}/deploy/backup`, { headers })).status;
+}
+
 it("closes a revoked backup door without ending another member's door or changing staff", async () => {
   const owner = await invite("doors");
-  const { params } = owner;
   await owner.deploy("one");
   const email = "archivist@example.com";
   await owner.setStaff(email);
   const member = await join(owner, email, "member");
   const revoke = await grant(owner, member.id, "data.export");
-  const backup = async ({ ask }: Pick<typeof owner, "ask">) => {
-    const { url, headers } = await ask((cloud) => cloud.data.openBackupDoor({ params }));
-    return async () => (await fetch(`${url}/deploy/backup`, { headers })).status;
-  };
-  const one = await backup(member);
-  const two = await backup(owner);
+  const one = await openBackup(member, owner);
+  const two = await openBackup(owner, owner);
   expect(await one()).toBe(200);
   await revoke();
   expect(await one()).toBe(404);
   expect(await two()).toBe(200);
   expect(await owner.isOnStaff(email)).toBe(true);
+});
+
+it("closes a revoked door after the request was lost, but not the door of a later grant", async () => {
+  const owner = await invite("lost-revoke");
+  await owner.deploy("one");
+  const member = await join(owner, "copyist@example.com", "member");
+  const revoke = await grant(owner, member.id, "data.export");
+  const revoked = await openBackup(member, owner);
+  const colleague = await openBackup(owner, owner);
+  const preview = await showBuild(owner, "two");
+
+  using service = vi.spyOn(env.ENGINE, "closeDoors");
+  service.mockImplementation(() => new Promise(() => {}));
+  await Promise.race([revoke(), vi.waitFor(() => expect(service).toHaveBeenCalled())]);
+  await expect(openBackup(member, owner)).rejects.toThrow(NoProject);
+  expect(await revoked()).toBe(200);
+  service.mockRestore();
+
+  await grant(owner, member.id, "data.export");
+  const granted = await openBackup(member, owner);
+  await local.advance("2 minutes");
+  expect(await revoked()).toBe(404);
+  expect(await colleague()).toBe(200);
+  expect(await granted()).toBe(200);
+  expect((await fetch(preview.address)).status).toBe(200);
+});
+
+it("closes a departed member's doors on every site, also where the host failed at first", async () => {
+  const owner = await invite("leavers");
+  const second = await invite("leavers-annex");
+  await owner.deploy("one");
+  await second.deploy("two");
+  const { organizationId: organization, visitor } = owner;
+  await second.visitor.run(() =>
+    addMember({
+      organization: second.organizationId,
+      email: "leavers@example.com",
+      role: "owner",
+    }),
+  );
+  await accept(visitor, second.organizationId);
+  await grant(second, owner.accountId, "site.read");
+  expect(
+    await owner.ask((cloud) =>
+      cloud.transfer.start({
+        params: second.params,
+        payload: { organization: "Organization of leavers" },
+      }),
+    ),
+  ).toMatchObject({ hasMoved: true });
+
+  const email = "drifter@example.com";
+  const member = await join(owner, email, "member", ["data.export"]);
+  await grant(owner, member.id, "data.export", second.params.project);
+  const failed = await openBackup(member, owner);
+  const closed = await openBackup(member, second);
+  const colleague = await openBackup(owner, owner);
+  const { members } = await visitor.run(() => openOrganization({ id: organization }));
+  const id = members.find(({ accountId }) => accountId === member.id)?.id ?? "";
+  const preview = await showBuild(owner, "two");
+
+  const recover = intercept(({ url }) =>
+    decodeURIComponent(url).includes(`${owner.projectId}/pakshi/deployers/`)
+      ? new Response("Unavailable", { status: 503 })
+      : undefined,
+  );
+  expect(await visitor.run(() => takeOut({ organization, id }))).toMatchObject({ ok: true });
+  expect(await closed()).toBe(404);
+  expect(await failed()).toBe(200);
+  expect((await fetch(preview.address)).status).toBe(404);
+  recover();
+
+  await visitor.run(() => addMember({ organization, email, role: "member" }));
+  await accept(member.visitor, organization);
+  await grant(owner, member.id, "data.export");
+  const returned = await openBackup(member, owner);
+  await local.advance("2 minutes");
+  expect(await failed()).toBe(404);
+  expect(await colleague()).toBe(200);
+  expect(await returned()).toBe(200);
 });
 
 it("does not resume an approval whose permission ended while a secret was missing", async () => {

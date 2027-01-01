@@ -2,9 +2,8 @@ import { Refused, type OrganizationRole } from "@repo/cloud-contract";
 import type { RecordOf } from "pakshi";
 
 import { noteIn } from "../deeds/note";
-import { foundIn, openPlatform } from "../platform";
-import { closePreviews } from "../projects/previews";
 import { site } from "../site";
+import { planCleanup } from "./access-cleanups";
 import { keepOwner, membershipChange } from "./ownership";
 import { hasOrganizationRole } from "./roles";
 import { type By, hasChanged, save } from "./save";
@@ -86,18 +85,18 @@ export async function leaveOrganization(by: By, organization: Organization, id: 
   const member = await findMember(organization.id, id);
   const { account, role } = member;
   const keep = await keepOwner(member);
+  const cleanup = planCleanup({ organizationId: organization.id, projectId: null, holder: id });
   await save(by, (data) => {
     keep?.(data);
     data.memberships.delete(id, { forever: true, if: { role } });
+    cleanup.save(data);
     noteIn(data, by.actor, {
       what: "person.left_organization",
       about: account?.email ?? "",
       organization,
     });
   });
-  await closePreviews([organization.id]);
-  const projects = site.system.data.projects.all({ where: { organizationId: organization.id } });
-  for await (const project of projects) foundIn(await openPlatform().closeDoors(project, id));
+  await cleanup.finish();
 }
 
 /** Makes somebody an administrator, or ends that. Nobody ends it for themselves, so one always stays. */

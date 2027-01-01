@@ -128,7 +128,7 @@ export const words = inLanguages({
     removeFirst:
       "First close their mailbox and its aliases. Otherwise they can use one to come back.",
     removeWhy:
-      "They are signed out immediately. They lose access to each Studio within a minute, or once the site responds. A deployment they started stops if it isn't live yet, and the previews of their organizations end. Sites and releases stay.",
+      "They are signed out immediately. They lose access to each Studio within a minute, or once the site responds. A deployment they started stops if it isn't live yet, and the previews of their organizations end. Previews can take longer to close if Cloudflare doesn't respond. Sites and releases stay.",
     removeDone: (who: string) => `${who} is removed`,
     ends: "What ends",
     endsNothing: "They have no organization, computer or deploy key.",
@@ -228,9 +228,9 @@ export const words = inLanguages({
     takeOutAsk: (who: string, organization: string) => `Remove ${who} from ${organization}?`,
     leaveAsk: (organization: string) => `Leave ${organization}?`,
     takeOutWhy:
-      "They lose the access they have through this organization. Deploy keys they created for its sites stop working, and the organization's previews end. They keep their console account.",
+      "They lose the access they have through this organization. Deploy keys they created for its sites stop working, and the organization's previews end. Previews can take longer to close if Cloudflare doesn't respond. A backup, import or restore they are running can go on for up to 15 minutes. They keep their console account.",
     leaveWhy:
-      "You lose the access you have through this organization. Deploy keys you created for its sites stop working, and the organization's previews end.",
+      "You lose the access you have through this organization. Deploy keys you created for its sites stop working, and the organization's previews end. Previews can take longer to close if Cloudflare doesn't respond. A backup, import or restore you are running can go on for up to 15 minutes.",
     rename: "Rename",
     renamed: "Saved",
     deleteOrganization: "Delete organization",
@@ -360,7 +360,7 @@ export const words = inLanguages({
     removeFirst:
       "Fermez d'abord sa boîte e-mail et ses alias. Sinon, la personne peut revenir avec l'un d'eux.",
     removeWhy:
-      "La personne est aussitôt déconnectée. Elle perd l'accès à chaque Studio en moins d'une minute, ou dès que le site répond. Un déploiement qu'elle a commencé s'arrête s'il n'est pas encore en ligne, et les aperçus de ses organisations prennent fin. Les sites et les versions restent.",
+      "La personne est aussitôt déconnectée. Elle perd l'accès à chaque Studio en moins d'une minute, ou dès que le site répond. Un déploiement qu'elle a commencé s'arrête s'il n'est pas encore en ligne, et les aperçus de ses organisations prennent fin. La fermeture des aperçus peut prendre plus de temps si Cloudflare ne répond pas. Les sites et les versions restent.",
     removeDone: (who) => `${who} est retiré`,
     ends: "Ce qui prend fin",
     endsNothing: "Aucune organisation, aucun ordinateur et aucune clé.",
@@ -462,9 +462,9 @@ export const words = inLanguages({
     takeOutAsk: (who, organization) => `Retirer ${who} ${de(organization)} ?`,
     leaveAsk: (organization) => `Quitter ${organization} ?`,
     takeOutWhy:
-      "La personne perd l'accès qu'elle a par cette organisation. Les clés de déploiement qu'elle a créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin. Elle garde son compte sur la console.",
+      "La personne perd l'accès qu'elle a par cette organisation. Les clés de déploiement qu'elle a créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin. La fermeture des aperçus peut prendre plus de temps si Cloudflare ne répond pas. Une sauvegarde, un import ou une restauration en cours peut continuer pendant 15 minutes au plus. Elle garde son compte sur la console.",
     leaveWhy:
-      "Vous perdez l'accès que vous avez par cette organisation. Les clés de déploiement que vous avez créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin.",
+      "Vous perdez l'accès que vous avez par cette organisation. Les clés de déploiement que vous avez créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin. La fermeture des aperçus peut prendre plus de temps si Cloudflare ne répond pas. Une sauvegarde, un import ou une restauration en cours peut continuer pendant 15 minutes au plus.",
     rename: "Renommer",
     renamed: "Enregistré",
     deleteOrganization: "Supprimer l'organisation",

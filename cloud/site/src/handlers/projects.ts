@@ -9,6 +9,7 @@ import {
   warnAboutAudio,
   warnAboutStorage,
 } from "../installation/search-warnings";
+import { finishAccessCleanups } from "../people/access-cleanups";
 import { begin } from "../people/beginning";
 import { retryAdministratorNotices, sendAdministratorNotices } from "../people/emails";
 import { lookForOwners } from "../people/owners";
@@ -57,6 +58,8 @@ site.job("end-old-previews", { cron: "*/5 * * * *", run: endOldPreviews });
 site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 
 site.job("finish-transfers", { cron: "* * * * *", run: finishTransfers });
+
+site.job("finish-access-cleanups", { cron: "* * * * *", run: finishAccessCleanups });
 
 site.job("initialize-mail", { cron: "* * * * *", run: initializeMail });
 
