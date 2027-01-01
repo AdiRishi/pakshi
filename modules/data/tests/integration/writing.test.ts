@@ -999,15 +999,6 @@ it("refuses a record that names an account which isn't there", async () => {
 });
 
 it("keeps a group, an address and a JSON value whole, and never a part of the one before", async () => {
-  const siteWith = (hours: Fields) =>
-    siteOf({
-      shops: collection("records", {
-        name: text,
-        hours: { kind: "group", fields: hours },
-        address: { kind: "address" },
-        answer: { kind: "json", optional: true },
-      }),
-    });
   const hours: Fields = {
     opens: { kind: "time" },
     closes: { kind: "time", optional: true },
@@ -1015,20 +1006,33 @@ it("keeps a group, an address and a JSON value whole, and never a part of the on
     // Left out, it is what it was, so nobody has to send it.
     guarded: { kind: "boolean", private: true },
   };
-  const site = await openSite(siteWith(hours));
+  const site = await openSite(
+    siteOf({
+      shops: collection("records", {
+        name: text,
+        hours: { kind: "group", fields: hours },
+        address: { kind: "address" },
+        answer: { kind: "json", optional: true },
+      }),
+    }),
+  );
   // A dollar means nothing in it, and an empty value is a value.
   const answer = { $json: { $date: "soon", score: null, by: { asha: 3 } } };
   const leeds = { line1: "1 The Headrow", city: "Leeds", postcode: "ls61ah", country: "GB" };
   const shop = await site.create("shops", {
     name: "Leeds",
     hours: { opens: "09:00", closes: "17:00", code: "1234", guarded: false },
-    address: leeds,
+    address: { ...leeds, line2: "Unit 4" },
     answer,
   });
   const whole = { name: "", line2: "", region: "", phone: "", ...leeds, postcode: "LS6 1AH" };
   expect(shop).toMatchObject({
     hours: { opens: "09:00", closes: "17:00" },
-    address: { ...whole, lines: ["1 The Headrow", "Leeds", "LS6 1AH", "United Kingdom"] },
+    address: {
+      ...whole,
+      line2: "Unit 4",
+      lines: ["1 The Headrow", "Unit 4", "Leeds", "LS6 1AH", "United Kingdom"],
+    },
     answer,
   });
   expect(shop).not.toHaveProperty("hours.code");
@@ -1046,10 +1050,11 @@ it("keeps a group, an address and a JSON value whole, and never a part of the on
     hours: { opens: "10:00", code: null },
     answer: { $json: {} },
   });
-  await site.update("shops", shop.id, { hours: { opens: "10:00" } });
+  expect((await site.get("shops", shop.id))?.address).toMatchObject({ line2: "Unit 4" });
+  await site.update("shops", shop.id, { hours: { opens: "10:00" }, address: leeds });
   expect(await site.get("shops", shop.id, { withPrivate: true })).toMatchObject({
     hours: { opens: "10:00", closes: null, code: null },
-    address: whole,
+    address: { ...whole, lines: ["1 The Headrow", "Leeds", "LS6 1AH", "United Kingdom"] },
   });
   expect((await site.get("shops", shop.id))?.answer).toEqual({ $json: {} });
 
@@ -1068,9 +1073,6 @@ it("keeps a group, an address and a JSON value whole, and never a part of the on
       { path: "address.postcode", label: "Address, PIN code" },
     ],
   });
-  await expect(site.prepareRelease(siteWith({ ...hours, days: { kind: "text" } }))).rejects.toThrow(
-    "shops.hours.days is required, but 1 entry of shops has no value for it",
-  );
 });
 
 it("sees a private value that the same batch has written, or emptied", async () => {

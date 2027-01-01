@@ -745,6 +745,26 @@ it("checks a formerly live requirement against new blanks inside the same guest 
   expect(await site.get("bookings", id)).toMatchObject({ venue: "Hall" });
 });
 
+it("reports how many shops lack a new required field inside saved hours", async () => {
+  const shops = (fields: Fields) =>
+    siteOf({
+      shops: collection("records", {
+        name: text,
+        hours: { kind: "group", fields: { opens: { kind: "time" }, ...fields } },
+      }),
+    });
+  const site = await openSite(shops({}));
+  const { id } = await site.create("shops", { name: "Leeds", hours: { opens: "09:00" } });
+  await expect(site.prepareRelease(shops({ days: text }))).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringMatching(/\bshops\.hours\.days\b.*\b1 entry\b/u),
+  });
+  await site.release(shops({ days: { kind: "text", default: "Weekdays" } }));
+  expect(await site.get("shops", id)).toMatchObject({
+    hours: { opens: "09:00", days: "Weekdays" },
+  });
+});
+
 it("checks children of a new required group even when nobody has saved the group", async () => {
   const site = await openSite(siteOf({ stays: collection("records", { name: text }) }));
   const { id } = await site.create("stays", { name: "Seaside" });
