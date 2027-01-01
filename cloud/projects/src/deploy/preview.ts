@@ -26,7 +26,14 @@ import { runtimeForBuild } from "../builds/runtimes.ts";
 import { folderOf, readBuild } from "../builds/store.ts";
 import { checkLease, holding } from "../lease.ts";
 import { Later, ProjectRefused } from "../outcome.ts";
-import { namesOf, Platform, type Project, siteAddress, studioAddress } from "../platform.ts";
+import {
+  releaseBucket,
+  namesOf,
+  Platform,
+  type Project,
+  siteAddress,
+  studioAddress,
+} from "../platform.ts";
 import { reconcileWidgets } from "../turnstile.ts";
 import { checkBuild } from "./check-build.ts";
 import { orCantStart } from "./deploy-release.ts";
@@ -73,6 +80,7 @@ const dismantle = Effect.fn("dismantle")(function* (project: Project, id: string
   const { bucket } = yield* namesOf(preview);
   if ((yield* findBucket(bucket)) && !(yield* deleteBucket(bucket, "10 seconds")))
     return yield* new Later({ reason: "Cloudflare is still deleting the preview's files." });
+  yield* releaseBucket(project.id, id);
   const folder = folderOf(preview);
   for (const { key } of yield* listObjects(folder)) yield* deleteObject(folder + key);
   yield* deleteObject(claimKey(project, id));

@@ -47,3 +47,10 @@ export const siteAddress = ({ name }: Project) =>
   Effect.map(Platform, ({ sitesDomain }) => addressAt(name, sitesDomain));
 export const studioAddress = ({ name }: Project) =>
   Effect.map(Platform, ({ sitesDomain }) => studioAt(name, sitesDomain));
+
+export const BucketRemoved = Context.Reference<
+  (projectId: string, previewId: string | null) => Promise<void>
+>("@repo/cloud-projects/BucketRemoved", { defaultValue: () => async () => {} });
+
+export const releaseBucket = (projectId: string, previewId: string | null) =>
+  Effect.flatMap(BucketRemoved, (release) => Effect.promise(() => release(projectId, previewId)));

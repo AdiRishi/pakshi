@@ -12,6 +12,7 @@ import { guard } from "../src/door.ts";
 import { initializeMail, mailReview, mailWarnings, siteMail } from "../src/mail-allowances.ts";
 import { activeOwner, type Assignment, changeOwner } from "../src/ownership.ts";
 import { manageAllowances, searchMonth, allowanceStatus } from "../src/search-allowances.ts";
+import { storageBook, storageWarnings, siteStorage } from "../src/storage-allowances.ts";
 import { siteWorkflows, workflowBook, workflowWarnings } from "../src/workflow-allowances.ts";
 
 type Settings = Awaited<ReturnType<typeof serveFakeCloud>>["engine"] & {
@@ -93,6 +94,13 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
       if (!(await authorize())) return { kind: "stale" };
       return manageAllowances(audioDay(store, now()), owners, administrator, sites, request);
     },
+    async storageWarnings() {
+      return storageWarnings(store, now(), owners);
+    },
+    async storageAllowances(administrator, sites, request, authorize) {
+      if (!(await authorize())) return { kind: "stale" };
+      return manageAllowances(storageBook(store, now()), owners, administrator, sites, request);
+    },
     async searchAllowances(administrator, sites, request, authorize) {
       if (!(await authorize())) return { kind: "stale" };
       return manageAllowances(searchMonth(store, now()), owners, administrator, sites, request);
@@ -127,7 +135,9 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
           audio: siteAudio(store, at, owner),
           mail: siteMail(store, at, owner),
           workflows: siteWorkflows(store, at, owner),
+          storage: siteStorage(store, at, owner),
           previewChecks: [],
+          previewStorage: [],
           report: {
             currency: "USD",
             restoredAt: null,

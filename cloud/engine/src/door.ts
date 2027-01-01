@@ -98,6 +98,8 @@ const door = {
   readSiteUsage: usageArguments,
   audioWarnings: [],
   audioAllowances: [SearchAdministrator, SearchSites, SearchRequest, Callback],
+  storageWarnings: [],
+  storageAllowances: [SearchAdministrator, SearchSites, SearchRequest, Callback],
   searchWarnings: [],
   searchAllowances: [SearchAdministrator, SearchSites, SearchRequest, Callback],
   readBilling: [Schema.NonEmptyString, UsageDays, Schema.Boolean],

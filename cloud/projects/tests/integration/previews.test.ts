@@ -138,6 +138,12 @@ it("gives the preview no live secrets or delivery services and never switches pr
     type: "ai_search",
     instance_name: "try-walks-id-search-1",
   });
+  expect(walks.boundTo("HOSTED_STORAGE")).toMatchObject({
+    type: "service",
+    service: "try-engine",
+    entrypoint: "HostedStorage",
+    props: { projectId: project.id },
+  });
   expect(walks.boundTo("HOSTED_REPORTING")).toMatchObject({
     type: "service",
     service: "try-engine",
@@ -153,7 +159,11 @@ it("gives the preview no live secrets or delivery services and never switches pr
   assert.isDefined(production);
   expect(
     production.bindings.some(
-      ({ name }) => name === "VISITS" || name === "HOSTED_REPORTING" || name === "AI_SEARCH",
+      ({ name }) =>
+        name === "VISITS" ||
+        name === "HOSTED_STORAGE" ||
+        name === "HOSTED_REPORTING" ||
+        name === "AI_SEARCH",
     ),
   ).toBe(false);
   const { build } = await walks.upload(
@@ -182,6 +192,11 @@ it("gives the preview no live secrets or delivery services and never switches pr
   expect([...account.indexes.keys()]).toEqual(["try-walks-id-search-1"]);
   expect(site?.bindings.some(({ name }) => name === "AI_SEARCH")).toBe(false);
   const resources = Object.fromEntries(runtime.bindings.map((binding) => [binding.name, binding]));
+  expect(site?.bindings.some(({ name }) => name === "HOSTED_STORAGE")).toBe(false);
+  expect(resources["HOSTED_STORAGE"]).toMatchObject({
+    entrypoint: "HostedStorage",
+    props: { projectId: project.id, previewId: review.id },
+  });
   expect(resources["VERSION"]?.json).toEqual({ id: expect.any(String) });
   expect(resources).toMatchObject({
     HOSTED_REPORTING: {
