@@ -106,7 +106,6 @@ export const words = inLanguages({
       "The email says how old the records are, and asks them to check their people and deploy keys.",
     told: (count: number) =>
       count === 1 ? "1 person gets an email" : `${count} people get an email`,
-    toldAt: (when: string) => `The owners were told ${when}`,
 
     about: "About",
     addresses: "Site addresses",
@@ -251,7 +250,6 @@ export const words = inLanguages({
       "L'e-mail dit de quand datent les données, et demande de vérifier les personnes et les clés de déploiement.",
     told: (count) =>
       count === 1 ? "1 personne reçoit un e-mail" : `${count} personnes reçoivent un e-mail`,
-    toldAt: (when) => `Les propriétaires ont été prévenus ${when}`,
 
     about: "À propos",
     addresses: "Adresses des sites",
