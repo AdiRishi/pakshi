@@ -8,7 +8,7 @@
 
 </div>
 
-Pakshi is a TypeScript framework for business websites on Cloudflare Workers. It gives your coding agent a backend for bookings, payments and publishing. Your team gets **Studio**, an admin app tailored to the site your agent builds.
+Pakshi is a TypeScript framework for business websites that you host in your own Cloudflare account. It gives your coding agent a backend for bookings, payments and publishing. Your team gets **Studio**, an admin app tailored to the site your agent builds.
 
 <picture>
   <source media="(max-width: 600px)" srcset=".github/images/booking-mobile.gif">
@@ -25,13 +25,17 @@ https://adirishi.github.io/pakshi/agents.md
 
 > We run a sailing club. Let visitors book a trip with us. Limit each trip to eight people and give the crew a list of who's coming.
 
-Use your own Cloudflare account for a standalone site. If your organization runs Pakshi Cloud, include the console address in the brief. For example, "Our Pakshi console is https://pakshi.acme-sites.com." Share the project link if you already have one. Without a destination, work locally.
+To try Pakshi yourself, use Node 26 and run `npm create pakshi my-site`. You need no Cloudflare account until you deploy.
 
-To try Pakshi yourself, use Node 26 and run `npm create pakshi my-site`.
+## Choose where the site runs
+
+- **Your Cloudflare account.** [Deploy the site](https://adirishi.github.io/pakshi/deploy/#deploy-standalone) straight to it. You need no Pakshi account or console.
+- **A Worker you already run.** [Add Pakshi to the app](https://adirishi.github.io/pakshi/existing-app/). It keeps its routes, sign-in and release process.
+- **Your organization's Pakshi Cloud.** If another team hosts sites for you, put its console address in the brief, as in "Our Pakshi console is https://pakshi.acme-sites.com." To host sites for several organizations yourself, [install Pakshi Cloud](https://adirishi.github.io/pakshi/host/).
 
 ## What Pakshi gives you
 
-- **Your own design.** Start a new site or add Pakshi to an [existing app](https://adirishi.github.io/pakshi/existing-app/). You control the pages, styles and routes.
+- **Your own design.** You control the pages, styles and routes.
 - **A built-in backend.** Pakshi handles accounts, payments, orders and email. Set the [eight-person limit](https://adirishi.github.io/pakshi/sailing-club/) in TypeScript. Pakshi enforces it even when two people try to book the last place.
 - **A workspace for staff.** Studio turns the fields your agent defines into forms. Give each role the permissions it needs and add custom screens, like a [class register](examples/singing-school/README.md). Tutors can take attendance without touching code.
 
