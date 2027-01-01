@@ -98,6 +98,7 @@ a:is([data-slot="button"], [data-slot="menu-item"]) {
 }
 
 [data-slot="button"][data-variant="chip"] {
+  max-width: 100%;
   border-color: var(--ui-border);
   background: var(--ui-muted);
   padding-inline: 0.625rem 0.5rem;

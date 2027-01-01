@@ -871,8 +871,12 @@ it("distinguishes the same two finishes on a draft and a published product in Ed
   await openPage(page, "Products", "All products");
   await page.getByRole("button", { name: "Edit prices" }).click();
   for (const { title } of products) {
-    await page.getByLabel(`${title}, "Blue, Grey", Matte, Price`, { exact: true }).fill("21");
-    await page.getByLabel(`${title}, Blue, "Grey, Matte", Price`, { exact: true }).fill("25");
+    await page
+      .getByLabel(`${title}, "Blue, Grey", Matte, Price · Main market, GBP`, { exact: true })
+      .fill("21");
+    await page
+      .getByLabel(`${title}, Blue, "Grey, Matte", Price · Main market, GBP`, { exact: true })
+      .fill("25");
   }
   await page.getByRole("button", { name: "Save prices" }).click();
   await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
@@ -903,6 +907,50 @@ it("sets prices for several products in the list without republishing them", asy
     [second.small]: 1800,
     [second.medium]: 2600,
   });
+});
+
+it("edits main market prices while filtering products by availability in another GBP market", async () => {
+  const { product, small } = await addJumper("Linen jumper", 5);
+  await staff.call("pricing.save_market", {
+    id: "je",
+    name: "Jersey",
+    currency: "GBP",
+    countries: ["JE"],
+    revision: 0,
+  });
+  await staff.call("pricing.set_prices", {
+    market: "je",
+    changes: [{ product, variant: small, price: { from: null, to: { $money: [2400, "GBP"] } } }],
+  });
+  const page = await openStudio();
+  await openPage(page, "Products", "All products");
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("combobox", { name: "What buyers can do" }).click();
+  await page.getByRole("option", { name: "Can be bought in Jersey" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("columnheader", { name: "For buyers in Jersey" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Price · Main market, GBP" })).toBeVisible();
+  await page.setViewportSize({ ...phone, width: 320 });
+  await expect(page.getByText("Main market, GBP ·", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const edit = page.getByRole("button", { name: "Edit prices · Main market, GBP" });
+  await expect(edit).toBeInViewport({ ratio: 1 });
+  await edit.press("Enter");
+  const price = page.getByLabel("Linen jumper, S, Price · Main market, GBP");
+  await expect(price).toHaveValue("18.00");
+  await price.fill("21");
+  await price.press("Enter");
+  await expect(page.getByLabel("Linen jumper, M, Price · Main market, GBP")).toBeFocused();
+  const save = page.getByRole("button", { name: "Save prices · Main market, GBP" });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await save.press("Enter");
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+  const priceIn = async (market: string) =>
+    (await staff.call("shop.prices", { market, products: [product] })).find(
+      ({ variant }) => variant === small,
+    )?.price?.$money;
+  expect(await priceIn("default")).toEqual([2100, "GBP"]);
+  expect(await priceIn("je")).toEqual([2400, "GBP"]);
 });
 
 it.each([
@@ -947,6 +995,7 @@ it("opens the products and adds delivery for the market that needs them", async 
   await products.click();
   await expect(page.getByRole("columnheader", { name: "For buyers in Mauritius" })).toBeVisible();
   await expect(shirt).toBeVisible();
+  await expect(page.getByRole("button", { name: /Edit prices/u })).toHaveCount(0);
 
   await staff.call("pricing.set_prices", {
     market: "mu",
