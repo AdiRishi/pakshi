@@ -11,9 +11,7 @@ export const words = inLanguages({
           : `Only ${count} left to sell.`,
     uncounted: "Not counted yet, so nobody can buy it.",
     held: (count: number) =>
-      count === 1
-        ? "Somebody is paying for one of these now."
-        : `${count} of these are being paid for now.`,
+      count === 1 ? "One of these is held right now." : `${count} of these are held right now.`,
     was: "It was",
     endless: "Never runs out",
     makeEndless: "It never runs out",
@@ -42,7 +40,9 @@ export const words = inLanguages({
           : `Il ne reste que ${count} exemplaires à vendre.`,
     uncounted: "Pas encore compté, personne ne peut donc l'acheter.",
     held: (count) =>
-      count <= 1 ? "Quelqu'un est en train d'en payer un." : `${count} sont en train d'être payés.`,
+      count <= 1
+        ? "Un de ceux-ci est mis de côté en ce moment."
+        : `${count} de ceux-ci sont mis de côté en ce moment.`,
     was: "Avant",
     endless: "Toujours disponible",
     makeEndless: "Toujours disponible",

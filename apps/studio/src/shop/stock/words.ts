@@ -183,8 +183,10 @@ export const words = inLanguages({
     reservations: "Held back",
     reservationsWhy: "Kept from buyers until a time that you choose.",
     noReservations: "Nothing is held back.",
-    payingNow: (count: number) =>
-      count === 1 ? "1 is being paid for now." : `${count} are being paid for now.`,
+    heldByOrders: (count: number) =>
+      count === 1
+        ? "1 is held for a checkout or draft order."
+        : `${count} are held for checkouts or draft orders.`,
     hold: "Hold some back",
     whichOne: "Which one?",
     howMany: "How many?",
@@ -456,8 +458,10 @@ export const words = inLanguages({
     reservations: "Mis de côté",
     reservationsWhy: "Retirés de la vente jusqu'au moment que vous choisissez.",
     noReservations: "Rien n'est mis de côté.",
-    payingNow: (count) =>
-      count === 1 ? "1 est en cours de paiement." : `${count} sont en cours de paiement.`,
+    heldByOrders: (count) =>
+      count === 1
+        ? "1 est mis de côté pour un paiement en cours ou un brouillon de commande."
+        : `${count} sont mis de côté pour des paiements en cours ou des brouillons de commande.`,
     hold: "Mettre de côté",
     whichOne: "Lequel ?",
     howMany: "Combien ?",
