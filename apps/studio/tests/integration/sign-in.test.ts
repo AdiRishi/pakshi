@@ -76,3 +76,30 @@ it("asks a named successor to sign in and accept before returning to the organiz
   fireEvent.click(screen.getByRole("button", { name: "Accept ownership" }));
   expect(await screen.findByText(/Ask the organization owner to finish/u)).toBeTruthy();
 });
+
+it("shows the successor their recovery codes after confirming enrollment, without opening Studio", async () => {
+  renderStudio("succession#link", ({ call }: { call: Call | Parameters<typeof api.signIn>[0] }) => {
+    if (call === "sign_in.read_succession")
+      return Response.json({ ok: { email: member.email, existing: false } });
+    if (call === "sign_in.prepare_successor")
+      return Response.json({
+        ok: {
+          enrollment: "browser",
+          address: "otpauth://totp/Tea?secret=TEST",
+          recoveryCodes: ["one-time-code"],
+        },
+      });
+    if (call === "sign_in.confirm_successor") return Response.json({ ok: null });
+    return reply({ call });
+  });
+  fireEvent.input(await screen.findByLabelText(/Your name/u), { target: { value: member.name } });
+  fireEvent.input(screen.getByLabelText(/Choose a password/u), {
+    target: { value: "several words in a row" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Set up an authenticator to accept" }));
+  fireEvent.input(await screen.findByLabelText(/^Code/u), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  expect(await screen.findByText("one-time-code")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "I've kept them" }));
+  expect(await screen.findByText(/Ask the organization owner to finish/u)).toBeTruthy();
+});

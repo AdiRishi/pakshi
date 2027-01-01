@@ -142,6 +142,8 @@ export const succession = Effect.fn("succession")(function* ({ id, ownership, de
   const { sql } = yield* Database;
   const [ready] =
     yield* sql`SELECT 1 FROM staff_setup WHERE initialized_at IS NOT NULL AND ownership = ${ownership}`;
+  if (!ready && (decision.kind === "read" || decision.kind === "cancel"))
+    return { state: "absent" } as const;
   if (!ready)
     return yield* refused(
       "Check the current site and complete first owner setup before requesting succession.",

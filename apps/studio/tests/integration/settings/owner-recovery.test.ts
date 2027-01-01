@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import type { Answer } from "../../../src/api.ts";
@@ -27,12 +27,14 @@ function openStudio({
   codes = "exhausted",
   path = "",
   accepted = false,
+  succession,
   sendsEmails = true,
 }: {
   me?: Answer<"staff.me">;
   codes?: Answer<"staff.recovery_options">;
   path?: string;
   accepted?: boolean;
+  succession?: Answer<"staff.list">["succession"];
   sendsEmails?: boolean;
 } = {}) {
   const lee = { ...owner, id: "lee", email: invitation.email, name: "Lee" };
@@ -40,6 +42,7 @@ function openStudio({
     members: accepted ? [owner, member, lee] : [owner, member],
     invitations: accepted ? [] : [invitation],
     isAppRequired: false,
+    ...(succession && { succession }),
   };
   renderStudio(path, (request) => {
     const { call } = request;
@@ -55,6 +58,10 @@ function openStudio({
         return Response.json({ ok: me });
       case "studio.open":
         return Response.json({ ok: site });
+      case "staff.object_to_succession":
+        if (!team.succession || request.input.id !== team.succession.id) return Response.error();
+        team = { ...team, succession: { ...team.succession, frozen: true } };
+        return Response.json({ ok: null });
       case "staff.list":
         return Response.json({ ok: team });
       case "staff.invite":
@@ -159,6 +166,19 @@ it("asks a French owner to check that they saved their unused codes", async () =
   );
   expect(await screen.findByText(/Vérifiez que vous les avez conservés/u)).toBeTruthy();
   expect(await screen.findByText("Le dernier e-mail n'a pas été confirmé")).toBeTruthy();
+});
+
+it("lets a Studio owner object and shows that the request is frozen", async () => {
+  openStudio({
+    path: "settings/team",
+    succession: { id: "claim", email: "maya@birds.example", frozen: false },
+  });
+  const object = { name: "Object to this request" };
+  fireEvent.click(await screen.findByRole("button", object));
+  const question = within(await screen.findByRole("alertdialog"));
+  fireEvent.click(question.getByRole("button", object));
+  expect(await screen.findByText(/The request is frozen/u)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("button", object)).toBeNull());
 });
 
 it("hides the reminder once another owner has joined", async () => {

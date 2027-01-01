@@ -288,7 +288,7 @@ export function TeamPage() {
                     asks: {
                       kind: "allow",
                       question: text.object,
-                      consequence: text.frozen,
+                      consequence: text.stopClaim,
                       confirm: text.object,
                     },
                   },

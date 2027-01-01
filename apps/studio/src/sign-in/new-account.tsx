@@ -15,7 +15,7 @@ import { useState, type ComponentProps } from "react";
 
 import { api, meQuery } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import { ScanSecret } from "../me/authenticator.tsx";
+import { ConnectAuthenticator, ScanSecret } from "../me/authenticator.tsx";
 import { CodeForm, Credentials } from "./credentials.tsx";
 import { SignInFrame } from "./frame.tsx";
 import { tokenInAddress } from "./link.ts";
@@ -105,6 +105,7 @@ export function AcceptSuccession() {
   const [token] = useState(tokenInAddress);
   const [prepared, setPrepared] = useState<Enrollment>();
   const [signedIn, setSignedIn] = useState(false);
+  const [connect, setConnect] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const invitation = useQuery({
     queryKey: ["succession", token],
@@ -144,7 +145,14 @@ export function AcceptSuccession() {
             <CheckField label={text.consent} {...accept.field("consent")} />
           </StepForm>
         ) : (
-          <Credentials email={email} onSignedIn={() => setSignedIn(true)} />
+          <Credentials
+            email={email}
+            onSignedIn={async () => {
+              const member = await api.call("staff.me", {});
+              if (member.mustConnect) setConnect(true);
+              else setSignedIn(true);
+            }}
+          />
         )
       ) : (
         <StepForm form={join} submit={text.enroll}>
@@ -157,6 +165,14 @@ export function AcceptSuccession() {
             {...join.field("password")}
           />
         </StepForm>
+      )}
+      {connect && (
+        <ConnectAuthenticator
+          onClose={() => {
+            setConnect(false);
+            setSignedIn(true);
+          }}
+        />
       )}
       {prepared && (
         <ScanSecret

@@ -60,7 +60,7 @@ it("requires confirmed enrollment and one final decision before replacing only t
   const confirm = (code: string) =>
     browser.signIn("sign_in.confirm_successor", { token, enrollment, code });
   expect(await confirm("wrong")).toEqual(refused("invalid"));
-  await expect(finish()).rejects.toThrow();
+  await expect(finish()).rejects.toThrow(/request has changed/u);
   const code = await codeFrom(address);
   expect(await Promise.all([confirm(code), confirm(code)])).toEqual(
     expect.arrayContaining([{ ok: null }, refused("not_found")]),
@@ -133,4 +133,37 @@ it("keeps the offboarded owner's contact until transfer and never reopens setup"
   await site.advance(1);
   expect(await read()).toEqual(refused("not_found"));
   expect(await site.nominate(next, null, 1)).toEqual({ status: "initialized" });
+});
+
+it("expires a rotated link after one hour and never accepts a cancelled invitation", async () => {
+  const site = await openStudio();
+  const { decide, token } = await request(site);
+  const pending = await decide({ kind: "read" });
+  assert(pending.state === "pending" && pending.invitation);
+  const read = (token: string) => site.openBrowser().signIn("sign_in.read_succession", { token });
+  const next = await decide({ kind: "invite", previous: pending.invitation.id });
+  assert(next.state === "pending" && next.invitation && "url" in next.invitation);
+  expect(await read(token)).toEqual(refused("not_found"));
+  const fresh = tokenOf(next.invitation.url);
+  site.clock.now += 3_599_999;
+  expect(await read(fresh)).toHaveProperty("ok");
+  site.clock.now += 1;
+  expect(await read(fresh)).toEqual(refused("not_found"));
+  const again = await decide({ kind: "invite", previous: null });
+  assert(again.state === "pending" && again.invitation && "url" in again.invitation);
+  expect(await decide({ kind: "cancel" })).toEqual({ state: "absent" });
+  expect(await read(tokenOf(again.invitation.url))).toEqual(refused("not_found"));
+});
+
+it("does not promote an accepted staff member after their sign-in ends", async () => {
+  const site = await openStudio();
+  const maya = await site.hire("manager", "Maya");
+  const { token, finish } = await request(site);
+  const browser = site.openBrowser();
+  await browser.start(next);
+  expect(await browser.signIn("sign_in.accept_succession", { token })).toEqual({ ok: null });
+  await browser.get("staff.sign_out");
+  await expect(finish()).rejects.toThrow(/request has changed/u);
+  expect(await maya.browser.get("staff.me")).toMatchObject({ role: { id: "manager" } });
+  expect(await site.owner.get("staff.me")).toMatchObject({ role: { id: "owner" } });
 });
