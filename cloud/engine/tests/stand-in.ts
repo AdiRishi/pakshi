@@ -1,9 +1,11 @@
 import { type Engine, openEngine, type OwnRuntime } from "@repo/cloud-projects";
 import type { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { bindingsOver } from "@repo/cloud-projects/testing/bindings";
+import { minute } from "@repo/definition/time";
 import type * as Clock from "effect/Clock";
 
 import { guard } from "../src/door.ts";
+import { type Assignment, changeOwner } from "../src/ownership.ts";
 
 type Settings = Awaited<ReturnType<typeof serveFakeCloud>>["engine"] & {
   readonly clock?: Clock.Clock;
@@ -35,8 +37,29 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
     // The account has it already, so nobody asks for its files.
     runtime: runtime ?? (async () => new TextEncoder().encode(version)),
   });
+  const owners = new Map<string, Assignment>();
+  const now = () => settings.clock?.currentTimeMillisUnsafe() ?? Date.now();
   const methods: Engine = {
     ...engine,
+    async updateUsageOwner(owner, change) {
+      const next = changeOwner(owners.get(owner.projectId), owner, change, now());
+      if (!next) return null;
+      owners.set(owner.projectId, next);
+      return next.state === "disputed" ? null : owner.since.getTime();
+    },
+    async suspendUnassigned(projectId) {
+      const current = owners.get(projectId);
+      if (current?.state === "active")
+        owners.set(projectId, { state: "disputed", owner: current.owner });
+    },
+    async pausedTransfers() {
+      const before = now() - minute;
+      return [...owners].flatMap(([projectId, assignment]) =>
+        assignment.state === "paused" && assignment.move.at <= before
+          ? [{ projectId, version: assignment.move.version }]
+          : [],
+      );
+    },
     // `src/uploads.ts` needs a stream that only a Worker has, and it has tests of its own.
     uploadFile: async (project, build, { hash, body }) => {
       const found = await findUpload(project, build, hash);

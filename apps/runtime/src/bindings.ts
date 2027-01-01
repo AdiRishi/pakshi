@@ -34,6 +34,12 @@ export interface Bound {
   readonly BROWSER?: BrowserRun;
   /** The private instance for this site environment. */
   readonly AI_SEARCH?: AiSearchInstance;
+  readonly HOSTED_SEARCH?: {
+    search(
+      input: Parameters<AiSearchInstance["search"]>[0],
+      deadline: number,
+    ): Promise<Awaited<ReturnType<AiSearchInstance["search"]>> | null>;
+  };
   /** Private service bound to this environment. Only the service can query Basin. */
   readonly VISITS?: VisitsBinding;
   readonly VISITS_SITE?: string;

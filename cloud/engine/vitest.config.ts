@@ -37,6 +37,7 @@ export default workerTests({
       throw new Error(`Unexpected Cloudflare request: ${request.method} ${pathname}`);
     },
     r2Buckets: ["BUILDS"],
+    durableObjects: { USAGE: { className: "InstallationUsage", useSQLite: true } },
     kvNamespaces: ["DIRECTORY"],
     bindings: {
       ACCOUNT: "0123456789abcdef0123456789abcdef",

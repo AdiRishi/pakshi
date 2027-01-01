@@ -231,6 +231,19 @@ it("recovers a missing site and a newer release after an installation restore", 
   await local.advance("5 minutes");
   const [restore] = (await ada.run(() => overview())).restores;
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
+  const earlier = () =>
+    ada.run(() =>
+      env.ENGINE.updateUsageOwner(
+        {
+          projectId,
+          organizationId: wanda.organizationId,
+          ownership: 0,
+          since: original.since,
+        },
+        { kind: "register" },
+      ),
+    );
+  expect(await earlier()).toBeNull();
   await expectRepairs(ada, "vikram-site", ["keepLive", "makeAgain"]);
   expect((await ursula.visitor.run(() => openSite({ name: "ursula-site" }))).trouble).toBeNull();
   const comparison = await ada.run(() => compareNow());
@@ -260,6 +273,7 @@ it("recovers a missing site and a newer release after an installation restore", 
     until: null,
   });
   expect(await wanda.assignment({ at: original.since })).toBeNull();
+  expect(await earlier()).toBeNull();
   await give(wanda.visitor, wanda.params.project, ["site.read", "releases.deploy"]);
   expect(await wanda.status()).toMatchObject({ live: { release: 1 } });
   await wanda.deploy("two");
@@ -445,4 +459,49 @@ it("ends stale previews and offers without mistaking a matching Git tip for live
   expect(await recipient.visitor.run(() => openOffer({ name: params.project }))).toMatchObject({
     live: { release: live?.release, commit: null },
   });
+});
+
+it("retries the ownership comparison after a restore loses contact with the host", async () => {
+  const { visitor: admin } = await openInstallation();
+  const shop = await invite("fabric");
+  await shop.deploy("one");
+  await local.advance("2 minutes");
+  const original = await shop.assignment({ ownership: 0 });
+  expect.assert(original);
+  await admin.run(async () => {
+    await site.system.data.projectOwnerships.update(original.id, { since: site.now() });
+    await site.system.data.lastTime.update("only", { time: original.since });
+  });
+
+  const unavailable = new Error("Ownership check unavailable");
+  using service = vi.spyOn(env.ENGINE, "updateUsageOwner");
+  service.mockRejectedValueOnce(unavailable);
+  await expect(admin.run(lookForRestore)).rejects.toThrow(unavailable);
+  await local.advance("6 minutes");
+  expect(
+    await admin.run(() => env.ENGINE.updateUsageOwner(original, { kind: "register" })),
+  ).toBeNull();
+});
+
+it("suspends remote search when a restored project has no ownership record", async () => {
+  const { visitor: admin } = await openInstallation();
+  const shop = await invite("linen");
+  await shop.deploy("one");
+  const original = await shop.assignment({ ownership: 0 });
+  expect.assert(original);
+  await admin.run(() => site.system.data.projectOwnerships.delete(original.id, { forever: true }));
+  await admin.run(markDifferences);
+  expect(
+    await admin.run(() => env.ENGINE.updateUsageOwner(original, { kind: "register" })),
+  ).toBeNull();
+  expect(await shop.assignment({ ownership: 0 })).toBeNull();
+  expect(await shop.page()).toBe("one");
+});
+
+it("keeps deployment available when the host cannot record search ownership", async () => {
+  const shop = await invite("denim");
+  using service = vi.spyOn(env.ENGINE, "updateUsageOwner");
+  service.mockRejectedValue(new Error("Usage service unavailable"));
+  await shop.deploy("one");
+  expect(await shop.page()).toBe("one");
 });

@@ -4,6 +4,9 @@ import { env, WorkerEntrypoint } from "cloudflare:workers";
 import type {} from "./bindings.ts";
 import { guard } from "./door.ts";
 import { uploadsTo } from "./uploads.ts";
+import { usageOf } from "./usage.ts";
+
+export { HostedSearch, InstallationUsage } from "./usage.ts";
 
 const files = { version: "version.txt", about: "about.json", files: "files.json" };
 
@@ -22,6 +25,9 @@ const { findUpload, ...engine } = openEngine({
 
 const methods = guard({
   ...engine,
+  updateUsageOwner: (owner, change) => usageOf(env).updateUsageOwner(owner, change),
+  suspendUnassigned: (projectId) => usageOf(env).suspendUnassigned(projectId),
+  pausedTransfers: () => usageOf(env).pausedTransfers(),
   uploadFile: uploadsTo(findUpload, env.BUILDS),
 });
 

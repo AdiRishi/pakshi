@@ -57,7 +57,9 @@ import {
   setSecret,
 } from "./secrets.ts";
 import { askGit, type ChangedFile, checkSource, findChanges, openSource } from "./source.ts";
+import type { UsageControl } from "./usage.ts";
 
+export { UsageOwner, UsageChange } from "./usage.ts";
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export { Wanted, type Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";
@@ -307,11 +309,12 @@ export const openEngine = (settings: EngineSettings) =>
   promised(layerOf(settings), callsWith(settings.runtime));
 
 /** What the Cloud site's binding to the engine can do. */
-export type Engine = Omit<ReturnType<typeof openEngine>, "findUpload"> & {
-  /** Takes one file of a build that was offered, if it is what the build says. */
-  readonly uploadFile: (
-    project: Project,
-    build: string,
-    file: { readonly hash: string; readonly body: ReadableStream },
-  ) => Promise<Outcome>;
-};
+export type Engine = Omit<ReturnType<typeof openEngine>, "findUpload"> &
+  UsageControl & {
+    /** Takes one file of a build that was offered, if it is what the build says. */
+    readonly uploadFile: (
+      project: Project,
+      build: string,
+      file: { readonly hash: string; readonly body: ReadableStream },
+    ) => Promise<Outcome>;
+  };

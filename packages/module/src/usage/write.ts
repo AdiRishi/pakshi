@@ -100,19 +100,29 @@ export const recordUsage = Effect.fn("recordUsage")(function* (
   return "saved" as const;
 }, transaction);
 
-/** The shell records starts synchronously, even when an older release handles the request. */
-export function recordLocalSearch(sql: SiteStorage["sql"], at: number) {
+/** Standalone restores and hosted transfers both split the current UTC day. */
+export function recordSearchStart(
+  sql: SiteStorage["sql"],
+  at: number,
+  owner?: {
+    readonly scope: Exclude<UsagePeriod["scope"], "local" | null>;
+    readonly since: number;
+  },
+) {
   const meter = "search.remote";
   const { producer } = measurements[meter];
-  const since = midnightOf(at);
+  const since = Math.max(midnightOf(at), owner?.since ?? 0);
   const until = at + 1;
-  const source = sourceOf({ scope: "local", producer, since, until });
+  const source = sourceOf({ scope: owner?.scope ?? "local", producer, since, until });
   if (!source) return;
 
   // A restore drops usage. A rewind uses the CLI clock, which can be ahead of this Worker.
+  const start = owner
+    ? "?"
+    : "max(?, coalesce((SELECT restored_at FROM pakshi_restores ORDER BY rowid DESC LIMIT 1), 0))";
   sql.exec(
     `WITH period AS (
-       SELECT max(?, coalesce((SELECT restored_at FROM pakshi_restores ORDER BY rowid DESC LIMIT 1), 0)) AS since,
+       SELECT ${start} AS since,
          ? AS until
      )
      INSERT INTO pakshi_usage

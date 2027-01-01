@@ -11,6 +11,8 @@ export interface Bindings {
   readonly BUILDS: R2Bucket;
   /** What the edge reads. */
   readonly DIRECTORY: KVNamespace;
+  readonly USAGE: DurableObjectNamespace<import("./usage.ts").InstallationUsage>;
+  readonly INDEXES: AiSearchNamespace;
   /** The Runtime for the projects, from `scripts/write-runtime.ts`. */
   readonly ASSETS: Fetcher;
 }

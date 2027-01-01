@@ -1,4 +1,5 @@
 import { DeployKeyRefused, NoProject, Refused } from "@repo/cloud-contract";
+import { env } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 
 import { readDeeds } from "../../src/pages/installation";
@@ -321,3 +322,59 @@ it.each(["sender", "recipient"] as const)(
     await expect(status(recipient, sender)).rejects.toThrow(NoProject);
   },
 );
+
+it("prevents a delayed acceptance after cleanup has resumed search for the sender", async () => {
+  const sender = await invite("books");
+  const recipient = await invite("paper");
+  await sender.deploy("one");
+  const initial = await sender.assignment({ ownership: 0 });
+  expect.assert(initial);
+  const owner = {
+    projectId: sender.projectId,
+    ownership: 0,
+    organizationId: sender.organizationId,
+    since: initial.since,
+  };
+  await moveTo(sender, "paper");
+  const offer = await reviewOffer(recipient, sender);
+  const update = env.ENGINE.updateUsageOwner;
+  using service = vi.spyOn(env.ENGINE, "updateUsageOwner");
+  service.mockImplementationOnce(async (who, change) => {
+    const result = await update(who, change);
+    await local.advance("2 minutes");
+    return result;
+  });
+  expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: false });
+  expect(await sender.assignment({ ownership: 0 })).toMatchObject({ until: null });
+  expect(await sender.visitor.run(() => update(owner, { kind: "register" }))).not.toBeNull();
+  expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+  expect(await sender.visitor.run(() => update(owner, { kind: "register" }))).toBeNull();
+});
+
+it("applies the committed owner after losing the host connection at the end of a move", async () => {
+  const sender = await invite("from-garden");
+  const recipient = await invite("to-garden");
+  await sender.deploy("one");
+  await moveTo(sender, "to-garden");
+  const offer = await reviewOffer(recipient, sender);
+  const update = env.ENGINE.updateUsageOwner;
+  using service = vi.spyOn(env.ENGINE, "updateUsageOwner");
+  service.mockImplementation(async (who, change) => {
+    if (change.kind === "finish") throw new Error("Unavailable");
+    return update(who, change);
+  });
+  expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+  const current = await sender.assignment({ ownership: 1 });
+  expect.assert(current);
+  const owner = {
+    projectId: sender.projectId,
+    ownership: 1,
+    organizationId: recipient.organizationId,
+    since: current.since,
+  };
+  const confirm = () => recipient.visitor.run(() => update(owner, { kind: "register" }));
+  expect(await confirm()).toBeNull();
+  service.mockRestore();
+  await local.advance("2 minutes");
+  expect(await confirm()).not.toBeNull();
+});

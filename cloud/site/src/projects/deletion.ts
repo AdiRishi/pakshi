@@ -3,9 +3,9 @@ import { describeLeftWebhooks } from "@repo/cloud-projects/rules";
 
 import { endDeed } from "../deeds/note";
 import { listOwners } from "../people/members";
-import { mainAddressOf } from "../platform";
+import { mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
-import { endOwnership } from "./ownership";
+import { endOwnership, usageOwner } from "./ownership";
 import type { Project } from "./projects";
 
 /** Whoever deleted it, or the owners if that person has left. */
@@ -34,8 +34,12 @@ export async function forget(projectId: string, webhooks: LeftWebhooks) {
         text: [`The data of ${name} is gone for good.`, ...byHand].join("\n\n"),
         once: `deleted:${projectId}:${email}`,
       });
+  const after = await openPlatform().updateUsageOwner(await usageOwner(project), {
+    kind: "retire",
+  });
+  if (after === null) throw new Error("Could not retire the project's search ownership.");
   await site.system.batch((data) => {
-    endOwnership(data, project, site.now());
+    endOwnership(data, project, new Date(Math.max(site.now().getTime(), after)));
     // Its builds and rewinds go with it, and nothing may point at them then.
     data.projects.update(projectId, {
       wantedBuildId: null,

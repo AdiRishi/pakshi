@@ -1,6 +1,9 @@
 import { hostedUsage } from "@repo/module/usage";
 import type { BatchOf, RecordOf } from "pakshi";
 
+import { ignore } from "../data/refusals";
+import { hasChanged } from "../people/save";
+import { openPlatform } from "../platform";
 import { site } from "../site";
 
 type Assignment = Pick<
@@ -51,4 +54,56 @@ export async function findOwnership(
 export async function projectUsage(stamp: Parameters<typeof hostedUsage>[0]) {
   const assignment = await findOwnership(stamp.projectId, { ownership: stamp.ownership });
   return hostedUsage(stamp, assignment);
+}
+
+async function findUsageOwner({ id: projectId, organizationId, ownership }: Assignment) {
+  const row = await findOwnership(projectId, { ownership });
+  if (!row || row.until !== null || row.organizationId !== organizationId) return null;
+  return { projectId, organizationId, ownership, since: row.since };
+}
+
+export async function usageOwner(project: Assignment) {
+  const owner = await findUsageOwner(project);
+  if (!owner) throw hasChanged();
+  return owner;
+}
+
+export async function registerOwner(project: Assignment, kind: "register" | "check") {
+  const owner = await findUsageOwner(project);
+  if (owner) {
+    await openPlatform().updateUsageOwner(owner, { kind });
+    return;
+  }
+  // A transfer can close the assignment while the inventory is being read.
+  const current = await site.system.data.projects.get({ id: project.id });
+  if (current?.ownership === project.ownership && current.organizationId === project.organizationId)
+    await openPlatform().suspendUnassigned(project.id);
+}
+
+export async function tryRegisterOwner(project: Assignment, kind: "register" | "check") {
+  try {
+    await registerOwner(project, kind);
+  } catch (error) {
+    console.error(
+      "Could not confirm search ownership. The installation comparison will retry.",
+      error,
+    );
+  }
+}
+
+/** A delayed transfer still has to match the project version that the host paused. */
+export async function finishUsageMove(projectId: string, version: string) {
+  try {
+    let project = await site.system.data.projects.get({ id: projectId });
+    if (project?.version === version) {
+      await site.system.data.projects
+        .update(projectId, { ownership: project.ownership }, { if: { version } })
+        .catch(ignore("condition"));
+      project = await site.system.data.projects.get({ id: projectId });
+    }
+    if (project && project.version !== version)
+      await openPlatform().updateUsageOwner(await usageOwner(project), { kind: "finish", version });
+  } catch (error) {
+    console.error("Could not resume remote search. Transfer cleanup will retry.", error);
+  }
 }

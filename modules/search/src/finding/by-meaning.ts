@@ -1,9 +1,10 @@
 import { published } from "@repo/data/contract";
 import { ask, log, transaction } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { findPassages, type Passage } from "../indexing/passages.ts";
-import { passageId, request, SearchIndex } from "../indexing/search-index.ts";
+import { passageId, request, SearchIndex, searchTimeout } from "../indexing/search-index.ts";
 import type { Among, Asked } from "./among.ts";
 import { show } from "./show.ts";
 
@@ -55,25 +56,29 @@ export const matchMeaning = Effect.fn("search.hybrid")(function* (
   const matches: MeaningMatch[] = [];
   if (!index || !query || !collections.length) return matches;
   const pages = Effect.gen(function* () {
+    const deadline = (yield* Clock.currentTimeMillis) + searchTimeout;
     const seen = new Set(besides);
     for (let page = 1; page <= maxPages; page++) {
       const { chunks } = yield* request("search published text", () =>
-        index.instance.search({
-          query,
-          ai_search_options: {
-            retrieval: {
-              retrieval_type: "hybrid",
-              max_num_results: pageSize,
-              return_on_failure: false,
-              filters: {
-                language,
-                collection: { $in: [...collections] },
-                ...(seen.size && { entry: { $nin: [...seen] } }),
+        index.instance.search(
+          {
+            query,
+            ai_search_options: {
+              retrieval: {
+                retrieval_type: "hybrid",
+                max_num_results: pageSize,
+                return_on_failure: false,
+                filters: {
+                  language,
+                  collection: { $in: [...collections] },
+                  ...(seen.size && { entry: { $nin: [...seen] } }),
+                },
               },
+              cache: { enabled: false },
             },
-            cache: { enabled: false },
           },
-        }),
+          deadline,
+        ),
       );
       const hits = chunks.flatMap(({ item, score }) => {
         const id = passageId(item.key);
@@ -98,7 +103,7 @@ export const matchMeaning = Effect.fn("search.hybrid")(function* (
     }
   });
   yield* pages.pipe(
-    Effect.timeout("2 seconds"),
+    Effect.timeout(searchTimeout),
     Effect.catchTag(["TimeoutError", "SearchFailed"], () =>
       log.warning("AI Search interrupted. Returning available matches."),
     ),

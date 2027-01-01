@@ -6,7 +6,7 @@ import { noteIn } from "../deeds/note";
 import type { By } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, openPlatform } from "../platform";
-import { beginOwnership } from "../projects/ownership";
+import { beginOwnership, tryRegisterOwner } from "../projects/ownership";
 import type { Project } from "../projects/projects";
 import { noteLive } from "../projects/record";
 import { site } from "../site";
@@ -69,5 +69,6 @@ export async function addFromCloudflare(
       noteIn(data, actor, { what: "records.repaired", project: { id, name, organizationId } });
     })
     .catch(failWith("There is a record with this name or this ID already.", "duplicate"));
+  await tryRegisterOwner({ id, ...owner }, "check");
   await writeDown({ id, name }, seen);
 }

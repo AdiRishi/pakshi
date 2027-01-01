@@ -184,6 +184,7 @@ it("gives the preview no live secrets or delivery services and never switches pr
   for (const forbidden of [
     "AI",
     "AI_SEARCH",
+    "HOSTED_SEARCH",
     "BROWSER",
     "VISITS",
     "VISITS_SITE",

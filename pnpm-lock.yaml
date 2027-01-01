@@ -936,9 +936,15 @@ importers:
       '@repo/cloud-projects':
         specifier: workspace:*
         version: link:../projects
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -952,9 +958,6 @@ importers:
       '@pakshi/cli':
         specifier: workspace:*
         version: link:../../apps/cli
-      '@repo/definition':
-        specifier: workspace:*
-        version: link:../../packages/definition
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing

@@ -34,6 +34,8 @@ export const buildEngine = Effect.fnUntraced(function* (input: typeof HostedInpu
     // Alchemy deletes secrets it managed when a later upload omits them. TOKEN stays external.
     env: {
       ...bindings(input.installation),
+      USAGE: Cloudflare.DurableObject("InstallationUsage", { storage: "sqlite" }),
+      INDEXES: Cloudflare.AI.SearchNamespace.lookup({ name: "default" }),
       ACCOUNT: input.account,
       INSTALLATION: input.installation,
       [installationSettingsBinding]: input.installationSettings,
