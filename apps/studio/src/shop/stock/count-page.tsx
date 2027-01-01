@@ -23,6 +23,7 @@ import { useWords } from "../../i18n/words.ts";
 import { backToList } from "../../lists/way.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useRefusalWords } from "../../mutations/use-recorded.ts";
+import { words as mutationWords } from "../../mutations/words.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import { followsSales } from "../data.ts";
@@ -217,6 +218,7 @@ function Shelf({
   const { number } = useFormat();
   const { explain } = useUi();
   const explainRefusal = useRefusalWords();
+  const { busy } = useWords(mutationWords);
   const client = useQueryClient();
   const { rows = [], table, answeredSearch } = useRows(ids, location);
   /** What is wrong with single rows. The form only knows that some are. */
@@ -275,7 +277,8 @@ function Shelf({
         Object.fromEntries(Object.entries(entries).filter(([item]) => !settled.has(item))),
       );
       const saved = done.length ? `${text.savedSome(done.length)} ` : "";
-      const why = stopped === undefined ? text.lookAgain : `${explain(stopped)} ${text.restStays}`;
+      const reason = stopped === "busy" ? busy : stopped && explain(stopped);
+      const why = reason === undefined ? text.lookAgain : `${reason} ${text.restStays}`;
       return { problem: `${saved}${why}` };
     },
   });

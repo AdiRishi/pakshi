@@ -147,6 +147,20 @@ export async function loseReply(page: Page, call: string, { before = false, abou
   });
 }
 
+/** Gives a function that lets the answer of the next call of this name go on, once the Runtime has done it. */
+export async function holdReply(page: Page, call: string) {
+  const done = Promise.withResolvers<() => Promise<void>>();
+  let isHeld = false;
+  await page.route("**/staff/call", async (route) => {
+    if (isHeld || !route.request().postData()?.includes(`"call":"${call}"`))
+      return route.fallback();
+    isHeld = true;
+    const response = await route.fetch();
+    done.resolve(() => route.fulfill({ response }));
+  });
+  return done.promise;
+}
+
 /** What Studio says for a moment in a corner. It is there twice, because screen readers hear a copy. */
 export const messagesOn = (page: Page) => page.getByRole("region", { name: "Messages" });
 

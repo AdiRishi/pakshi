@@ -1,9 +1,31 @@
+import { StaffRefusal } from "@repo/staff-client";
+
 import type { Answer } from "../../../api.ts";
 import { useWords } from "../../../i18n/words.ts";
 import { useCan } from "../../../shell/me.ts";
 import type { Order } from "../../data.ts";
 import type { Parcel } from "../parcel-list.tsx";
 import { words } from "./words.ts";
+
+/** A refusal about the order, and not about the person who asks. */
+export const isAboutOrder = (error: Error | null): error is StaffRefusal =>
+  error instanceof StaffRefusal && (error.code === "condition" || error.code === "invalid");
+
+const hasLostRight = (error: Error | null) =>
+  error instanceof StaffRefusal && error.code === "not_allowed";
+
+/**
+ * What a step has to review. Something that staff sent without an answer can be the reason why the
+ * Runtime reviews it no more, so that takes its place. Whoever may not see it any longer gets neither
+ * that nor what was read before.
+ */
+export function toReview<Data, Query extends { data: Data | undefined; error: Error | null }>(
+  query: Query,
+  sent: Data | undefined,
+) {
+  if (isAboutOrder(query.error)) return { ...query, data: query.data ?? sent };
+  return hasLostRight(query.error) ? { ...query, data: undefined } : query;
+}
 
 export type Inspection = Order["returns"][number];
 export type Funding = NonNullable<Order["funding"]>;
@@ -43,8 +65,10 @@ export function toInspect<Line extends Pick<Order["lines"][number], "id">>(
   });
 }
 
-export function useOptions(order: Order) {
-  const can = useCan();
+export const useOptions = (order: Order) => optionsOf(order, useCan());
+export type Options = ReturnType<typeof optionsOf>;
+
+export function optionsOf(order: Order, can: ReturnType<typeof useCan>) {
   const edit = can("orders.edit");
   const fulfil = can("orders.fulfil");
   const read = can("payments.read");

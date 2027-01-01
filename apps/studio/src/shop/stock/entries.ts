@@ -42,7 +42,7 @@ export interface Saved {
     readonly isUnsure: boolean;
   }[];
   /** Why it stopped before the end, such as a lost connection. What was left is still there to send. */
-  readonly stopped?: Error;
+  readonly stopped?: Error | "busy";
 }
 
 /**
@@ -63,8 +63,7 @@ export async function saveEntries(
       continue;
     }
     if (outcome.status === "unanswered") return { done, refused, stopped: outcome.error };
-    if (outcome.status === "busy")
-      return { done, refused, stopped: new Error("An earlier try is still on its way.") };
+    if (outcome.status === "busy") return { done, refused, stopped: "busy" };
     const { refusal } = outcome;
     const isRecorded = outcome.status === "saved_earlier";
     if (!isRecorded && refusal.code !== "condition") return { done, refused, stopped: refusal };

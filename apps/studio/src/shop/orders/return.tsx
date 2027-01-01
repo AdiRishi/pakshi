@@ -26,7 +26,7 @@ import { type Chosen, chosenOf, Counts } from "./counts.tsx";
 import type { Parcel } from "./parcel-list.tsx";
 import { mayNeedManualRefund } from "./returns/options.ts";
 import { words as returnWords } from "./returns/words.ts";
-import { useOrderCall, useOrderDecision } from "./use-order-call.ts";
+import { useOrderDecision } from "./use-order-call.ts";
 import { words } from "./words.ts";
 
 interface ReturnProps {
@@ -56,7 +56,6 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const sayRefund = useRefundWords();
   const returns = useWords(returnWords);
   const hasSecondStep = useHasSecondStep();
-  const call = useOrderCall();
   const { run, settled } = useOrderDecision(order.id);
   const describe = useThings();
   const { texts } = useUi();
@@ -68,8 +67,6 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const lines = order.lines.filter((line) => mostOf(line) > 0);
   const [only] = lines;
   const isOne = lines.length === 1 && only !== undefined && mostOf(only) === 1;
-  // It names this dialog, so that nothing comes back twice if the first answer gets lost.
-  const [once] = useState(() => crypto.randomUUID());
   const [isConnecting, setIsConnecting] = useState(false);
 
   const canRefund =
@@ -115,25 +112,30 @@ export function Return({ order, from, onClose }: ReturnProps) {
         setIsConnecting(true);
         return;
       }
-      if (typeof from !== "string") {
-        const what = { id, once, parcel: from.number };
-        if (amount) await call("orders.cancel_parcel_and_refund", { ...what, amount });
-        else await call("orders.cancel_parcel", what);
-      } else {
-        const outcome = await run((decision) =>
-          amount
-            ? decision.send("orders.take_back_and_refund", (key) => ({
+      const outcome = await run((decision) => {
+        if (typeof from !== "string") {
+          const { number } = from;
+          return amount
+            ? decision.send("orders.cancel_parcel_and_refund", (once) => ({
                 id,
-                once: key,
-                from,
-                things,
+                once,
+                parcel: number,
                 amount,
               }))
-            : decision.send("orders.take_back", (key) => ({ id, once: key, from, things })),
-        );
-        const problem = settled(outcome);
-        if (problem) return problem;
-      }
+            : decision.send("orders.cancel_parcel", (once) => ({ id, once, parcel: number }));
+        }
+        return amount
+          ? decision.send("orders.take_back_and_refund", (once) => ({
+              id,
+              once,
+              from,
+              things,
+              amount,
+            }))
+          : decision.send("orders.take_back", (once) => ({ id, once, from, things }));
+      });
+      const problem = settled(outcome);
+      if (problem) return problem;
       toast.success(amount ? text.isRefunded(money(amount), buyer.name) : text.isNoted);
       onClose();
     },

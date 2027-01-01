@@ -3,6 +3,7 @@ import {
   Button,
   Loaded,
   MoneyField,
+  Notice,
   RadioField,
   Section,
   StepForm,
@@ -22,11 +23,20 @@ import { useMoney } from "../../../money/names.ts";
 import { useWhoGivesBack } from "../../../money/refund-amount.tsx";
 import { SecondStep } from "../../../money/second-step.tsx";
 import { words as moneyWords } from "../../../money/words.ts";
+import { useRefusalWords, useSettled } from "../../../mutations/use-recorded.ts";
 import { useHasSecondStep } from "../../../shell/me.ts";
 import type { Order } from "../../data.ts";
 import type { OrderDecision } from "../use-order-call.ts";
 import { nameOf } from "../use-queue.ts";
-import { lateParcel, left, useReceiptName, type Funding, type Payment } from "./options.ts";
+import {
+  isAboutOrder,
+  lateParcel,
+  left,
+  toReview,
+  useReceiptName,
+  type Funding,
+  type Payment,
+} from "./options.ts";
 import { words } from "./words.ts";
 
 type Review = Answer<"orders.review_refund">;
@@ -125,9 +135,14 @@ interface RefundProps {
   order: Order;
   funding: Funding;
 }
+/** A refund as staff approved it. The Runtime reviews it no more once it is approved. */
+export interface Approved {
+  readonly request: Question<"orders.review_refund">;
+  readonly review: Review;
+}
 /** The page keeps the decision, or another review after a lost answer could refund a second time. */
 interface DecidingProps extends RefundProps {
-  deciding: OrderDecision;
+  deciding: OrderDecision<Approved>;
 }
 
 export function Goodwill({
@@ -213,7 +228,8 @@ export function ReviewRefund({
 }: DecidingProps & { intent: Intent; edit?: () => void }) {
   const text = useWords(words);
   const money = useMoney();
-  const { run, settled } = deciding;
+  const settled = useSettled();
+  const explain = useRefusalWords();
   const navigate = useNavigate();
   const ready = useHasSecondStep();
   const request = { id: order.id, for: intent };
@@ -224,6 +240,9 @@ export function ReviewRefund({
     staleTime: Infinity,
     retry: false,
   });
+  const refusal = !review.data && isAboutOrder(review.error) ? review.error : undefined;
+  const sent = refusal && deciding.unanswered.at(-1);
+  const asked = sent?.request ?? request;
   return (
     <>
       {!ready && (
@@ -236,8 +255,12 @@ export function ReviewRefund({
         </SecondStep>
       )}
       {edit && <Button label={text.edit} onAction={edit} />}
-      <Loaded from={review}>
-        {({ amount, creditAmount, tax, credits, parts, seen, shippingDeduction }) => {
+      {sent && refusal && (
+        <Notice tone="waiting">{explain({ message: refusal.message, isUnsure: true })}</Notice>
+      )}
+      <Loaded from={toReview(review, sent?.review)}>
+        {(reviewed) => {
+          const { amount, creditAmount, tax, credits, parts, seen, shippingDeduction } = reviewed;
           const total = money(amount);
           const consequence = text.approve(total);
           const extra = creditAmount.$money[0];
@@ -254,37 +277,45 @@ export function ReviewRefund({
                 <Credit
                   amount={amount}
                   creditAmount={creditAmount}
-                  goodwill={intent.kind === "goodwill"}
+                  goodwill={asked.for.kind === "goodwill"}
                 />
                 {extra > 0 && (
                   <Amount name={extra === amount.$money[0] ? text.tax : text.newTax}>
                     {money(tax)}
                   </Amount>
                 )}
-                {intent.kind === "goodwill" && <p>{text.unchanged}</p>}
+                {asked.for.kind === "goodwill" && <p>{text.unchanged}</p>}
                 <Approval
                   key={seen}
                   reviewAgain={async () => {
-                    await review.refetch();
+                    const { error } = await review.refetch();
+                    if (error) throw error;
                   }}
                   submit={text.confirm(total)}
                   needsPerson={{ kind: "refund", consequence }}
-                  save={async () => {
-                    const outcome = await run((decision) =>
-                      decision.send("orders.approve_refund", (once) => ({
-                        ...request,
-                        seen,
-                        once,
-                      })),
-                    );
-                    if (outcome.status === "saved_earlier") toast.warning(outcome.refusal.message);
-                    else if (outcome.status !== "saved") return settled(outcome);
-                    await navigate({
-                      to: "/orders/$order",
-                      params: { order: nameOf(order) },
-                      replace: true,
-                    });
-                  }}
+                  save={() =>
+                    deciding.run(
+                      (decision) =>
+                        decision.send(
+                          "orders.approve_refund",
+                          (once) => ({ ...asked, seen, once }),
+                          { request: asked, review: reviewed },
+                        ),
+                      async (outcome) => {
+                        if (outcome.status !== "saved" && outcome.status !== "saved_earlier")
+                          return settled(outcome);
+                        if (!deciding.isShown()) return undefined;
+                        if (outcome.status === "saved_earlier")
+                          toast.warning(outcome.refusal.message);
+                        await navigate({
+                          to: "/orders/$order",
+                          params: { order: nameOf(order) },
+                          replace: true,
+                        });
+                        return undefined;
+                      },
+                    )
+                  }
                 >
                   {credits.length > 1 ? (
                     <CreditNotes credits={credits} review />

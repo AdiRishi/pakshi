@@ -16,6 +16,7 @@ import { useRef, useState } from "react";
 
 import { ask, type Question } from "../../../api.ts";
 import { useWords } from "../../../i18n/words.ts";
+import { useSettled } from "../../../mutations/use-recorded.ts";
 import { useCan } from "../../../shell/me.ts";
 import type { Order } from "../../data.ts";
 import { useThings } from "../../things.ts";
@@ -31,12 +32,18 @@ type Counts = { received: number; aside: number };
 type Action = "later" | "refund" | "exchange" | "replace" | "report";
 type Inspection = { location: string; counts: Record<string, Counts>; next: Action | null };
 
+/** An inspection as staff sent it, for a retry after they went to another step. */
+export interface Inspected {
+  readonly values: Inspection;
+  readonly revision: number;
+}
+
 interface Props {
   order: Order;
   parcel: Parcel;
   request?: string;
   from: Question<"orders.inspect_return">["from"];
-  deciding: OrderDecision;
+  deciding: OrderDecision<Inspected>;
 }
 
 const recorded = (parcel: Parcel) => parcel.state === "back" && !parcel.isUnseen;
@@ -52,9 +59,10 @@ export function Inspect({ order, parcel, from, request, deciding }: Props) {
   const { replace, canRefund, canExchange } = useOptions(order);
   const carrier = from === "carrier";
   const report = carrier && can("orders.fulfil");
-  const { isUnanswered, run, settled } = deciding;
+  const settled = useSettled();
+  const [before] = useState(() => deciding.unanswered.at(-1));
   const client = useQueryClient();
-  const revision = useRef(order.revision);
+  const revision = useRef(before?.revision ?? order.revision);
   const [items] = useState(() =>
     toInspect(order, parcel, !carrier).map(({ line, quantity, unfit }) => ({
       line,
@@ -81,7 +89,7 @@ export function Inspect({ order, parcel, from, request, deciding }: Props) {
       ].filter(({ quantity }) => quantity > 0);
     });
   const form = useForm<Inspection>({
-    saved: {
+    saved: before?.values ?? {
       location: "main",
       counts: Object.fromEntries(
         items.map(({ line, received, aside }) => [line.id, { received, aside }]),
@@ -104,10 +112,12 @@ export function Inspect({ order, parcel, from, request, deciding }: Props) {
           ({ line, quantity, unfit }) =>
             values.counts[line]?.received === quantity && values.counts[line]?.aside === unfit,
         );
-      // An inspection without an answer may have changed the order, so it goes first as it was.
-      const isRetry = isUnanswered();
-      if (report && !isRetry && order.revision !== revision.current) return { problem: changed };
-      if (report && !isRetry && !matches(parcel)) {
+      const isUnsure = deciding.unanswered.length > 0;
+      // An inspection without an answer may have changed the order, so it goes again as it was. Only a
+      // new report can tell what the Runtime makes of another one.
+      const isRetry = isUnsure && next !== "report" && next !== "replace";
+      if (report && !isUnsure && order.revision !== revision.current) return { problem: changed };
+      if (report && !isRetry && (isUnsure || !matches(parcel))) {
         const unfit = things
           .filter(({ restock }) => !restock)
           .map(({ line, quantity }) => ({ line, quantity }));
@@ -120,47 +130,55 @@ export function Inspect({ order, parcel, from, request, deciding }: Props) {
           if (saved && matches(saved)) revision.current = current.revision;
         }
       }
-      if (next === "replace") {
-        await navigate({
-          to: "/orders/$order/returns",
-          params,
-          search: { step: next, parcel: number },
-          replace: true,
-        });
-        return;
-      }
-      if (next !== "report") {
-        const outcome = await run((decision) =>
-          decision.send("orders.inspect_return", (once) => ({
-            id,
-            once,
-            revision: revision.current,
-            parcel: number,
-            ...(request && { request }),
-            ...(!carrier && { location: values.location }),
-            from,
-            things,
-          })),
+      if (next === "replace" || next === "report") {
+        if (!deciding.isShown()) return undefined;
+        if (next === "report") toast.success(text.reported);
+        await navigate(
+          next === "report"
+            ? { to: "/orders/$order", params, replace: true }
+            : {
+                to: "/orders/$order/returns",
+                params,
+                search: { step: next, parcel: number },
+                replace: true,
+              },
         );
-        if (outcome.status === "saved_earlier") {
-          toast.warning(outcome.refusal.message);
-          await navigate({ to: "/orders/$order", params, replace: true });
-          return;
-        }
-        if (outcome.status !== "saved") return settled(outcome);
-        const inspection = outcome.value;
-        if (next === "refund" || next === "exchange") {
-          await navigate({
-            to: "/orders/$order/returns",
-            params,
-            search: { step: next, inspection: inspection.id },
-            replace: true,
-          });
-          return;
-        }
+        return undefined;
       }
-      toast.success(next === "report" ? text.reported : text.saved);
-      await navigate({ to: "/orders/$order", params, replace: true });
+      return deciding.run(
+        (decision) =>
+          decision.send(
+            "orders.inspect_return",
+            (once) => ({
+              id,
+              once,
+              revision: revision.current,
+              parcel: number,
+              ...(request && { request }),
+              ...(!carrier && { location: values.location }),
+              from,
+              things,
+            }),
+            { values, revision: revision.current },
+          ),
+        async (outcome) => {
+          if (outcome.status !== "saved" && outcome.status !== "saved_earlier")
+            return settled(outcome);
+          if (!deciding.isShown()) return undefined;
+          if (outcome.status === "saved_earlier") toast.warning(outcome.refusal.message);
+          else if (next === "refund" || next === "exchange") {
+            await navigate({
+              to: "/orders/$order/returns",
+              params,
+              search: { step: next, inspection: outcome.value.id },
+              replace: true,
+            });
+            return undefined;
+          } else toast.success(text.saved);
+          await navigate({ to: "/orders/$order", params, replace: true });
+          return undefined;
+        },
+      );
     },
   });
   const { counts, next } = form.values;

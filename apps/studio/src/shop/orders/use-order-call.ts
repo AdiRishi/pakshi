@@ -1,9 +1,11 @@
-import type { Outcome } from "@repo/staff-client";
+import { decide, type Decision, type Outcome } from "@repo/staff-client";
 import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { api, type Call, type Question } from "../../api.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useRecorded } from "../../mutations/use-recorded.ts";
+import type { Order } from "../data.ts";
 
 type OrderCall = Extract<Call, `orders.${string}`>;
 type Step = {
@@ -33,30 +35,100 @@ export function useOrderCall() {
 /** The page draws what is new a moment after it has read that. */
 const letGo = (id: string) => setTimeout(() => ours.delete(id), 1000);
 
+type Sending<Value, Typed> = (decision: Decision<Typed>) => Promise<Outcome<Value, Typed>>;
+
 /**
- * A decision about an order that the Runtime records. Without an answer, nothing is read again, because
- * the page would then go on from a change that staff haven't heard of, and leave them no way to ask.
- * `onUnanswered` hears whether that is so.
+ * Sends a decision about an order. Without an answer, nothing is read again, because the page would then
+ * go on from a change that staff haven't heard of, and leave them no way to ask.
  */
-export function useOrderDecision(
-  id: string,
-  onUnanswered: (isUnanswered: boolean) => void = () => {},
-) {
+function useSending(id: string) {
   const client = useQueryClient();
-  const { decision, settled } = useRecorded();
-  return {
-    /** An earlier try has no answer yet. */
-    isUnanswered: () => decision.unanswered.length > 0,
-    settled,
-    run: async <Value>(send: (one: typeof decision) => Promise<Outcome<Value, void>>) => {
-      ours.add(id);
-      const outcome = await send(decision);
-      const isUnanswered = decision.unanswered.length > 0;
-      onUnanswered(isUnanswered);
-      if (!isUnanswered) await refreshShopAndMoney(client);
-      letGo(id);
-      return outcome;
-    },
+  return async <Value, Typed>(decision: Decision<Typed>, send: Sending<Value, Typed>) => {
+    ours.add(id);
+    const outcome = await send(decision);
+    if (outcome.status === "busy") return outcome;
+    if (!decision.unanswered.length) await refreshShopAndMoney(client);
+    letGo(id);
+    return outcome;
   };
 }
-export type OrderDecision = ReturnType<typeof useOrderDecision>;
+
+/** One decision of a dialog about an order. */
+export function useOrderDecision(id: string) {
+  const sending = useSending(id);
+  const { decision, settled } = useRecorded();
+  return {
+    settled,
+    run: <Value>(send: Sending<Value, void>) => sending(decision, send),
+  };
+}
+
+/** What the returns page shows: its address, and the target that staff decide about there. */
+export interface Place {
+  readonly here: string;
+  readonly name: string | undefined;
+}
+
+/** What a step of the returns page does with the decision about its own target. */
+export interface OrderDecision<Typed> {
+  /** What may have been saved without an answer. A step that opens again goes on from that. */
+  readonly unanswered: readonly Typed[];
+  /** Whether staff still look at this step, so that its answer may lead them on or tell them something. */
+  readonly isShown: () => boolean;
+  /** Sends it, and then does `after` while the step is still there. */
+  readonly run: <Value, Done>(
+    send: Sending<Value, Typed>,
+    after: (outcome: Outcome<Value, Typed>) => Done | Promise<Done>,
+  ) => Promise<Done>;
+}
+
+/**
+ * The decisions of one kind about the targets of an order, such as the refund of each inspection. An
+ * answer that is missing for one says nothing about another, so each has a key of its own.
+ */
+export function useOrderDecisions<Typed>(id: string, shown: RefObject<Place | undefined>) {
+  const sending = useSending(id);
+  const client = useQueryClient();
+  const [decisions] = useState(() => new Map<string, Decision<Typed>>());
+  /**
+   * The order as it was when staff decided something that has no answer yet, by its target. The change
+   * may be in the order by now, and then the step would be gone before they can ask what became of it.
+   */
+  const [held, setHeld] = useState<ReadonlyMap<string, Order>>(new Map());
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+      const all = [...decisions.values()];
+      if (all.some(({ unanswered }) => unanswered.length))
+        refreshShopAndMoney(client).catch(reportError);
+    };
+  }, [client, decisions]);
+
+  return {
+    held,
+    about: (target: string, order: Order, place: Place): OrderDecision<Typed> => ({
+      get unanswered() {
+        return decisions.get(target)?.unanswered ?? [];
+      },
+      isShown: () => {
+        const now = shown.current;
+        return now !== undefined && (now.here === place.here || now.name === place.name);
+      },
+      run: async (send, after) => {
+        const decision = decisions.get(target) ?? decide<Typed>(api);
+        decisions.set(target, decision);
+        setHeld((now) => (now.has(target) ? now : new Map([...now, [target, order]])));
+        const outcome = await sending(decision, send);
+        try {
+          return await after(outcome);
+        } finally {
+          if (outcome.status !== "busy" && !decision.unanswered.length)
+            setHeld((now) => new Map([...now].filter(([one]) => one !== target)));
+          else if (!isOpen.current) await refreshShopAndMoney(client);
+        }
+      },
+    }),
+  };
+}
