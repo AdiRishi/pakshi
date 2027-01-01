@@ -4,7 +4,7 @@ import { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import { Collections } from "@repo/data";
 import type { DataCall } from "@repo/data/contract";
-import { dataModule } from "@repo/data/runtime";
+import { dataModule, importModule } from "@repo/data/runtime";
 import { type CollectionDefinition, type SiteDefinition, siteFormat } from "@repo/definition";
 import type { WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
@@ -220,7 +220,10 @@ export async function openSite({
         chosenIn: () => Effect.succeed(null),
       }).pipe(
         Context.add(Accounts, {
-          bringIn: () => Effect.die(new Error("Nobody imports people here.")),
+          bringIn: ({ email }) =>
+            typeof email === "string"
+              ? Effect.succeed(email.split("@")[0] ?? email)
+              : Effect.die(new Error("An imported owner needs an email address.")),
           countUninvited: Effect.succeed(0),
           describe,
           titles: () => Effect.succeed(new Map()),
@@ -297,6 +300,7 @@ export async function openSite({
       { id: "pretend", migrations: pretendMigrations },
       knownPeople,
       dataModule,
+      importModule,
       accessModule,
       invoicesModule,
       module,

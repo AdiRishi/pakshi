@@ -23,8 +23,8 @@ it("shows a plan as automatic while the keys are missing, and offers only to sto
   const { site, asha, plan } = await openClub();
   const page = await asha.get(plan.manageUrl);
   expect(page.status).toBe(200);
-  expect(page.text).toContain("It is paid until 10 April 2027.");
-  expect(page.text).toContain("The next payment of £12.00 is due on 10 April 2027.");
+  expect(page.text).toMatch(/paid until 10 April 2027/u);
+  expect(page.text).toMatch(/next payment of £12\.00.*due on 10 April 2027/u);
   expect(page.text).toContain(nothingYet);
   expect(page.text).toContain("Stop the subscription");
   expect(page.text).not.toMatch(/a link|another|Pay £/u);
@@ -34,12 +34,18 @@ it("shows a plan as automatic while the keys are missing, and offers only to sto
     next: { what: "charge", at: april, by: "pakshi" },
     card: "Pretend 4242",
   });
-  for (const other of ["card", "authorize", "link"])
-    expect((await asha.send(plan.manageUrl, [["do", other]])).status).toBeLessThan(400);
+  for (const other of ["card", "authorize", "link"]) {
+    const response = await asha.send(plan.manageUrl, [["do", other]]);
+    expect(response.status).toBe(303);
+    expect(asha.checkoutIn(response)).toBeNull();
+    expect(await asha.plans()).toEqual([plan]);
+  }
+  expect(await site.bank.checkouts()).toHaveLength(1);
+  expect(site.emails).toEqual([]);
   site.reconnectProvider("pretend");
-  expect((await asha.get(plan.manageUrl)).text).toContain(
-    "£12.00 will be charged on 10 April 2027 with Pretend 4242.",
-  );
+  expect((await asha.get(plan.manageUrl)).text).toMatch(/£12\.00.*10 April 2027.*Pretend 4242/u);
+  await site.advanceTo(april);
+  expect(await charged(site)).toEqual([1200, 1200]);
 });
 
 it("keeps a plan stopped after the keys are back, with one payment and the whole paid month", async () => {

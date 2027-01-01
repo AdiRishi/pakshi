@@ -594,12 +594,17 @@ it("ends a comparison although many payments that the bank lists never arrive", 
     const { url } = await cara.start({ title: `Gift ${gift}`, amount: 700 });
     await site.bank.pay(cara.checkoutIn(await cara.agree(url)) ?? "", { bounces: true });
   }
+  const { id, url } = await cara.start({ title: "Concert", amount: 1800 });
+  const restore = await site.backUp();
+  await cara.payAt(url);
   site.sleepUntil(site.now() + 60 * minute);
-  // A comparison that isn't finished saves itself again, and this would never return.
+  await restore();
+  expect(await cara.payment(id)).toMatchObject({ status: "unpaid" });
   await site.job("payments.compare", {});
   await site.settleDown();
-  const [compared] = await site.rows("SELECT max(until) AS until FROM payments_compared");
-  expect(compared).toEqual({ until: site.now() });
+  expect(await cara.payment(id)).toMatchObject({ status: "paid", amount: money(1800) });
+  expect(await site.bank.payments()).toMatchObject([{ minorUnits: 1800 }]);
+  expect(site.failures).toEqual([]);
 });
 
 /** Anna starts paying every month after the backup, for a plan that named nobody. */

@@ -349,11 +349,13 @@ it("keeps the alert of a provider that nobody can read until it answers, and tel
   expect((await plan()).alerts).toEqual([]);
 });
 
-it("closes 30 days after the paid day if the provider stays unreadable, and opens if it was paid", async () => {
+it("closes access after 30 days offline and recovers the missed receipt on reconnection", async () => {
   const { site, bank, mayWatch, shown } = await unreadable();
   bank.payments.set(april, paid);
   await site.advanceTo(april + 30 * day - 1);
   expect(await mayWatch()).toBe(true);
+  await site.advance(1);
+  expect(await mayWatch()).toBe(false);
   await site.advanceTo(april + 35 * day);
   expect(await mayWatch()).toBe(false);
   expect(await shown()).toEqual({ state: "closed", until: april + 30 * day, unlessPaid: false });
