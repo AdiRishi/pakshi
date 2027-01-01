@@ -66,7 +66,7 @@ export const orderLine = (
   return {
     id: order.id,
     revision: order.revision,
-    number: order.number === null ? null : String(order.number),
+    number: order.reference,
     status: statusOf(order),
     fulfilment: order.fulfilment_state,
     funding,

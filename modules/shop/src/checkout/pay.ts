@@ -188,7 +188,7 @@ export const draftOf = Effect.fnUntraced(function* (
     sql<object>`DELETE FROM shop_order_lines WHERE order_id = ${id}`,
     ...lines.map((line) => sql<object>`INSERT INTO shop_order_lines ${sql.insert(line)}`),
     // Staff find it by its buyer, who may ask why it isn't there.
-    ...writeOrderTerms(sql, { id, number: null, email, name, phone, language }),
+    ...writeOrderTerms(sql, { id, reference: null, email, name, phone, language }),
     ...(yield* holdOrder(id, now + holdFor)),
   ];
 });

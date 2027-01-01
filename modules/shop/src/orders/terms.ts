@@ -5,7 +5,7 @@ import type { Term } from "../finding/terms.ts";
 
 interface Findable {
   readonly id: string;
-  readonly number: number | null;
+  readonly reference: string | null;
   readonly email: string;
   readonly name: string;
   readonly phone: string | null;
@@ -36,10 +36,10 @@ const phoneTerms = (phone: string | null) => {
 /** Writes down what staff find an order by: its number, and the address, name and phone of its buyer. */
 export function writeOrderTerms(
   sql: SqlClient,
-  { id, number, email, name, phone, language }: Findable,
+  { id, reference, email, name, phone, language }: Findable,
 ) {
   const terms = new Set([
-    ...(number === null ? [] : [String(number)]),
+    ...(reference === null ? [] : [reference]),
     email.toLowerCase(),
     ...wordsOf(name, language),
     ...phoneTerms(phone),
@@ -67,15 +67,14 @@ const partsOfPhone = (text: string): readonly Term[] => {
 
 /** The number of an order, if that is what somebody typed. */
 export const orderNumberIn = (typed: string) => {
-  const digits = /^#?\s*(\d{1,15})$/u.exec(typed)?.[1];
-  return digits === undefined ? null : Number(digits);
+  const number = /^#?\s*((?:R[0-9A-F]+-[0-9A-F]+-)?\d+)$/iu.exec(typed.trim())?.[1];
+  return number?.toUpperCase() ?? null;
 };
 
 /** What somebody typed: a number, an address, a part of a phone number, or the beginnings of names. */
 export const orderTermsIn = (typed: string): readonly Term[] => {
   const text = typed.trim().toLowerCase();
   if (text.includes("@")) return [{ text, isStart: true }];
-  if (/^#\s*\d+$/u.test(text)) return [{ text: digitsOf(text), isStart: false }];
   if (/^[\d\s()+./-]+$/u.test(text) && /\d/u.test(text))
     return [{ text: digitsOf(text), isStart: false, or: partsOfPhone(text) }];
   const words = wordsOf(text, "en");

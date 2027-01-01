@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { findOrders, isReleased, orderById } from "../orders/rows.ts";
+import { orderNumberIn } from "../orders/terms.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 export const canDraft = checkPerson(["orders.edit", "payments.read"]);
@@ -26,8 +27,10 @@ export const releasedOrder = Effect.fnUntraced(function* (id: string) {
 /** An order by its number, or by its ID. A buyer who never went on to pay has only a cart. */
 export const orderNamed = Effect.fnUntraced(function* (name: string) {
   const { sql } = yield* Database;
-  const isNumber = /^\d{1,15}$/u.test(name);
-  const [order] = yield* findOrders(isNumber ? sql`number = ${Number(name)}` : sql`id = ${name}`);
+  const reference = orderNumberIn(name);
+  const [order] = yield* findOrders(
+    reference === null ? sql`id = ${name}` : sql`reference = ${reference}`,
+  );
   const isKnown =
     order && (order.placed_at !== null || (!order.staff_draft && order.payment_id !== null));
   return isKnown ? order : yield* noOrder;

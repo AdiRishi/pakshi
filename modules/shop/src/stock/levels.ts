@@ -284,10 +284,10 @@ export const commitments = Effect.fn("stock.commitments")(function* ({
 }: InputOf<typeof stock, "commitments">) {
   const { sql } = yield* Database;
   if (!mayDo((yield* Call).staff, "orders.read")) return [];
-  return yield* readCommitted(sql`SELECT o.id,cast(o.number AS TEXT) AS number,o.name,
+  return yield* readCommitted(sql`SELECT o.id,o.reference AS number,o.name,
     coalesce(o.placed_at,o.updated_at) AS at,
     sum(c.units) AS units
-    FROM shop_commitments c JOIN shop_orders o ON o.id=c.order_id
+    FROM shop_commitments c JOIN shop_order_details o ON o.id=c.order_id
     WHERE c.item=${item} GROUP BY o.id ORDER BY at,o.number LIMIT 100`);
 });
 

@@ -318,4 +318,12 @@ export const migrations: Migrations = [
       order_id TEXT NOT NULL, number TEXT NOT NULL, sale TEXT NOT NULL REFERENCES shop_tax_recordings(operation),
       PRIMARY KEY (order_id, number)) STRICT, WITHOUT ROWID`,
   ],
+  [
+    `ALTER TABLE shop_last_number ADD COLUMN series TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE shop_orders ADD COLUMN issued_number TEXT`,
+    // Older Runtimes only wrote the numeric sequence.
+    `CREATE UNIQUE INDEX shop_order_reference ON shop_orders (coalesce(issued_number, CAST(number AS TEXT)))`,
+    `CREATE VIEW shop_order_details AS
+      SELECT *, coalesce(issued_number, CAST(number AS TEXT)) AS reference FROM shop_orders`,
+  ],
 ];

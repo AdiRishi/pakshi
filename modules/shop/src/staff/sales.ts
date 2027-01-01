@@ -57,7 +57,7 @@ const reportFor = Effect.fnUntraced(function* ({
     customer || order ? sql`SELECT shop_orders.id FROM shop_orders WHERE ${where}` : undefined;
   const movements = orderMovements(sql, from, until, ids);
   // The date of a credit note can differ from both the inspection and the bank refund.
-  const activity = sql`SELECT e.* FROM (
+  const activity = sql`SELECT e.*, shop_orders.number AS sequence FROM (
       SELECT id, at, kind, amount, 0 AS tax, NULL AS number FROM (${salesActivity(sql, movements)})
       UNION ALL
       SELECT source_id, issued_at, kind, gross, gross-net, number FROM (${sql.literal(issuedAmounts)})
@@ -119,9 +119,10 @@ function amounts(row: typeof Totals.Type, currency: string) {
 }
 
 const ordersIn = Effect.fnUntraced(function* ({ sql, activity, currency }: Report, limit: number) {
+  const sort = limit === mostRows ? sql`sequence` : sql`max(at) DESC,id`;
   const rows = yield* readOrders(sql`
     SELECT id, ${sql.literal(totals)}, json_group_array(number) FILTER (WHERE kind='credit_note') AS credits
-    FROM (${activity}) GROUP BY id ORDER BY max(at) DESC,id LIMIT ${limit + 1}`);
+    FROM (${activity}) GROUP BY id ORDER BY ${sort} LIMIT ${limit + 1}`);
   if (limit === mostRows) {
     if (rows.length > limit)
       return yield* staffRefusal("too_many", forStaff.said("export.tooMany", { most: limit }));
@@ -137,8 +138,8 @@ const ordersIn = Effect.fnUntraced(function* ({ sql, activity, currency }: Repor
   const byId = new Map(orders.map((order) => [order.id, order]));
   return rows.flatMap((row) => {
     const order = byId.get(row.id);
-    return order && order.number !== null
-      ? [{ order, number: order.number, credits: row.credits, ...amounts(row, currency) }]
+    return order && order.reference !== null
+      ? [{ order, number: order.reference, credits: row.credits, ...amounts(row, currency) }]
       : [];
   });
 });
@@ -304,31 +305,29 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
   const orders = yield* ordersIn(report, mostRows);
   const items = yield* linesOf(orders.map(({ order }) => order.id));
   const money = (value: number) => wireMoney(value, currency);
-  const rows = orders
-    .toSorted((a, b) => a.number - b.number)
-    .map(({ order, credits, ...activity }) => {
-      const lines = items.get(order.id) ?? [];
-      const { subtotal, discount, delivery, total } = costOf(lines);
-      const cells: Record<(typeof orderColumns)[number], Cell> = {
-        ...activity,
-        paidOn: order.paid_at === null ? "" : day.format(order.paid_at),
-        status: say(`state.${statusOf(order)}`),
-        name: contacts ? (order.name ?? "") : "",
-        email: contacts ? (order.email ?? "") : "",
-        phone: contacts ? (order.phone ?? "") : "",
-        address: contacts && order.address ? addressLines(order.address, language).join(", ") : "",
-        delivery: delivery.title,
-        things: itemsIn(lines).map(describeThing).join("; "),
-        code: order.code ?? "",
-        subtotal: money(subtotal),
-        discount: money(discount),
-        deliveryPrice: money(delivery.price),
-        orderTotal: money(total),
-        credits: credits.join("; "),
-        currency,
-      };
-      return orderColumns.map((column) => cells[column]);
-    });
+  const rows = orders.map(({ order, credits, ...activity }) => {
+    const lines = items.get(order.id) ?? [];
+    const { subtotal, discount, delivery, total } = costOf(lines);
+    const cells: Record<(typeof orderColumns)[number], Cell> = {
+      ...activity,
+      paidOn: order.paid_at === null ? "" : day.format(order.paid_at),
+      status: say(`state.${statusOf(order)}`),
+      name: contacts ? (order.name ?? "") : "",
+      email: contacts ? (order.email ?? "") : "",
+      phone: contacts ? (order.phone ?? "") : "",
+      address: contacts && order.address ? addressLines(order.address, language).join(", ") : "",
+      delivery: delivery.title,
+      things: itemsIn(lines).map(describeThing).join("; "),
+      code: order.code ?? "",
+      subtotal: money(subtotal),
+      discount: money(discount),
+      deliveryPrice: money(delivery.price),
+      orderTotal: money(total),
+      credits: credits.join("; "),
+      currency,
+    };
+    return orderColumns.map((column) => cells[column]);
+  });
   return file("orders", orderColumns, rows);
 });
 

@@ -85,7 +85,7 @@ export const customerHistory = Effect.fn("orders.history")(function* ({
       const sent = parcels.get(id) ?? [];
       return {
         id,
-        number: String(order.number),
+        number: String(order.reference),
         at: order.placed_at ?? order.updated_at,
         status: statusOf(order),
         things: namedItems(itemsIn(orderLines)),

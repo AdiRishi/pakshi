@@ -194,7 +194,7 @@ const readMoves = rowsOf(
     units: Schema.Int,
     free: Schema.NullOr(Schema.Int),
     order_id: Schema.NullOr(Schema.String),
-    number: Schema.NullOr(Schema.Int),
+    number: Schema.NullOr(Schema.String),
     note: Schema.NullOr(Schema.String),
     at: Schema.Int,
     by: Schema.NullOr(Schema.String),
@@ -213,16 +213,16 @@ export const stockHistory = Effect.fn("stock.history")(function* ({
       message: "Choose either a stock item or a variant.",
     });
   const rows =
-    yield* readMoves(sql`SELECT m.id,m.item,m.location,m.source, m.reason, m.units, m.free, m.order_id, o.number,
+    yield* readMoves(sql`SELECT m.id,m.item,m.location,m.source, m.reason, m.units, m.free, m.order_id, o.reference AS number,
       m.note, m.at, m.by
-    FROM shop_stock_moves m LEFT JOIN shop_orders o ON o.id = m.order_id
+    FROM shop_stock_moves m LEFT JOIN shop_order_details o ON o.id = m.order_id
     WHERE ${item !== undefined ? sql`m.item=${item}` : sql`m.item IN (SELECT item FROM shop_components WHERE variant=${variant ?? null})`} AND (${cursor} IS NULL OR m.id < ${cursor})
     ORDER BY m.id DESC LIMIT ${pageSize + 1}`);
   const items = rows.slice(0, pageSize);
   return {
     items: items.map(({ order_id: order, number, ...move }) => ({
       ...move,
-      order: order === null ? null : { id: order, number: number === null ? null : String(number) },
+      order: order === null ? null : { id: order, number },
     })),
     nextCursor: rows.length > pageSize ? (items.at(-1)?.id ?? null) : null,
   };

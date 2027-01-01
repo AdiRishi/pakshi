@@ -41,7 +41,7 @@ export const presentOrder = Effect.fnUntraced(function* (
   const due = dueAtDoor(order, lines, parcels);
   return {
     id: order.id,
-    number: String(order.number),
+    number: String(order.reference),
     url: (yield* orderUrl(order)).href,
     status: siteStatusOf(statusOf(order), order.paid_at !== null),
     lines: itemsIn(yield* afterLateDelivery(lines, recoveredParcels(lines, parcels))).map(

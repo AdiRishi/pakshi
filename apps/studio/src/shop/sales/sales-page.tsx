@@ -354,8 +354,8 @@ function Recent({ sold }: { sold: Sold }) {
         rows={sold.recent.map((row) => ({
           id: row.id,
           title: (
-            <TextLink link={<Link to="/orders/$order" params={{ order: String(row.number) }} />}>
-              {order(String(row.number))}
+            <TextLink link={<Link to="/orders/$order" params={{ order: row.number }} />}>
+              {order(row.number)}
             </TextLink>
           ),
           amount: money(row.retained),

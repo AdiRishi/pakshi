@@ -61,7 +61,7 @@ const mostUnpaid = 10;
 const mostParcels = 5;
 const checkParcels = checkRows(
   Schema.Struct({
-    number: Schema.Int,
+    number: Schema.String,
     state: Schema.Literals(["back", "lost", "delivered"]),
     decided: Schema.NullOr(Schema.String),
     looked_at: Schema.NullOr(Schema.Int),
@@ -74,8 +74,8 @@ const checkParcels = checkRows(
 const findParcels = Effect.gen(function* () {
   const { sql } = yield* Database;
   const rows = yield* checkParcels(
-    yield* sql<object>`SELECT o.number, p.state, p.decided, p.looked_at, p.arrived_at, p.reported_at
-      FROM shop_parcels p JOIN shop_orders o ON o.id = p.order_id
+    yield* sql<object>`SELECT o.reference AS number, p.state, p.decided, p.looked_at, p.arrived_at, p.reported_at
+      FROM shop_parcels p JOIN shop_order_details o ON o.id = p.order_id
       WHERE ${sql.literal(parcelsThatWait)} ORDER BY p.reported_at, p.id LIMIT ${mostParcels + 1}`,
   );
   const all = yield* countUndecided;
@@ -100,10 +100,10 @@ const findParcels = Effect.gen(function* () {
       const what = row.arrived_at === null && row.state !== "delivered" ? row.state : "arrived";
       return {
         ...line,
-        title: forStaff.said(`home.${what}`, { number: String(row.number) }),
+        title: forStaff.said(`home.${what}`, { number: row.number }),
         detail: forStaff.said(why(row)),
         at: row.reported_at,
-        opens: { place: "order", id: String(row.number) },
+        opens: { place: "order", id: row.number },
       } as const;
     }),
     ...(rows.length > mostParcels
@@ -123,7 +123,7 @@ const readProblems = rowsOf(
   Schema.Struct({ noDelivery: Schema.BooleanFromBit, short: Schema.Int, late: Schema.Int }),
 );
 const readUnconfirmed = rowsOf(Schema.Struct({ provider: Schema.String, count: Schema.Int }));
-const readOrderNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
+const readOrderNumbers = rowsOf(Schema.Struct({ number: Schema.String }));
 
 export const findAttention: FindAttention<Database | Modules | Settings> = Effect.gen(function* () {
   if (!(yield* Call).release.definition.shop) return [];
@@ -139,7 +139,7 @@ export const findAttention: FindAttention<Database | Modules | Settings> = Effec
   const unpaid = yield* findOrders(sql`status = 'placed' AND paid_at IS NULL AND pay_until <= ${now}
     AND fulfilment_state IN ('packed', 'part_sent') ORDER BY pay_until LIMIT ${mostUnpaid}`);
   const erased = yield* readOrderNumbers(
-    sql`SELECT number FROM shop_orders WHERE person_id IS NULL AND ${needsBuyer(sql)} ORDER BY number`,
+    sql`SELECT reference AS number FROM shop_order_details WHERE person_id IS NULL AND ${needsBuyer(sql)} ORDER BY shop_order_details.number`,
   );
   const silent = yield* findSilent(now - hour);
   const { untaxed, unavailable } = yield* taxProblems.pipe(Effect.catchTag("Refusal", Effect.die));
@@ -219,18 +219,18 @@ export const findAttention: FindAttention<Database | Modules | Settings> = Effec
         ({
           ...problem,
           needs: "orders.fulfil",
-          title: forStaff.said("home.erased", { number: String(number) }),
+          title: forStaff.said("home.erased", { number }),
           detail: forStaff.said("home.erasedWhy"),
-          opens: { place: "order", id: String(number) },
+          opens: { place: "order", id: number },
         }) as const,
     ),
     ...(yield* findParcels),
     ...unpaid.map(
-      ({ number, payment_id: payment, pay_until: at }) =>
+      ({ reference, payment_id: payment, pay_until: at }) =>
         ({
           ...problem,
           needs: "payments.record",
-          title: forStaff.said("home.unpaid", { number: String(number) }),
+          title: forStaff.said("home.unpaid", { number: String(reference) }),
           detail: forStaff.said("home.unpaidWhy"),
           at,
           opens: { place: "payment", id: payment ?? "" },
