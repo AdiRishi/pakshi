@@ -112,6 +112,7 @@ export const visitsModule = defineModule(visits, {
     ],
     tables,
     dashboards.tables,
+    ["ALTER TABLE visits_gaps ADD COLUMN affects_traffic INTEGER NOT NULL DEFAULT 1"],
   ],
   backup: { without: ["visits_browsers", "visits_checkouts", "visits_pending"] },
   handlers: { count, track, look, ...dashboards.handlers },

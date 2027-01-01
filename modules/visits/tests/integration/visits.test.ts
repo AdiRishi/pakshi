@@ -23,6 +23,7 @@ async function open(
     definition: {
       format: siteFormat,
       name: "A school",
+      analytics: { events: { "lesson.started": { level: ["advanced"] } } },
       languages: ["en"],
       timeZone,
       collections: {},
@@ -361,4 +362,46 @@ it("keeps a cached report's age when a refresh fails", async () => {
   });
   clock.now = Date.parse("2026-10-13T00:00:00Z");
   expect(await report()).toMatchObject({ status: "unavailable", now: null, refreshedAt: null });
+});
+
+it("keeps a missed custom event across restarts without marking a quiet traffic week incomplete", async () => {
+  const source = await quietWeeks();
+  const live = liveVisits("school", source);
+  const { ask, site } = await open("2026-10-12T12:00:00Z", "UTC", live);
+  await ask("visits.track", { name: "lesson.started", properties: { level: "advanced" } });
+  await site.settle();
+  await site[Symbol.asyncDispose]();
+  const restarted = await open("2026-10-16T04:00:00Z", "UTC", live, { inObject: site.inObject });
+  const query = {
+    first: "2026-10-09",
+    last: "2026-10-15",
+    cards: [{ kind: "counts", match: { event: "custom.lesson.started" }, by: "property.level" }],
+  } as const;
+  expect(await restarted.ask("visits.explore", { query })).toMatchObject({ status: "partial" });
+  expect(await restarted.ask("visits.look", { period: "week" })).toMatchObject({
+    status: "ready",
+    now: { views: 0, visits: 0 },
+  });
+  expect(
+    await restarted.ask("visits.explore", { query: { ...query, first: "2026-10-13" } }),
+  ).toMatchObject({ status: "ready" });
+});
+
+it("keeps a traffic gap when custom events fail before and after the view", async () => {
+  const { ask, site, clock } = await open(
+    "2026-10-12T12:00:00Z",
+    "UTC",
+    liveVisits("school", await quietWeeks()),
+  );
+  const lesson = { name: "lesson.started", properties: { level: "advanced" } };
+  await ask("visits.track", lesson);
+  await site.settle();
+  await ask("visits.count", { page: "/lesson", arrival });
+  await ask("visits.track", lesson);
+  await site.settle();
+  clock.now = Date.UTC(2026, 9, 16, 4);
+  expect(await ask("visits.look", { period: "week" })).toMatchObject({
+    status: "partial",
+    now: null,
+  });
 });

@@ -93,7 +93,7 @@ export const liveVisits = (site: string | undefined, binding?: VisitsBinding) =>
               binding.explore(query, zone, identity),
             ).pipe(Effect.timeout("20 seconds"));
             if (!result.series) return result;
-            const gaps = yield* coverage.gaps(query.first, addDays(query.last, 1), zone);
+            const gaps = yield* coverage.gaps(query.first, addDays(query.last, 1), zone, "events");
             if (!gaps.some((gap) => gap.first <= query.last && gap.last >= query.first))
               return result;
             return {
@@ -114,10 +114,11 @@ export const liveVisits = (site: string | undefined, binding?: VisitsBinding) =>
             yield* Effect.orDie(coverage.prune(zone, now));
           } else if (sent._tag === "Failure") {
             yield* log.warning("Visit delivery was not confirmed", sent.failure);
-            if ("kind" in view) return false;
-            yield* coverage
-              .record(zone, now)
-              .pipe(Effect.catch((error) => log.warning("Could not save the visit gap", error)));
+            // Confirmed events have a separate retry queue.
+            if ("arrival" in view || "target" in view || view.kind === "custom")
+              yield* coverage
+                .record(zone, now, "arrival" in view)
+                .pipe(Effect.catch((error) => log.warning("Could not save the visit gap", error)));
           }
           return sent._tag === "Success";
         }),
