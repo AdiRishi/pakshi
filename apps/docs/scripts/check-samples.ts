@@ -4,11 +4,10 @@ import { cp, glob, mkdir, mkdtempDisposable, readdir, rm, writeFile } from "node
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
+import { readGuide, type Sample } from "@repo/packaging/guide";
 import { installPacked } from "@repo/packaging/packed-copy";
 import { Generator, getConfig } from "@tanstack/router-generator";
 import { parseCLI } from "vitest/node";
-
-import { readGuide, type Sample } from "./guide.ts";
 
 const starter = "node_modules/@example/starter";
 // Turbo can restore dist over an older build that still has retired guides.

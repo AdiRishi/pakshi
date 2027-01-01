@@ -7,6 +7,7 @@
   },
   "type": "module",
   "exports": {
+    "./guide": "./src/guide.ts",
     "./packed-copy": "./src/packed-copy.ts"
   },
   "scripts": {

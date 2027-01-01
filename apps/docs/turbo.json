@@ -4,6 +4,7 @@
     "test": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/packaging/src/guide.ts",
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/apps/create-pakshi/template/AGENTS.md"
       ]

@@ -2,9 +2,8 @@ import { mkdtempDisposable, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { readGuide } from "@repo/packaging/guide";
 import { expect, it } from "vitest";
-
-import { readGuide } from "../../../scripts/guide.ts";
 
 async function guide(...lines: string[]) {
   await using folder = await mkdtempDisposable(join(tmpdir(), "pakshi-guide-"));
