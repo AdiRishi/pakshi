@@ -37,6 +37,10 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     : { projectId: project.id };
   const toEdge = yield* edgeOf(project);
   const { prefix, visitsWorker } = yield* Platform;
+  const toEngine = <Props extends { readonly projectId: string }>(
+    entrypoint: string,
+    props: Props,
+  ) => ({ type: "service", service: `${prefix}-engine`, entrypoint, props }) as const;
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
   const studio = yield* studioAddress(project);
@@ -51,32 +55,17 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       studioAddress: studio,
       visits: visitsWorker ? { service: visitsWorker, site: `hosted-${bucket}` } : null,
       ...(layout.storage && {
-        HOSTED_STORAGE: {
-          type: "service",
-          service: prefix + "-engine",
-          entrypoint: "HostedStorage",
-          props: scope,
-        },
+        HOSTED_STORAGE: toEngine("HostedStorage", scope),
       }),
       ...(layout.reporting && {
-        HOSTED_REPORTING: {
-          type: "service",
-          service: `${prefix}-engine`,
-          entrypoint: "HostedReporting",
-          props: scope,
-        },
+        HOSTED_REPORTING: toEngine("HostedReporting", scope),
       }),
       ...(config.turnstile && {
-        PAKSHI_TURNSTILE: {
-          type: "service",
-          service: prefix + "-engine",
-          entrypoint: "HostedTurnstile",
-          props: {
-            projectId: config.turnstile,
-            name: project.name,
-            ...(preview && { previewId: project.id }),
-          },
-        },
+        PAKSHI_TURNSTILE: toEngine("HostedTurnstile", {
+          projectId: config.turnstile,
+          name: project.name,
+          ...(preview && { previewId: project.id }),
+        }),
       }),
       JOBS_A_MINUTE: { type: "plain_text", text: String(jobsAMinute) },
       ...(preview && { SIMULATED: { type: "plain_text", text: "preview" } }),
@@ -87,21 +76,11 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       DEPLOYERS: toEdge(entrypoints.deployers, { folder: folderOf(project) }),
       HOURS_HEARD_A_DAY: preview ? null : { type: "plain_text", text: String(hoursHeardADay) },
       ...(layout.audio && {
-        HOSTED_AUDIO: {
-          type: "service",
-          service: prefix + "-engine",
-          entrypoint: "HostedAudio",
-          props: { projectId: project.id },
-        },
+        HOSTED_AUDIO: toEngine("HostedAudio", { projectId: project.id }),
       }),
       CODES_A_DAY: { type: "plain_text", text: String(codesADay) },
       ...(layout.search === "hosted" && {
-        HOSTED_SEARCH: {
-          type: "service",
-          service: `${prefix}-engine`,
-          entrypoint: "HostedSearch",
-          props: { projectId: project.id, index: searchIndex },
-        },
+        HOSTED_SEARCH: toEngine("HostedSearch", { projectId: project.id, index: searchIndex }),
       }),
       VERSION: {
         type: "json",

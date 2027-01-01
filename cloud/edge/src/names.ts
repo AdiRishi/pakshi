@@ -38,7 +38,9 @@ export interface ProjectProps {
 }
 
 /** Project names never contain two hyphens. Leave room for the Studio suffix in a DNS label. */
-export const previewName = (id: string) => `p--${id}`;
+const previewStart = "p--";
+export const previewName = (id: string) => previewStart + id;
+export const previewIdOf = (name: string) => name.slice(previewStart.length);
 export const isPreviewName = (name: string) => /^p--[0-9a-f]{32}$/u.test(name);
 export const previewFolder = (name: string) => `previews/${name}/`;
 export const previewParent = (name: string) => previewFolder(name) + "parent";

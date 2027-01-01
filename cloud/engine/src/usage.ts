@@ -4,7 +4,13 @@ import type {
   WorkflowAdmission,
   WorkflowService,
 } from "@repo/cloud-contract/limits";
-import type { Engine, UsageChange, UsageOwner } from "@repo/cloud-projects";
+import {
+  buildFolders,
+  type Engine,
+  type SearchResult,
+  type UsageChange,
+  type UsageOwner,
+} from "@repo/cloud-projects";
 import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
 import {
@@ -21,7 +27,6 @@ import {
   recordInventory,
   type Meter,
   readHostedUsageReport,
-  readUsage,
   recordAudio,
   recordRequest,
   type ReportingObservation,
@@ -47,8 +52,13 @@ import {
   mailWarnings,
   siteMail,
 } from "./mail-allowances.ts";
-import { activeOwner, type Assignment, changeOwner } from "./ownership.ts";
-import { manageAllowances, openSearchMonth, allowanceStatus } from "./search-allowances.ts";
+import { activeOwner, type Assignment, changeOwner, ownerAt } from "./ownership.ts";
+import {
+  allowanceStatus,
+  type Book,
+  manageAllowances,
+  openSearchMonth,
+} from "./search-allowances.ts";
 import {
   type Bucket,
   fileLedger,
@@ -122,24 +132,27 @@ export class HostedStorage
   }
   async observe(sample: StorageSample) {
     const { projectId, previewId } = this.bucket;
-    let builds: number | undefined;
-    if (previewId === null) {
-      try {
-        builds = 0;
-        const prefix = "projects/" + projectId + "/";
-        let cursor: string | undefined;
-        do {
-          const page = await this.env.BUILDS.list({ prefix, ...(cursor && { cursor }) });
-          for (const file of page.objects)
-            if (file.key.startsWith(prefix + "files/") || file.key.startsWith(prefix + "builds/"))
-              builds += file.size;
-          cursor = page.truncated ? page.cursor : undefined;
-        } while (cursor);
-      } catch {
-        builds = undefined;
-      }
-    }
+    const builds =
+      previewId === null
+        ? await this.#sizeOfBuilds(projectId).catch((error) => {
+            console.error("The builds of a project weren't measured", error);
+            return undefined;
+          })
+        : undefined;
     await usageOf(this.env).observeStorage(this.bucket, sample, builds);
+  }
+
+  async #sizeOfBuilds(projectId: string) {
+    let bytes = 0;
+    for (const prefix of buildFolders(projectId)) {
+      let cursor: string | undefined;
+      do {
+        const page = await this.env.BUILDS.list({ prefix, ...(cursor && { cursor }) });
+        for (const { size } of page.objects) bytes += size;
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+    }
+    return bytes;
   }
 }
 
@@ -166,13 +179,7 @@ export class HostedReporting extends WorkerEntrypoint<
   }
 }
 
-const scopeOf = (installation: string, { projectId, organizationId, ownership }: UsageOwner) => ({
-  installation,
-  projectId,
-  organizationId,
-  ownership,
-  previewId: null,
-});
+type Managed = Parameters<Engine["searchAllowances"]>;
 
 // Assignments use bare UUIDs. The pending: and search: keys include unrelated history.
 const assignmentsIn = (storage: DurableObjectStorage) =>
@@ -188,6 +195,37 @@ export class InstallationUsage extends DurableObject<Bindings> {
         );
       }),
     );
+  }
+
+  /** Where the use of this owner's period is recorded. */
+  #accountOf(
+    { projectId, organizationId, ownership, since }: UsageOwner,
+    previewId: string | null = null,
+  ) {
+    const installation = this.env.INSTALLATION.prefix;
+    return {
+      scope: { installation, projectId, organizationId, ownership, previewId },
+      since: since.getTime(),
+    };
+  }
+
+  #ownerAt(projectId: string, at: number) {
+    return ownerAt(this.ctx.storage.kv.get<Assignment>(projectId), at);
+  }
+
+  /** `open` gives `null` while the limits of an earlier console are still to come. */
+  async #manage(
+    open: (at: number) => Book | null,
+    [administrator, sites, request, authorize]: Managed,
+  ): Promise<SearchResult> {
+    if (!(await authorize())) return { kind: "stale" };
+    const { storage } = this.ctx;
+    return storage.transactionSync(() => {
+      const book = open(Date.now());
+      return book
+        ? manageAllowances(book, assignmentsIn(storage), administrator, sites, request)
+        : { kind: "stale" };
+    });
   }
 
   updateUsageOwner(owner: UsageOwner, change: UsageChange) {
@@ -256,15 +294,8 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return Array.from(moves, ([, move]) => move).filter(({ at }) => at <= before);
   }
 
-  async workflowAllowances(
-    ...[meter, administrator, sites, request, authorize]: Parameters<Engine["workflowAllowances"]>
-  ) {
-    if (!(await authorize())) return { kind: "stale" } as const;
-    const { storage } = this.ctx;
-    const book = workflowBook(storage.kv, Date.now(), meter);
-    return storage.transactionSync(() =>
-      manageAllowances(book, assignmentsIn(storage), administrator, sites, request),
-    );
+  workflowAllowances(...[meter, ...managed]: Parameters<Engine["workflowAllowances"]>) {
+    return this.#manage((at) => workflowBook(this.ctx.storage.kv, at, meter), managed);
   }
 
   workflowWarnings() {
@@ -287,16 +318,16 @@ export class InstallationUsage extends DurableObject<Bindings> {
         request.previewId === null
           ? kv.get<string>("mail:name:" + request.project)
           : request.project;
-      const assignment = id && kv.get<Assignment>(id);
-      if (!assignment || assignment.state !== "active" || at < assignment.owner.since.getTime())
-        return "unavailable";
-      const { owner } = assignment;
+      const owner = id ? this.#ownerAt(id, at) : null;
+      if (!owner) return "unavailable";
       const decision = admitWorkflow(kv, at, owner, request);
       if (decision === "start")
-        recordRequest(request.restart ? "workflow.restarted" : "workflow.started", sql, at, {
-          scope: { ...scopeOf(this.env.INSTALLATION.prefix, owner), previewId: request.previewId },
-          since: owner.since.getTime(),
-        });
+        recordRequest(
+          request.restart ? "workflow.restarted" : "workflow.started",
+          sql,
+          at,
+          this.#accountOf(owner, request.previewId),
+        );
       return decision;
     });
   }
@@ -311,22 +342,9 @@ export class InstallationUsage extends DurableObject<Bindings> {
     storage.transactionSync(() => initializeMail(storage.kv, limits, Date.now()));
   }
 
-  async mailAllowances(
-    ...[meter, administrator, sites, request, authorize]: Parameters<Engine["mailAllowances"]>
-  ) {
-    if (!(await authorize())) return { kind: "stale" } as const;
-    const { storage } = this.ctx;
-    const at = Date.now();
-    return storage.transactionSync(() => {
-      if (!mailReady(storage.kv)) return { kind: "stale" } as const;
-      return manageAllowances(
-        mailReview(storage.kv, at, meter),
-        assignmentsIn(storage),
-        administrator,
-        sites,
-        request,
-      );
-    });
+  mailAllowances(...[meter, ...managed]: Parameters<Engine["mailAllowances"]>) {
+    const { kv } = this.ctx.storage;
+    return this.#manage((at) => (mailReady(kv) ? mailReview(kv, at, meter) : null), managed);
   }
 
   mailWarnings() {
@@ -346,17 +364,12 @@ export class InstallationUsage extends DurableObject<Bindings> {
       previewId === null && kv.get(pendingWindows(projectId)) ? await previous() : null;
     const at = Date.now();
     const decision = storage.transactionSync(() => {
-      const assignment = kv.get<Assignment>(projectId);
-      if (assignment?.state !== "active" || at < assignment.owner.since.getTime())
-        return unavailable;
-      const { owner } = assignment;
+      const owner = this.#ownerAt(projectId, at);
+      if (!owner) return unavailable;
       if (windows) importWindows(kv, at, projectId, windows);
       const wait = admitMail(kv, at, owner, purpose, previewId !== null);
       if (wait) return wait;
-      const source = {
-        scope: { ...scopeOf(this.env.INSTALLATION.prefix, owner), previewId },
-        since: owner.since.getTime(),
-      };
+      const source = this.#accountOf(owner, previewId);
       recordRequest("email.attempted", sql, at, source);
       return { kind: "start", source } as const;
     });
@@ -378,22 +391,12 @@ export class InstallationUsage extends DurableObject<Bindings> {
     const { storage } = this.ctx;
     const at = Date.now();
     const wait = storage.transactionSync(() => {
-      const assignment = storage.kv.get<Assignment>(projectId);
-      if (
-        assignment?.state !== "active" ||
-        at < assignment.owner.since.getTime() ||
-        !(at < deadline) ||
-        !Number.isSafeInteger(seconds) ||
-        seconds <= 0
-      )
+      const owner = this.#ownerAt(projectId, at);
+      if (!owner || !(at < deadline) || !Number.isSafeInteger(seconds) || seconds <= 0)
         return { kind: "unavailable" } as const;
-      const { owner } = assignment;
       const deferred = admitAudio(storage.kv, at, owner, seconds);
       if (deferred) return deferred;
-      recordAudio(storage.sql, at, seconds, {
-        scope: scopeOf(this.env.INSTALLATION.prefix, owner),
-        since: owner.since.getTime(),
-      });
+      recordAudio(storage.sql, at, seconds, this.#accountOf(owner));
       return null;
     });
     if (wait) return wait;
@@ -401,20 +404,8 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return { kind: "started" };
   }
 
-  async audioAllowances(
-    ...[administrator, sites, request, authorize]: Parameters<Engine["audioAllowances"]>
-  ) {
-    if (!(await authorize())) return { kind: "stale" } as const;
-    const { storage } = this.ctx;
-    return storage.transactionSync(() =>
-      manageAllowances(
-        audioDay(storage.kv, Date.now()),
-        assignmentsIn(storage),
-        administrator,
-        sites,
-        request,
-      ),
-    );
+  audioAllowances(...managed: Managed) {
+    return this.#manage((at) => audioDay(this.ctx.storage.kv, at), managed);
   }
 
   audioWarnings() {
@@ -422,20 +413,8 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return dailyWarnings(audioDay(storage.kv, Date.now()), assignmentsIn(storage));
   }
 
-  async storageAllowances(
-    ...[administrator, sites, request, authorize]: Parameters<Engine["storageAllowances"]>
-  ) {
-    if (!(await authorize())) return { kind: "stale" } as const;
-    const { storage } = this.ctx;
-    return storage.transactionSync(() =>
-      manageAllowances(
-        storageBook(storage.kv, Date.now()),
-        assignmentsIn(storage),
-        administrator,
-        sites,
-        request,
-      ),
-    );
+  storageAllowances(...managed: Managed) {
+    return this.#manage((at) => storageBook(this.ctx.storage.kv, at), managed);
   }
 
   storageWarnings() {
@@ -471,10 +450,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
             }),
             ...(builds !== undefined && { "builds.stored": builds }),
           },
-          {
-            scope: { ...scopeOf(this.env.INSTALLATION.prefix, owner), previewId: bucket.previewId },
-            since: owner.since.getTime(),
-          },
+          this.#accountOf(owner, bucket.previewId),
         );
       }
       return result;
@@ -509,17 +485,11 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return this.files(bucket, (ledger) => ledger.close());
   }
 
-  async searchAllowances(
-    ...[administrator, sites, request, authorize]: Parameters<Engine["searchAllowances"]>
-  ) {
-    if (!(await authorize())) return { kind: "stale" } as const;
-    const { storage } = this.ctx;
-    const at = Date.now();
-    return storage.transactionSync(() => {
-      const month = openSearchMonth(storage, this.env.INSTALLATION.prefix, at);
-      const assignments = assignmentsIn(storage);
-      return manageAllowances(month, assignments, administrator, sites, request);
-    });
+  searchAllowances(...managed: Managed) {
+    return this.#manage(
+      (at) => openSearchMonth(this.ctx.storage, this.env.INSTALLATION.prefix, at),
+      managed,
+    );
   }
 
   submission(
@@ -528,36 +498,23 @@ export class InstallationUsage extends DurableObject<Bindings> {
     operation: Submission,
     outcome: Verification,
   ) {
-    const { kv, sql } = this.ctx.storage;
-    const assignment = kv.get<Assignment>(projectId);
+    const { sql } = this.ctx.storage;
     const at = Date.now();
-    if (assignment?.state !== "active" || at < assignment.owner.since.getTime()) return;
-    recordRequest(`turnstile.${operation}.${outcome}`, sql, at, {
-      scope: { ...scopeOf(this.env.INSTALLATION.prefix, assignment.owner), previewId },
-      since: assignment.owner.since.getTime(),
-    });
+    const owner = this.#ownerAt(projectId, at);
+    if (!owner) return;
+    recordRequest(`turnstile.${operation}.${outcome}`, sql, at, this.#accountOf(owner, previewId));
   }
 
   async search({ projectId, index }: SearchProps, input: AiSearchSearchRequest, deadline: number) {
     const { storage } = this.ctx;
-    const installation = this.env.INSTALLATION.prefix;
     const at = Date.now();
     const instance = storage.transactionSync(() => {
-      const assignment = storage.kv.get<Assignment>(projectId);
-      if (
-        assignment?.state !== "active" ||
-        at < assignment.owner.since.getTime() ||
-        !(at < deadline)
-      )
-        return null;
-      const { owner } = assignment;
-      const month = openSearchMonth(storage, installation, at);
+      const owner = this.#ownerAt(projectId, at);
+      if (!owner || !(at < deadline)) return null;
+      const month = openSearchMonth(storage, this.env.INSTALLATION.prefix, at);
       if (!allowanceStatus(month).start(owner)) return null;
       const indexInstance = this.env.INDEXES.get(index);
-      recordRequest("search.remote", storage.sql, at, {
-        scope: scopeOf(installation, owner),
-        since: owner.since.getTime(),
-      });
+      recordRequest("search.remote", storage.sql, at, this.#accountOf(owner));
       return indexInstance;
     });
     // Start once, outside the transaction. A lost reply remains charged to this owner.
@@ -592,10 +549,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
     const start = owner.since.getTime();
     const later = observations.filter(({ at }) => at >= start);
     const record = (who: UsageOwner, rows: readonly ReportingObservation[]) =>
-      recordReporting(sql, rows, {
-        scope: { ...scopeOf(this.env.INSTALLATION.prefix, who), previewId },
-        since: who.since.getTime(),
-      });
+      recordReporting(sql, rows, this.#accountOf(who, previewId));
     this.ctx.storage.transactionSync(() => {
       record(owner, later);
       if (later.length !== observations.length) {
@@ -612,6 +566,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
   async readSiteUsage(owners: readonly UsageOwner[], days: number) {
     const { storage } = this.ctx;
     const installation = this.env.INSTALLATION.prefix;
+    const accountOf = (owner: UsageOwner) => this.#accountOf(owner);
     const reports = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       const options = {
@@ -635,10 +590,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
       });
       const results = [];
       for (const { owner, search, mail, audio, workflows, capacity } of readings) {
-        const report = yield* readHostedUsageReport(options, {
-          scope: scopeOf(installation, owner),
-          since: owner.since.getTime(),
-        });
+        const report = yield* readHostedUsageReport(options, accountOf(owner));
         const previewPeriod = [
           installation,
           owner.projectId,
@@ -683,17 +635,5 @@ export class InstallationUsage extends DurableObject<Bindings> {
       return results;
     });
     return Effect.runPromise(Effect.provide(reports, Database.layer(storage)));
-  }
-
-  async searchUsage(owner: UsageOwner, since: number, until: number) {
-    const scope = scopeOf(this.env.INSTALLATION.prefix, owner);
-    return Effect.runPromise(
-      Effect.provide(
-        readUsage("search.remote", [
-          { scope, producer: "search", since: Math.max(since, owner.since.getTime()), until },
-        ]),
-        Database.layer(this.ctx.storage),
-      ),
-    );
   }
 }

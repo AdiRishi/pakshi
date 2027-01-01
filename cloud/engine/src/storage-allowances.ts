@@ -3,7 +3,7 @@ import type { Engine, FileCapacity, UsageOwner } from "@repo/cloud-projects";
 import { day, dayOf, firstOfMonth, startOfDay } from "@repo/definition/time";
 import type { FilePage } from "@repo/module/usage";
 
-import type { Assignment } from "./ownership.ts";
+import { type Assignment, ownerAt } from "./ownership.ts";
 import {
   allowanceStatus,
   type Book,
@@ -84,8 +84,9 @@ export function storageWarnings(
 ): Awaited<ReturnType<Engine["storageWarnings"]>> {
   const status = allowanceStatus(storageBook(kv, at));
   const previews = [];
-  for (const { state, owner } of owners.values()) {
-    if (state !== "active" || owner.since.getTime() > at) continue;
+  for (const assignment of owners.values()) {
+    const owner = ownerAt(assignment, at);
+    if (!owner) continue;
     const site = warning(status.counts(owner, true).site);
     if (site) previews.push({ owner, site });
   }
@@ -101,13 +102,7 @@ export function fileLedger(kv: SyncKvStorage, bucket: Bucket, at: number) {
   const revision = () => kv.get<number>(prefix + "revision") ?? 0;
   const book = storageBook(kv, at);
   const site = (preview ? "previews:" : "site:") + projectId;
-  const assignment = kv.get<Assignment>(projectId);
-  const owner =
-    assignment?.state === "active" &&
-    assignment.owner.since.getTime() <= at &&
-    !kv.get(prefix + "closed")
-      ? assignment.owner
-      : null;
+  const owner = kv.get(prefix + "closed") ? null : ownerAt(kv.get<Assignment>(projectId), at);
   const totals = () => kv.get<typeof blank>(prefix + "totals") ?? blank;
   function adjust(organizationId: string, used: number, reserved: number, refused = 0) {
     const update = (count: Count = blank) => ({

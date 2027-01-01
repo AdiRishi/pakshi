@@ -17,6 +17,13 @@ function same(a: UsageOwner, b: UsageOwner) {
   return sameOwnership(a, b) && a.since.getTime() === b.since.getTime();
 }
 
+/** Whom work at this time is charged to, or `null` if nothing may start. A move can end just after it. */
+export function ownerAt(assignment: Assignment | undefined, at: number) {
+  return assignment?.state === "active" && assignment.owner.since.getTime() <= at
+    ? assignment.owner
+    : null;
+}
+
 export function activeOwner(current: Assignment | undefined, owner: UsageOwner) {
   return current?.state === "active" && same(current.owner, owner);
 }

@@ -60,7 +60,11 @@ const Names = Schema.NullOr(
   }),
 );
 
-/** What each method takes. */
+type ChecksFor<Args extends readonly unknown[]> = {
+  readonly [Index in keyof Args]: Schema.Constraint;
+};
+/** One check for each argument of each method. */
+type Door = { readonly [Name in keyof Engine]: ChecksFor<Parameters<Engine[Name]>> };
 const door = {
   converge: [
     Project,
@@ -178,7 +182,7 @@ const door = {
   lastTime: [],
   noteTime: [Schema.Date],
   listRuntimes: [],
-} as const satisfies Record<keyof Engine, readonly Schema.Constraint[]>;
+} as const satisfies Door;
 
 const checkOf = <A>(schema: Schema.Codec<A, unknown>) =>
   Schema.decodeUnknownSync(Schema.toType(schema));

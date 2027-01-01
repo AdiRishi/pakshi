@@ -10,14 +10,20 @@ import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 
 const allFolders = "projects/";
+const folderOfId = (id: string) => `${allFolders}${id}/`;
 /** The folder of a project in the bucket with all builds. */
 export const folderOf = ({ id, name }: Project) =>
-  isPreviewName(name) ? previewFolder(name) : `${allFolders}${id}/`;
+  isPreviewName(name) ? previewFolder(name) : folderOfId(id);
 /** The IDs of all projects that have one. */
 export const listFolderOwners = listFolders(allFolders);
-const filesFolder = (project: Project) => `${folderOf(project)}files/`;
+const files = "files/";
+const builds = "builds/";
+/** What the builds of a project take up, apart from those of its previews. */
+export const buildFolders = (projectId: string) =>
+  [files, builds].map((folder) => folderOfId(projectId) + folder);
+const filesFolder = (project: Project) => folderOf(project) + files;
 export const fileKey = (project: Project, hash: string) => filesFolder(project) + hash;
-export const buildsFolder = (project: Project) => `${folderOf(project)}builds/`;
+export const buildsFolder = (project: Project) => folderOf(project) + builds;
 export const buildKey = (project: Project, build: string) =>
   `${buildsFolder(project)}${build}.json`;
 

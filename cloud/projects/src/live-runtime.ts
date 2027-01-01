@@ -9,7 +9,7 @@ import { folderOf, readBuild } from "./builds/store.ts";
 import { lookAt } from "./deploy/look.ts";
 import { closeDoors, keyFor, openRuntime } from "./deploy/runtime-client.ts";
 import { checkLease, holding } from "./lease.ts";
-import { ProjectRefused } from "./outcome.ts";
+import { ProjectRefused, refuseForToken } from "./outcome.ts";
 import { type Project, studioAddress } from "./platform.ts";
 
 const notDeployed = () =>
@@ -162,9 +162,13 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (
 });
 
 /** What Pakshi has given up in a project. `null` if its Runtime couldn't say. */
-export const findGivenUp = Effect.fn("findGivenUp")(function* (project: Project) {
-  return { problems: yield* (yield* openLive(project)).runtime.problems };
-});
+export const findGivenUp = Effect.fn("findGivenUp")(
+  function* (project: Project) {
+    return { problems: yield* (yield* openLive(project)).runtime.problems };
+  },
+  // The console asks for this beside the log, and a failure here would hide why that can't be read.
+  Effect.catchTag("SignInNeeded", refuseForToken),
+);
 
 /** Which saved values a build would leave behind that the project has. It changes nothing. */
 export const findLeftBehind = Effect.fn("findLeftBehind")(function* (

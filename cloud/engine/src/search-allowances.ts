@@ -11,7 +11,7 @@ import type {
 } from "@repo/cloud-projects";
 import { dayOf, firstOfMonth, minute, startOfDay } from "@repo/definition/time";
 
-import { type Assignment, sameOwnership } from "./ownership.ts";
+import { type Assignment, ownerAt, sameOwnership } from "./ownership.ts";
 
 type Arguments = Parameters<Engine["searchAllowances"]>;
 type Site = Arguments[1][number];
@@ -218,8 +218,9 @@ export function allowanceStatus(book: Book) {
         !policy.exceptions.length
       )
         return { until, installation: host, sites: [] };
-      for (const [, { state, owner }] of assignments) {
-        if (state !== "active" || owner.since.getTime() > book.at) continue;
+      for (const [, assignment] of assignments) {
+        const owner = ownerAt(assignment, book.at);
+        if (!owner) continue;
         const counts = forSite(owner);
         const site = warning(counts.site);
         const organization = warning(counts.organization);

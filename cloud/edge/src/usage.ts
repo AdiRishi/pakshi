@@ -4,7 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
 import { isForgottenRun } from "./errors.ts";
-import { directory, isPreviewName } from "./names.ts";
+import { directory, isPreviewName, previewIdOf } from "./names.ts";
 import { previewIsOpen } from "./project-workers.ts";
 import type { ProjectRun } from "./workflows.ts";
 
@@ -22,6 +22,9 @@ type Run = {
   state: "waiting" | "starting" | "running" | "restarted" | "ending";
   request: string | null;
 };
+
+/** Preview names use 35 characters. The separator and the SDK's 64 hex digits fill the 100 allowed. */
+export const runIdOf = (project: string, id: string) => `${project}_${id}`;
 
 export const ended: ReadonlySet<InstanceStatus["status"]> = new Set([
   "complete",
@@ -76,7 +79,7 @@ export class Usage extends DurableObject<Services> {
 
   async submit(request: Start) {
     const { project, id: local, previewOf } = request;
-    const id = project + "_" + local;
+    const id = runIdOf(project, local);
     if (!/^[a-zA-Z0-9_-]{1,64}$/u.test(local)) throw new Error("Invalid workflow ID.");
     if (isPreviewName(project) && (!previewOf || !(await previewIsOpen(this.env, project))))
       throw new Error("This preview has ended.");
@@ -146,7 +149,7 @@ export class Usage extends DurableObject<Services> {
       const decision = await this.env.WORKFLOW_USAGE.start({
         token,
         project: previewOf ?? project,
-        previewId: previewOf ? project.slice(3) : null,
+        previewId: previewOf ? previewIdOf(project) : null,
         restart: "restart" in request,
         existing,
         ...(previous && { previous }),
