@@ -8,7 +8,7 @@ export interface Choice {
   readonly values: readonly string[];
 }
 
-interface Option {
+export interface Option {
   readonly name: string;
   readonly value: string;
 }
@@ -38,11 +38,13 @@ export const optionLabel = (options: readonly Option[]) =>
 /** Such as "S, Moss". Empty for a product that comes in one kind. */
 export const nameOfVariant = (variant: Item) => optionLabel(optionsOf(variant));
 
-export const choicesOf = (variants: readonly Item[]): readonly Choice[] =>
-  [...Map.groupBy(variants.flatMap(optionsOf), ({ name }) => name)].map(([name, all]) => ({
+const groupOptions = (options: readonly Option[]): readonly Choice[] =>
+  [...Map.groupBy(options, ({ name }) => name)].map(([name, all]) => ({
     name,
     values: [...new Set(all.map(({ value }) => value))],
   }));
+
+const choicesOf = (variants: readonly Item[]) => groupOptions(variants.flatMap(optionsOf));
 
 /** Puts them in the order of their choices: every colour of S, and then every colour of M. */
 function arrange(variants: readonly Item[], choices: readonly Choice[]) {
@@ -209,17 +211,23 @@ export function pictureOf(variants: readonly Item[], name: string, value: string
   return others.every((image) => image?.id === first?.id) ? first : undefined;
 }
 
-/** What the choices allow and nobody can buy, because somebody removed it. */
-export function missingIn(variants: readonly Item[]): readonly (readonly Option[])[] {
-  const choices = choicesOf(variants);
-  if (!choices.length) return [];
+/** Above a small grid, staff pick one combination instead of reading a button per gap. */
+const shortcutLimit = 24;
+
+export function variantGrid(variants: readonly Item[]) {
+  const rows = variants.map(optionsOf);
+  const choices = groupOptions(rows.flat());
+  const known = new Set(rows.filter((row) => row.length === choices.length).map(optionKey));
+  const offered = (options: readonly Option[]) => known.has(optionKey(options));
+  const total = choices.reduce((size, choice) => size * choice.values.length, 1);
+  if (!choices.length || total === known.size) return { choices, shortcuts: [] };
+  if (total > shortcutLimit) return { choices, shortcuts: null, offered };
   const all = choices.reduce<readonly (readonly Option[])[]>(
     (made, { name, values }) =>
       made.flatMap((options) => values.map((value) => [...options, { name, value }])),
     [[]],
   );
-  const known = new Set(variants.map((variant) => optionKey(optionsOf(variant))));
-  return all.filter((options) => !known.has(optionKey(options)));
+  return { choices, shortcuts: all.filter((options) => !offered(options)) };
 }
 
 /** The one of these that has the most in common with something. */

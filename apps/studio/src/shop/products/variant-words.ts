@@ -32,6 +32,9 @@ export const words = inLanguages({
     dontOffer: (name: string) => `Don't offer ${name}`,
     offer: (name: string) => `Offer ${name}`,
     notOffered: "Not offered:",
+    anotherCombination: "Another combination",
+    offerCombination: "Offer this combination",
+    alreadyOffered: "Already offered",
     excluded: (names: readonly string[]) =>
       `Stock changes for ${new Intl.ListFormat("en").format(names)} won't be saved.`,
     save: "Save",
@@ -69,6 +72,9 @@ export const words = inLanguages({
     dontOffer: (name) => `Ne pas proposer ${name}`,
     offer: (name) => `Proposer ${name}`,
     notOffered: "Pas proposé :",
+    anotherCombination: "Une autre combinaison",
+    offerCombination: "Proposer cette combinaison",
+    alreadyOffered: "Déjà proposée",
     excluded: (names) =>
       `Les modifications de stock pour ${new Intl.ListFormat("fr").format(names)} ne seront pas enregistrées.`,
     save: "Enregistrer",

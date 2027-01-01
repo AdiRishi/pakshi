@@ -12,6 +12,8 @@ import { ChoiceValue } from "./choice-value.tsx";
 import { words } from "./variant-words.ts";
 import { addValue, removeChoice, removeValue, renameChoice, type Choice } from "./variants.ts";
 
+const separator = /[;\n]/u;
+
 type How = (variants: readonly Item[]) => readonly Item[];
 interface ChoicesEditorProps {
   choices: readonly Choice[];
@@ -117,7 +119,7 @@ function OneChoice({
   function add(more: string) {
     if (!name) return;
     const all = more
-      .split(/[;\n]/u)
+      .split(separator)
       .map((one) => one.trim())
       .filter(Boolean);
     setText("");
@@ -183,7 +185,7 @@ function OneChoice({
           onBlur={() => add(text)}
           onPaste={(event) => {
             const pasted = event.clipboardData.getData("text");
-            if (!/[;\n]/u.test(pasted)) return;
+            if (!separator.test(pasted)) return;
             event.preventDefault();
             add(pasted);
           }}

@@ -788,6 +788,50 @@ it("keeps comma-containing colours and finishes separate when offering a style a
   await expect(page.getByLabel(`${second}, In stock`)).toHaveValue("");
 });
 
+it("offers one of 10,000 combinations on a phone and keeps it after reopening the draft", async () => {
+  const variants = Array.from({ length: 20 }, (_, at) => ({
+    id: crypto.randomUUID(),
+    options: [
+      { name: "Colour", value: `Colour ${at % 10}` },
+      { name: "Finish", value: `Finish ${(at + Math.floor(at / 10)) % 10}` },
+      { name: "Size", value: `Size ${at % 10}` },
+      { name: "Material", value: `Material ${at % 10}` },
+    ],
+  }));
+  await staff.call("content.save_draft", {
+    collection: "shop/products",
+    id: crypto.randomUUID(),
+    revision: null,
+    seo: null,
+    language: "en-GB",
+    values: { title: "Made to order", variants },
+  });
+  const page = await openStudio(phone);
+  await openPage(page, "Products", "All products");
+  await page.getByRole("link", { name: "Made to order", exact: true }).click();
+  const offer = page.getByRole("button", { name: "Offer this combination" });
+  const choose = async (name: string, value: number) => {
+    await page.getByRole("combobox", { name, exact: true }).click();
+    await page.getByRole("option", { name: `${name} ${value}`, exact: true }).click();
+  };
+  await choose("Colour", 9);
+  await choose("Finish", 0);
+  await choose("Size", 9);
+  await expect(offer).toBeDisabled();
+  await choose("Material", 9);
+  await expect(page.getByText("Already offered")).toBeVisible();
+  await expect(offer).toBeDisabled();
+  await choose("Material", 8);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
+  await offer.press("Enter");
+  await expect(offer).toBeDisabled();
+  const price = page.getByLabel("Colour 9, Finish 0, Size 9, Material 8, Price", { exact: true });
+  await expect(price).toBeVisible();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(price).toBeVisible();
+});
+
 it("sets prices for several products in the list without republishing them", async () => {
   const first = await addJumper("Shetland jumper", 4);
   const second = await addJumper("Fair Isle jumper", 5);
