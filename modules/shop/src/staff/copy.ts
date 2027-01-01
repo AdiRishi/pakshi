@@ -1,7 +1,7 @@
 import { copyEntry, thingOf } from "@repo/data";
 import { drafts } from "@repo/data/contract";
 import { productsCollection } from "@repo/definition";
-import { ask, Call, type ReadThing } from "@repo/module/runtime";
+import { ask, Call, type ReadThing, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -42,7 +42,7 @@ export const copyProduct = Effect.fnUntraced(function* ({
     }),
   );
   return null;
-});
+}, transaction);
 
 const readCopy = Schema.decodeUnknownOption(Schema.Struct({ copy: Schema.String }));
 export const copiedProductThing: ReadThing<
