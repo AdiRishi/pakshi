@@ -75,9 +75,29 @@ it("reports the amount actually captured and rejects a different checkout's sess
     state: "paid",
     amount: { minorUnits: 1300, currency: "GBP" },
   });
+  if (!provider.history) throw new Error("Expected Stripe history");
+  expect((await run(provider.history(now))).paid).toMatchObject([
+    { id: checkout.id, reference, amount: { minorUnits: 1300, currency: "GBP" } },
+  ]);
   expect(await fail(provider.look(checkoutOf("GBP", { reference })))).toMatchObject({
     _tag: "ProviderUnclear",
   });
+});
+
+it("removes a delayed debit from history if it fails after checkout completes", async () => {
+  const company = new PretendStripe();
+  const { run } = new Connection(company);
+  const { open, history } = withKey(key);
+  if (!history) throw new Error("Expected Stripe history");
+  const checkout = checkoutOf("GBP");
+  await run(open(checkout));
+  company.payLater(checkout.id);
+  expect((await run(history(now))).paid).toMatchObject([
+    { id: checkout.id, amount: { currency: "GBP", minorUnits: 2000 } },
+  ]);
+
+  company.intents[0]!.status = "requires_payment_method";
+  expect((await run(history(now))).paid).toEqual([]);
 });
 
 it("recovers a lost card charge after key expiry without merging the next renewal", async () => {

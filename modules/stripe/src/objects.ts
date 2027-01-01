@@ -50,19 +50,6 @@ export const CheckoutSession = Schema.Struct({
   ),
 });
 
-/** A session in a list, where little is expanded. */
-export const ListedSession = Schema.Struct({
-  id: Schema.String,
-  status: CheckoutSession.fields.status,
-  amount_total: CheckoutSession.fields.amount_total,
-  currency: CheckoutSession.fields.currency,
-  customer_details: Schema.optionalKey(
-    Schema.NullOr(Schema.Struct({ email: Schema.NullOr(Schema.String) })),
-  ),
-  payment_intent: Schema.NullOr(Schema.String),
-  metadata: Names,
-});
-
 export const ListedPayment = Schema.Struct({
   amount_received: Schema.Int,
   id: Schema.String,
@@ -70,6 +57,18 @@ export const ListedPayment = Schema.Struct({
   amount: Schema.Int,
   currency: Schema.String,
   metadata: Names,
+});
+
+export const SessionIdentity = Schema.Struct({ id: Schema.String, metadata: Names });
+
+export const ListedSession = Schema.Struct({
+  ...SessionIdentity.fields,
+  status: CheckoutSession.fields.status,
+  currency: CheckoutSession.fields.currency,
+  customer_details: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ email: Schema.NullOr(Schema.String) })),
+  ),
+  payment_intent: Schema.NullOr(ListedPayment),
 });
 
 export const TakenFrom = Schema.Struct({
