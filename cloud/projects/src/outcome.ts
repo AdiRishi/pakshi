@@ -75,6 +75,7 @@ const isTried = (error: { readonly message: string }) =>
   error instanceof DefinitionRefused ||
   ((error instanceof ProjectRefused || error instanceof Later) && error.isTried === true);
 
+export const tokenProblems = ["PermissionMissing", "SignInNeeded"] as const;
 type TokenProblem = PermissionMissing | SignInNeeded;
 /**
  * The operator gave the engine its token, so nobody can help with a sign-in of their own. Without

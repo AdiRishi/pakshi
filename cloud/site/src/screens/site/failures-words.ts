@@ -23,7 +23,7 @@ export const words = inLanguages({
       "Each of these failed for some hours. The first page of Studio says why, and lets staff try them again once the cause is gone.",
     stoppedUnknown: "Pakshi couldn't check for stopped jobs",
     stoppedUnknownWhy:
-      "The site didn't answer, so there may be some. This page tries again every 30 seconds. The first page of Studio lists them too.",
+      "There may be some. This page tries again every 30 seconds. The first page of Studio lists them too.",
   },
   fr: {
     title: "Ce qui a échoué",
@@ -49,6 +49,6 @@ export const words = inLanguages({
       "Chacun a échoué pendant quelques heures. La première page de Studio dit pourquoi, et permet de réessayer quand la cause a disparu.",
     stoppedUnknown: "Pakshi n'a pas pu vérifier les tâches arrêtées",
     stoppedUnknownWhy:
-      "Le site n'a pas répondu, il peut donc y en avoir. Cette page réessaie toutes les 30 secondes. La première page de Studio les montre aussi.",
+      "Il peut y en avoir. Cette page réessaie toutes les 30 secondes. La première page de Studio les montre aussi.",
   },
 });

@@ -75,6 +75,29 @@ it("tells the host's administrator to replace a token that Cloudflare no longer 
   expect(failure).not.toMatch(standalone);
 });
 
+it("says which permission keeps somebody from the stopped jobs, and still reads the log", async () => {
+  const walks = await openWalks();
+  const { account, project, record } = walks;
+  foundBy(await walks.deploy(buildOf("one")));
+  const cloud = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    return request.url.includes("/scripts/")
+      ? Response.json(
+          { success: false, errors: [{ code: 10000, message: "Authentication error" }] },
+          { status: 403 },
+        )
+      : account.fetch(request);
+  });
+  expect(await cloud.findGivenUp(project)).toEqual({
+    status: "refused",
+    reason: expect.stringMatching(
+      /has no permission "Workers Scripts: Edit".*host token --name try/u,
+    ),
+  });
+  expect(await cloud.findFailures(project, 20)).toMatchObject({ status: "done", failures: [] });
+  await expect(cloud.converge(project, record)).rejects.toThrow(replaceToken);
+});
+
 it("explains a rejected token to whoever opens a site's problems, and fails a deployment as before", async () => {
   const walks = await openWalks();
   const { account, project, record } = walks;

@@ -17,3 +17,20 @@ it("doesn't say that nothing has stopped when the site's Runtime can't be asked"
   recover();
   expect(await givenUp()).toEqual([]);
 });
+
+it("still shows the log when the host's token can't find the site's Runtime", async () => {
+  const quay = await invite("quay");
+  await quay.deploy("one");
+  intercept(({ url }) =>
+    url.includes("api.cloudflare.com") && url.includes("/scripts/")
+      ? Response.json(
+          { success: false, errors: [{ code: 10000, message: "Authentication error" }] },
+          { status: 403 },
+        )
+      : undefined,
+  );
+  expect(await quay.visitor.run(() => openFailures({ name: "quay-site" }))).toMatchObject({
+    givenUp: null,
+    failures: [],
+  });
+});

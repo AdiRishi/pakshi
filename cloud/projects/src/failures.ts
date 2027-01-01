@@ -2,7 +2,7 @@ import { failuresIn, type LogOfSite, requestIn } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { scriptsOf } from "./deploy/look.ts";
-import { refuseForToken } from "./outcome.ts";
+import { refuseForToken, tokenProblems } from "./outcome.ts";
 import type { Project } from "./platform.ts";
 
 /** A release that no visitor gets yet has the site's name too, and is in a namespace of its own. */
@@ -14,7 +14,6 @@ const logOf = (project: Project) =>
   }));
 
 /** Everything else works without the permission for logs, so only whoever reads one hears of it. */
-const tokenProblems = ["PermissionMissing", "SignInNeeded"] as const;
 
 /** The last failures of a project, the newest first. */
 export const findFailures = Effect.fn("findFailures")(
