@@ -1,5 +1,6 @@
 import { PermissionSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
+import { hour, minute } from "@repo/definition/time";
 import { Files } from "@repo/files";
 import { job } from "@repo/module/contract";
 import { type AudioService, Database, Jobs, transaction } from "@repo/module/runtime";
@@ -18,7 +19,7 @@ import { openRecording } from "../sound/recording.ts";
 import { cantRead, gone, tooLargeAtOnce } from "../sound/refusals.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { linesUntil, readUntil, toMilliseconds } from "./lines.ts";
-import { type Cursor, readCursor } from "./progress.ts";
+import { type Cursor, cursorColumns, readCursor } from "./progress.ts";
 
 /** Writes down the piece that starts at the second `at`, and leaves the rest to the next one. */
 export const writeJob = job("transcripts.write_piece", {
@@ -35,13 +36,11 @@ export type Work = typeof writeJob.payloadSchema.Type;
 
 /** A piece takes some seconds. */
 const patience = 25_000;
-const aMinute = 60_000;
-const anHour = 60 * aMinute;
 
 /** Without news for so long, nobody is working on a piece. */
-export const tooQuiet = 15 * aMinute;
+export const tooQuiet = 15 * minute;
 /** A job waits for almost three hours before its last try. */
-const longestRetry = 3 * anHour;
+const longestRetry = 3 * hour;
 
 /** Each piece can have 8 MB, and all that a Worker does at the same time shares 128 MB. */
 const transcriptionSlots = Semaphore.makeUnsafe(4);
@@ -185,7 +184,7 @@ export const write = Effect.fn("transcripts.write")(function* (work: Work) {
     yield* readCursor(sql`UPDATE transcripts SET status = 'writing', lease_until = ${claim.until}, why = NULL
     WHERE file_id = ${recording} AND round = ${round} AND at = ${at}
       AND status <> 'done' AND lease_until <= ${started}
-    RETURNING at, byte, share, piece_seconds`);
+    RETURNING ${sql.literal(cursorColumns)}`);
   if (!progress) return;
 
   const done = yield* writeNext(claim, progress).pipe(
@@ -199,9 +198,9 @@ export const write = Effect.fn("transcripts.write")(function* (work: Work) {
       report(claim, "writing", forStaff.said("notHeard"), started + longestRetry),
     ),
     Effect.catchTag("UsedUp", ({ says, retryAt }) =>
-      postpone(claim, says, retryAt ?? started + anHour),
+      postpone(claim, says, retryAt ?? started + hour),
     ),
     transcriptionSlots.withPermitsIfAvailable(1),
   );
-  if (Option.isNone(done)) yield* postpone(claim, null, started + aMinute);
+  if (Option.isNone(done)) yield* postpone(claim, null, started + minute);
 });

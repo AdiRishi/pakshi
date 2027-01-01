@@ -254,15 +254,6 @@ export async function openSite(
           yield* askModule(files, "replace", { id: recording, by: next, alt: {} });
         }),
       ),
-    /** Staff delete the only record with this file for ever. */
-    deleteForever: (recording: string) =>
-      site.during(
-        Effect.gen(function* () {
-          const files = yield* Files;
-          const { sql, batch } = yield* Database;
-          yield* batch(yield* files.erase("talks", sql`SELECT ${recording} AS id`));
-        }),
-      ),
     look: (recording: string, staff: Partial<Staff> = {}) =>
       ask("transcripts.look", { recording }, { staff: { ...editor, ...staff } }),
     write: (recording: string, staff: Partial<Staff> = {}) =>
