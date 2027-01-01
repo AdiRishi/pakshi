@@ -194,5 +194,12 @@ it("doesn't say that no release can come back when the stored builds can't be li
   listing.mockResolvedValueOnce({ status: "later", reason: "Cloudflare didn't answer." });
   const answer = await back();
   expect(answer).toMatchObject({ ok: false, message: expect.stringContaining("Try again") });
+  const canComeBack = async () =>
+    (
+      await tea.visitor.run(() => readReleases({ name: tea.params.project, cursor: null }))
+    ).items.map((release) => release.canComeBack);
+  listing.mockResolvedValueOnce({ status: "later", reason: "Cloudflare didn't answer." });
+  expect(await canComeBack()).toEqual([false, null]);
+  expect(await canComeBack()).toEqual([false, true]);
   expect(await back()).toMatchObject({ ok: true });
 });

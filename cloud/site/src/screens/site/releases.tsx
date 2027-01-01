@@ -6,6 +6,7 @@ import {
   Facts,
   Failed,
   Loading,
+  Notice,
   Section,
   SidePanel,
   useFormat,
@@ -46,8 +47,14 @@ export function Releases() {
     isDisabled: working !== null,
     onAction: () => rollBack.open(release),
   });
+  const canRollBack = canChange && permissions.includes("releases.rollback");
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {canRollBack && items?.some(({ canComeBack }) => canComeBack === null) && (
+        <Notice tone="waiting" title={text.backUnknown}>
+          {text.backUnknownWhy}
+        </Notice>
+      )}
       {refused && canChange && (
         <Section title={text.lastAttempt}>
           <Rows>
@@ -81,9 +88,7 @@ export function Releases() {
                     : undefined
                 }
                 actions={[
-                  ...(release.canComeBack && canChange && permissions.includes("releases.rollback")
-                    ? [back(release)]
-                    : []),
+                  ...(release.canComeBack && canRollBack ? [back(release)] : []),
                   {
                     label: text.details,
                     about: text.release(release.number),

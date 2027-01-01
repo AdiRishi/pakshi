@@ -161,6 +161,9 @@ export const words = inLanguages({
     what: "What changed",
     live: "Online now",
     back: "Roll back…",
+    backUnknown: "Pakshi couldn't check which releases can come back",
+    backUnknownWhy:
+      "This page tries again every 30 seconds, and then shows where you can roll back.",
     busy: (site: string) =>
       `Another change to ${site} is running. Wait until it finishes, then look again.`,
     backTo: (number: number) => `Roll back to release ${number}`,
@@ -380,6 +383,9 @@ export const words = inLanguages({
     what: "Ce qui a changé",
     live: "En ligne",
     back: "Revenir…",
+    backUnknown: "Pakshi n'a pas pu vérifier quelles versions peuvent revenir",
+    backUnknownWhy:
+      "Cette page réessaie toutes les 30 secondes, puis montre les versions auxquelles vous pouvez revenir.",
     busy: (site) =>
       `Un autre changement est en route pour ${site}. Attendez qu'il soit terminé, puis regardez de nouveau.`,
     backTo: (number) => `Revenir à la version ${number}`,
