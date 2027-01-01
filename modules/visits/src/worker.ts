@@ -36,8 +36,8 @@ export default class Visits extends WorkerEntrypoint<Basin, Scope> implements Vi
         observations.push(row),
       ).explore(query, timeZone, identity);
       return { ...report, observations };
-    } catch {
-      writeLine("warn", { what: "Event report failed", request: null });
+    } catch (error) {
+      writeLine("warn", { what: "Event report failed", request: null, ...problemOf(error) });
       return { status: "unavailable", series: null, observations } as const;
     }
   }
