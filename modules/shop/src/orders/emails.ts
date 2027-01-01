@@ -12,12 +12,12 @@ import type { Statement } from "effect/sql/Statement";
 
 import type { ReturnRequests } from "../contract/returns.ts";
 import { builtInOrderUrl, orderUrl } from "../order-page/url.ts";
+import type { toldOf } from "../rules/returns.ts";
 import { missingOf, type Shortage } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { dueAtDoor } from "./cash.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOfOrder } from "./parcels.ts";
-import type { toldOf } from "./requests.ts";
 import {
   costOf,
   findOrders,

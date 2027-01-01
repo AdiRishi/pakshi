@@ -1,8 +1,9 @@
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
-import { assert, expect } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { test } from "../support/local.ts";
 import { seller } from "../support/seller.ts";
+import { openSite } from "../support/site-worker.ts";
 import { site } from "../types/sites/shop/src/site.ts";
 
 async function pickup(staff: StaffClient) {
@@ -161,8 +162,67 @@ test("a custom order page can request a return and show the shop's reply", async
   );
   expect((await open()).result?.returnRequests?.requests).toMatchObject([
     {
+      state: "approved",
+      deducts: true,
       message: "Bring both items to the counter.",
       things: [{ outstanding: 2 }],
     },
   ]);
+  const { revision } = await staff.call("orders.get", { order: id });
+  const [item] = offer.things;
+  assert.isDefined(item);
+  await visit(() =>
+    site.system.shop.orders.inspectReturn({
+      id,
+      request: request.id,
+      once: "first",
+      revision,
+      from: "buyer",
+      parcel: offer.parcel,
+      things: [{ line: item.line, quantity: 1, restock: true }],
+    }),
+  );
+  await visit(() =>
+    site.system.shop.orders.decideReturn({
+      id,
+      request: request.id,
+      decision: "closed",
+      message: "Keep the other jumper.",
+    }),
+  );
+  expect((await open()).result?.returnRequests?.requests).toMatchObject([
+    {
+      state: "closed",
+      deducts: true,
+      deduction: { minorUnits: 400 },
+      message: "Keep the other jumper.",
+      things: [{ received: 1, outstanding: 0 }],
+    },
+  ]);
 });
+
+it.each([
+  { status: "sent", stored: "declined", received: 1, state: "closed", deducts: true },
+  { status: "sent", stored: "declined", received: 0, state: "declined", deducts: false },
+  { status: "cancelled", stored: "approved", received: 0, state: "approved", deducts: false },
+  { status: "cancelled", stored: "declined", received: 1, state: "closed", deducts: false },
+])(
+  "a custom order page reads a stored $stored return with $received received on a $status order as $state",
+  async ({ status, stored, received, state, deducts }) => {
+    const { visit } = openSite(site, {
+      answer: () => ({
+        status,
+        returnRequests: {
+          offers: [],
+          requests: [
+            { state: stored, deduction: { $money: [400, "GBP"] }, things: [{ received }] },
+          ],
+        },
+      }),
+    });
+    const { result } = await visit(() => site.shop.orders.get({ link: "receipt-link" }));
+    expect(result?.returnRequests?.requests).toMatchObject([
+      { state, deducts, deduction: { minorUnits: 400 } },
+    ]);
+  },
+);

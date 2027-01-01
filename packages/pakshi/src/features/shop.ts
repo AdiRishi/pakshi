@@ -12,6 +12,7 @@ import type {
   Unavailable,
   Wrong,
 } from "@repo/module/site";
+import { toldOf } from "@repo/shop/returns";
 
 import type { CallResult } from "../calling/calls.ts";
 import { type Context, currentContext, noteHeadOf } from "../calling/context.ts";
@@ -142,6 +143,8 @@ interface OrderLine extends ReceiptLine {
 
 type ReceiptParcel = Receipt["parcels"][number];
 type ReceiptPieces = Receipt["toCome"][number];
+type ReceiptReturns = NonNullable<Receipt["returnRequests"]>;
+type ReceiptReturn = ReceiptReturns["requests"][number];
 
 /** Some pieces of a line. */
 interface PiecesOf extends ReceiptPieces {
@@ -208,6 +211,15 @@ interface OpenedParcel extends Parcel {
   /** Whether staff still have to decide what happens to a returned or lost parcel. */
   readonly isUndecided: boolean;
 }
+interface ReturnRequest extends Omit<ReceiptReturn, "state"> {
+  /** `closed` ended after some items arrived. `declined` ended before any did. */
+  readonly state: ReceiptReturn["state"] | "closed";
+  /** Whether the shop takes `deduction` off the refund. */
+  readonly deducts: boolean;
+}
+interface ReturnRequests extends Omit<ReceiptReturns, "requests"> {
+  readonly requests: readonly ReturnRequest[];
+}
 /**
  * An order as its page shows it, to whoever has the address. It has no email address and no account. For
  * those, `site.system.shop.orders.get` takes its `id`.
@@ -218,7 +230,7 @@ export interface OpenedOrder extends SharedOrderDetails {
   /** Private address of the built-in review page while a decision is pending. */
   readonly editUrl: string | null;
   /** Current eligibility and previous requests, only on a private order. */
-  readonly returnRequests?: NonNullable<Receipt["returnRequests"]>;
+  readonly returnRequests?: ReturnRequests;
   /** The amount collected, before refunds. */
   readonly paid: Money;
   /** The agreed first instalment, or null for full payment. */
@@ -738,6 +750,16 @@ export interface ProductQuery extends Among {
 const refundFor = (target: Calls["orders.review_refund"]["input"]["for"]) =>
   target.kind === "return" ? target : { ...target, amount: encodeMoney(target.amount) };
 
+/** The Runtime sends each request in the state that the shop stored. */
+function readReceipt({ returnRequests, ...order }: Receipt): OpenedOrder {
+  if (!returnRequests) return order;
+  const requests = returnRequests.requests.map((request) => ({
+    ...request,
+    ...toldOf(request, order.status === "cancelled"),
+  }));
+  return { ...order, returnRequests: { ...returnRequests, requests } };
+}
+
 /** The checkout that the address of the page names. */
 const checkoutOf = ({ page }: Context) =>
   new URLSearchParams(page.split("?")[1]).get("checkout") ?? "";
@@ -933,7 +955,8 @@ export function shopClient(scope: Scope) {
         if ("id" in which) return ask("orders.one", { id: which.id });
         const { link } = which;
         currentContext().hasPrivateLink = true;
-        return ask("shop.orders.get", { link });
+        const receipt = await ask("shop.orders.get", { link });
+        return receipt && readReceipt(receipt);
       },
       mine: async () => ask("shop.orders.mine", {}),
       list: async (options: WithStatus & PageOptions = {}) =>

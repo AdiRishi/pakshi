@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 
 import type { OpenedOrder } from "../contract/index.ts";
 import { requestFields } from "../contract/returns.ts";
-import { toldOf } from "../orders/requests.ts";
+import { toldOf } from "../rules/returns.ts";
 import type { SayToBuyers } from "../texts/index.ts";
 
 export function returnForms(
