@@ -1,4 +1,6 @@
-import { type Day, type Dimension, type Event, keepFrom, reportOf, type Window } from "./report.ts";
+import { keepVisitsFrom } from "@repo/definition/hosting";
+
+import { type Day, type Dimension, type Event, reportOf, type Window } from "./report.ts";
 
 /** A local or preview Runtime owns its sample until it stops or reaches the sample limit. */
 export function simulation() {
@@ -8,7 +10,7 @@ export function simulation() {
   function send(event: Event) {
     if (event.local_day !== oldest) {
       oldest = event.local_day;
-      const floor = keepFrom(oldest);
+      const floor = keepVisitsFrom(oldest);
       events = events.filter((row) => row.local_day >= floor);
     }
     if (events.length >= 10_000) {

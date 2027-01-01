@@ -13,11 +13,27 @@ type Measurement = {
 export const measurements = {
   "analytics.events": {
     feature: "analytics",
-    label: "Events stored",
+    label: "Rows accepted by the stream",
     producer: "reporting",
     visibility: "site",
     aggregation: "total",
     unit: "events",
+  },
+  "analytics.ingested": {
+    feature: "analytics",
+    label: "Accepted JSON payload",
+    producer: "reporting",
+    visibility: "site",
+    aggregation: "total",
+    unit: "bytes",
+  },
+  "analytics.queries": {
+    feature: "analytics",
+    label: "Basin SQL attempts",
+    producer: "reporting",
+    visibility: "site",
+    aggregation: "total",
+    unit: "requests",
   },
   "analytics.scanned": {
     feature: "analytics",

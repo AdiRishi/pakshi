@@ -3,7 +3,13 @@ export { hostedUsage, type UsagePeriod } from "./usage/period.ts";
 export { readUsage, UsageRangeInvalid } from "./usage/read.ts";
 export { readLocalUsageReport, readHostedUsageReport, usageWindows } from "./usage/report.ts";
 export { usageModule } from "./usage/tables.ts";
-export { recordSearchStart, recordUsage, refreshFailed } from "./usage/write.ts";
+export {
+  type ReportingObservation,
+  recordReporting,
+  recordSearchStart,
+  recordUsage,
+  refreshFailed,
+} from "./usage/write.ts";
 export { estimateUsage, recordPrice, type ListPrice } from "./usage/prices.ts";
 export {
   readProvider,

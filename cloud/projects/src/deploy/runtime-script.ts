@@ -37,7 +37,8 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
   const studio = yield* studioAddress(project);
   type Search = "none" | "identity" | "hosted";
-  const bindingsOf = (id: string, layout: Search) =>
+  type Layout = { search: Search; reporting: boolean };
+  const bindingsOf = (id: string, layout: Layout) =>
     runtimeBindings({
       place,
       bucket,
@@ -45,6 +46,14 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       address,
       studioAddress: studio,
       visits: visitsWorker ? { service: visitsWorker, site: `hosted-${bucket}` } : null,
+      ...(layout.reporting && {
+        HOSTED_REPORTING: {
+          type: "service",
+          service: `${prefix}-engine`,
+          entrypoint: "HostedReporting",
+          props: { projectId: project.id },
+        },
+      }),
       JOBS_A_MINUTE: { type: "plain_text", text: String(jobsAMinute) },
       ...(preview && { SIMULATED: { type: "plain_text", text: "preview" } }),
       EMAIL: preview ? null : toEdge(entrypoints.email),
@@ -54,7 +63,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       DEPLOYERS: toEdge(entrypoints.deployers, { folder: folderOf(project) }),
       HOURS_HEARD_A_DAY: preview ? null : { type: "plain_text", text: String(hoursHeardADay) },
       CODES_A_DAY: { type: "plain_text", text: String(codesADay) },
-      ...(layout === "hosted" && {
+      ...(layout.search === "hosted" && {
         HOSTED_SEARCH: {
           type: "service",
           service: `${prefix}-engine`,
@@ -66,21 +75,24 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
         type: "json",
         json: {
           id,
-          ...(layout !== "none" && {
+          ...(layout.search !== "none" && {
             search: { installation: prefix, projectId: project.id, previewId: null },
           }),
         },
       },
     });
-  const settingsOf = (layout: Search) =>
+  const settingsOf = (layout: Layout) =>
     fingerprint([JSON.stringify([bindingsOf("", layout), secretsChange])]);
   // Failed replacements must restore the exact binding layout of the previous upload.
-  const older = ["none", "identity"] as const;
+  const current: Layout = {
+    search: search && !preview ? "hosted" : "none",
+    reporting: !!visitsWorker && !preview,
+  };
+  const older: Layout[] = [{ search: "none", reporting: false }];
+  if (search && !preview)
+    older.push({ search: "identity", reporting: false }, { search: "hosted", reporting: false });
   const layout =
-    !search || preview
-      ? "none"
-      : ("settings" in input && older.find((one) => input.settings === settingsOf(one))) ||
-        "hosted";
+    ("settings" in input && older.find((one) => input.settings === settingsOf(one))) || current;
   const label: RuntimeLabel = {
     attempt: randomUUID(),
     project: project.id,

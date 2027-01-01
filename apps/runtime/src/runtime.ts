@@ -103,7 +103,13 @@ export function open(host: ObjectHost<Bound>) {
     waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => jobs.plan())),
   };
   const key = Redacted.make(host.key);
-  const services = servicesOf({ bound, storage, key, begin: () => jobs.begin() }).pipe(
+  const services = servicesOf({
+    bound,
+    storage,
+    key,
+    waitUntil: host.waitUntil,
+    begin: () => jobs.begin(),
+  }).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.succeed(Versions, { own: version, ...versions }),

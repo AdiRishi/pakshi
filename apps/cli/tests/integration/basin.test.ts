@@ -37,14 +37,26 @@ it("previews independent Basin installations for a host and a standalone site wi
     account: accountId,
     worker,
     bucket: "pakshi-host-club-visits",
-    stream: "pakshi_host_club_visits",
-    changes: { bucket: "create", stream: "create" },
+    stream: "pakshi_host_club_visits_v2",
+    catalog: "pakshi-host-club-visits",
+    sink: "pakshi_host_club_visits_out",
+    pipeline: "pakshi_host_club_visits_load",
+    reports: "pakshi-host-club-reports",
+    changes: {
+      bucket: "create",
+      stream: "create",
+      catalog: "create",
+      sink: "create",
+      pipeline: "create",
+      reports: "create",
+    },
     command: `pakshi basin apply --account ${accountId} --host club --confirm ${worker}`,
   });
   expect(await plan("--site")).toMatchObject({
     worker: "pakshi-site-club-state",
     bucket: "pakshi-site-club-visits",
-    stream: "pakshi_site_club_visits",
+    stream: "pakshi_site_club_visits_v2",
+    reports: "pakshi-site-club-reports",
   });
 });
 

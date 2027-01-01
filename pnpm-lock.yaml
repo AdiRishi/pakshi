@@ -207,6 +207,9 @@ catalogs:
     '@distilled.cloud/cloudflare':
       specifier: 1.0.0-rc.25
       version: 1.0.0-rc.25
+    '@distilled.cloud/core':
+      specifier: 1.0.0-rc.25
+      version: 1.0.0-rc.25
     '@effect/tsgo':
       specifier: 0.79.0
       version: 0.79.0
@@ -2219,6 +2222,12 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261229.1
+      '@distilled.cloud/cloudflare':
+        specifier: 'catalog:'
+        version: 1.0.0-rc.25(patch_hash=115e18209605e20014ac680f4fd2637e0cf4cacaca65d8144a7369451d491e51)(effect@4.2.1)
+      '@distilled.cloud/core':
+        specifier: 'catalog:'
+        version: 1.0.0-rc.25(effect@4.2.1)
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition

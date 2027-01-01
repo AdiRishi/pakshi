@@ -1,7 +1,7 @@
 import type { SearchRequest, SearchEdit, UsageOwner } from "@repo/cloud-projects";
 import { day, minute } from "@repo/definition/time";
 import { Database } from "@repo/module/runtime";
-import { recordPrice, recordSearchStart, recordUsage } from "@repo/module/usage";
+import { readUsage, recordPrice, recordSearchStart, recordUsage } from "@repo/module/usage";
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -611,4 +611,56 @@ it("gives a site its effective allowance without the host's totals, including an
     installation: null,
     sites: [],
   });
+});
+
+it("splits a delayed reporting batch at the transfer and ignores later work after retirement", async () => {
+  const reports = exports.HostedReporting({ props: { projectId: owner.projectId } });
+  await register(owner);
+  const next = {
+    ...owner,
+    organizationId: move.organizationId,
+    ownership: move.ownership,
+    since: new Date(midnight + 10),
+  };
+  await update.updateUsageOwner(owner, move);
+  await update.updateUsageOwner(next, { kind: "finish", version: move.version });
+  vi.mocked(Date.now).mockReturnValue(midnight + 20);
+  await reports.record([
+    { kind: "accepted", at: midnight + 9, bytes: 55 },
+    { kind: "accepted", at: midnight + 10, bytes: 89 },
+    { kind: "query", at: midnight + 11 },
+    { kind: "query", at: midnight + 12 },
+  ]);
+  expect(await update.readSiteUsage([owner], 1)).toEqual([]);
+  const [site] = await update.readSiteUsage([next], 1);
+  expect(site?.report.meters).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        meter: "analytics.ingested",
+        today: expect.objectContaining({ total: 89 }),
+      }),
+      expect.objectContaining({
+        meter: "analytics.queries",
+        today: expect.objectContaining({ total: 2 }),
+      }),
+    ]),
+  );
+  await update.updateUsageOwner(next, { kind: "retire" });
+  await reports.record([{ kind: "accepted", at: midnight + 8, bytes: 100 }]);
+  const earlier = await runInDurableObject(installation(), (_, state) =>
+    Effect.runPromise(
+      Effect.provide(
+        readUsage("analytics.ingested", [
+          {
+            scope: { ...owner, installation: "try", previewId: null },
+            producer: "reporting",
+            since: midnight,
+            until: midnight + 10,
+          },
+        ]),
+        Database.layer(state.storage),
+      ),
+    ),
+  );
+  expect(earlier).toMatchObject({ total: 55, coverage: "partial" });
 });

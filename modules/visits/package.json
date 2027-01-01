@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@distilled.cloud/cloudflare": "catalog:",
+    "@distilled.cloud/core": "catalog:",
     "@repo/definition": "workspace:*",
     "@repo/module": "workspace:*",
     "effect": "catalog:"

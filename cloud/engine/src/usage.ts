@@ -6,6 +6,8 @@ import {
   readHostedUsageReport,
   readUsage,
   recordSearchStart,
+  type ReportingObservation,
+  recordReporting,
   usageModule,
 } from "@repo/module/usage";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
@@ -29,6 +31,12 @@ export const usageOf = (env: Bindings) => env.USAGE.getByName("installation");
 export class HostedSearch extends WorkerEntrypoint<Bindings, SearchProps> {
   async search(input: AiSearchSearchRequest, deadline: number) {
     return usageOf(this.env).search(this.ctx.props, input, deadline);
+  }
+}
+
+export class HostedReporting extends WorkerEntrypoint<Bindings, Pick<SearchProps, "projectId">> {
+  async record(observations: readonly ReportingObservation[]) {
+    await usageOf(this.env).reporting(this.ctx.props.projectId, observations);
   }
 }
 
@@ -67,8 +75,8 @@ export class InstallationUsage extends DurableObject<Bindings> {
       const [last] = sql
         .exec<{ until: number }>(
           `SELECT until FROM pakshi_usage WHERE installation = ? AND project = ? AND organization = ?
-         AND ownership = ? AND preview = '' AND producer = 'search' AND meter = 'search.remote'
-         ORDER BY since DESC LIMIT 1`,
+         AND ownership = ? AND preview = ''
+         ORDER BY until DESC LIMIT 1`,
           this.env.INSTALLATION.prefix,
           projectId,
           current?.owner.organizationId ?? owner.organizationId,
@@ -82,6 +90,13 @@ export class InstallationUsage extends DurableObject<Bindings> {
         after > owner.since.getTime()
       )
         return null;
+    }
+    if (
+      change.kind === "finish" &&
+      current?.state === "paused" &&
+      current.owner.ownership !== owner.ownership
+    ) {
+      kv.put("prior:" + projectId, current.owner);
     }
     kv.put(projectId, next);
     const key = "pending:" + projectId;
@@ -159,6 +174,31 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return Effect.runPromise(
       Effect.provide(billingReport(storage, this.env, days, refresh), Database.layer(storage)),
     );
+  }
+
+  reporting(projectId: string, observations: readonly ReportingObservation[]) {
+    const { kv, sql } = this.ctx.storage;
+    const assignment = kv.get<Assignment>(projectId);
+    if (assignment?.state !== "active") return;
+    const { owner } = assignment;
+    const start = owner.since.getTime();
+    const later = observations.filter(({ at }) => at >= start);
+    const record = (who: UsageOwner, rows: readonly ReportingObservation[]) =>
+      recordReporting(sql, rows, {
+        scope: scopeOf(this.env.INSTALLATION.prefix, who),
+        since: who.since.getTime(),
+      });
+    this.ctx.storage.transactionSync(() => {
+      record(owner, later);
+      if (later.length !== observations.length) {
+        const prior = kv.get<UsageOwner>("prior:" + projectId);
+        if (prior)
+          record(
+            prior,
+            observations.filter(({ at }) => at >= prior.since.getTime() && at < start),
+          );
+      }
+    });
   }
 
   async readSiteUsage(owners: readonly UsageOwner[], days: number) {

@@ -72,37 +72,48 @@ The report uses the site's time zone. Choose the last 7 days, 30 days, or 12 mon
 
 If you use Pakshi Cloud, ask the installation operator to connect the reporting Worker. If you run your own site, use the site's Cloudflare account. Check the costs of Workers, Basin and R2 before you enable collection. Ordinary site deployments leave reporting resources alone.
 
-### Prepare the stream and bucket
+### Preview the installation
 
-Keep your existing stream and bucket if you already run reporting. For a new installation, use Node 26 and the same Cloudflare login you use to deploy. You need Workers Paid and edit access to Workers Scripts, Secrets Store, R2 and Pipelines.
-
-Set `CLOUDFLARE_ACCOUNT_ID` to the confirmed account ID. Preview the resources for a standalone site with its name from `pakshi.json`.
+Use Node 26 and the Cloudflare login you use to deploy. You need Workers Paid, an active R2 subscription and edit access to Workers Scripts, Secrets Store, R2, Basin Catalog and Pipelines. Set `CLOUDFLARE_ACCOUNT_ID` to the account you checked. For a standalone site, start with the name from `pakshi.json`.
 
 ```sh
 npx pakshi basin plan --account "$CLOUDFLARE_ACCOUNT_ID" --site harbour-clinic
 ```
 
-For a standalone name longer than 36 characters, choose a shorter name for reporting with `--site`. Use that name for every reporting command. The site keeps its original name.
+For a name longer than 36 characters, use a shorter name for every reporting command. The site keeps its original name. For Pakshi Cloud, replace `--site harbour-clinic` with `--host acme`, using your installation name. Run setup once for the host.
 
-For Pakshi Cloud, replace `--site harbour-clinic` with `--host acme`, using the installation name. Run this once per installation. Each host or standalone site has its own state Worker, Durable Object and two named secrets.
+The plan names the R2 bucket, catalog, private stream, sink, SQL pipeline and reporting Worker. The sink writes Parquet files to the Iceberg table `default.visits`. The reporting Worker accepts calls through private bindings. Pakshi disables public ingestion, workers.dev and preview URLs. Restrict permission to create bindings to trusted operators.
 
-Check the account and resource names, then run the printed `apply` command with `npx`. Another operator can use the same account, installation name and CLI version to continue from the state Worker. Reading its state uses a temporary Worker preview.
+Each installation keeps its deployment state in a named Worker with a Durable Object and two secrets. The installer uses a temporary Worker preview to read it. Treat access to that state as access to the installation's credentials.
 
-If setup stops, run the plan again and check what remains before confirming. If the CLI asks for a state upgrade, preview `infra upgrade` with the same arguments and confirm the printed command. Keep the stream name and bucket name for the next steps. Find the stream ID in Cloudflare Pipelines.
+### Provide two service credentials
 
-If setup stops just after Cloudflare creates a stream, Pakshi may have no record of who created it. Check the stream name and creation time in Cloudflare. Only if you can confirm it belongs to this setup, has no connections and contains no data, delete that empty stream and run the plan again.
+Supply the following environment variables from a secret manager for setup and updates. An existing state Worker can require both even for a plan. Keep them out of site settings, source files and command arguments.
 
-### Prepare the private Worker
+- Give `PAKSHI_BASIN_SINK_TOKEN` to the [catalog sink](https://developers.cloudflare.com/basin-pipelines/sinks/available-sinks/r2-data-catalog/) and catalog maintenance. It needs R2 and Basin Catalog read and write access.
+- Use a different token for `PAKSHI_BASIN_READ_TOKEN`. Grant Basin SQL Read, Basin Catalog Read and R2 object read on the reporting bucket. Only the reporting Worker receives this secret. The [catalog guide](https://developers.cloudflare.com/basin-catalog/manage-catalogs/#authenticate-your-iceberg-engine) describes read-only permissions. The [SQL guide](https://developers.cloudflare.com/basin-sql/query-data/#authentication) also shows write permissions. Verify that queries work with read-only access before connecting sites. If they fail, keep the sites disconnected. Never put a write token or deployment token in the reporting Worker.
 
-The starter includes `@pakshi/cli`. Its `node_modules/@pakshi/cli/visits/` folder contains both files you need.
+Check the permissions on the tokens yourself. Pakshi rejects identical credentials but cannot inspect their grants. Check the account and names, then run the printed `apply` command with `npx`. On a fresh installation the Worker is called `pakshi-site-harbour-clinic-reports` or `pakshi-host-acme-reports` in these examples.
 
-1. Use the stream you prepared above. If you manage it yourself, match `stream.json` and keep HTTP ingestion disabled.
-2. Connect a Basin Catalog sink named `pakshi_visits_out` to the Iceberg table `default.visits` in the reporting bucket. Enable its catalog first. For example, use Parquet, Zstandard compression, and a roll interval of 60 seconds. Give the sink its own write authorization.
-3. Use the pipeline statement `INSERT INTO pakshi_visits_out SELECT * FROM pakshi_visits_in`. Replace `pakshi_visits_in` with your stream name. If you renamed the sink, update the statement too.
-4. Use the bundled `visits-worker.js` as the entry point of a private Worker named `harbour-reports`. Use compatibility date `2026-12-01` or later and enable `nodejs_compat`. Disable public routes, workers.dev and preview URLs.
-5. Bind `VISITS_STREAM` to the stream ID. Set the Worker's text variables `BASIN_ACCOUNT` and `BASIN_BUCKET` to the account ID and bucket name.
-6. Set `BASIN_READ_TOKEN` as a secret on the reporting Worker only. Use a service identity with read access to Basin SQL, the catalog and R2. Keep personal, administrator and sink credentials out of all Workers. If you cannot grant read-only access, leave reporting off.
-7. Deploy the private Worker with your account's deployment tool. Only trusted operators should be able to bind to it.
+If setup stops, preview again with the same CLI version and credentials. Confirm the remaining changes. If the CLI requests a state upgrade, preview `infra upgrade` with the same target first. Investigate conflicting resources before proceeding. Never replace a stream with buffered events or recreate a sink over an existing Iceberg table.
+
+To rotate one credential, change its value and repeat the plan and apply. A sink rotation also updates the pipeline and catalog. After an interruption, resume with the same new value. Check delivery and reads before revoking the old credential.
+
+If you already operate a private reporting Worker, you can keep using its name. Pakshi leaves an earlier installer stream intact on upgrade. A new stream uses the second schema. Drain any existing pipeline separately. For a manually managed table, add nullable `event_id` and `ingested_ms` columns of types string and long and a nullable integer `schema_version` before switching readers. Earlier rows have nulls in all three. Only one pipeline should write each event.
+
+### Resume an interrupted installation
+
+Cloudflare can create a resource before Pakshi records its ID. If the next plan reports a name conflict, stop concurrent installers. Check the original plan, account, audit log and live resource details. For example, use `cf basin-catalog get pakshi-site-harbour-clinic-visits` in the verified account to find the catalog ID. Confirm the resource came from this attempt. A matching name alone cannot establish ownership. If you cannot verify the ID, leave the resource and state alone.
+
+For a verified catalog, set `CATALOG_ID` to that ID and preview recovery.
+
+```sh
+npx pakshi basin plan --account "$CLOUDFLARE_ACCOUNT_ID" --site harbour-clinic --recover "catalog=$CATALOG_ID"
+```
+
+For a lost stream, sink or pipeline response, use `--recover stream=ID`, `--recover sink=ID` or `--recover pipeline=ID` with the verified ID. Repeat the flag for each interrupted create. Pakshi requires a matching pending create in the named state Worker and checks the live resource before it resumes. It refuses missing state, completed creates and conflicting settings.
+
+Review each **Resume** line. Run the printed apply command with the original credentials. Catalog recovery registers the credential and configures compaction and snapshot expiration. Sink recovery writes the sink credential again. Verify delivery and run a normal plan without recovery flags. If recovery stops, check the remaining pending creates before retrying. To abandon setup, finish recovery with the sites disconnected, then follow the normal teardown procedure. Recovery flags cannot authorize deletion.
 
 ### Connect the Runtime
 
@@ -112,24 +123,40 @@ For a standalone site, add `visitsWorker` to the existing `pakshi.json`. Keep th
 {
   "account": "00000000000000000000000000000000",
   "name": "harbour-clinic",
-  "visitsWorker": "harbour-reports"
+  "visitsWorker": "pakshi-site-harbour-clinic-reports"
 }
 ```
 
 [Deploy the site](./deploy.mdx). For an [existing app](./existing-app.mdx), regenerate the Runtime with `npx pakshi runtime` and upload it with your regular tool. To disconnect, remove `visitsWorker` and repeat the deployment.
 
-For Pakshi Cloud, the operator passes `--visits-worker harbour-reports` to `npx pakshi host` for the installation. Omit the flag to keep the setting or pass `--visits-worker none` to disconnect. Deploy existing projects again to apply the change.
+For Pakshi Cloud, the operator passes `--visits-worker pakshi-host-acme-reports` to `npx pakshi host` for the installation. Omit the flag to keep the setting or pass `--visits-worker none` to disconnect. Deploy existing projects again to apply the change.
 
 ## Check production reporting
 
 Repeat the two-page check on a quiet site. Allow time for the pipeline and report cache. Refresh the report and check the latest data time. If data stays missing, check the stream, sink, and reporting Worker. Pakshi logs unconfirmed page views without retrying them.
 
-Local and preview samples hold up to 10,000 events and disappear when the Runtime stops. In production, arrange Iceberg retention separately. Keep the current month and 25 complete months so Pakshi can check coverage before both years. Remove a retired site's history before reusing its Worker name.
+Local and preview samples hold up to 10,000 events and disappear when the Runtime stops. In production, **Usage** shows partial observations of rows accepted by the stream, including coverage checks, their JSON payload size and SQL attempts. A report can make several SQL requests. Neither the payload size nor the number of requests tells you [how many compressed bytes Cloudflare billed](https://developers.cloudflare.com/basin-sql/platform/pricing/).
 
-## Retire reporting resources
+## Expire old rows or retire a site
 
-Disconnect the reporting Worker from every site that uses it. Remove the pipeline and sink and preserve the data you need before emptying the reporting bucket. For resources created by Pakshi, preview `npx pakshi basin destroy` with the original account and host or site arguments. Check the names before running the printed confirmation command.
+Only the operator who runs cleanup needs Python 3 with [PyIceberg and PyArrow](https://developers.cloudflare.com/basin-catalog/config-examples/pyiceberg/). Install `pyiceberg[pyarrow]==0.12.0` in an isolated environment and make its `python3` available on your path. Supply `PAKSHI_BASIN_MAINTENANCE_TOKEN` with catalog and object read and write permissions for this bucket. Deployments and the reporting Worker never need this environment.
 
-Deleting the stream discards buffered events. If the bucket still contains data, the stream can be gone while the bucket remains. Preserve the files you need, empty the bucket and preview `destroy` again.
+Schedule the confirmed command monthly. Preview the cutoff first. Pakshi keeps the current month and 25 full months for comparisons and allows for sites still on the previous day.
 
-Pakshi leaves the state Worker and its two secrets in place for future use. Keep the account's shared Secrets Store intact.
+```sh
+npx pakshi basin prune --account "$CLOUDFLARE_ACCOUNT_ID" --host acme
+```
+
+To remove just one site's history, record its exact `VISITS_SITE` binding before disconnecting it. Stop writes and wait for queued batches to arrive. Preview the selection, then check the scope before confirming.
+
+```sh
+npx pakshi basin prune --account "$CLOUDFLARE_ACCOUNT_ID" --host acme --retire-scope "$VISITS_SITE"
+```
+
+Repeat after any late batches or interrupted cleanup. Iceberg commits a new snapshot and Pakshi checks that no matching rows remain. Earlier snapshots still contain the rows. The catalog expires snapshots older than seven days and keeps at least one. Check maintenance runs before assuming unreferenced files have gone. Never delete individual R2 files by age or reuse a retired scope.
+
+## Retire an installation
+
+Disconnect every Runtime and wait for buffered events. Preserve any history you need. Only after confirming retirement, remove the table and its data with an Iceberg client and verify the reporting bucket is empty. Keep the catalog and pipeline available for Pakshi to remove.
+
+Preview `npx pakshi basin destroy` with the original account and host or site arguments. Check the names before confirming. Pakshi refuses to empty the bucket or force deletion of a referenced reporting Worker. Deleting the stream discards any remaining buffered events. If removal stops, check what remains and repeat the preview. Revoke the dedicated credentials after teardown. Pakshi keeps the state Worker and its two named secrets. Leave the account's shared Secrets Store intact.

@@ -1,7 +1,9 @@
 import { inLanguages } from "../i18n/words.ts";
 
 const labels = new Map([
-  ["analytics.events", "Événements enregistrés"],
+  ["analytics.events", "Lignes acceptées par le flux"],
+  ["analytics.ingested", "Volume JSON accepté"],
+  ["analytics.queries", "Tentatives de requête Basin SQL"],
   ["analytics.scanned", "Données compressées analysées"],
   ["search.remote", "Tentatives de recherche à distance"],
   ["email.accepted", "Messages acceptés par le fournisseur"],

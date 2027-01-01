@@ -14,7 +14,10 @@
       { "name": "referrer", "type": "string", "required": true },
       { "name": "referred", "type": "int32", "required": true },
       { "name": "country", "type": "string", "required": true },
-      { "name": "located", "type": "int32", "required": true }
+      { "name": "located", "type": "int32", "required": true },
+      { "name": "event_id", "type": "string", "required": false },
+      { "name": "schema_version", "type": "int32", "required": false },
+      { "name": "ingested_ms", "type": "int64", "required": false }
     ]
   }
 }
