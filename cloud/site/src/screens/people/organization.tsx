@@ -137,12 +137,14 @@ export function Organization() {
       {invitations.length > 0 && (
         <Section title={text.invitations}>
           <Rows label={text.invitations}>
-            {invitations.map(({ id: invitation, email, role, expiresAt }) => (
+            {invitations.map(({ id: invitation, email, role, expiresAt, isOpen }) => (
               <Row
                 key={invitation}
                 icon={<UserPlus />}
                 title={email}
-                detail={text.expires(momentInside(expiresAt.getTime()))}
+                detail={
+                  isOpen ? text.expires(momentInside(expiresAt.getTime())) : text.invitationEnded
+                }
                 end={text.roles[role]}
                 actions={[
                   {

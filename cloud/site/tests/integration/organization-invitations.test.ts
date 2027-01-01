@@ -18,6 +18,7 @@ import {
 import { openSites } from "../../src/pages/sites";
 import { site } from "../../src/site";
 import { accept, changeAddress, invite, join, local, openInstallation, sitesOf } from "../cloud";
+import { draw } from "../draw";
 
 const { visitor: ada, remove } = await openInstallation();
 
@@ -147,6 +148,11 @@ it("never revives an invitation when the inviter becomes an owner again", async 
   } = await owner.visitor.run(() => openOrganization({ id: organization }));
   const sender = members.find(({ accountId }) => accountId === colleague.id);
   expect.assert(sender && pending);
+  const shown = async () => {
+    const { rows } = await draw(owner.visitor, `/organizations/${organization}`);
+    return rows.find(({ text }) => text.includes(email))?.text;
+  };
+  expect(await shown()).toContain("Expires");
   for (const role of ["member", "owner"] as const) {
     expect(
       await owner.visitor.run(() => setRole({ organization, id: sender.id, role })),
@@ -154,12 +160,14 @@ it("never revives an invitation when the inviter becomes an owner again", async 
     expect(await recipient.run(() => respond({ id: pending.id, choice: "accept" }))).toMatchObject({
       ok: false,
     });
+    expect(await shown()).toContain("can't be accepted any more");
   }
   expect(
     await owner.visitor.run(() =>
       reviseInvitation({ organization, id: pending.id, choice: "resend" }),
     ),
   ).toMatchObject({ ok: true });
+  expect(await shown()).toContain("Expires");
   await accept(recipient, organization);
   expect(await sitesOf(recipient)).toEqual([]);
 });
