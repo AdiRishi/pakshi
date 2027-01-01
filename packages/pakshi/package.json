@@ -54,6 +54,7 @@
     "@repo/module": "workspace:*",
     "@repo/modules": "workspace:*",
     "@repo/packaging": "workspace:*",
+    "@repo/shop": "workspace:*",
     "@repo/staff-client": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

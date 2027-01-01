@@ -15,6 +15,7 @@
     "./postcodes": "./dist/rules/postcodes.js",
     "./pretend": "./dist/pretend.js",
     "./products-file": "./dist/rules/products-file.js",
+    "./returns": "./dist/rules/returns.js",
     "./runtime": "./dist/runtime.js",
     "./tax": "./dist/rules/tax.js"
   },

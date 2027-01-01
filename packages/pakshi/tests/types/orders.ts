@@ -5,7 +5,10 @@ import type { CallResult } from "../../src/calling/calls.ts";
 import { site } from "../blocks-site/site.ts";
 
 expectTypeOf<NonNullable<CallResult<"orders.one">>>().toEqualTypeOf<Order>();
-expectTypeOf<NonNullable<CallResult<"shop.orders.get">>>().toEqualTypeOf<OpenedOrder>();
+type Receipt = NonNullable<CallResult<"shop.orders.get">>;
+expectTypeOf<Omit<Receipt, "returnRequests">>().toEqualTypeOf<
+  Omit<OpenedOrder, "returnRequests">
+>();
 expectTypeOf<CallResult<"shop.cart.get">>().toEqualTypeOf<Cart>();
 type Quote = Extract<CallResult<"shop.open_checkout">, { readonly deliveries: unknown }>;
 expectTypeOf<Omit<Quote, "typed">>().toEqualTypeOf<Omit<OpenedCheckout, "typed">>();
@@ -18,6 +21,13 @@ expectTypeOf(receipt).toEqualTypeOf<OpenedOrder | null>();
 if (receipt) {
   expectTypeOf(receipt).not.toHaveProperty("buyer");
   expectTypeOf(receipt).not.toHaveProperty("accountId");
+  for (const request of receipt.returnRequests?.requests ?? []) {
+    expectTypeOf(request.state).toEqualTypeOf<
+      "pending" | "approved" | "declined" | "received" | "closed"
+    >();
+    expectTypeOf(request.deducts).toEqualTypeOf<boolean>();
+    expectTypeOf(request.deduction.minorUnits).toEqualTypeOf<number>();
+  }
 }
 
 // @ts-expect-error A visitor needs the receipt link to look up an order.
