@@ -24,12 +24,13 @@ import { useMayOpen, usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { SpareLabel } from "../couriers/label-waits.tsx";
-import type { Order } from "../data.ts";
+import { followsSales, type Order } from "../data.ts";
 import { useOrdersBack } from "./back.tsx";
 import { Beside, useBuyerAccess } from "./beside.tsx";
 import { Cancel } from "./cancel.tsx";
 import { ChangeBuyer } from "./change-buyer.tsx";
 import { chosenOf, type Chosen } from "./counts.tsx";
+import { editWords } from "./edit-words.ts";
 import { Happened } from "./happened.tsx";
 import { Items } from "./items.tsx";
 import { JustDoneNotice } from "./just-done.tsx";
@@ -40,6 +41,7 @@ import { packingWords } from "./packing-words.ts";
 import { ParcelList } from "./parcel-list.tsx";
 import { Payments } from "./payments.tsx";
 import { piecesOf } from "./pieces.tsx";
+import { ProposalHistory } from "./proposals.tsx";
 import { Return } from "./return.tsx";
 import { Returns, Refunds, Claims } from "./returns/history.tsx";
 import { awaitingCreditNumber, useOptions } from "./returns/options.ts";
@@ -106,7 +108,7 @@ function OneOrder({ order: saved }: { order: Order }) {
     erased || !contacts
       ? { ...saved, buyer: { ...saved.buyer, name: erased ? text.erasedBuyer : pack.buyer } }
       : saved;
-  const { moment } = useFormat();
+  const { moment, momentInside } = useFormat();
   const queue = useQueue(order);
   const slips = useSlips();
   const call = useOrderCall();
@@ -162,13 +164,18 @@ function OneOrder({ order: saved }: { order: Order }) {
   const revisions = useQuery({
     ...ask("orders.revisions", { id }),
     enabled: mayRevise && status !== "started",
+    ...followsSales,
   });
+  const edits = useWords(editWords);
+  const proposals = mayRevise ? (revisions.data?.proposals ?? []) : [];
+  const pending = proposals.find((edit) => edit.status === "pending");
   const changes = mayRevise ? (revisions.data?.history ?? []) : [];
   const latest = Math.max(
     at,
     ...(order.funding?.payments ?? []).map((one) => one.paidAt ?? 0),
     ...(refunds.data ?? []).map((one) => one.at),
     ...changes.map((one) => one.at),
+    ...proposals.map((edit) => edit.decidedAt ?? edit.at),
     ...order.returns.map((one) => one.at),
     order.cancelledAt ?? 0,
   );
@@ -195,11 +202,16 @@ function OneOrder({ order: saved }: { order: Order }) {
         next: beside(queue.next, text.after),
       }}
       actions={[
-        ...when(mayRevise && isPlaced && !blocked && !!revisions.data?.editable.length, {
-          label: change.edit,
-          icon: <Pencil aria-hidden />,
-          link: <Link to="/orders/$order/edit" params={{ order: name }} />,
-        }),
+        ...when(
+          mayRevise &&
+            isPlaced &&
+            ((!blocked && !!revisions.data?.outstanding.length) || !!pending),
+          {
+            label: change.edit,
+            icon: <Pencil aria-hidden />,
+            link: <Link to="/orders/$order/edit" params={{ order: name }} />,
+          },
+        ),
         ...when(
           isReleased &&
             can("orders.fulfil") &&
@@ -252,6 +264,7 @@ function OneOrder({ order: saved }: { order: Order }) {
       ]}
       aside={<Beside order={order} latest={latest} contacts={contacts} erased={erased} />}
     >
+      {pending && <Notice tone="waiting">{edits.waiting(momentInside(pending.until))}</Notice>}
       <div className="empty:hidden">
         <First
           key={order.revision}
@@ -282,6 +295,7 @@ function OneOrder({ order: saved }: { order: Order }) {
       {status !== "started" && <Claims order={order} query={claims} />}
       <SpareLabel order={order} />
       <JustDoneNotice />
+      <ProposalHistory proposals={proposals} />
       <RevisionHistory history={changes} />
       <ParcelList order={order} onPrint={(parcel) => slips.print([id], { parcel })} />
       <Items order={order} />
@@ -291,6 +305,7 @@ function OneOrder({ order: saved }: { order: Order }) {
         refunds={hasRefunds ? (refunds.data ?? []) : []}
         claims={claims.data ?? []}
         revisions={changes}
+        proposals={proposals}
       />
       {slips.printout}
       {open === "buyer" && <ChangeBuyer order={order} onClose={close} />}

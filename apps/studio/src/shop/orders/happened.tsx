@@ -4,6 +4,7 @@ import { useMoney } from "../../money/names.ts";
 import { Story } from "../../money/story.tsx";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
+import { editWords } from "./edit-words.ts";
 import { progressWords } from "./progress-words.ts";
 import { words as returnWords } from "./returns/words.ts";
 import { revisionWords } from "./revision-words.ts";
@@ -15,17 +16,20 @@ export function Happened({
   refunds,
   claims,
   revisions,
+  proposals,
 }: {
   order: Order;
   refunds: Answer<"orders.refunds">;
   claims: Answer<"orders.claims">;
   revisions: Answer<"orders.revisions">["history"];
+  proposals: Answer<"orders.revisions">["proposals"];
 }) {
   const { story: text, colleague } = useWords(words);
   const money = useMoney();
   const progress = useWords(progressWords);
   const afterSale = useWords(returnWords);
   const change = useWords(revisionWords);
+  const edits = useWords(editWords);
   const describe = useThings();
   const {
     id,
@@ -59,6 +63,18 @@ export function Happened({
         .filter(Boolean)
         .join(" · "),
     })),
+    ...proposals.flatMap((edit) => [
+      ...event(
+        edit.at === edit.until ? null : edit.at,
+        [edits.sent, edit.by].filter(Boolean).join(" · "),
+      ),
+      ...event(
+        edit.decidedAt,
+        [edits.changes, edits.status[edit.status], edit.buyer ? edits.buyer : edit.decidedBy]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+    ]),
     ...claims.map((claim) => ({
       at: claim.at,
       words: [

@@ -14,6 +14,7 @@ import {
 } from "../staff/change.ts";
 import { claims, replace, sendAgain } from "../staff/claims.ts";
 import { draftChoices, getDraft, saveDraft, reviewDraft, cancelDraft } from "../staff/drafts.ts";
+import { reviewEdit, submitEdit, decideEdit } from "../staff/edits.ts";
 import { exchange, exchangeChoices, reviewExchange } from "../staff/exchanges.ts";
 import { allOrders, chooseOrders, countWaiting, listDrafts, listOrders } from "../staff/list.ts";
 import { orderThing } from "../staff/order-thing.ts";
@@ -67,6 +68,9 @@ const { operations, chooses } = defineModule(contract, {
     ready: markReady,
     collected: markCollected,
     step_back: stepBack,
+    review_edit: reviewEdit,
+    submit_edit: submitEdit,
+    decide_edit: decideEdit,
     revisions,
     review_revision: reviewRevision,
     apply_revision: applyRevision,

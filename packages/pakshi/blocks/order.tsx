@@ -20,6 +20,7 @@ const words = {
   balance: "Balance",
   paid: "Paid",
   review: "Review balance",
+  reviewEdit: "Review order change",
   retry: "Review payment and retry",
   declined: "Payment declined",
   checking: "Awaiting confirmation",
@@ -168,6 +169,11 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
     <div data-block="order" className={purchase}>
       <div className="grid min-w-0 gap-4">
         <h1 className="m-0 text-3xl font-semibold wrap-anywhere">{title}</h1>
+        {order.editUrl && (
+          <a href={order.editUrl} className={strong}>
+            {words.reviewEdit}
+          </a>
+        )}
         {why !== undefined && <p className="m-0">{why}</p>}
         {lines.map((line) => (
           <StockNotice key={line.id} line={line} />

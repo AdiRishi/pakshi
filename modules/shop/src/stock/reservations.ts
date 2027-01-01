@@ -47,7 +47,7 @@ export const release = Effect.fn("stock.release")(function* ({
   const now = yield* Clock.currentTimeMillis;
   const [row] =
     yield* sql`UPDATE shop_reservations SET released=coalesce(released,min(until,${now}))
-    WHERE id=${id} RETURNING item`;
+    WHERE id=${id} AND NOT EXISTS (SELECT 1 FROM shop_order_edits WHERE id=${id}) RETURNING item`;
   if (!row) return yield* staffRefusal("not_found", forStaff.said("stock.noReservation"));
 });
 
@@ -58,6 +58,7 @@ const readReservations = rowsOf(
     units: Schema.Int,
     at: Schema.Int,
     until: Schema.Int,
+    forEdit: Schema.BooleanFromBit,
     status: Schema.Literals(["held", "expired", "released"]),
   }),
 );
@@ -66,7 +67,7 @@ export const reservations = Effect.fn("stock.reservations")(function* ({
   item,
 }: InputOf<typeof stock, "reservations">) {
   const { sql } = yield* Database;
-  return yield* readReservations(sql`SELECT id,by,units,at,until,
+  return yield* readReservations(sql`SELECT id,by,units,at,until,EXISTS (SELECT 1 FROM shop_order_edits e WHERE e.id=shop_reservations.id) AS forEdit,
     CASE WHEN released<until THEN 'released' WHEN until<=${yield* Clock.currentTimeMillis}
       THEN 'expired' ELSE 'held' END AS status
     FROM shop_reservations WHERE item=${item} ORDER BY at DESC,rowid DESC LIMIT 100`);

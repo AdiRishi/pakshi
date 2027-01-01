@@ -534,3 +534,58 @@ it("warns at a size's own threshold until the site clears it", async () => {
     await stock.setWarnings({ usual, changes: [] });
   });
 });
+
+it("uses the private link on a custom storefront to accept the reviewed quantity once", async () => {
+  const {
+    variantIds: [shirt = ""],
+  } = await local.shop.addProduct({
+    title: "Sunday shirt",
+    variants: [{ price: pounds(30), stock: 2 }],
+  });
+  const buyer = await local.visitor();
+  await buyer.run(() => site.shop.cart.add(shirt));
+  const link = linkIn((await local.pay(await checkOut(buyer))).returnedTo);
+  const read = () => site.shop.orders.get({ link });
+  const order = await buyer.run(read);
+  assert.isNotNull(order);
+  await buyer.run(async () => {
+    const orders = site.system.shop.orders;
+    const { revision, outstanding } = await orders.revisions({ id: order.id });
+    const input = {
+      id: order.id,
+      revision,
+      changes: [{ line: outstanding[0]!, variant: shirt, quantity: 2 }],
+      additions: [],
+    };
+    const { reviewed } = await orders.reviewEdit(input);
+    await orders.submitEdit({ ...input, reviewed, action: { kind: "send", minutes: 45 } });
+  });
+  const otherDevice = await local.visitor();
+  const pending = await otherDevice.run(read);
+  assert.isOk(pending?.edit);
+  expect(pending.edit).toMatchObject({
+    status: "pending",
+    before: { total: 3395 },
+    after: { total: 6395 },
+    due: 3000,
+  });
+  expect(pending.editUrl).toContain("/pakshi/order/");
+  const review = (await local.emails()).findLast(({ subject }) =>
+    subject.includes("Review a change"),
+  );
+  expect(review?.text).toContain(pending.editUrl);
+  const receipt = (await local.emails()).findLast(({ subject }) =>
+    subject.includes("Your receipt"),
+  );
+  expect(receipt?.text).toContain(order.url);
+  const { proposal } = pending.edit;
+  const accept = () =>
+    otherDevice.run(() => site.shop.orders.respond({ link, proposal, decision: "accept" }));
+  expect(await accept()).toMatchObject({ status: "accepted" });
+  await expect(accept()).rejects.toMatchObject({ code: "condition" });
+  expect(await buyer.run(read)).toMatchObject({
+    editUrl: null,
+    lines: [{ quantity: 2 }],
+    toPay: { amount: { text: "£30.00" } },
+  });
+});

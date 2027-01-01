@@ -1,4 +1,5 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
+import { day } from "@repo/definition/time";
 import { signInPage, wireDate, wireMoney } from "@repo/definition/wire";
 import { invoices } from "@repo/invoices/contract";
 import { ask, Call, Database, rowsOf, Site } from "@repo/module/runtime";
@@ -18,15 +19,16 @@ import { placeOf } from "../orders/emails.ts";
 import { funding } from "../orders/funding.ts";
 import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { presentOrder } from "../orders/present.ts";
+import { latestProposal } from "../orders/proposals.ts";
 import { creditsOn } from "../orders/refunds.ts";
 import { costOf, findOrders, linesOf, type OrderRow } from "../orders/rows.ts";
 import { paymentPurpose } from "../rules/settlement.ts";
 import { shopOfSite } from "../site.ts";
 import { newsOf, toComeOf } from "./news.ts";
-import { orderUrl } from "./url.ts";
+import { builtInOrderUrl, orderUrl } from "./url.ts";
 
 /** How long a link shows who the buyer is, once the last of the order was sent or arrived, or it was cancelled. */
-const showsAllFor = 30 * 86_400_000;
+const showsAllFor = 30 * day;
 
 /** The order of this link. One that is only being made has nothing to show yet. */
 export const orderOfLink = Effect.fnUntraced(function* (link: string) {
@@ -45,7 +47,7 @@ const isOwner = Effect.fnUntraced(function* ({ account_id: buyer, email }: Order
   return email !== null && person?.email?.toLowerCase() === email.toLowerCase();
 });
 
-const isLongOver = Effect.fnUntraced(function* (order: OrderRow, parcels: readonly ParcelRow[]) {
+function isLongOver(order: OrderRow, parcels: readonly ParcelRow[], now: number) {
   const { status, cancelled_at: cancelledAt, fulfilment_state: state } = order;
   const isDone = state === "sent" || state === "delivered";
   const moves = parcels
@@ -53,8 +55,8 @@ const isLongOver = Effect.fnUntraced(function* (order: OrderRow, parcels: readon
     .map((one) => (one.state === "delivered" ? one.reported_at : null) ?? one.sent_at ?? 0);
   const lastMove = isDone && moves.length ? Math.max(...moves) : null;
   const endedAt = status === "cancelled" ? cancelledAt : lastMove;
-  return endedAt !== null && endedAt + showsAllFor <= (yield* Clock.currentTimeMillis);
-});
+  return endedAt !== null && endedAt + showsAllFor <= now;
+}
 
 /** Where the buyer signs in, and comes back to their order. */
 const signInFor = Effect.fnUntraced(function* (order: string) {
@@ -123,7 +125,8 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const presented = yield* presentOrder(order, lines, all);
   const { buyer, address, parcels, due } = presented;
   const shown = Struct.pick(presented, sharedOrderFields);
-  const isShort = (yield* isLongOver(order, all)) && !(yield* isOwner(order));
+  const now = yield* Clock.currentTimeMillis;
+  const isShort = isLongOver(order, all, now) && !(yield* isOwner(order));
   const payments = yield* ask(orderMoney, "of", { order: order.id });
   const funds = funding(order, shown.total.$money[0], payments);
   const money = (amount: number) => wireMoney(amount, order.currency);
@@ -136,8 +139,11 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const { tax, delivery } = costOf(lines);
   const receipts = funds.receipts.filter((p) => p.amount > 0);
   const privateDetails = !isShort && order.person_id !== null;
+  const edit = privateDetails ? yield* latestProposal(order.id, now) : null;
   const known = {
     ...shown,
+    edit,
+    editUrl: edit?.status === "pending" ? builtInOrderUrl(order.link, shown.url).href : null,
     tax: tax === null ? null : money(tax),
     retained: money(funds.retained),
     disputed: money(funds.disputed),

@@ -4,13 +4,13 @@ import type { Reader } from "@repo/definition/texts";
 import { epochMillis } from "@repo/definition/time";
 import { moneyText } from "@repo/definition/values";
 import type { EmailPart } from "@repo/definition/wire";
-import { Call, Database, defineEmail, mayDo } from "@repo/module/runtime";
+import { Call, Database, defineEmail, mayDo, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
-import { orderUrl } from "../order-page/url.ts";
+import { builtInOrderUrl, orderUrl } from "../order-page/url.ts";
 import { missingOf, type Shortage } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -375,6 +375,35 @@ export const orderRevised = defineEmail({
   }),
   example: Effect.succeed({ ...asha, total: { minorUnits: 187_600, currency: "INR" } }),
   real: lastOrder((sql) => sql`status = 'placed'`, revisedNews),
+});
+
+export const proposalNews = Effect.fnUntraced(function* (order: OrderRow) {
+  return {
+    number: String(order.reference),
+    name: order.name ?? "",
+    url: builtInOrderUrl(order.link, (yield* Site).address).href,
+  };
+});
+
+export const orderProposal = defineEmail({
+  id: "shop.proposal",
+  title: forStaff.said("email.proposal"),
+  when: forStaff.said("email.proposalWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.proposal",
+    heading: "edit.review",
+    opening: "mail.proposalText",
+    button: "edit.review",
+  },
+  labels,
+  write: (order: Pick<OrderNews, "number" | "name" | "url">) => ({
+    values: { number: order.number, name: order.name },
+    url: order.url,
+    parts: [],
+  }),
+  example: Effect.succeed(asha),
+  real: lastOrder((sql) => sql`status='placed'`, proposalNews),
 });
 
 /** Somebody else can have the link in the emails so far. */

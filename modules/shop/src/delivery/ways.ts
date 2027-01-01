@@ -13,7 +13,14 @@ import { isSameTag } from "../rules/tags.ts";
 import { reaches } from "../rules/zones.ts";
 import { readLocations } from "../stock/locations.ts";
 import { type RateRequest, requestFor } from "./postage.ts";
-import { inLanguage, listDeliveries, listZones, serves, weightsOf } from "./rows.ts";
+import {
+  type DeliveryRow,
+  inLanguage,
+  listDeliveries,
+  listZones,
+  serves,
+  weightsOf,
+} from "./rows.ts";
 
 type Bought = Offered & { readonly quantity: number };
 type Thing = Pick<Bought, "variant" | "title" | "tags" | "quantity"> & {
@@ -26,6 +33,21 @@ interface Sent {
   readonly things: readonly Thing[];
   readonly market: Market;
   readonly worth: number;
+}
+
+export function parcelTerms(
+  way: DeliveryRow,
+  things: readonly (Pick<Thing, "title" | "tags" | "quantity"> & {
+    readonly grams: number | null;
+  })[],
+  worth: number,
+) {
+  const grams = weigh(things, way.grams_without);
+  const tariff = { by: way.priced_by, steps: way.steps, freeFrom: way.free_from };
+  const notTaken = things.filter(({ tags }) =>
+    tags.some((tag) => way.not_for.some((one) => isSameTag(one, tag))),
+  );
+  return { price: priceFor(tariff, { grams, worth }), notTaken };
 }
 
 /**
@@ -65,22 +87,17 @@ export const waysTo = Effect.fnUntraced(function* (
     ];
   });
   const weightOf = yield* weightsOf(things.map(({ variant }) => variant));
-  const weighed = things.map(({ variant, quantity, grams = weightOf(variant) }) => ({
+  const weighed = things.map(({ variant, quantity, grams = weightOf(variant), title, tags }) => ({
     grams,
     quantity,
+    title,
+    tags,
   }));
   for (const { way, reaches: isThere } of all)
     if (isThere !== "yes") leaveOut(way, isThere === "no" ? "elsewhere" : "say_where");
   const here = all
     .filter((one) => one.reaches === "yes")
-    .map(({ way, location }) => {
-      const grams = weigh(weighed, way.grams_without);
-      const tariff = { by: way.priced_by, steps: way.steps, freeFrom: way.free_from };
-      const notTaken = things.filter(({ tags }) =>
-        tags.some((tag) => way.not_for.some((one) => isSameTag(one, tag))),
-      );
-      return { way, location, price: priceFor(tariff, { grams, worth }), notTaken };
-    });
+    .map(({ way, location }) => ({ way, location, ...parcelTerms(way, weighed, worth) }));
   const pending = new Map<string, RateRequest>();
   const shipping = here.some(
     ({ way, price, notTaken }) => way.carrier && price !== null && !notTaken.length,

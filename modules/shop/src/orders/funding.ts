@@ -146,7 +146,7 @@ export const prepareRevisionFunding = Effect.fnUntraced(function* (id: string) {
   }
 });
 
-export const reviseFunding = Effect.fnUntraced(function* (id: string) {
+export const reviseFunding = Effect.fnUntraced(function* (id: string, difference: number) {
   const order = yield* placedOrder(id);
   if (order.pay_by === "cash") return;
   const lines = (yield* linesOf([id])).get(id) ?? [];
@@ -155,6 +155,7 @@ export const reviseFunding = Effect.fnUntraced(function* (id: string) {
   const { paid, held, checking } = funding(order, total, payments);
   if (held || checking) return yield* unresolved;
   yield* allocatePayments(order, lines, payments);
+  if (!difference) return;
   const due = total - paid;
   // Closing the only unpaid bill cancels the order. Its successor must already exist.
   if (due > 0) {

@@ -52,6 +52,7 @@ import {
   orderPlaced,
   orderReady,
   orderRevised,
+  orderProposal,
   orderSent,
   orderUnpaid,
 } from "./orders/emails.ts";
@@ -80,6 +81,7 @@ import { ways } from "./parts/ways.ts";
 import { withoutPrices } from "./prices/remarks.ts";
 import { importPrices } from "./prices/set.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
+import { respondToEdit } from "./staff/edits.ts";
 import { findOrders } from "./staff/finds.ts";
 import { lowStockEmail, lowStockJob, tellLowStock } from "./stock/email.ts";
 import { migrations } from "./tables.ts";
@@ -216,6 +218,7 @@ export const shopModule: Module<
     orderSent,
     orderReady,
     orderRevised,
+    orderProposal,
     orderUnpaid,
     draftLink,
     orderLink,
@@ -253,6 +256,7 @@ const CallsLayer = ShopCalls.toLayer(
     "shop.checkout": handle(startCheckout),
     "shop.open_checkout": handle(openCheckout),
     "shop.place_order": handle(placeFromSite),
+    "shop.orders.respond": handle(respondToEdit),
     "shop.orders.get": handle(getOrder),
     "shop.orders.mine": handle(listMine),
   })),

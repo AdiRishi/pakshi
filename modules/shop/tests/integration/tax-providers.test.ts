@@ -659,3 +659,64 @@ it("reverses the original funding when staff cancel an exchange priced by anothe
     },
   ]);
 });
+
+it("ends a stock hold at the provider's earlier deadline and keeps the accepted calculation", async () => {
+  const { shop, service } = await installed();
+  await addDeliveries(shop);
+  await shop.staff("taxes.set_provider", select);
+  const { ids } = await addProduct(shop, { sizes: { M: [3000, 3] } });
+  const variant = ids["M"]!;
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(variant);
+  const url = await buyer.checkout();
+  const page = await buyer.fill(url, await buyer.get(url), { ...post, looks: "yes" });
+  const paying = await buyer.pressPay(url, page, post);
+  assert.isNotNull(paying.bank);
+  await shop.pay(paying.bank);
+  const id = await buyer.orderAt(await buyer.comeBack(paying.url));
+  const { revision, lines } = await shop.staff("orders.get", { order: id });
+  const edit = {
+    id,
+    revision,
+    changes: [{ line: lines[0]!.id, variant, quantity: 2 }],
+    additions: [],
+  };
+  service.rate = 200_000;
+  service.expiresAt = shop.now() + minute;
+  const review = await shop.staff("orders.review_edit", edit);
+  expect(review.after).toMatchObject({ total: 6395, tax: 1065 });
+  const send = () =>
+    shop.staff("orders.submit_edit", {
+      ...edit,
+      reviewed: review.reviewed,
+      action: { kind: "send", minutes: 10 },
+    });
+  const first = await send();
+  expect(first.until).toBe(service.expiresAt);
+  shop.elapse(minute);
+  await expect(
+    shop.staff("orders.decide_edit", {
+      id,
+      proposal: first.proposal,
+      action: { kind: "confirm", buyerApproved: true },
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await shop.staff("stock.item", { item: variant })).toMatchObject({ held: 0, promised: 1 });
+  service.expiresAt = shop.now() + 5 * minute;
+  const second = await send();
+  service.available = false;
+  await shop.staff("orders.decide_edit", {
+    id,
+    proposal: second.proposal,
+    action: { kind: "confirm", buyerApproved: true },
+  });
+  expect(
+    await shop.staff("taxes.of_order", { order: id, calculation: second.reviewed }),
+  ).toMatchObject({
+    calculator: { kind: "provider", id: "postcode", expiresAt: service.expiresAt },
+    lines: [
+      { value: 6000, taxes: [{ amount: 1000 }] },
+      { value: 395, taxes: [{ amount: 65 }] },
+    ],
+  });
+});

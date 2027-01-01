@@ -17,6 +17,12 @@ const contracts = import.meta.glob<Contracts>("../../../../modules/*/src/contrac
 const all = Object.values(contracts).flatMap((one) => Object.values(one));
 // These reads can wait for an external calculator, but this shop uses local rates.
 const localTaxReads = {
+  "orders.review_edit": {
+    id: "order",
+    revision: 0,
+    changes: [{ line: "maps", variant: "laminated", quantity: 2 }],
+    additions: [],
+  },
   "orders.review_revision": { id: "order", revision: 0, line: "maps", variant: "laminated" },
   "pricing.readiness": {},
 };

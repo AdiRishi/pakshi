@@ -326,4 +326,21 @@ export const migrations: Migrations = [
     `CREATE VIEW shop_order_details AS
       SELECT *, coalesce(issued_number, CAST(number AS TEXT)) AS reference FROM shop_orders`,
   ],
+  [
+    `CREATE TABLE shop_order_edits (
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id), revision INTEGER NOT NULL,
+      at INTEGER NOT NULL, until INTEGER NOT NULL, by TEXT, reviewed TEXT NOT NULL,
+      terms TEXT NOT NULL, snapshot TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending','declined','withdrawn','accepted','expired','stale')),
+      decided_at INTEGER, decided_by TEXT, buyer INTEGER NOT NULL DEFAULT 0) STRICT`,
+    `CREATE INDEX shop_edits_history ON shop_order_edits(order_id,at)`,
+    `CREATE UNIQUE INDEX shop_pending_edit ON shop_order_edits(order_id) WHERE status='pending'`,
+    `CREATE TRIGGER shop_edits_stale AFTER UPDATE OF revision ON shop_orders
+      BEGIN UPDATE shop_order_edits SET status = CASE WHEN until <= NEW.updated_at THEN 'expired' ELSE 'stale' END,
+        decided_at = min(until,max(at,NEW.updated_at))
+        WHERE order_id=NEW.id AND status='pending' AND revision<>NEW.revision; END`,
+    `CREATE TRIGGER shop_edits_release AFTER UPDATE OF status ON shop_order_edits
+      WHEN OLD.status='pending' AND NEW.status<>'pending'
+      BEGIN UPDATE shop_reservations SET released = NEW.decided_at WHERE id=NEW.id; END`,
+  ],
 ];

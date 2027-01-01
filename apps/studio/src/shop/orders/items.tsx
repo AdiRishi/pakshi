@@ -148,7 +148,7 @@ export function Sums({ order }: { order: Order }) {
   );
 }
 
-const Sum = ({ name, children }: { name: ReactNode; children: ReactNode }) => (
+export const Sum = ({ name, children }: { name: ReactNode; children: ReactNode }) => (
   <div className="flex justify-between gap-6">
     <dt className="min-w-0 wrap-anywhere">{name}</dt>
     <dd className="shrink-0 tabular-nums">{children}</dd>

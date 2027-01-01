@@ -132,29 +132,35 @@ export const replacementInvoice = Effect.fnUntraced(function* (
 
 export const adjustInvoice = Effect.fn("shop.adjustInvoice")(function* (
   order: OrderRow,
-  { number, at }: Revision,
-  replacement: DocumentLine,
+  { number, at }: Pick<Revision, "number" | "at">,
+  changed: readonly string[],
+  replacements: readonly DocumentLine[],
 ) {
   if (!order.paid_once && order.pay_by !== "cash") return;
   const sale = yield* saleOf(order, at);
   if (!sale) return;
   const once = `shop:${order.id}:revision:${number}`;
   const remaining = yield* ask(invoices, "remaining", { source: "shop", sourceId: order.id });
-  const before = remaining.find((line) => line.source === replacement.source);
-  if (before) {
-    yield* ask(invoices, "issue", {
-      ...sale,
-      once: `${once}:credit`,
-      kind: "credit_note",
-      lines: [before],
-    });
+  const before = remaining.filter((line) => changed.includes(line.source));
+  if (before.length) {
+    const groups =
+      before.length === 1
+        ? [before]
+        : yield* ask(invoices, "credit_groups", {
+            source: "shop",
+            sourceId: order.id,
+            lines: before,
+          });
+    for (const [index, lines] of groups.entries())
+      yield* issueOrderCredit(order, `${once}:credit:${index}`, at, lines);
   }
-  if (replacement.gross > 0) {
+  const [first, ...rest] = replacements.filter((line) => line.gross > 0);
+  if (first) {
     yield* ask(invoices, "request", {
       ...sale,
       once: `${once}:invoice`,
       sale: { ...sale.sale, payment: null },
-      lines: [replacement],
+      lines: [first, ...rest],
     });
   }
 });

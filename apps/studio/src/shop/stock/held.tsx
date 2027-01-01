@@ -48,21 +48,25 @@ export function Held({ item, sold }: { item: Item; sold: readonly Stock[] }) {
                 <p className="text-muted-foreground">{text.noReservations}</p>
               )}
               <ul aria-label={text.reservations} className="divide-border divide-y empty:hidden">
-                {held.map(({ id, units, until, by }) => (
+                {held.map(({ id, units, until, by, forEdit }) => (
                   <li key={id} className="flex items-center justify-between gap-4 py-2">
                     <span>
                       <span className="font-semibold">{number(units)}</span>{" "}
                       {text.heldUntil(momentInside(until))}
                       {by !== null && <span className="text-muted-foreground block">{by}</span>}
                     </span>
-                    <Button
-                      label={text.release}
-                      about={text.heldUntil(momentInside(until))}
-                      onAction={async () => {
-                        await api.call("stock.release", { id });
-                        await refreshShopAndMoney(client);
-                      }}
-                    />
+                    {forEdit ? (
+                      <span>{text.forEdit}</span>
+                    ) : (
+                      <Button
+                        label={text.release}
+                        about={text.heldUntil(momentInside(until))}
+                        onAction={async () => {
+                          await api.call("stock.release", { id });
+                          await refreshShopAndMoney(client);
+                        }}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>

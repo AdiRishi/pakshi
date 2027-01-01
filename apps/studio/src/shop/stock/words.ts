@@ -191,6 +191,7 @@ export const words = inLanguages({
     until: "Until",
     untilWhy: "After that, buyers can order them again.",
     stillToCome: "Choose a time that is still to come.",
+    forEdit: "Order proposal",
     heldUntil: (moment: string) => `until ${moment}`,
     release: "Release",
 
@@ -463,6 +464,7 @@ export const words = inLanguages({
     until: "Jusqu'à",
     untilWhy: "Ensuite, les acheteurs pourront à nouveau les commander.",
     stillToCome: "Choisissez un moment à venir.",
+    forEdit: "Modification de commande",
     heldUntil: (moment) => `jusqu'à ${moment}`,
     release: "Remettre en vente",
 

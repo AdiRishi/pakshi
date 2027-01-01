@@ -173,6 +173,7 @@ export const stock = contract("stock", {
           by: Text,
           units: Count,
           until: Schema.Int,
+          forEdit: Schema.Boolean,
           status: Schema.Literals(["held", "expired", "released"]),
         }),
       ),

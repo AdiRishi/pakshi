@@ -242,7 +242,7 @@ export const orderById = Effect.fnUntraced(function* (id: string) {
 export const linesOf = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
   const rows = yield* sql<object>`SELECT l.* FROM json_each(${JSON.stringify(orders)}) wanted
-    JOIN shop_order_lines l ON l.order_id = wanted.value ORDER BY l.order_id, l.position`;
+    JOIN shop_order_lines l ON l.order_id = wanted.value WHERE l.kind <> 'removed' ORDER BY l.order_id, l.position`;
   return Map.groupBy(yield* Effect.orDie(decodeLines(rows)), (line) => line.order_id);
 });
 

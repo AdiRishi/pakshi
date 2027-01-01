@@ -214,6 +214,10 @@ interface OpenedParcel extends Parcel {
  * those, `site.system.shop.orders.get` takes its `id`.
  */
 export interface OpenedOrder extends SharedOrderDetails {
+  /** Latest proposal on the private page. Amounts are in minor units. The deadline is in milliseconds since 1970. */
+  readonly edit: Receipt["edit"];
+  /** Private address of the built-in review page while a decision is pending. */
+  readonly editUrl: string | null;
   /** The amount collected, before refunds. */
   readonly paid: Money;
   /** The agreed first instalment, or null for full payment. */
@@ -569,7 +573,13 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     readonly reviewExchange: Method<"orders.review_exchange">;
     /** Create a linked order. Repeat with the same once and review after a lost reply. */
     readonly exchange: Method<"orders.exchange">;
-    /** The current revision, editable lines and saved changes. Amounts are in minor units. */
+    /** Quote changes and additions together in minor units. Zero removes a line. */
+    readonly reviewEdit: Method<"orders.review_edit">;
+    /** Send the reviewed proposal or record direct agreement. */
+    readonly submitEdit: Method<"orders.submit_edit">;
+    /** Withdraw the proposal or record direct agreement after sending it. */
+    readonly decideEdit: Method<"orders.decide_edit">;
+    /** Editable lines, saved changes and proposals with the most recent proposal first. */
     readonly revisions: Method<"orders.revisions">;
     /** Review another variant before changing an outstanding line. Positive units release stock. */
     readonly reviewRevision: Method<"orders.review_revision">;
@@ -707,6 +717,8 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
      * the `status` is `"unpaid"` until the money is there.
      */
     get(which: { readonly link: string }): Promise<OpenedOrder | null>;
+    /** Accept or decline the exact proposal shown on the private order page. */
+    readonly respond: Method<"shop.orders.respond">;
     /** The orders of the visitor's account, newest first. */
     mine(): Promise<readonly Order[]>;
   };
@@ -889,6 +901,13 @@ export function shopClient(scope: Scope) {
       reviewExchange: (input: Calls["orders.review_exchange"]["input"]) =>
         ask("orders.review_exchange", input),
       exchange: (input: Calls["orders.exchange"]["input"]) => ask("orders.exchange", input),
+      respond: (input: Calls["shop.orders.respond"]["input"]) => {
+        currentContext().hasPrivateLink = true;
+        return ask("shop.orders.respond", input);
+      },
+      reviewEdit: (input: Calls["orders.review_edit"]["input"]) => ask("orders.review_edit", input),
+      submitEdit: (input: Calls["orders.submit_edit"]["input"]) => ask("orders.submit_edit", input),
+      decideEdit: (input: Calls["orders.decide_edit"]["input"]) => ask("orders.decide_edit", input),
       revisions: (input: Calls["orders.revisions"]["input"]) => ask("orders.revisions", input),
       reviewRevision: (input: Calls["orders.review_revision"]["input"]) =>
         ask("orders.review_revision", input),
