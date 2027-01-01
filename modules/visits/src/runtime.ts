@@ -20,7 +20,9 @@ const send = Effect.fn("visits.collect")(function* (view: Observation | null) {
   const { release, browser, onlyReads } = yield* Call;
   if (browser?.preview || onlyReads) return;
   const now = yield* Clock.currentTimeMillis;
-  const event = view && browser?.analytics ? { ...view, ...(yield* identify(now)) } : view;
+  const who = view && browser?.analytics ? yield* identify(now) : undefined;
+  if (who === null) return;
+  const event = view && who ? { ...view, ...who } : view;
   const delivery = (yield* Traffic).send(event, release.definition.timeZone, now);
   if (event && "kind" in event && event.kind === "custom")
     (yield* Call).after(delivery.pipe(Effect.asVoid, Effect.ignoreCause));

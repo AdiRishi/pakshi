@@ -93,7 +93,8 @@ export const choice = Effect.gen(function* () {
   });
 }).pipe(Effect.catchCause(() => Effect.succeed(HttpServerResponse.empty({ status: 503 }))));
 
-type Identity = { readonly anonymous: string; readonly account?: string } | undefined;
+// No consent leaves the event anonymous. An ended session invalidates the observation.
+type Identity = { readonly anonymous: string; readonly account?: string } | undefined | null;
 const Journey = Context.Reference<
   (now: number, account?: string | null) => Effect.Effect<Identity, never, Call>
 >("@repo/visits/Journey", { defaultValue: () => () => Effect.undefined });
@@ -161,6 +162,7 @@ export const analyticsLayer = (
         WHERE site = ${site} AND token = ${token} AND expires > ${now}`);
           if (!previous) return;
           const id = verified === undefined ? yield* accountHere : verified;
+          if (verified === undefined && browser.session && id === null) return null;
           const account = id && sign(key, JSON.stringify([site, id]));
           // One anonymous history can join at most one account, even on a shared computer.
           let { anonymous } = previous;

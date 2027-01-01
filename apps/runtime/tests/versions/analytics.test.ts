@@ -5,9 +5,11 @@ import { runDurableObjectAlarm } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { openDeployer } from "../integration/deployer.ts";
 import { stockSongbooks } from "../support/orders.ts";
 import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 import { restart, site } from "../support/usage.ts";
+import { openVisitor } from "../support/visitor.ts";
 
 type Received = NonNullable<Parameters<VisitsBinding["collect"]>[0]>;
 
@@ -98,6 +100,45 @@ it("links consenting history only to the verified account and isolates the next 
   await post("/after", cookie, "external-second");
   expect(events.at(-1)).toEqual({ page: "/after", arrival: null });
   expect(JSON.stringify(events)).not.toMatch(/external-|Private/u);
+});
+
+it("keeps delayed clicks from an ended session out of the next visitor's history", async () => {
+  const events = bind();
+  await openSite({
+    ...school,
+    pages: {},
+    accounts: { join: "anyone", fields: {}, signInWith: ["email"] },
+  });
+  const visitor = openVisitor(await consent("allow"));
+  const deployer = await openDeployer();
+  async function signIn(email: string) {
+    const linked = await deployer.post("/deploy/sign-in", JSON.stringify({ email }));
+    const { url } = await linked.json<{ url: string }>();
+    await visitor.visit("/sign-in/code", Object.fromEntries(new URL(url).searchParams));
+  }
+  async function view(page: string) {
+    await post(page, visitor.cookie());
+    return events.find((event) => "page" in event && event.page === page);
+  }
+  await signIn("asha@home.example");
+  const first = await view("/first");
+  expect(first?.account).toBeTruthy();
+  const delayed = visitor.cookie();
+  const click = JSON.stringify({ kind: "button.click", target: "enquire", page: "/first" });
+  await visitor.visit("/sign-out", { returnTo: "/" });
+  const next = await view("/next");
+  expect(next?.anonymous).toBeTruthy();
+  expect(next?.anonymous).not.toBe(first?.anonymous);
+  expect(next?.account).toBeUndefined();
+  await post(click, delayed);
+  await signIn("ben@home.example");
+  const second = await view("/second");
+  expect(second?.account).toBeTruthy();
+  expect(second?.account).not.toBe(first?.account);
+  expect(second?.anonymous).toBe(next?.anonymous);
+  await post(click, delayed);
+  expect((await view("/again"))?.anonymous).toBe(next?.anonymous);
+  expect(events.some((event) => "kind" in event && event.kind === "button.click")).toBe(false);
 });
 
 it("distinguishes a click, a rejected form and a saved enquiry and rejects fabricated events", async () => {
