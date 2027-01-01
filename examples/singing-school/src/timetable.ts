@@ -26,15 +26,20 @@ function bookingWindow() {
   return { days, from, until, soonest: hoursAfter(now, 1) };
 }
 
-export function meetingOn(weekly: RecordOf<typeof site.data.classes>, day: string) {
+type WeeklyClass = RecordOf<typeof site.data.classes>;
+
+function meetingAt(weekly: WeeklyClass, starts: Date) {
+  return { weekly, starts, ends: hoursAfter(starts, weekly.minutes / 60) };
+}
+
+export function meetingOn(weekly: WeeklyClass, day: string) {
   if (
     weekdayOf(day) !== weekly.weekday ||
     day < weekly.firstDay ||
     (weekly.lastDay && day > weekly.lastDay)
   )
     return;
-  const starts = site.at(day, weekly.time);
-  return { weekly, starts, ends: hoursAfter(starts, weekly.minutes / 60) };
+  return meetingAt(weekly, site.at(day, weekly.time));
 }
 
 type DayOff = RecordOf<typeof site.system.data.daysOff>;
@@ -43,7 +48,7 @@ export const calledOff = (daysOff: readonly DayOff[], classId: string, starts: D
   daysOff.some((off) => off.classId === classId && +off.starts === +starts);
 
 /** Every meeting of the weekly classes in the next four weeks, soonest first. */
-async function listMeetings(
+async function readTimetable(
   { days, from, until }: ReturnType<typeof bookingWindow>,
   currency: Pays = "INR",
 ) {
@@ -51,11 +56,12 @@ async function listMeetings(
     site.data.classes.all({ currency }),
     site.system.data.daysOff.all({ where: { starts: { gte: from, lt: until } } }),
   ]);
-  return classes
+  const meetings = classes
     .flatMap((weekly) => days.map((day) => meetingOn(weekly, day)))
     .filter((meeting) => meeting !== undefined)
     .filter(({ weekly, starts }) => !calledOff(daysOff, weekly.id, starts))
     .toSorted((one, two) => +one.starts - +two.starts);
+  return { meetings, classes, daysOff };
 }
 
 const keepFree = async <P extends Period>(periods: P[]) => {
@@ -68,15 +74,19 @@ const keepFree = async <P extends Period>(periods: P[]) => {
 /** A class still occupies its whole time after bookings close. */
 export async function listOpenMeetings(currency?: Pays) {
   const window = bookingWindow();
-  const meetings = await listMeetings(window, currency);
+  const { meetings } = await readTimetable(window, currency);
   return keepFree(meetings.filter(({ starts }) => starts > window.soonest));
 }
 
 /** The free 45 minutes in the hours that Asha has opened, around her classes. */
 export async function listFreeTimes() {
   const window = bookingWindow();
-  const [meetings, windows] = await Promise.all([
-    listMeetings(window),
+  const [{ meetings, classes, daysOff }, bookings, windows] = await Promise.all([
+    readTimetable(window),
+    site.system.data.bookings.all({
+      where: { starts: { gte: window.from, lt: window.until } },
+      select: { classId: true, starts: true },
+    }),
     site.system.data.openHours.all({
       where: {
         ends: { gt: window.soonest },
@@ -85,6 +95,12 @@ export async function listFreeTimes() {
       orderBy: { starts: "asc" },
     }),
   ]);
+  // A booking keeps its original start when a class moves. Its duration comes from the class.
+  const byId = new Map(classes.map((weekly) => [weekly.id, weekly]));
+  for (const { classId, starts } of bookings) {
+    const weekly = byId.get(classId);
+    if (weekly && !calledOff(daysOff, classId, starts)) meetings.push(meetingAt(weekly, starts));
+  }
   const times = windows.flatMap(({ starts, ends }) => {
     const fitting = Math.floor((+ends - +starts) / (+hoursAfter(starts, LESSON_HOURS) - +starts));
     return Array.from({ length: fitting }, (_, index) => ({

@@ -20,7 +20,9 @@ The demo uses a temporary copy, simulates payments and prints email in the termi
 
 The register follows Chennai time. The visitor sees local times and can book until an hour before class. If Meena books for another day, her payment appears in Studio immediately and her name appears on the register that day. Imported places show **No payment linked**.
 
-If Asha changes a class time, existing bookings keep their original time. **Call off one day** cancels every time for that class on the selected Chennai date. Families get an email with the time they booked. Pakshi returns linked payments and free places. Imported places stay on the closed register and disappear from **Your room**. Asha checks any separate payment with the family.
+If Asha changes a class time, existing bookings keep their original start. To move a class, set its last day and publish a new class. Keep the old class published while it has bookings. The register and private lesson timetable use its current duration.
+
+**Call off one day** cancels every time for that class on the selected Chennai date. Families get an email with the time they booked. Pakshi returns linked payments and free places. Imported places stay on the closed register and disappear from **Your room**. Asha checks any separate payment with the family.
 
 ## Follow the code
 
