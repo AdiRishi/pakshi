@@ -1,3 +1,4 @@
+import { warnAboutSearch } from "../installation/search-warnings";
 import { begin } from "../people/beginning";
 import { retryAdministratorNotices, sendAdministratorNotices } from "../people/emails";
 import { lookForOwners } from "../people/owners";
@@ -45,3 +46,5 @@ site.job("end-old-previews", { cron: "*/5 * * * *", run: endOldPreviews });
 site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 
 site.job("finish-transfers", { cron: "* * * * *", run: finishTransfers });
+
+site.job("remote-search-warnings", { cron: "*/5 * * * *", run: warnAboutSearch });

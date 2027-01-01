@@ -202,6 +202,15 @@ export const site = defineSite({
         removalId: field.reference({ to: "removals", optional: true, whenDeleted: "clear" }),
       },
     }),
+    searchDigests: records({
+      staff: "hidden",
+      fields: {
+        until: field.datetime(),
+        pending: field.list({ optional: true, fields: { key: field.text() } }),
+        queued: field.list({ optional: true, fields: { key: field.text() } }),
+      },
+      indexes: ["until"],
+    }),
     administratorNotices: records({
       staff: "hidden",
       fields: {

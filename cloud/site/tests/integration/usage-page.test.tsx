@@ -59,7 +59,8 @@ it("labels partial attempts and hides the comparison when only one period has re
       estimate: null,
       observedAt: null,
     } as const;
-    return reports.map(({ projectId, report }) => ({
+    return reports.map(({ projectId, report, search }) => ({
+      search,
       projectId,
       report: {
         ...report,

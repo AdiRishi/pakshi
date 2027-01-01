@@ -1,5 +1,5 @@
 import { usageDays } from "@repo/definition/wire";
-import { Notice, Section, SelectField, useUi } from "@repo/ui";
+import { Facts, Notice, Section, SelectField, useUi } from "@repo/ui";
 import { getRouteApi, isNotFound, isRedirect, Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -9,6 +9,7 @@ import { useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { words as frameWords } from "../frame/words";
+import { searchWords } from "../installation/search-words";
 import { words } from "./words";
 
 const installation = getRouteApi("/_app/installation_/usage");
@@ -131,6 +132,92 @@ function recordedChange(report: Report, meter: Meter) {
   return latest.quantity - previous.quantity;
 }
 
+function SearchAllowance({
+  items,
+  days,
+  time,
+}: {
+  items: readonly Site[];
+  days: number | undefined;
+  time: Time;
+}) {
+  const text = useWords(words);
+  const labels = useWords(searchWords);
+  const siteLink = useSiteLink();
+  const { language } = useUi();
+  const quantity = (n: number | null) => (n === null ? labels.observe : n.toLocaleString(language));
+  const scopes = ["site", "organization", "installation"] as const;
+  const rows = items.flatMap(({ name, report }) => {
+    if (!report) return [];
+    const { search } = report;
+    const warnings = scopes.flatMap((scope) => {
+      const level = search.warnings[scope];
+      return level ? [text[scope] + " · " + text[level]] : [];
+    });
+    return [{ name, search, warnings, checked: text.read(time(report.readAt)) }];
+  });
+  if (days !== undefined) {
+    const affected = rows.filter((row) => row.warnings.length);
+    if (!affected.length) return null;
+    return (
+      <Section title={text.warnings} description={text.review}>
+        <Rows label={text.warnings}>
+          {affected.map(({ name, warnings, checked, search }) => (
+            <Row
+              key={name}
+              title={name}
+              link={siteLink(name, "/sites/$name/usage", { days })}
+              detail={checked}
+              state={{
+                tone: "waiting",
+                label: labels.remaining + " · " + quantity(search.remaining),
+              }}
+            >
+              <p>{warnings.join(". ")}</p>
+              <p className="text-muted-foreground">
+                {labels.reset} · {time(search.until)}
+              </p>
+            </Row>
+          ))}
+        </Rows>
+      </Section>
+    );
+  }
+  const row = rows[0];
+  if (!row) return null;
+  const { search, warnings, checked } = row;
+  const { limit, remaining, limiting, until, exception } = search;
+  return (
+    <Section title={text.allowance} description={checked}>
+      {warnings.length > 0 && (
+        <Notice tone="waiting">
+          {warnings.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          {remaining === 0 && <p>{labels.fallback}</p>}
+          <p>{text.remedy}</p>
+        </Notice>
+      )}
+      <Facts
+        items={[
+          [labels.remaining, <strong key="remaining">{quantity(remaining)}</strong>],
+          [text.site, quantity(limit)],
+          [
+            labels.own,
+            exception &&
+              (exception.expires === null
+                ? text.ongoing
+                : text.after(time(exception.expires), quantity(exception.inherited))),
+          ],
+          [labels.limiting, limiting.map((key) => text[key]).join(", ")],
+          [labels.reset, time(until)],
+        ]}
+      />
+      <p className="text-muted-foreground">{labels.description}</p>
+    </Section>
+  );
+}
+
 function Measurements({
   items,
   order,
@@ -169,6 +256,7 @@ function Measurements({
   );
   return (
     <>
+      <SearchAllowance items={items} days={days} time={time} />
       <div>
         <h2>{text.live}</h2>
         <p className="text-muted-foreground">{text.scope}</p>

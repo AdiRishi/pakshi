@@ -27,15 +27,17 @@ function observation(value: Meter["today"]) {
 async function reportsFor(projects: Parameters<typeof findUsageOwners>[0], days: number) {
   const owners = await findUsageOwners(projects);
   const reports = owners.length ? await openPlatform().readSiteUsage(owners, days) : [];
-  const bySite = new Map(reports.map(({ projectId, report }) => [projectId, report]));
+  const bySite = new Map(reports.map((reading) => [reading.projectId, reading]));
   return new Map(
     owners.map(({ projectId, since }) => {
-      const report = bySite.get(projectId);
-      if (!report) return [projectId, null];
+      const reading = bySite.get(projectId);
+      if (!reading) return [projectId, null];
+      const { report, search } = reading;
       const { today, latestCompleted, previousCompleted } = report;
       return [
         projectId,
         {
+          search,
           since: since.getTime(),
           readAt: today.until - 1,
           today: today.since,
