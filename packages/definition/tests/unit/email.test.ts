@@ -1,6 +1,7 @@
-import { isAtDomain } from "@repo/definition";
-import { isEmailAddress } from "@repo/definition/values";
 import { expect, it } from "vitest";
+
+import { isAtDomain } from "../../src/index.ts";
+import { isEmailAddress } from "../../src/values.ts";
 
 it("accepts an internationalized domain in ASCII but rejects unsupported local characters", () => {
   expect(isEmailAddress("tom&asha@home.xn--p1ai")).toBe(true);

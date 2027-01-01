@@ -1,13 +1,8 @@
 import { moduleTests } from "@repo/testing/workers";
-import { defineConfig } from "vitest/config";
 
 const runtime = moduleTests({ miniflare: { r2Buckets: ["FILES"] } });
 
-export default defineConfig({
-  test: {
-    projects: [
-      { ...runtime, test: { ...runtime.test, isolate: false } },
-      { test: { name: "rules", include: ["tests/unit/**/*.test.ts"] } },
-    ],
-  },
-});
+export default {
+  ...runtime,
+  test: { ...runtime.test, isolate: false },
+};
