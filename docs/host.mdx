@@ -97,6 +97,18 @@ For older installations, check these two changes.
 - If the installer stops after preparing `pakshi-outbound`, recover the current edge build. In its Build Output file `workers/default/worker.config.json`, change only `env.PREVIEWS.outbound.worker` from `pakshi-engine` to `pakshi-outbound`. Substitute your installation name. Deploy that edge release with the new binding in one step. Keep outbound restrictions active throughout. Verify the binding and rerun the update.
 - If the Engine token predates AI Search, [replace it](#recover-access) immediately after updating. The Engine needs AI Search Write even to check and remove projects without search.
 
+## Set workflow limits
+
+Open **Installation**, then **Workflow limits**. Choose starts per minute or open runs for the live site or its previews. All previews of a site share one preview pool. A new host starts with 300 starts per minute and 2,000 open runs per site in each environment. For a smaller trial, try 30 starts and 100 open runs. Traffic settings and registration stay unchanged.
+
+Choose **View limits**, then **Change defaults**. Set the site, organization and installation ceilings separately. Leave a field blank to observe usage without a ceiling. Zero pauses new starts and restarts. An exception changes only the site ceiling. Review the affected sites, enter a reason and apply the change. **Undo last change** checks the previous limits against current use.
+
+Starts and restarts count against the same minute. An open run holds a place while it sleeps or waits for the site to return. Lowering a limit leaves active runs alone. When a limit blocks a start or the host cannot check it, the project queues the request. Each pool can hold 2,000 waiting requests. Further starts fail until space opens. A lost provider reply keeps the place occupied until the host checks the instance ID. Withdrawing a preview prevents its queued starts.
+
+At 80% and exhaustion, check **Usage** and installation activity. The console sends warnings to administrators and affected organization owners. Minute warnings can arrive after the window closes. Check the current counts before changing limits.
+
+Roll out the Runtime to report its job attempts. The hosted Runtime keeps its own limit of 300 starts per minute for site and Pakshi jobs together. Each reserves 50 places for the other. Outbound webhooks and time-sensitive secret jobs have separate capacity. Workflow limits leave these queues and nightly backups running.
+
 ## Set daily email limits
 
 Open **Installation**, then **Daily email limits**. Choose a pool and select **View limits**. A receipt uses one notice and one place in the combined pool. A letter uses one letter and one combined place. Sign-in codes have their own pool. Each attempt counts one recipient, including retries. The console sends recovery messages separately. Dedicated previews capture messages without sending them.
