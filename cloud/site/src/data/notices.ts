@@ -26,7 +26,7 @@ export function noticesFor({
       command: "npx pakshi restore <folder>",
     });
   if (!rewind) return notices;
-  const { to, doneAt, undo, problem } = rewind;
+  const { to, doneAt, undo, problem, earlier } = rewind;
   if (!doneAt && !isWorking)
     notices.push({
       title: "The records haven't gone back yet",
@@ -34,18 +34,20 @@ export function noticesFor({
       command: null,
     });
   // After a day, only the page about the data has it.
-  if (!doneAt || isOffline || doneAt.getTime() < site.now().getTime() - day) return notices;
-  if (problem !== null)
+  const isRecent = (done: Date) => done.getTime() >= site.now().getTime() - day;
+  if (!doneAt || isOffline) return notices;
+  if (problem !== null && isRecent(doneAt))
     notices.push({
       title: "The records are as they were before",
       text: `They should have gone back to ${say(to)}. ${problem}`,
       command: null,
     });
-  if (undo)
+  const back = undo ? { to, doneAt, undo } : earlier;
+  if (back && isRecent(back.doneAt))
     notices.push({
       title: "The records were taken back",
-      text: `Since ${say(doneAt)}, they are as they were on ${say(to)}. This command returns to those from before.`,
-      command: rewindCommand(undo),
+      text: `Since ${say(back.doneAt)}, they are as they were on ${say(back.to)}. This command returns to those from before.`,
+      command: rewindCommand(back.undo),
     });
   return notices;
 }

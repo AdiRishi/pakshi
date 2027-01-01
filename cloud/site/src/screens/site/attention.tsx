@@ -32,21 +32,22 @@ export function Attention() {
   const text = useWords(words);
   const items = useItems();
   const rollBack = useRollBack();
-  const lastRewind = useLastRewind();
-  const rewind = lastRewind?.isRecent && lastRewind.row;
+  const rewinds = useLastRewind().filter(({ isRecent }) => isRecent);
   const hasRefused = site.refused !== null && site.canChange;
   return (
     <>
       {/* It stays while it is empty, or nobody hears of a problem that comes. */}
       <div aria-live="polite" className="empty:absolute">
-        {(hasRefused || rewind || items.length > 0) && (
+        {(hasRefused || rewinds.length > 0 || items.length > 0) && (
           <Section title={text.attention}>
             <Rows label={text.attention}>
               {hasRefused && <RefusedRow onRollBack={rollBack.open} />}
               {items.map(({ key, ...item }) => (
                 <Row key={key} {...item} />
               ))}
-              {rewind && <Row {...rewind} />}
+              {rewinds.map(({ key, row }) => (
+                <Row key={key} {...row} />
+              ))}
             </Rows>
           </Section>
         )}

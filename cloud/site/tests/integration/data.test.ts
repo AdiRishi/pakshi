@@ -4,7 +4,17 @@ import { expect, it } from "vitest";
 
 import { openPerson } from "../../src/people/list";
 import { site } from "../../src/site";
-import { account, before, intercept, type Invited, invite, join, local, outside } from "../cloud";
+import {
+  account,
+  before,
+  grant,
+  intercept,
+  type Invited,
+  invite,
+  join,
+  local,
+  outside,
+} from "../cloud";
 import { draw } from "../draw";
 
 const backup = crypto.randomUUID();
@@ -293,6 +303,78 @@ it("keeps the way back to the earlier records on the site's page for 30 days", a
   expect(second.overview).not.toContain("Undo");
   expect(second.records).toContain("Undo");
   expect((await buttonsAfter(31)).records).not.toContain("Undo");
+});
+
+it("keeps the way back when a later request ends before it begins", async () => {
+  const lena = await invite("lena");
+  const { params, ask } = lena;
+  await lena.deploy("one");
+  await outside({ history: earlier });
+  const rewind = (to: Date) => ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(to) }));
+  await rewind(earlier);
+  await local.advance("0 minutes");
+  const { rewind: done } = await lena.status();
+  expect.assert(done?.undo);
+
+  const helper = await join(lena, "helper@example.com", "member");
+  const revoke = await grant(lena, helper.id, "data.rewind");
+  before("/deploy/database/moment", () => lena.takeOffline());
+  await helper.ask((cloud) =>
+    cloud.data.rewind({ params, payload: rewindTo(new Date("2026-12-02T09:00Z")) }),
+  );
+  await revoke();
+  await lena.bringBack();
+  await local.advance("1 minute");
+  // The command takes `undo` of a request for its success, so the cancelled one has none.
+  const status = await lena.status();
+  expect(status.rewind).toMatchObject({
+    undo: null,
+    problem: expect.stringContaining("lost access"),
+  });
+  const command = `npx pakshi rewind ${done.undo.toISOString()}`;
+  expect(status.notices).toMatchObject([{ command: null }, { command }]);
+  for (const page of ["", "/records"]) {
+    const { text, buttons } = await draw(lena.visitor, `/sites/${params.project}${page}`);
+    expect(text).toContain("lost access before it began");
+    expect(buttons).toContain("Undo");
+  }
+  await rewind(done.undo);
+  await local.advance("0 minutes");
+  expect((await bookings(lena)).length).toBe(original.length + 2);
+});
+
+it("counts the days of an undo from the moment that the records went back", async () => {
+  const mara = await invite("mara");
+  const { params, ask, visitor } = mara;
+  await mara.deploy("one");
+  await outside({ history: earlier });
+  await ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) }));
+  await local.advance("0 minutes");
+  const { rewind } = await mara.status();
+  expect.assert(rewind);
+  // Such as a request that waited until the site was online again.
+  const askedAt = new Date(Date.now() - 40 * day);
+  await visitor.run(() => site.system.data.rewinds.update(rewind.id, { askedAt }));
+  expect((await mara.status()).rewind).toMatchObject({ undo: rewind.undo });
+});
+
+it("offers no older records after a later rewind that had begun and failed", async () => {
+  const omar = await invite("omar");
+  const { params, ask, visitor } = omar;
+  await omar.deploy("one");
+  await outside({ history: earlier });
+  const rewind = (to: Date) => ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(to) }));
+  await rewind(earlier);
+  await local.advance("0 minutes");
+  const recover = intercept(({ url }) =>
+    url.endsWith("/deploy/prepare") ? new Response("It is broken.", { status: 500 }) : undefined,
+  );
+  await rewind(new Date("2026-12-02T09:00Z"));
+  await local.advance("1 minute");
+  recover();
+  expect((await omar.status()).rewind).toMatchObject({ undo: null, problem: expect.any(String) });
+  const { buttons } = await draw(visitor, `/sites/${params.project}/records`);
+  expect(buttons).not.toContain("Undo");
 });
 
 it("takes the records back once when two people want it at the same time", async () => {

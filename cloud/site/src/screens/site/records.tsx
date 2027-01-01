@@ -15,7 +15,7 @@ import { words } from "./settings-words";
 export function Records() {
   const { name, live, permissions, canChange } = useSite();
   const text = useWords(words);
-  const lastRewind = useLastRewind();
+  const rewinds = useLastRewind();
   const { run } = useAction(rewindSite);
   const [isOpen, setIsOpen] = useState(false);
   const form = useForm<{ to: string | null }>({
@@ -42,7 +42,9 @@ export function Records() {
               }
             />
           )}
-          {lastRewind && <Row {...lastRewind.row} />}
+          {rewinds.map(({ key, row }) => (
+            <Row key={key} {...row} />
+          ))}
           {permissions.includes("data.export") && (
             <Row icon={<DatabaseBackup />} title={text.backup} detail={text.backupWhy}>
               <CopyText text={`npx pakshi backup ../${name}-backup`} label={text.copyCommand} />
