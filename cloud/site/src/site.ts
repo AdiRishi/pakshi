@@ -8,6 +8,7 @@ import { defineSite, field, records } from "pakshi";
 
 import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
+import { projectRecords, projectWindows } from "./projects/limits";
 
 /** The Runtime accepts at most 100 changes in a batch. */
 export const changesPerBatch = 100;
@@ -64,6 +65,7 @@ export const site = defineSite({
   ],
   events: { "administrator.appointed": { noticeId: field.text() } },
   data: {
+    ...projectRecords,
     organizations: records({
       staff: "hidden",
       fields: { name: field.text({ maxLength: longestName }) },
@@ -192,8 +194,13 @@ export const site = defineSite({
         role: field.select({ options: organizationRoles, optional: true }),
         about: field.text({ optional: true }),
         state: field.select({ options: deedStates, default: "done" }),
+        warningUntil: field.datetime({ optional: true }),
+        warningSite: field.group({
+          optional: true,
+          fields: { id: field.text(), ownership: field.number() },
+        }),
       },
-      indexes: ["project", "person", "by", "organization"],
+      indexes: ["project", "person", "by", "organization", "warningUntil"],
     }),
     /** One record: the address in the secret ADMINISTRATOR that has become an administrator. */
     beginnings: records({
@@ -279,12 +286,21 @@ export const site = defineSite({
     projects: records({
       staff: "hidden",
       fields: {
+        ...projectWindows,
         name: field.text(),
         organizationId: field.reference({ to: "organizations" }),
         /** A move back to the same organization must not revive an earlier login. */
         ownership: field.number(),
         /** Reserved before a move. Runtime may have accepted it even if its reply was lost. */
         nextOwnership: field.number({ optional: true }),
+        /** The destination holds a site slot until this transfer commits or releases it. */
+        transferToId: field.reference({
+          to: "organizations",
+          optional: true,
+          whenDeleted: "clear",
+        }),
+        transferId: field.text({ optional: true }),
+        transferUntil: field.datetime({ optional: true }),
         /** A new nomination after an interrupted move consumes its reservation without ending site grants. */
         studioOwnership: field.number({ optional: true }),
         studioClaim: field.text({ optional: true }),
@@ -397,6 +413,8 @@ export const site = defineSite({
         ["organizationId", "name"],
         "wantedBy",
         "offeredToId",
+        "transferToId",
+        "transferUntil",
         ["organizationId", "changedAt"],
         "changedAt",
         "staffCheckedAt",

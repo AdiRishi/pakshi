@@ -5,6 +5,7 @@ import { endDeed } from "../deeds/note";
 import { listOwners } from "../people/members";
 import { mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
+import { inventoryChanged } from "./admission";
 import { endOwnership, usageOwner } from "./ownership";
 import type { Project } from "./projects";
 
@@ -48,6 +49,7 @@ export async function forget(projectId: string, webhooks: LeftWebhooks) {
       rewindId: null,
       run: null,
     });
+    inventoryChanged(data);
     data.projects.delete(projectId);
   });
   // The line of a rewind has its ID.

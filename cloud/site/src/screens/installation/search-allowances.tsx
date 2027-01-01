@@ -11,7 +11,6 @@ import {
   Section,
   SelectField,
   TextField,
-  toast,
   useForm,
   useFormat,
 } from "@repo/ui";
@@ -25,6 +24,7 @@ import {
 } from "../../pages/search-allowances";
 import { useWords } from "../../words";
 import { refusedForm } from "../use-do";
+import { ConfirmLimits } from "./confirm-limits";
 import { searchWords } from "./search-words";
 
 type Current = Awaited<ReturnType<typeof readSearchAllowances>>;
@@ -274,40 +274,16 @@ function ApplyLimits({
 }) {
   const { text, defaults, exception, nameOf } = useLimits(proposal);
   const { run } = useAction(applySearchAllowances);
-  const [status, setStatus] = useState<"ready" | "retry" | "stale">("ready");
   const stopped = proposal.sites
     .filter((site) => site.remaining === 0)
     .map((site) => nameOf(site.projectId));
-  const form = useForm({
-    saved: {},
-    save: async () => {
-      const answer = await run({ token: proposal.token });
-      if (!answer.ok) {
-        if (answer.code !== "failed") {
-          setStatus("stale");
-          return refusedForm(answer);
-        }
-        setStatus("retry");
-        return { problem: text.uncertain };
-      }
-      if (answer.value.kind === "stale") {
-        setStatus("stale");
-        return { problem: text.stale };
-      }
-      toast.success(text.applied);
-      close();
-      await refresh();
-    },
-  });
   return (
-    <FormDialog
-      isOpen
-      isWide
-      form={form}
+    <ConfirmLimits
       title={text.confirm}
-      onOpenChange={close}
-      submit={status === "stale" ? undefined : status === "retry" ? text.retry : text.apply}
-      needsPerson={{ kind: "allow", consequence: text.consequence }}
+      consequence={text.consequence}
+      apply={() => run({ token: proposal.token })}
+      close={close}
+      refresh={refresh}
     >
       <Facts
         items={[
@@ -319,6 +295,6 @@ function ApplyLimits({
         ]}
       />
       {stopped.length > 0 && <Notice tone="waiting">{text.fallback}</Notice>}
-    </FormDialog>
+    </ConfirmLimits>
   );
 }

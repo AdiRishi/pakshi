@@ -20,6 +20,7 @@ import { can, handOut, visibleSites, onlyWith, type Asked } from "../people/peop
 import type { By } from "../people/save";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
+import { admitSite } from "./admission";
 import { beginOwnership } from "./ownership";
 import { listPreviews } from "./previews";
 import { isOffline } from "./record";
@@ -46,9 +47,10 @@ export async function addProject(
   await limitTo(20, "new-project", organizationId);
   // After a restore of this site, Cloudflare knows names that aren't in its records.
   if (foundIn(await openPlatform().isNameTaken(name)).isTaken) throw isTaken(name);
-  return await site.system
-    .batch(
+  return await admitSite(organizationId, false, (guard) =>
+    site.system.batch(
       (data) => {
+        guard(data);
         onlyWith(data, right);
         const since = site.now();
         const owner = { organizationId, ownership: 0 };
@@ -63,7 +65,8 @@ export async function addProject(
         return id;
       },
       { ifAccountsActive: [{ id: actor.accountId }] },
-    )
+    ),
+  )
     .catch(failWith(() => isTaken(name), "duplicate"))
     .catch(failWith(() => new OrganizationOwnerNeeded(), "condition", "not_found"));
 }

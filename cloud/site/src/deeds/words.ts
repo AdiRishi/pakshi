@@ -1,6 +1,7 @@
 import { organizationRoles, type OrganizationRole } from "@repo/cloud-contract/organization-roles";
 import { currentOption } from "pakshi/react";
 
+import { projectWords } from "../screens/usage/project-words";
 import { inLanguages, useWords } from "../words";
 import { type DeedKind, deeds, deedStates } from "./kinds";
 
@@ -25,6 +26,14 @@ const enPlace = ({ organization, role }: More) =>
   `${organization && ` to ${organization}`}${role ? ` as ${enRoles[role]}` : ""}`;
 const frPlace = ({ organization, role }: More) =>
   `${organization && ` dans l'organisation ${organization}`}${role ? ` comme ${frRoles[role]}` : ""}`;
+
+function projectResource(language: "en" | "fr", about: string) {
+  const key = currentOption(
+    ["sites", "organization", "previews", "sitePreviews", "previewHour", "deployHour"],
+    about,
+  );
+  return key ? projectWords[language][key] : about;
+}
 
 const words = inLanguages<Words>({
   en: {
@@ -85,6 +94,16 @@ const words = inLanguages<Words>({
         `Deleted the organization ${organization}`,
       "pakshi.tried": (site, about) => `Tried version ${about} of Pakshi on ${site}`,
       "pakshi.given": (_, about) => `Rolled out version ${about} of Pakshi to all sites`,
+      "limits.projects_near": (site, about, { organization }) =>
+        [site || organization, projectResource("en", about), "at least 80% used"]
+          .filter(Boolean)
+          .join(" · "),
+      "limits.projects_spent": (site, about, { organization }) =>
+        [site || organization, projectResource("en", about), "limit reached"]
+          .filter(Boolean)
+          .join(" · "),
+      "limits.projects_paused": (site, about, { organization }) =>
+        [site || organization, projectResource("en", about), "paused"].filter(Boolean).join(" · "),
       "limits.search_near": (site, _, { organization }) =>
         `Remote search reached 80% of the monthly limit for ${site || organization || "the installation"}`,
       "limits.search_spent": (site, _, { organization }) =>
@@ -185,6 +204,18 @@ const words = inLanguages<Words>({
         `A supprimé l'organisation ${organization}`,
       "pakshi.tried": (site, about) => `A essayé la version ${about} de Pakshi sur ${site}`,
       "pakshi.given": (_, about) => `A déployé la version ${about} de Pakshi sur tous les sites`,
+      "limits.projects_near": (site, about, { organization }) =>
+        [site || organization, projectResource("fr", about), "au moins 80 % utilisés"]
+          .filter(Boolean)
+          .join(" · "),
+      "limits.projects_spent": (site, about, { organization }) =>
+        [site || organization, projectResource("fr", about), "limite atteinte"]
+          .filter(Boolean)
+          .join(" · "),
+      "limits.projects_paused": (site, about, { organization }) =>
+        [site || organization, projectResource("fr", about), "suspension"]
+          .filter(Boolean)
+          .join(" · "),
       "limits.search_near": (site, _, { organization }) =>
         `Recherche à distance à 80 % du quota mensuel pour ${site || organization || "l’installation"}`,
       "limits.search_spent": (site, _, { organization }) =>

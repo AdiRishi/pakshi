@@ -8,6 +8,7 @@ import { asLongAsAllowed, noted } from "../deeds/note";
 import { handOut, saveForCaller, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { changesPerBatch, site } from "../site";
+import { admitStart, checkPreview, inventoryChanged } from "./admission";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { isOffline } from "./record";
 
@@ -30,13 +31,13 @@ export const putPreview = (asked: Asked, taken: BuildTaken) =>
   noted(asked, { what: "preview.made" }, () => makePreview(asked, taken));
 
 async function makePreview(asked: Asked, taken: BuildTaken) {
-  await openToChange(asked);
-  await limitTo(6, "preview", asked.id);
+  await checkPreview(await openToChange(asked));
   const { id: buildId, hash: build } = await findBuild(asked, taken);
   const engine = openPlatform();
   const runtime = await engine.previewRuntime();
   const until = new Date(site.now().getTime() + week);
   const projectId = asked.id;
+  let refusal: Refused | NoProject | undefined;
   let claimed: string | undefined;
   try {
     const result = foundIn(
@@ -46,8 +47,7 @@ async function makePreview(asked: Asked, taken: BuildTaken) {
         {
           async claim(id) {
             await asLongAsAllowed(asked, () =>
-              saveForCaller(asked, (data) => {
-                authorize(data, asked);
+              admitStart(asked, (data) => {
                 data.previews.create(
                   {
                     projectId,
@@ -58,9 +58,15 @@ async function makePreview(asked: Asked, taken: BuildTaken) {
                   { id },
                 );
               }),
-            ).catch(
-              failWith(`A site can have up to ${mostPreviews} previews. End one first.`, "full"),
-            );
+            )
+              .catch(
+                failWith(`A site can have up to ${mostPreviews} previews. End one first.`, "full"),
+              )
+              .catch((error) => {
+                // A Worker callback loses the refusal class on its round trip through Engine.
+                if (error instanceof Refused || error instanceof NoProject) refusal = error;
+                throw error;
+              });
             claimed = id;
           },
           async note({ id, address, studio, release }) {
@@ -81,7 +87,7 @@ async function makePreview(asked: Asked, taken: BuildTaken) {
     return result;
   } catch (error) {
     if (claimed) await withdraw(asked, claimed);
-    throw error;
+    throw refusal ?? error;
   }
 }
 
@@ -193,7 +199,12 @@ async function tryClear(project: HostProject, id: string) {
     const outcome = await openPlatform().endPreview(project, id);
     if (outcome.status === "later") return { pending: true };
     foundIn(outcome);
-    await site.system.data.previews.delete(id, { forever: true }).catch(ignore("not_found"));
+    await site.system
+      .batch((data) => {
+        data.previews.delete(id, { forever: true });
+        inventoryChanged(data);
+      })
+      .catch(ignore("not_found"));
     return { pending: false };
   } catch (error) {
     console.error(`Couldn't end preview ${id} of ${project.name}. Cleanup will retry.`, error);
