@@ -1,4 +1,5 @@
 import { Accounts } from "@repo/accounts";
+import { minute } from "@repo/definition/time";
 import { ownerOf } from "@repo/definition/wire";
 import { job } from "@repo/module/contract";
 import { Database, Events, Jobs, rowsOf, transaction } from "@repo/module/runtime";
@@ -6,7 +7,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import type { Ending } from "./access.ts";
+import { Ending } from "./access.ts";
 import { compareJob, indexMemberships } from "./members.ts";
 import { all, type Item } from "./opens.ts";
 import { everyGrant } from "./shared.ts";
@@ -30,20 +31,9 @@ const readChanges = rowsOf(
   }),
 );
 
-const readEnding = rowsOf(
-  Schema.Struct({
-    closes_because: Schema.Literals([
-      "refunded",
-      "not_renewed",
-      "payment_failed",
-      "removed",
-      "expired",
-    ]),
-  }),
-);
+const readEnding = rowsOf(Schema.Struct({ closes_because: Ending }));
 
 const atATime = 500;
-const aMinute = 60_000;
 const readMoment = rowsOf(Schema.Struct({ at: Schema.NullOr(Schema.Int) }));
 
 /** Looks at the same account again at the moment when the next thing ends. */
@@ -112,7 +102,7 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
         AND CASE WHEN through IS NULL THEN ${Number(row.had_direct)}
           ELSE closes_because = 'removed' OR closes_at >= ${row.holds_until} END
       ORDER BY closes_at DESC LIMIT 1`);
-    const reason: Ending = last?.closes_because ?? "removed";
+    const reason = last?.closes_because ?? "removed";
     yield* Effect.all(yield* events.save("access.ended", { ...payload, reason }, extension));
   }
   yield* planNext(accountId);
@@ -132,5 +122,5 @@ export const compareExpired = Effect.gen(function* () {
     concurrency: 6,
   });
   if (due.length === atATime)
-    yield* yield* save(compareExpiredJob, {}, { key: "next", at: new Date(now + aMinute) });
+    yield* yield* save(compareExpiredJob, {}, { key: "next", at: new Date(now + minute) });
 });

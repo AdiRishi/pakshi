@@ -102,12 +102,12 @@ const checkSees = Effect.fnUntraced(function* (items: readonly Item[], action: "
 export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
   const { accountId, version, opens } = gift;
   const items = yield* itemsOf(opens);
-  const until = yield* checkTime(gift.until);
+  const { now, until } = yield* checkTime(gift.until);
   yield* checkAccount(accountId, version);
   const { staff } = yield* Call;
   yield* checkSees(items, "give");
   const source = { accountId, kind: "gift", id: staff ? "staff" : "site" } as const;
-  const change = yield* insertGrants(source, items, { until }, "replace");
+  const change = yield* insertGrants(source, items, { until }, now);
   yield* Effect.all(yield* withNews(accountId, change));
 });
 

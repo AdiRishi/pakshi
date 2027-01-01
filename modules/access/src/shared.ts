@@ -55,9 +55,8 @@ export const share = Effect.fnUntraced(function* ({
   yield* checkHolder(collection);
   yield* tell(access, "shares", { collection, id });
   const items = yield* itemsOf(opens);
-  const until = yield* checkTime(ends);
+  const { now, until } = yield* checkTime(ends);
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
   yield* sql`INSERT INTO access_shared (through, holder, collection, entry, since, until)
     SELECT ${collection}, ${id}, value ->> 'collection', value ->> 'entry', ${now},
       ${until?.getTime() ?? null}
