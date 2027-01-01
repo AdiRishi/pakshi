@@ -277,6 +277,66 @@ it("works again after each mistake, also one that was there when it started", as
   expect(printed()).not.toContain("There are two of");
 });
 
+const visitsModule = (id: string, count = "id.length") => `
+import { defineModule } from "@pakshi/module/runtime";
+import * as Effect from "effect/Effect";
+
+import { visits } from "./contract";
+
+const id = ${id};
+export default defineModule(visits, {
+  migrations: [],
+  handlers: { count: () => Effect.succeed(${count}) },
+});
+`;
+
+it("keeps Studio open on the working modules until one that workerd refuses is fixed", async () => {
+  const { site, save } = await makeSite({
+    "visits/contract.ts": `
+import { contract, operation } from "@pakshi/module/contract";
+import * as Schema from "effect/Schema";
+
+export const visits = contract("clinic-visits", {
+  operations: {
+    count: operation({ says: "How many came.", input: {}, output: Schema.Int, reads: true }),
+  },
+});
+`,
+    "visits/runtime.ts": visitsModule('"clinic"'),
+    "site.ts": `
+import { siteModule } from "@pakshi/module";
+import { defineSite } from "pakshi";
+
+import type { visits } from "./visits/contract";
+
+export const site = defineSite({
+  name: "Clinic",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  modules: { visits: siteModule<typeof visits>({ id: "clinic-visits", package: "#visits" }) },
+  data: {},
+});
+`,
+  });
+  const manifest = JSON.parse(await readFile(join(site, "package.json"), "utf8"));
+  const imports = { "#visits/runtime": "./src/visits/runtime.ts" };
+  await writeFile(join(site, "package.json"), JSON.stringify({ ...manifest, imports }));
+  const { studio, see, printed } = await startDev(site);
+  const openStudio = async () => (await fetch(studio, { redirect: "manual" })).status;
+  expect(await openStudio()).toBe(303);
+
+  // Node runs this while it loads a file, and workerd only while it answers a request.
+  await save("visits/runtime.ts", visitsModule("crypto.randomUUID()"));
+  await see("The Runtime can't start with what src/site.ts adds");
+  await expect.poll(openStudio).toBe(303);
+
+  const restarts = () => printed().split("server restarted").length;
+  const before = restarts();
+  await save("visits/runtime.ts", visitsModule('"clinic"', "crypto.randomUUID().length"));
+  await expect.poll(restarts).toBeGreaterThan(before);
+  await expect.poll(openStudio).toBe(303);
+});
+
 const germanSite = `
 import { defineSite } from "pakshi";
 

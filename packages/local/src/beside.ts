@@ -37,6 +37,8 @@ interface Development {
   definition: string;
   /** How many of the emails in the database are from before, or in the terminal already. */
   emailsSeen: number;
+  /** What the Runtime couldn't start with, so this one runs with the files from before. */
+  readonly refused?: { readonly files: RuntimeFiles; readonly problem: Error };
 }
 
 /** Vite can restart one site while the other sites in this process keep running. */
@@ -174,13 +176,45 @@ async function filesAtFirst(options: Options): Promise<RuntimeFiles> {
   }
 }
 
+const problemWith = (files: RuntimeFiles, { refused }: Development) =>
+  refused && isDeepStrictEqual(refused.files, files) ? refused.problem : undefined;
+
+/** Node loads a module that workerd can refuse, such as one that makes a random ID while it loads. */
+async function startAgain(
+  options: Options,
+  before: Development,
+  files: RuntimeFiles,
+  cause: unknown,
+) {
+  const { address, definition, emailsSeen } = before;
+  const why = cause instanceof Error ? cause.message : String(cause);
+  const problem = new Error(`The Runtime can't start with what src/site.ts adds. ${why}`, {
+    cause,
+  });
+  // The database in .pakshi still has this definition as the live one.
+  return {
+    ...(await start(options, address, before.files)),
+    definition,
+    emailsSeen,
+    refused: { files, problem },
+  };
+}
+
 /** The address goes into emails. The modules and calculator settings go into the Workers. */
 async function startAt(options: Options, address: string, files?: RuntimeFiles) {
   const running = await byRoot.get(options.root);
   const next = files ?? running?.files ?? (await filesAtFirst(options));
-  if (running?.address === address && isDeepStrictEqual(running.files, next)) return running;
+  if (
+    running?.address === address &&
+    (isDeepStrictEqual(running.files, next) || problemWith(next, running))
+  )
+    return running;
+  // Both would use the same port and database, so the one before can't wait until the next one runs.
   await running?.runtime.stop();
-  const current = start(options, address, next);
+  const current = start(options, address, next).catch((cause: unknown) => {
+    if (running?.address !== address) throw cause;
+    return startAgain(options, running, next, cause);
+  });
   byRoot.set(options.root, current);
   return current;
 }
@@ -319,6 +353,7 @@ export async function runBeside(project: Options) {
     /**
      * Asks the site what it is now, and makes that live. `sources` are the files of the modules that
      * the site added. `null` if the site can't answer. On `"reconnect"` the site needs to find the Runtime again.
+     * With a `problem`, the definition from before stays live.
      */
     async readDefinition({ reconnectIfUnavailable = false } = {}) {
       const response = await development.runtime.askSite("/pakshi/definition");
@@ -334,6 +369,8 @@ export async function runBeside(project: Options) {
       const current = await startAt(options, development.address, files);
       const hasNewRuntime = development !== current;
       development = current;
+      const problem = problemWith(files, current);
+      if (problem) return hasNewRuntime ? "reconnect" : { sources, problem };
       if (text !== development.definition) await makeLive(definition, text);
       sayWhichAreMissing(definition.secrets);
       warnOnce(

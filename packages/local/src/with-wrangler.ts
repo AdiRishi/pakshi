@@ -132,18 +132,19 @@ export async function developWithWrangler(
   /** The app is asked until then. At first, that is until it answers. */
   let askUntil = Infinity;
   let said: string | undefined;
-  const ask = () =>
-    pakshi.readDefinition().then(
-      (read) => {
-        said = undefined;
-        return read !== null;
-      },
-      (error: Error) => {
-        if (error.message !== said) terminal.error(`Pakshi: ${error.message}`, { timestamp: true });
-        said = error.message;
-        return false;
-      },
-    );
+  async function ask() {
+    try {
+      const read = await pakshi.readDefinition();
+      if (read instanceof Object && read.problem) throw read.problem;
+      said = undefined;
+      return read !== null;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      if (reason !== said) terminal.error(`Pakshi: ${reason}`, { timestamp: true });
+      said = reason;
+      return false;
+    }
+  }
   async function follow() {
     while (wrangler.exitCode === null) {
       if (Date.now() < askUntil && (await ask()) && askUntil === Infinity) {
