@@ -44,6 +44,9 @@ export const allocateCharge = Effect.fn("allocateCharge")(function* (
   )
     return null;
 
+  const charge = BigDecimal.fromStringUnsafe(cost.amount);
+  if (BigDecimal.isNegative(charge)) return null;
+
   const { usage, rows } = yield* usageRows(meter, periods, freshSince);
   if (
     usage.coverage !== "complete" ||
@@ -54,7 +57,6 @@ export const allocateCharge = Effect.fn("allocateCharge")(function* (
     return null;
 
   const digits = decimalsOf(key.currency);
-  const charge = BigDecimal.fromStringUnsafe(cost.amount);
   const total = BigDecimal.scale(charge, Math.max(digits, charge.scale));
   let remaining = charge;
   const shares = [];

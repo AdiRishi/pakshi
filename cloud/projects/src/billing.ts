@@ -33,10 +33,11 @@ export type BillingReport = Window & {
 
 const decimal = (value: number) => BigDecimal.format(BigDecimal.fromNumberUnsafe(value));
 const name = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256));
-const value = Schema.Finite.check(
-  Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+const signedValue = Schema.Finite.check(
+  Schema.isBetween({ minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }),
   Schema.makeFilter((value) => !decimal(value).includes("e")),
 );
+const count = signedValue.check(Schema.isGreaterThanOrEqualTo(0));
 const row = Schema.Struct({
   billingAccountId: Schema.optional(Schema.NullOr(Schema.String)),
   chargePeriodStart: Schema.String,
@@ -45,9 +46,9 @@ const row = Schema.Struct({
   chargeFrequency: Schema.Literal("Usage-Based"),
   xBillableMetricId: name,
   consumedUnit: name,
-  consumedQuantity: Schema.optional(Schema.NullOr(value)),
+  consumedQuantity: Schema.optional(Schema.NullOr(count)),
   billingCurrency: Schema.optional(Schema.NullOr(Schema.String)),
-  billedCost: Schema.optional(Schema.NullOr(value)),
+  billedCost: Schema.optional(Schema.NullOr(signedValue)),
 });
 
 type Reading = Metric &

@@ -4,7 +4,7 @@ import type { SqlClient } from "effect/sql/SqlClient";
 
 import { Database, transaction } from "../database/database.ts";
 import { rowsOf } from "../database/rows.ts";
-import { currencyCode, decimal, nonnegative } from "./values.ts";
+import { currencyCode, decimal, nonnegative, signedDecimal } from "./values.ts";
 
 interface Interval {
   readonly account: string;
@@ -66,7 +66,8 @@ export const recordProvider = Effect.fn("recordProvider")(function* (reading: Pr
   const value = status !== "complete" ? null : kind === "usage" ? reading.quantity : reading.amount;
   const quantity = typeof value === "number" ? value : null;
   const amount = typeof value === "string" ? value : null;
-  if (status === "complete" && (quantity !== null ? !nonnegative(quantity) : !decimal(amount)))
+  const validDecimal = kind === "charge" ? signedDecimal : decimal;
+  if (status === "complete" && (quantity !== null ? !nonnegative(quantity) : !validDecimal(amount)))
     return "invalid" as const;
 
   const { sql } = yield* Database;

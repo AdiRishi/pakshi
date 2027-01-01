@@ -153,6 +153,30 @@ it("keeps fractional account units without inventing a price when the cost sourc
   });
 });
 
+it("retains charges beside a signed correction while rejecting a negative usage count", async () => {
+  provider((metric) =>
+    metric === "usage"
+      ? ok({ ...requests, ConsumedQuantity: -1 })
+      : ok(cost, {
+          ...cost,
+          x_BillableMetricId: "worker_cpu_ms",
+          ConsumedUnit: "Milliseconds",
+          BilledCost: -0.00125,
+        }),
+  );
+  await read();
+  expect(await read(false)).toMatchObject({
+    usage: { status: "failed", rows: [] },
+    cost: {
+      status: "complete",
+      rows: [
+        { amount: "-0.00125", allocation: null },
+        { amount: "0.75", allocation: null },
+      ],
+    },
+  });
+});
+
 it("explains one account charge only with complete matching series and separates fixed fees", async () => {
   const since = midnight - day;
   const owner = {
@@ -171,11 +195,12 @@ it("explains one account charge only with complete matching series and separates
     ConsumedQuantity: 3_000_000_000,
   };
   let billed = scan.ConsumedQuantity;
+  let amount = 0.1;
   provider(
     (metric) =>
       metric === "usage"
         ? ok(scan)
-        : ok({ ...scan, ConsumedQuantity: billed, BilledCost: 0.1, BillingCurrency: "USD" }),
+        : ok({ ...scan, ConsumedQuantity: billed, BilledCost: amount, BillingCurrency: "USD" }),
     from,
   );
   const seed = (coverage: "partial" | "complete", version: number) =>
@@ -235,6 +260,10 @@ it("explains one account charge only with complete matching series and separates
     unassigned: "0.04",
   });
   vi.mocked(Date.now).mockReturnValue(midnight + 1);
+  amount = -0.1;
+  expect((await report(true))?.cost.rows).toMatchObject([{ amount: "-0.1", allocation: null }]);
+  vi.mocked(Date.now).mockReturnValue(midnight + 2);
+  amount = 0.1;
   billed = 4_000_000_000;
   expect((await report(true))?.cost.rows[0]?.allocation).toBeNull();
 });
