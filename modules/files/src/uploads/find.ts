@@ -16,7 +16,7 @@ const Upload = Schema.Struct({
   type: Schema.String,
   bytes: Schema.Int,
   is_image: Schema.BooleanFromBit,
-  state: Schema.Literals(["ready", "prior"]),
+  state: Schema.Literals(["ready", "prior", "aborting"]),
   /** What R2 calls it until all parts are there. */
   r2_upload: Schema.String,
 });
@@ -31,7 +31,8 @@ export const findUpload = Effect.fnUntraced(function* (id: string, cancel = fals
   const [upload] =
     yield* readUpload(sql`SELECT id, staff_id, name, type, bytes, is_image, r2_upload, state FROM files_uploads
       WHERE id = ${id} AND staff_id = ${staff?.id ?? null}
-        AND state IN ('ready', 'prior') AND started_at > ${(yield* Clock.currentTimeMillis) - keepUploads}`);
+        AND (state IN ('ready', 'prior') OR (${Number(cancel)} AND state = 'aborting'))
+        AND started_at > ${(yield* Clock.currentTimeMillis) - keepUploads}`);
   if (!cancel && upload?.state === "prior") {
     yield* (yield* Storage).reserve(id, upload.bytes);
     yield* sql`UPDATE files_uploads SET state = 'ready' WHERE id = ${id} AND state = 'prior'`;

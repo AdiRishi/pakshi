@@ -585,31 +585,37 @@ it("keeps both versions charged through recovery and a failed bucket deletion", 
   expect(await editor.save(song, document)).toBeTruthy();
 });
 
-it("keeps partial uploads charged until cleanup can confirm an interrupted abort", async () => {
-  const pending = new Set<string>();
-  const site = await openSite({
-    async reserve(id) {
-      if (pending.size) return "full";
-      pending.add(id);
-      return "reserved";
-    },
-    async retain() {},
-    async release(ids) {
-      for (const id of ids) pending.delete(id);
-    },
-  });
-  const { call, put } = site.staff(staff);
-  const { id } = await call("files.start_upload", start);
-  await put(id, song);
-  site.unavailable.add("head");
-  await expect(call("files.cancel_upload", { id })).rejects.toThrow("R2 unavailable");
-  await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "not_found" });
-  await expect(call("files.start_upload", start)).rejects.toMatchObject({ code: "condition" });
-  site.unavailable.delete("head");
-  await site.cleanUp();
-  const fresh = await call("files.start_upload", start);
-  expect(fresh.id).not.toBe(id);
-});
+it.each(["cleanup", "retry"])(
+  "keeps partial uploads charged until %s confirms an interrupted abort",
+  async (recovery) => {
+    const pending = new Set<string>();
+    const site = await openSite({
+      async reserve(id) {
+        if (pending.size) return "full";
+        pending.add(id);
+        return "reserved";
+      },
+      async retain() {},
+      async release(ids) {
+        for (const id of ids) pending.delete(id);
+      },
+    });
+    const { call, put } = site.staff(staff);
+    const { id } = await call("files.start_upload", start);
+    await put(id, song);
+    site.unavailable.add("head");
+    await expect(call("files.cancel_upload", { id })).rejects.toThrow("R2 unavailable");
+    await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "not_found" });
+    await expect(call("files.start_upload", start)).rejects.toMatchObject({ code: "condition" });
+    site.unavailable.delete("head");
+    await site.staff({ ...staff, id: "jon" }).call("files.cancel_upload", { id });
+    expect(pending.has(id)).toBe(true);
+    if (recovery === "retry") await call("files.cancel_upload", { id });
+    else await site.cleanUp();
+    const fresh = await call("files.start_upload", start);
+    expect(fresh.id).not.toBe(id);
+  },
+);
 
 it("releases the camera details removed from a multipart photo", async () => {
   const photo = await phonePhoto("nest at 51.4778, -0.0014");
