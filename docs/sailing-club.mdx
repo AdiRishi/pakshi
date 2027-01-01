@@ -357,7 +357,7 @@ import { book } from "../src/pages";
 const local = await startTestSite(site, { now: "2027-04-20" });
 afterAll(() => local.stop());
 
-it("sells the last place once", async () => {
+it("releases the last place after staff refund the buyer", async () => {
   const { id } = await local.publish("trips", {
     title: "Round the lighthouse",
     starts: site.at("2027-05-01", "10:00"),
@@ -367,14 +367,26 @@ it("sells the last place once", async () => {
   });
   const asha = await local.visitor({ email: "asha@example.com" });
   const ravi = await local.visitor({ email: "ravi@example.com" });
-  const answer = await asha.run(() => book({ tripId: id }));
+  const reserve = () => book({ tripId: id });
+  const answer = await asha.run(reserve);
   if (!answer.ok || answer.go === null) throw new Error("There is no payment.");
   await local.pay(answer.go);
-  expect(await ravi.run(() => book({ tripId: id }))).toMatchObject({ code: "full" });
+  const bookings = () => site.data.bookings.all();
+  const [booking] = await asha.run(bookings);
+  expect.assert(booking);
+  expect(booking.tripId).toBe(id);
+  expect(await ravi.run(reserve)).toMatchObject({ ok: false, code: "full" });
+
+  await local.press("bookings", "cancel", booking.id);
+  expect(await asha.run(bookings)).toEqual([]);
+  expect(await asha.run(() => Array.fromAsync(site.payments.all()))).toMatchObject([
+    { status: "refunded", confirmed: { currency: "GBP", minorUnits: 4000 } },
+  ]);
+  expect(await ravi.run(reserve)).toMatchObject({ ok: true, go: expect.any(String) });
 });
 ```
 
-Run `npm run check`. The [test site](./testing.mdx) uses a clock set before the trip and a simulated bank. Asha pays for the last place. Ravi's request must fail.
+Run `npm run check`. The [test site](./testing.mdx) uses a clock set before the trip and a simulated bank. Asha pays for the last place. Ravi can book only after staff cancel Asha's booking. The test checks that the simulator confirms her £40 refund.
 
 ## Try a booking
 
