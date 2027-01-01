@@ -148,6 +148,7 @@ export const readProjectLimits = query({
     if ((await orNotFound(openAsAdministrator(account))).right.id !== right.id) throw hasChanged();
     return {
       ...report,
+      profiles: { private: privateLimits, trial: trialLimits },
       history: items.map(({ revision, target, after, reason, by, createdAt }) => ({
         revision,
         target,
@@ -285,7 +286,11 @@ export const applyProjectLimits = action({
       if (review?.token !== token) return receipt();
       const { before, after, target, reason } = review;
       const now = site.now().getTime();
-      if (review.after !== active(review.after, now)) return receipt();
+      if (
+        review.after !== active(review.after, now) ||
+        review.before !== active(review.before, now)
+      )
+        return receipt();
       const { report, policy } = await inventory(review, now);
       if (
         review.revision !== report.revision ||

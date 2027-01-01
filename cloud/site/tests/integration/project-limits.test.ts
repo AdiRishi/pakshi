@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 
+import { chooseLanguage } from "../../src/pages/frame";
+import { chooseAdministrator } from "../../src/pages/people";
 import {
   readProjectLimits,
   openProjectCapacity,
@@ -21,6 +23,7 @@ import {
   reviewOffer,
   showBuild,
 } from "../cloud";
+import { draw } from "../draw";
 
 const { visitor: admin } = await openInstallation();
 
@@ -225,13 +228,14 @@ it("drops a temporary exception exactly at UTC midnight and invalidates the outs
   const expires = await admin.run(async () => site.today({ days: 1 }));
   await change({ kind: "exception", projectId: shop.projectId, previewHour: 0, expires });
   await expect(showBuild(shop, "one")).rejects.toThrow("paused");
+  const at = await admin.run(async () => site.at(expires, "00:00"));
+  using clock = vi.spyOn(site, "now");
+  clock.mockReturnValue(new Date(at.getTime() - 1));
   const { revision } = await read();
   const review = await admin.run(() =>
     reviewProjectLimits({ kind: "trial", revision, reason: "Tighten" }),
   );
   expect.assert(review.ok);
-  const at = await admin.run(async () => site.at(expires, "00:00"));
-  using clock = vi.spyOn(site, "now");
   clock.mockReturnValue(at);
   expect(await admin.run(() => applyProjectLimits({ token: review.value.token }))).toMatchObject({
     ok: true,
@@ -250,4 +254,42 @@ it("keeps a recoverable site in the organization count and never charges a faile
   expect(both.filter((result) => result.ok)).toHaveLength(1);
   expect(await create(shop, "sea-salt")).toMatchObject({ ok: false });
   await change({ kind: "private" });
+});
+
+it("does not revive an outstanding review when the same administrator returns", async () => {
+  const peer = await local.visitor({ email: "peer@team.example" });
+  const id = peer.accountId;
+  expect.assert(id);
+  const appoint = async (isOne: boolean) =>
+    expect(await admin.run(() => chooseAdministrator({ id, isOne }))).toMatchObject({ ok: true });
+  await appoint(true);
+  const { revision } = await read();
+  const review = await peer.run(() =>
+    reviewProjectLimits({ kind: "trial", revision, reason: "Sale" }),
+  );
+  expect.assert(review.ok);
+  await appoint(false);
+  const apply = () => peer.run(() => applyProjectLimits({ token: review.value.token }));
+  expect(await apply()).toMatchObject({ ok: false });
+  await appoint(true);
+  expect(await apply()).toMatchObject({ ok: true, value: { kind: "stale" } });
+  expect((await read()).revision).toBe(revision);
+});
+
+it("shows the member a localized pause and remedy without the operator's reason or other sites", async () => {
+  const shop = await invite("wool", ["site.read"]);
+  await change({
+    kind: "exception",
+    projectId: shop.projectId,
+    previewHour: 0,
+    reason: "Private operator note",
+  });
+  await shop.visitor.run(() => chooseLanguage({ language: "fr" }));
+  const page = await draw(shop.visitor, "/sites/wool-site/usage");
+  expect(page.text).toContain("Suspension par l’administrateur");
+  expect(page.text).toContain("Demandez à l’administrateur");
+  expect(page.text).not.toContain("Private operator note");
+  expect(page.text).not.toContain("Modifier les limites");
+  expect(page.text).not.toContain("salt-site");
+  expect((await draw(admin, "/installation/usage")).text).toContain("Change limits");
 });

@@ -3,7 +3,8 @@ import { Facts, Notice, Section, SelectField, useUi } from "@repo/ui";
 import { getRouteApi, isNotFound, isRedirect, Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { openInstallationUsage } from "../../pages/usage";
+import { readProjectLimits } from "../../pages/project-limits";
+import { openInstallationUsage, type openSiteUsage } from "../../pages/usage";
 import { useWords } from "../../words";
 import { useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";
@@ -11,6 +12,7 @@ import { Row, Rows } from "../frame/rows";
 import { words as frameWords } from "../frame/words";
 import { searchWords } from "../installation/search-words";
 import { Billing } from "./billing";
+import { ProjectLimits, SiteCapacity } from "./project-limits";
 import { words } from "./words";
 
 const installation = getRouteApi("/_app/installation_/usage");
@@ -26,19 +28,28 @@ type Order = "today" | "latest" | "change";
 export function InstallationUsage() {
   const text = useWords(words);
   const frame = useWords(frameWords);
-  const first = installation.useLoaderData();
+  const [first, initialLimits] = installation.useLoaderData();
   const { days } = installation.useLoaderDeps();
   const navigate = installation.useNavigate();
   const router = useRouter();
-  const [loaded, setLoaded] = useState<{ first: Batch; page: Batch; failed: boolean }>();
+  const [loaded, setLoaded] = useState<{
+    first: Batch;
+    page: Batch;
+    limits: typeof initialLimits;
+    failed: boolean;
+  }>();
   const [order, setOrder] = useState<Order>("latest");
   const [busy, setBusy] = useState(false);
   const current = loaded?.first === first ? loaded : undefined;
   const page = current?.page ?? first;
+  const limits = current?.limits ?? initialLimits;
   const read = async (cursor: string | null) => {
     setBusy(true);
     try {
-      const next = await openInstallationUsage({ days, cursor });
+      const [next, updated] = await Promise.all([
+        openInstallationUsage({ days, cursor }),
+        cursor ? limits : readProjectLimits(),
+      ]);
       const items = cursor ? [...page.items, ...next.items] : next.items;
       // A request after UTC midnight belongs to a different pair of periods.
       const open = new Set(items.flatMap(({ report }) => (report ? [report.today] : [])));
@@ -46,11 +57,12 @@ export function InstallationUsage() {
       setLoaded({
         first,
         page: { ...(cursor ? page : next), items, nextCursor: next.nextCursor },
+        limits: updated,
         failed: false,
       });
     } catch (error) {
       if (isNotFound(error) || isRedirect(error)) return router.invalidate();
-      setLoaded({ first, page, failed: true });
+      setLoaded({ first, page, limits, failed: true });
     } finally {
       setBusy(false);
     }
@@ -75,6 +87,7 @@ export function InstallationUsage() {
         />
       </div>
       {current?.failed && <Notice tone="waiting">{text.failed}</Notice>}
+      <ProjectLimits current={limits} refresh={() => read(null)} />
       {page.billing && <Billing billing={page.billing} days={days} />}
       {page.nextCursor && (
         <Notice
@@ -95,7 +108,7 @@ export function InstallationUsage() {
 
 export function SiteUsage() {
   const text = useWords(words);
-  const report = site.useLoaderData();
+  const [report, capacity] = site.useLoaderData();
   const { name } = site.useParams();
   const { days } = site.useLoaderDeps();
   const navigate = site.useNavigate();
@@ -107,6 +120,7 @@ export function SiteUsage() {
           {text.protection} {report.turnstile.join(", ")}.
         </p>
       )}
+      <SiteCapacity capacity={capacity} />
       <Measurements items={[{ name, organization: "", report }]} order="latest" />
     </>
   );
