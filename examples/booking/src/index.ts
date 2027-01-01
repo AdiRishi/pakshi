@@ -24,7 +24,7 @@ interface BookingFields {
 
 export const bookingFields: BookingFields = {
   starts: field.datetime(),
-  who: field.text({ label: "Who comes" }),
+  who: field.text<false>({ label: "Who comes" }),
   present: field.boolean({ default: false }),
 };
 

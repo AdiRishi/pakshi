@@ -56,6 +56,8 @@ export const chooseBranch = action({
 });
 ```
 
+Let TypeScript infer the field options and the return types of helpers that build account fields. `site.accounts.save` accepts a custom field only when its type shows that the visitor can edit it. A broad annotation such as `ReturnType<typeof field.boolean>` loses that information.
+
 `visitor: "read"` lets the reader see their helper status. Only owners have `staff.edit` to change it in Studio. Use `visitor: "hidden"` to omit a field from the visitor's account. To show an optional sign-in link on a public page, call `await site.accounts.current()` in a query. Guests get `null`.
 
 ```tsx title="src/routes/desk.tsx"

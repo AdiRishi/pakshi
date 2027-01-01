@@ -52,7 +52,11 @@ type Identity<S extends SiteDefinition> =
 export type AccountOf<S extends SiteDefinition> = Simplify<
   Omit<Identity<S>, Needed<S>> & Given<S> & Read<AccountFields<S>, false>
 >;
-type StaffFields<S extends SiteDefinition> = KeptAs<"read" | "hidden", AccountFields<S>>;
+type EditableFields<F extends Fields> = keyof {
+  readonly [
+    K in keyof F as F[K] extends { visitor: "edit"; changeNeeds?: never } ? K : never
+  ]: F[K];
+};
 /** An invitation or access grant can predate even a field that now has a default. */
 export type PersonInEvent<S extends SiteDefinition> = Simplify<
   Person &
@@ -129,11 +133,11 @@ interface VisitorAccounts<S extends SiteDefinition> {
   current(): Promise<OwnAccountOf<S> | null>;
   /**
    * Changes the visitor's own account, for a form on a page of your own. It takes `name`, `phone`,
-   * `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is
-   * refused, and the email address has a page of its own, because the new one needs a code.
+   * `language` and the fields that people fill in themselves. Fields marked `visitor: "read"`, `visitor: "hidden"`
+   * or `changeNeeds` are reserved for staff and business code. A new email address needs a code.
    */
   save(
-    changes: About<S> & Omit<Changes<AccountFields<S>>, StaffFields<S>>,
+    changes: About<S> & Pick<Changes<AccountFields<S>>, EditableFields<AccountFields<S>>>,
   ): Promise<OwnAccountOf<S>>;
   /** For a sign-in page of your own. Name it in `pages: { signIn: "/welcome" }`. */
   readonly signIn: SignIn;
