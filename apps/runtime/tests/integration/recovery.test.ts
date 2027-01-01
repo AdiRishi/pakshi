@@ -153,13 +153,89 @@ it("leaves the number free for a retry after the shop refused it", async () => {
     });
   expect(await broken.send("stock.adjust", damaged(9), 9)).toMatchObject({
     status: "refused",
-    refusal: { code: "condition", earlier: "none" },
+    refusal: { code: "condition" },
     isUnsure: false,
   });
   expect(await broken.send("stock.adjust", damaged(3), 3)).toMatchObject({ status: "saved" });
   expect(await onShelf()).toBe(2);
   const { items } = await owner.call("stock.history", { item: id, cursor: null });
   expect(items.map(({ units }) => units)).toEqual([-3, 5]);
+});
+
+/** Five scarves are there. Staff say that two are damaged, and the connection ends before that arrives. */
+async function delayDamage() {
+  const { owner, client, connection } = await openBakery();
+  const { receive, onShelf } = await makeScarf(owner);
+  await owner.call("stock.adjust", receive(5)("start"));
+  const damaged =
+    (units: number) =>
+    <Key extends string>(once: Key) => ({ ...receive(units)(once), reason: "damaged" as const });
+  const mine = decide<number>(client);
+  const arrive = connection.delayRequest("stock.adjust");
+  await mine.send("stock.adjust", damaged(2), 2);
+  const correct = (units: number) => mine.send("stock.adjust", damaged(units), units);
+  return { mine, arrive, correct, onShelf, connection };
+}
+
+it("stays unsure after a refusal, because the request before it can still arrive", async () => {
+  const { mine, arrive, correct, onShelf } = await delayDamage();
+  expect(await correct(9)).toMatchObject({
+    status: "refused",
+    refusal: { code: "condition" },
+    isUnsure: true,
+  });
+  expect(mine.unanswered).toEqual([2]);
+  expect(await onShelf()).toBe(5);
+  expect(await (await arrive()).json()).toEqual({ ok: null });
+  expect(await onShelf()).toBe(3);
+
+  // The correction would fit now, and still isn't taken for more damage.
+  expect(await correct(3)).toMatchObject({ status: "saved_earlier", typed: 2 });
+  expect(await onShelf()).toBe(3);
+  expect(mine.unanswered).toEqual([]);
+});
+
+it("refuses the delayed request when the correction was saved first", async () => {
+  const { mine, arrive, correct, onShelf } = await delayDamage();
+  expect(await correct(3)).toMatchObject({ status: "saved", typed: 3 });
+  expect(await (await arrive()).json()).toMatchObject({
+    refused: { code: "condition", earlier: "saved" },
+  });
+  expect(await onShelf()).toBe(2);
+  expect(mine.unanswered).toEqual([]);
+});
+
+it("doesn't guess which of two submissions without an answer was saved", async () => {
+  const { mine, arrive, correct, onShelf, connection } = await delayDamage();
+  await correct(9);
+  connection.dropRequest("stock.adjust");
+  await correct(4);
+  expect(mine.unanswered).toEqual([2, 4]);
+  await arrive();
+  const outcome = await correct(1);
+  expect(outcome).toMatchObject({ status: "saved_earlier" });
+  expect(outcome).not.toHaveProperty("typed");
+  expect(await onShelf()).toBe(3);
+});
+
+it("sends again what was sent, and not what somebody has changed it to since", async () => {
+  const { owner, client, connection } = await openBakery();
+  const { receive, onShelf } = await makeScarf(owner);
+  const lines = [...receive(2)("unused").lines];
+  const typed = { lines };
+  const delivery = decide<typeof typed>(client);
+  connection.dropRequest("stock.adjust");
+  await delivery.send("stock.adjust", (once) => ({ ...receive(0)(once), lines }), typed);
+  const edit = (line: { units: number } | undefined) => {
+    if (line) line.units = 9;
+  };
+  edit(lines[0]);
+  edit(delivery.unanswered[0]?.lines[0]);
+  expect(await delivery.settle()).toMatchObject({
+    status: "saved",
+    typed: { lines: [{ units: 2 }] },
+  });
+  expect(await onShelf()).toBe(2);
 });
 
 it("accepts a count that was saved, and asks for another one if a colleague counted first", async () => {
@@ -189,7 +265,7 @@ it("accepts a count that was saved, and asks for another one if a colleague coun
   expect(await onShelf()).toBe(8);
   expect(await decide(client).send("stock.count_level", count(3, before))).toMatchObject({
     status: "refused",
-    refusal: { code: "condition", earlier: "none" },
+    refusal: { code: "condition" },
   });
   expect(await onShelf()).toBe(8);
 });
@@ -360,7 +436,6 @@ it("copies no draft that somebody has changed since, and none under the key of a
   };
   expect(await refusalOf({ revision, copy: "second" })).toMatchObject({
     code: "condition",
-    earlier: "none",
   });
   expect(await refusalOf({ revision: later.revision, copy: "first" })).toMatchObject({
     code: "condition",

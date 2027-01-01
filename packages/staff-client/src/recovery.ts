@@ -34,21 +34,30 @@ export type Outcome<Value, Typed> =
    * `typed` is missing if several could be the one that was saved.
    */
   | { readonly status: "saved_earlier"; readonly refusal: StaffRefusal; readonly typed?: Typed }
-  /** With `isUnsure`, an earlier submission may still have been saved. Nobody could tell. */
+  /**
+   * This one wasn't saved. With `isUnsure`, an earlier one got no answer, and it may be saved already or
+   * still arrive.
+   */
   | { readonly status: "refused"; readonly refusal: StaffRefusal; readonly isUnsure: boolean }
   /** No answer came. It may have been saved. */
   | { readonly status: "unanswered"; readonly error: Error }
   /** Another submission of this decision is still on its way, so this one wasn't sent. */
   | { readonly status: "busy" };
 
+/** What was sent, as it was then. Whoever goes on typing in the same object changes nothing of it. */
 interface Submission<Value, Typed> {
   readonly typed: Typed;
   readonly send: () => Promise<Value>;
+  /** Two with the same content are one, because either of them answers for the other. */
+  readonly content: string;
 }
 
 /** One thing that a person decides, from the first time that they press the button until it is saved. */
 export interface Decision<Typed> {
-  /** What may have been saved without an answer, the oldest first. */
+  /**
+   * What got no answer, the oldest first, as copies. It may be saved, or arrive later. Only an answer
+   * that something was saved under the key ends that. A refusal of another submission doesn't.
+   */
   readonly unanswered: readonly Typed[];
   /**
    * Sends what they typed under the key of this decision, which stays until something is saved under
@@ -61,11 +70,18 @@ export interface Decision<Typed> {
     typed: Typed,
   ) => Promise<Outcome<Output<StaffCall, Name>, Typed>>;
   /**
-   * Sends exactly the same once more as the last one without an answer. It waits for one that is on its
-   * way, and then does nothing if that has settled it.
+   * Sends the last submission without an answer again, word for word. This is a write and no question:
+   * if that one never arrived, it is saved now. So call it when the person asks for that, or when what
+   * they saw is out of date for certain, and the Runtime can only repeat its answer or refuse. It waits
+   * for one that is on its way, and does nothing if that has settled it.
    */
   readonly settle: () => Promise<Outcome<unknown, Typed> | undefined>;
-  /** They no longer ask what became of it, so what they send next is another decision. */
+  /** Resolves once nothing is on its way. */
+  readonly whenIdle: () => Promise<void>;
+  /**
+   * They no longer ask what became of it, so what they send next is another decision. What got no answer
+   * can still be saved, so show them first what is there now.
+   */
   readonly giveUp: () => void;
 }
 
@@ -99,8 +115,8 @@ export function decide<Typed = void>(
     attempt: Attempt<Typed>,
     submission: Submission<Value, Typed>,
   ): Promise<Outcome<Value, Typed>> {
-    const { typed, send } = submission;
-    const others = attempt.unanswered.filter((one) => one !== submission);
+    const { typed, send, content } = submission;
+    const others = attempt.unanswered.filter((one) => one.content !== content);
     try {
       const value = await send();
       end(attempt);
@@ -122,7 +138,6 @@ export function decide<Typed = void>(
           ...(only && !more.length && { typed: only.typed }),
         };
       }
-      if (error.earlier === "none") attempt.unanswered = [];
       return { status: "refused", refusal: error, isUnsure: attempt.unanswered.length > 0 };
     }
   }
@@ -139,19 +154,27 @@ export function decide<Typed = void>(
 
   return {
     get unanswered() {
-      return now.unanswered.map(({ typed }) => typed);
+      return structuredClone(now.unanswered.map(({ typed }) => typed));
     },
     send: async (call, input, typed) => {
       const attempt = now;
       if (attempt.running) return { status: "busy" };
-      const asked = input(attempt.key);
-      return start(attempt, { typed, send: () => client.call(call, asked) });
+      const asked = structuredClone(input(attempt.key));
+      return start(attempt, {
+        typed: structuredClone(typed),
+        send: () => client.call(call, asked),
+        content: JSON.stringify([call, asked]),
+      });
     },
     settle: async () => {
       const attempt = now;
+      // Another one that waited here too can have begun meanwhile.
       while (attempt.running) await attempt.running;
       const last = now === attempt ? attempt.unanswered.at(-1) : undefined;
       return last && start(attempt, last);
+    },
+    whenIdle: async () => {
+      while (now.running) await now.running;
     },
     giveUp: beginAnother,
   };

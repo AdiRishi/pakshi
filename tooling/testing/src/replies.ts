@@ -42,6 +42,21 @@ export function unreliable(send: Send) {
           throw noConnection();
         },
       }),
+    /**
+     * The client gives up waiting while the request is still on its way. Gives a function that lets it
+     * arrive at the Runtime, and answers with what nobody hears.
+     */
+    delayRequest(call: string) {
+      const sent = Promise.withResolvers<() => Promise<Response>>();
+      next({
+        call,
+        meet: async (pass) => {
+          sent.resolve(pass);
+          throw noConnection();
+        },
+      });
+      return async () => (await sent.promise)();
+    },
     /** Gives a function that lets the answer go on, once the Runtime has written it. */
     holdReply(call: string) {
       const answered = Promise.withResolvers<() => void>();

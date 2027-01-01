@@ -61,7 +61,7 @@ it("inspects each unit once even when another parcel holds the same variant", as
       once: "again",
       revision: (await show()).revision,
     }),
-  ).rejects.toMatchObject({ code: "condition", earlier: "none" });
+  ).rejects.toMatchObject({ code: "condition" });
   await expect(
     shop.staff("orders.step_back", { id, parcel: first.id, from: "sent" }),
   ).rejects.toMatchObject({ code: "condition" });
@@ -545,7 +545,7 @@ it("checks goodwill consent against the original payment and leaves all items wi
   await shop.staff("orders.approve_refund", approval, verified);
   await expect(
     shop.staff("orders.approve_refund", { ...approval, once: "stale" }, verified),
-  ).rejects.toMatchObject({ code: "condition", earlier: "none" });
+  ).rejects.toMatchObject({ code: "condition" });
   // A second review after a lost answer approves something else under the same key.
   const again = await shop.staff("orders.review_refund", input, verified);
   await expect(

@@ -29,7 +29,7 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
   collection: Schema.optionalKey(Schema.String),
   rule: Schema.optionalKey(Schema.String),
   fields: Schema.optionalKey(Schema.Array(Schema.String)),
-  earlier: Schema.optionalKey(Schema.Literals(["saved", "none"])),
+  earlier: Schema.optionalKey(Schema.Literal("saved")),
   problems: Schema.optionalKey(Schema.Array(Problem)),
 }) {}
 

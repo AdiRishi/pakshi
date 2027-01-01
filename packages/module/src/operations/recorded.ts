@@ -3,10 +3,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 
 import { transaction } from "../database/database.ts";
-import { Refusal, staffRefusal } from "../refusal.ts";
+import { staffRefusal } from "../refusal.ts";
 
 /** What `recorded` found out while an operation ran. */
 export interface Recording {
@@ -44,13 +43,6 @@ interface Decision<Output, E, R, E2, R2, E3, R3> extends Known<Output, E, R, E2,
   readonly perform: Effect.Effect<Output, E3, R3>;
 }
 
-/** The evidence was read, and this refusal leaves it as it was. */
-const nothingSaved = <E>(error: E | Refusal) => {
-  if (!Schema.is(Refusal)(error) || error.earlier) return error;
-  const { _tag: _, ...refusal } = Schema.encodeSync(Refusal)(error);
-  return new Refusal({ ...refusal, earlier: "none" });
-};
-
 const repeated = Effect.fnUntraced(function* <Output, E, R, E2, R2>({
   evidence,
   repeat,
@@ -78,7 +70,7 @@ export const recorded = <Output, E, R, E2, R2, E3, R3>(
       if (Option.isSome(before)) return before.value;
       const { evidence, perform } = decision;
       if (evidence.save) yield* evidence.save;
-      const done = yield* Effect.mapError(perform, nothingSaved);
+      const done = yield* perform;
       yield* note("saved");
       return done;
     }),
@@ -120,7 +112,7 @@ export const recordedAfter = Effect.fnUntraced(function* <
   // Their own request can have been faster, and then what they saw is no longer there.
   const meanwhile = yield* repeated(decision);
   if (Option.isSome(meanwhile)) return meanwhile.value;
-  return yield* Effect.fail(nothingSaved(prepared.failure));
+  return yield* Effect.fail(prepared.failure);
 });
 
 /** Holds an operation to what its contract says in `recorded`. */

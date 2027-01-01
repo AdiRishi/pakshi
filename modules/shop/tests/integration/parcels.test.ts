@@ -348,7 +348,7 @@ it("cancels a lost parcel once without a refund, also after it came back", async
   const after = await stock();
   await cancel(1);
   await expect(cancel(2)).rejects.toMatchObject({ code: "condition", earlier: "saved" });
-  await expect(cancel(1, "another click")).rejects.toMatchObject({ earlier: "none" });
+  await expect(cancel(1, "another click")).rejects.toMatchObject({ code: "condition" });
   expect(await stock()).toEqual(after);
   expect((await order()).returns).toHaveLength(1);
   expect(await shop.refunds()).toEqual([]);

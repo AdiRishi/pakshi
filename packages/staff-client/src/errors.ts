@@ -17,8 +17,8 @@ export class StaffRefusal extends Error {
   readonly collection: string | undefined;
 
   /**
-   * "saved": an earlier submission of the same decision was saved, and says something else. "none":
-   * nothing of it was. `undefined`: nobody looked, so an earlier try without an answer may be there.
+   * "saved": an earlier submission of the same decision was saved, and says something else. Anything
+   * else says nothing about an earlier one, which can still arrive if it got no answer.
    */
   readonly earlier: WireRefusal["earlier"];
 
