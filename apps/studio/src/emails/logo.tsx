@@ -4,12 +4,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { atFields } from "../saving/refused.ts";
-import { logoQuery, refreshEmails } from "./data.ts";
+import { emailPicture, logoQuery, refreshEmails } from "./data.ts";
 import { words } from "./words.ts";
 
 /** What every mail program shows. */
-const types = ["image/png", "image/jpeg", "image/gif"];
-const megabyte = 1_000_000;
+const { types, maxBytes } = emailPicture;
 
 const upload: Upload = async (file, options) => {
   const { id, name, url } = await api.upload(file, {
@@ -55,7 +54,7 @@ export function LogoDialog({ isOpen, onOpenChange }: LogoDialogProps) {
         label={text.logo}
         hint={text.logoHint}
         accept={types.join(",")}
-        maxSize={megabyte}
+        maxSize={maxBytes}
         upload={upload}
         {...form.field("file")}
       />

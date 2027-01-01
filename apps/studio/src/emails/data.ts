@@ -51,3 +51,9 @@ export function useFormReplies() {
     }),
   });
 }
+
+export const emailPicture = {
+  kind: "picture",
+  types: ["image/png", "image/jpeg", "image/gif"],
+  maxBytes: 1_000_000,
+} as const;
