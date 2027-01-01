@@ -372,6 +372,22 @@ export const SiteDefinitionSchema = Schema.Struct({
   shop: optional(
     Schema.Struct({
       deliverTo: Names,
+      returns: optional(
+        Schema.Struct({
+          reasons: Names.check(Schema.isMinLength(1)),
+          days: Schema.Int.check(Schema.isGreaterThan(0)),
+          automatic: optional(Schema.Boolean),
+          deliveredOnly: optional(Schema.Boolean),
+          excludedSkus: optional(Names),
+          shipping: Schema.Array(
+            Schema.Struct({
+              name: Name,
+              instructions: Name,
+              deduction: optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+            }),
+          ).check(Schema.isMinLength(1)),
+        }),
+      ),
       path: optional(Path),
       fields: FieldsSchema,
       /** Those that the site brings. Each runs there, as `provider:courier.<name>`. */

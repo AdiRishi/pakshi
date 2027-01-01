@@ -63,6 +63,8 @@ const stillHere = "fulfilment_state IN ('unsent', 'packed', 'part_sent')";
 const views: Record<Show, string> = {
   to_send: `${stillHere} AND ((${conditions.to_send}) OR (${conditions.part_sent}))`,
   to_collect: `${stillHere} AND status = 'placed' AND released_at IS NOT NULL AND collects = 1`,
+  returns:
+    "id IN (SELECT order_id FROM shop_return_requests WHERE state IN ('pending','approved'))",
   to_decide: `id IN (SELECT order_id FROM shop_parcels WHERE ${parcelsThatWait})`,
   drafts: "status = 'draft' AND staff_draft = 1",
   unpaid: `${stillHere} AND ((${conditions.started}) OR (${conditions.unpaid}))`,
@@ -233,7 +235,15 @@ export const countUndecided = Effect.gen(function* () {
 
 export const countWaiting = Effect.fnUntraced(function* () {
   const [toSend, toCollect] = (yield* findQueues).map(({ count }) => count);
-  return { toSend: toSend ?? 0, toCollect: toCollect ?? 0, toDecide: yield* countUndecided };
+  const { sql } = yield* Database;
+  const [requests] = yield* readCount(sql`SELECT count(*) AS count FROM (SELECT DISTINCT order_id
+    FROM shop_return_requests WHERE state IN ('pending','approved') LIMIT ${mostCounted})`);
+  return {
+    ...(requests?.count && { returns: requests.count }),
+    toSend: toSend ?? 0,
+    toCollect: toCollect ?? 0,
+    toDecide: yield* countUndecided,
+  };
 });
 
 function siteFilter(sql: SqlClient, wanted: Order["status"]) {

@@ -308,8 +308,9 @@ export const surrender = Effect.fnUntraced(function* (
 export const refundablePieces = Effect.fnUntraced(function* (
   id: string,
   pieces: readonly Portion[],
+  cash = false,
 ) {
-  const { takePiece } = yield* refundSources(id);
+  const { takePiece } = yield* refundSources(id, cash);
   return pieces.reduce((sum, piece) => sum + takePiece(piece, pieceValue(piece)), 0);
 });
 

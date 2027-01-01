@@ -160,6 +160,22 @@ export interface SiteDefinition {
   shop?: {
     /** Countries, such as ["GB", "IE"]. Staff set the prices of delivery in Studio. */
     deliverTo: readonly string[];
+    /** Enable order-linked return requests on the private order page and through shop.orders. */
+    returns?: {
+      reasons: readonly string[];
+      /** Days after delivery, or dispatch while delivery is unconfirmed. */
+      days: number;
+      /** Send the instructions immediately. Otherwise staff review each request. */
+      automatic?: boolean;
+      deliveredOnly?: boolean;
+      excludedSkus?: readonly string[];
+      shipping: readonly {
+        name: string;
+        instructions: string;
+        /** Minor units of the order currency to withhold once across refunds for this request. */
+        deduction?: number;
+      }[];
+    };
     /** The page that shows one product, as in "/products/$slug". It gives products `url` and `seo`, a place in the sitemap, and old addresses that lead to new ones. */
     path?: `/${string}`;
     /** Details of your own on every product, such as the care instructions. */

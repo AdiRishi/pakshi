@@ -2,7 +2,7 @@ import { Accounts, CurrentAccount } from "@repo/accounts";
 import { day } from "@repo/definition/time";
 import { signInPage, wireDate, wireMoney } from "@repo/definition/wire";
 import { invoices } from "@repo/invoices/contract";
-import { ask, Call, Database, rowsOf, Site } from "@repo/module/runtime";
+import { ask, Call, Database, rowsOf, Site, Refusal, transaction } from "@repo/module/runtime";
 import { confirmedRefund } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import { zipWith } from "effect/Array";
@@ -21,9 +21,12 @@ import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders
 import { presentOrder } from "../orders/present.ts";
 import { latestProposal } from "../orders/proposals.ts";
 import { creditsOn } from "../orders/refunds.ts";
+import { requestsOf, returnsFor, receivedByParcel } from "../orders/requests.ts";
+import { buyerReturns } from "../orders/returned.ts";
 import { costOf, findOrders, linesOf, type OrderRow } from "../orders/rows.ts";
 import { paymentPurpose } from "../rules/settlement.ts";
 import { shopOfSite } from "../site.ts";
+import { recordRequest } from "../staff/requests.ts";
 import { newsOf, toComeOf } from "./news.ts";
 import { builtInOrderUrl, orderUrl } from "./url.ts";
 
@@ -140,7 +143,19 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const receipts = funds.receipts.filter((p) => p.amount > 0);
   const privateDetails = !isShort && order.person_id !== null;
   const edit = privateDetails ? yield* latestProposal(order.id, now) : null;
+  const requests = privateDetails ? yield* requestsOf(order.id) : [];
   const known = {
+    ...(privateDetails &&
+      (requests.length || (yield* Call).release.definition.shop?.returns) && {
+        returnRequests: yield* returnsFor(
+          order,
+          lines,
+          all,
+          receivedByParcel(yield* buyerReturns(order.id)),
+          requests,
+          "buyer",
+        ),
+      }),
     ...shown,
     edit,
     editUrl: edit?.status === "pending" ? builtInOrderUrl(order.link, shown.url).href : null,
@@ -190,6 +205,19 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const toCome = toComeOf(known);
   return { ...known, toCome, news: newsOf(known, toCome) } satisfies OpenedOrder;
 });
+
+export const buyerRequest = Effect.fn("shop.orders.requestReturn")(function* ({
+  link,
+  ...input
+}: ShopInput<"shop.orders.requestReturn">) {
+  yield* shopOfSite;
+  const order = yield* orderOfLink(link);
+  const missing = new Refusal({ code: "not_found", message: "This order link is unavailable." });
+  if (!order || order.person_id === null) return yield* missing;
+  const parcels = (yield* parcelsOf([order.id])).get(order.id) ?? [];
+  if ((yield* isLongOver(order, parcels)) && !(yield* isOwner(order))) return yield* missing;
+  return yield* recordRequest(order, parcels, "buyer", input);
+}, transaction);
 
 export const getOrder = Effect.fn("shop.orders.get")(function* ({
   link,

@@ -218,6 +218,8 @@ export interface OpenedOrder extends SharedOrderDetails {
   readonly edit: Receipt["edit"];
   /** Private address of the built-in review page while a decision is pending. */
   readonly editUrl: string | null;
+  /** Current eligibility and previous requests, only on a private order. */
+  readonly returnRequests?: NonNullable<Receipt["returnRequests"]>;
   /** The amount collected, before refunds. */
   readonly paid: Money;
   /** The agreed first instalment, or null for full payment. */
@@ -585,6 +587,10 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     readonly reviewRevision: Method<"orders.review_revision">;
     /** Submit the same revision and review token. Confirm buyer approval for changed terms. */
     readonly applyRevision: Method<"orders.apply_revision">;
+    /** Record a return request for a buyer who contacted the shop. */
+    readonly requestReturn: Method<"orders.request_return">;
+    /** Approve with instructions or decline with an explanation. */
+    readonly decideReturn: Method<"orders.decide_return">;
     /** Receive the returned units and record which can go back on sale. */
     readonly inspectReturn: Method<"orders.inspect_return">;
     /** Review the credit and the amount returning to each original payment. */
@@ -719,6 +725,8 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
     get(which: { readonly link: string }): Promise<OpenedOrder | null>;
     /** Accept or decline the exact proposal shown on the private order page. */
     readonly respond: Method<"shop.orders.respond">;
+    /** Send the buyer's choice and the shipping deduction they saw. Reuse once for retries. */
+    readonly requestReturn: Method<"shop.orders.requestReturn">;
     /** The orders of the visitor's account, newest first. */
     mine(): Promise<readonly Order[]>;
   };
@@ -880,6 +888,17 @@ export function shopClient(scope: Scope) {
         ask("orders.mark_delivered", input),
       arrivalSeen: (input: Calls["orders.arrival_seen"]["input"]) =>
         ask("orders.arrival_seen", input),
+      requestReturn: (
+        input:
+          | Calls["shop.orders.requestReturn"]["input"]
+          | Calls["orders.request_return"]["input"],
+      ) => {
+        if ("id" in input) return ask("orders.request_return", input);
+        currentContext().hasPrivateLink = true;
+        return ask("shop.orders.requestReturn", input);
+      },
+      decideReturn: (input: Calls["orders.decide_return"]["input"]) =>
+        ask("orders.decide_return", input),
       inspectReturn: (input: Calls["orders.inspect_return"]["input"]) =>
         ask("orders.inspect_return", input),
       reviewRefund: (input: Calls["orders.review_refund"]["input"]) =>

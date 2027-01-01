@@ -10,6 +10,7 @@ import * as Struct from "effect/Struct";
 
 import { reports } from "../rules/order.ts";
 import { Proposal } from "./edits.ts";
+import { requestFields, ReturnRequests } from "./returns.ts";
 
 export { pricing } from "./pricing.ts";
 
@@ -152,6 +153,7 @@ export const sharedOrderFields = [
 const OpenedOrder = Schema.Struct({
   edit: Schema.NullOr(Proposal),
   editUrl: Text,
+  returnRequests: Schema.optionalKey(ReturnRequests),
   /** Do not offer payment or handover while the order is on hold. */
   held: Schema.Boolean,
   paid: WireMoney,
@@ -525,6 +527,11 @@ export const ShopCalls = calls(
     },
     /** Where the buyer pays, or their order if they have. */
     output: Schema.Struct({ url: Schema.String }),
+    log: "never",
+  }),
+  call("shop.orders.requestReturn", {
+    input: { link: Schema.NonEmptyString, ...requestFields },
+    output: Schema.Struct({ id: Schema.String }),
     log: "never",
   }),
   call("shop.orders.get", {

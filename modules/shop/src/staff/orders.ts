@@ -13,6 +13,7 @@ import { bringsCash, cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
 import { showFunding } from "../orders/funding.ts";
 import { isStranded, type ParcelRow, linesIn, parcelsOf } from "../orders/parcels.ts";
 import { unitsOf } from "../orders/pieces.ts";
+import { requestsOf, returnsFor, expected, receivedByParcel } from "../orders/requests.ts";
 import {
   buyerUnits,
   buyerReturns,
@@ -37,6 +38,7 @@ import {
   withBuyer,
 } from "../orders/rows.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
+import { readLocations } from "../stock/locations.ts";
 import { canChangeBeforeBalance } from "./change.ts";
 import { orderFlags, orderAccess, orderLine } from "./lines.ts";
 import { orderNamed } from "./refuse.ts";
@@ -70,12 +72,8 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       WHERE order_id = ${id} ORDER BY at`,
   );
   const received = yield* buyerReturns(id);
-  const back = Map.groupBy(received, (piece) => piece.parcel);
-  const returned = (parcel: number, line: string) =>
-    (back.get(parcel) ?? []).reduce(
-      (sum, piece) => sum + (piece.line === line ? piece.units : 0),
-      0,
-    );
+  const requests = yield* requestsOf(id);
+  const returned = receivedByParcel(received);
   const late = recoveredParcels(lines, parcels);
   const returnable = (parcel: ParcelRow, thing: ParcelRow["things"][number]) =>
     buyerUnits(
@@ -83,9 +81,14 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       thing.quantity,
       parcel.assigned[thing.line] ?? 0,
       late.includes(parcel),
-    ) - returned(parcel.number, thing.line);
+    ) -
+    returned(parcel.number, thing.line) -
+    expected(requests, parcel.number, thing.line);
   const current = yield* afterLateDelivery(lines, late, received);
   const access = yield* orderAccess;
+  const choice = access.edits
+    ? yield* returnsFor(order, lines, parcels, returned, requests, "staff")
+    : null;
   const { locale } = yield* staffReader;
   const money = (minorUnits: number) => access.money(minorUnits, order.currency);
   const { subtotal, discount, delivery, fee, tax } = costOf(lines);
@@ -169,8 +172,29 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     refundProblems: problems,
     canLeaveOut: canLeaveOut(order, lines),
     canRefundUnsent: canRefundUnsent(order),
+    ...(choice && (requests.length || choice.offers.length) && { returnRequests: choice }),
+    ...(access.edits &&
+      parcels.length && {
+        receivingLocations: (yield* readLocations)
+          .filter((row) => row.active)
+          .map(({ id, name }) => ({ id, name })),
+      }),
     returns: returns.map(
-      ({ id, origin: from, resolution, revision, things, amount, at, by, parcel }) => ({
+      ({
+        id,
+        origin: from,
+        resolution,
+        revision,
+        things,
+        amount,
+        at,
+        by,
+        parcel,
+        request,
+        location,
+      }) => ({
+        ...(request && { request }),
+        ...(location && { location }),
         id,
         from,
         resolution,

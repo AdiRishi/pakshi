@@ -27,6 +27,7 @@ import {
   orderRefunds,
 } from "../staff/refunds.ts";
 import { markArrivalSeen, markDelivered, reportParcel } from "../staff/report.ts";
+import { requestReturn, decideReturn } from "../staff/requests.ts";
 import {
   cancelParcel,
   cancelParcelAndRefund,
@@ -77,6 +78,8 @@ const { operations, chooses } = defineModule(contract, {
     correct_invoice: correctInvoice,
     change_buyer: changeBuyer,
     new_link: replaceLink,
+    request_return: requestReturn,
+    decide_return: decideReturn,
     inspect_return: inspectReturn,
     review_refund: reviewRefund,
     approve_refund: approveRefund,

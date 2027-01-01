@@ -343,4 +343,19 @@ export const migrations: Migrations = [
       WHEN OLD.status='pending' AND NEW.status<>'pending'
       BEGIN UPDATE shop_reservations SET released = NEW.decided_at WHERE id=NEW.id; END`,
   ],
+  [
+    `CREATE TABLE shop_return_requests (
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id), parcel INTEGER NOT NULL,
+      once TEXT NOT NULL, source TEXT NOT NULL CHECK(source IN ('buyer','staff')), at INTEGER NOT NULL,
+      things TEXT NOT NULL, reason TEXT NOT NULL, shipping TEXT NOT NULL,
+      deduction INTEGER NOT NULL CHECK(deduction >= 0),
+      state TEXT NOT NULL CHECK(state IN ('pending','approved','declined','received')),
+      message TEXT NOT NULL, UNIQUE(order_id,source,once)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_requests_open ON shop_return_requests(order_id,parcel)
+      WHERE state IN ('pending','approved')`,
+    `ALTER TABLE shop_returns ADD COLUMN request TEXT REFERENCES shop_return_requests(id)`,
+    `ALTER TABLE shop_returns ADD COLUMN location TEXT REFERENCES shop_locations(id)`,
+    `CREATE INDEX shop_requested_inspections ON shop_returns(request) WHERE request IS NOT NULL`,
+    `ALTER TABLE shop_refunds ADD COLUMN shipping_deduction INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];

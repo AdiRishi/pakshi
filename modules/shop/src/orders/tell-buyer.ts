@@ -16,6 +16,7 @@ import {
   orderReady,
   orderRevised,
   orderProposal,
+  orderReturn,
   revisedNews,
   orderSent,
   orderUnpaid,
@@ -26,6 +27,7 @@ import {
 } from "./emails.ts";
 import { parcelById } from "./parcels.ts";
 import { latestProposal } from "./proposals.ts";
+import { requestsOf } from "./requests.ts";
 import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
 
 /** What happened, and the parcel that it happened to, if it is about one. */
@@ -35,6 +37,7 @@ const About = Schema.Union([
     parcel: Schema.Null,
     proposal: Schema.String,
   }),
+  Schema.Struct({ about: Schema.Literal("return"), parcel: Schema.Null, request: Schema.String }),
   Schema.Struct({ about: Schema.Literal("draft"), parcel: Schema.Null, payment: Schema.String }),
   Schema.Struct({ about: Schema.Literal("expected"), parcel: Schema.Null, variant: Schema.String }),
   Schema.Struct({ about: Schema.Literals(["sent", "ready"]), parcel: Schema.String }),
@@ -68,9 +71,11 @@ export const emailBuyer = Effect.fnUntraced(function* (
   const email = { order, what, mail: mail ?? crypto.randomUUID() };
   const jobs = yield* Jobs;
   const key =
-    what.about === "expected"
-      ? JSON.stringify([order, what.variant])
-      : `${what.parcel ?? order} ${what.about}`;
+    what.about === "return"
+      ? `return:${what.request}`
+      : what.about === "expected"
+        ? JSON.stringify([order, what.variant])
+        : `${what.parcel ?? order} ${what.about}`;
   return yield* jobs.save(tellBuyerJob, email, { key, ...(at && { at }) });
 });
 
@@ -101,6 +106,27 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
       const edit = yield* latestProposal(id, yield* Clock.currentTimeMillis);
       if (edit?.status !== "pending" || edit.proposal !== what.proposal) return;
       return yield* tell(orderProposal, yield* proposalNews(order), sending);
+    }
+    if (what.about === "return") {
+      const request = (yield* requestsOf(id)).find((row) => row.id === what.request);
+      if (!request || request.state === "pending") return;
+      const lines = (yield* linesOf([id])).get(id) ?? [];
+      return yield* tell(
+        orderReturn,
+        {
+          ...(yield* orderNews(order)),
+          things: request.things.map(({ line, quantity }) => ({
+            ...lines.find((item) => item.id === line)!,
+            quantity,
+          })),
+          approved: request.state !== "declined",
+          message: request.message,
+          deduction: request.deduction,
+          currency: order.currency,
+          shipping: request.shipping,
+        },
+        sending,
+      );
     }
     if (what.about === "revised")
       return yield* tell(orderRevised, yield* revisedNews(order), sending);

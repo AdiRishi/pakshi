@@ -29,6 +29,8 @@ export const orderFlags = Effect.fnUntraced(function* (orders: readonly string[]
   const isNoted = yield* findNoted({ kind: "order", ids });
   const rows = yield* readReviews(sql`SELECT order_id AS id, 'return' AS review
     FROM shop_returns WHERE order_id IN (${ids}) AND revision IS NOT NULL AND resolution IS NULL
+    UNION ALL SELECT order_id, 'return' FROM shop_return_requests WHERE order_id IN (${ids})
+      AND state IN ('pending','approved')
     UNION ALL SELECT order_id, 'parcel' FROM shop_parcels
     WHERE order_id IN (${ids}) AND ${sql.literal(parcelsThatWait)}`);
   const reviews = new Map(rows.map(({ id, review }) => [id, review]));
@@ -38,13 +40,11 @@ export const orderFlags = Effect.fnUntraced(function* (orders: readonly string[]
 export const orderAccess = Effect.map(Call, (call) => {
   const staff = call.staff ?? call.pressedBy;
   const payments = seesAmounts({ staff, release: call.release });
-  const contacts =
-    (call.actor === "business" && !staff) ||
-    mayDo(staff, "orders.edit") ||
-    mayDo(staff, "people.read");
+  const edits = (call.actor === "business" && !staff) || mayDo(staff, "orders.edit");
   return {
     payments,
-    contacts,
+    edits,
+    contacts: edits || mayDo(staff, "people.read"),
     money: (amount: number, currency: string) =>
       payments ? wireMoney(amount, currency) : { $money: null },
   };

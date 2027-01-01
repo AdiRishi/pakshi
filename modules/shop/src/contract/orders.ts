@@ -16,7 +16,14 @@ import { claimOperations } from "./claims.ts";
 import { draftOperations, DraftState } from "./drafts.ts";
 import { editOperations } from "./edits.ts";
 import { Options, Order, PaymentPurpose } from "./index.ts";
-import { Origin, RefundCredits, Resolution, returnOperations, Things } from "./returns.ts";
+import {
+  Origin,
+  RefundCredits,
+  Resolution,
+  ReturnRequests,
+  returnOperations,
+  Things,
+} from "./returns.ts";
 import { revisionOperations } from "./revisions.ts";
 import { Location } from "./stock.ts";
 
@@ -133,10 +140,19 @@ export const OrdersAsked = Schema.Struct({
   ...sortedListing,
   /**
    * The first two are queues, with whoever has waited longest first. `to_decide` has parcels that are back
-   * or lost, or that arrived after staff had decided about them. `where` goes by `at`, `status`,
+   * or lost, or that arrived after staff had decided about them. `returns` has open return requests. `where` goes by `at`, `status`,
    * `country` and `person`, which is an ID.
    */
-  show: Schema.Literals(["to_send", "to_collect", "to_decide", "drafts", "unpaid", "sent", "all"]),
+  show: Schema.Literals([
+    "to_send",
+    "to_collect",
+    "to_decide",
+    "returns",
+    "drafts",
+    "unpaid",
+    "sent",
+    "all",
+  ]),
 });
 
 const Funding = Schema.Struct({
@@ -192,9 +208,14 @@ export const orders = contract("orders", {
       reads: true,
     }),
     waiting: operation({
-      says: "How many orders wait to be sent, to be collected and for a decision about a parcel. 100 means that many or more.",
+      says: "How many orders await dispatch, collection, a parcel decision or a return. 100 means that many or more.",
       input: {},
-      output: Schema.Struct({ toSend: Schema.Int, toCollect: Schema.Int, toDecide: Schema.Int }),
+      output: Schema.Struct({
+        toSend: Schema.Int,
+        toCollect: Schema.Int,
+        toDecide: Schema.Int,
+        returns: Schema.optionalKey(Schema.Int),
+      }),
       who: reading,
       reads: true,
     }),
@@ -418,10 +439,17 @@ export const orders = contract("orders", {
          * without anything is a cancelled one.
          */
         canLeaveOut: Schema.Literals(["none", "some", "all"]),
+        /** For a pending request, message holds the suggested instructions. Only order editors see these. */
+        returnRequests: Schema.optionalKey(ReturnRequests),
+        receivingLocations: Schema.optionalKey(
+          Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+        ),
         /** What came back or was left out, the oldest first. */
         returns: Schema.Array(
           Schema.Struct({
             id: Schema.String,
+            request: Schema.optionalKey(Schema.String),
+            location: Schema.optionalKey(Schema.String),
             from: Origin,
             resolution: Resolution,
             inspected: Schema.Boolean,

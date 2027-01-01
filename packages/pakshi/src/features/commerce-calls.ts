@@ -10,6 +10,9 @@ type CommerceCall = Extract<
       | `stock.${string}`
       | `taxes.${string}`
       | `couriers.${string}`
+      | "orders.request_return"
+      | "orders.decide_return"
+      | "shop.orders.requestReturn"
       | "orders.inspect_return"
       | "orders.review_refund"
       | "orders.approve_refund"

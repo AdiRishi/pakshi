@@ -291,7 +291,7 @@ export const commitments = Effect.fn("stock.commitments")(function* ({
     WHERE c.item=${item} GROUP BY o.id ORDER BY at,o.number LIMIT 100`);
 });
 
-/** Draw pieces in the same order as the staff allocation, and receive returns at main. */
+/** Draw pieces in the same order as the staff allocation, and receive unassigned returns at main. */
 export const applyFulfilment = (sql: SqlClient, order: string, departing?: string) => {
   const changes = sql`WITH balances AS MATERIALIZED (
     SELECT id,stock+promised AS remaining FROM shop_inventory
@@ -320,7 +320,7 @@ export const applyFulfilment = (sql: SqlClient, order: string, departing?: strin
   ];
 };
 
-/** Reverting a pick restores each shelf. Returns from customers instead arrive at main. */
+/** Reverting a pick restores each shelf. Customer returns use the chosen receiving location. */
 export const revertPick = (sql: SqlClient, parcel: string) => [
   sql<object>`UPDATE shop_levels AS l SET on_shelf=l.on_shelf+p.units,revision=l.revision+1
     FROM shop_parcel_stock p JOIN shop_locations s ON s.id=p.location

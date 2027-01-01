@@ -27,7 +27,7 @@ const readParts = rowsOf(Schema.Struct({ item: Schema.String, units: Schema.Int 
 
 export const moveStock = Effect.fnUntraced(function* (
   pieces: readonly Pieces[],
-  { reason, order, note, once, location = "main", source }: Because,
+  { reason, order, note, once, location, source }: Because,
 ) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
@@ -56,16 +56,18 @@ export const moveStock = Effect.fnUntraced(function* (
   const moved = sql`(SELECT value ->> 0 AS item, value ->> 1 AS units
     FROM json_each(${list}))`;
   return [
-    ...(order === undefined
+    ...(order === undefined || location !== undefined
       ? [
           sql<object>`INSERT INTO shop_levels (item,location,on_shelf,revision)
-        SELECT m.item,${location},iif(i.stock IS NULL,0,m.units),1 FROM ${moved} m
+        SELECT m.item,${location ?? "main"},iif(i.stock IS NULL,0,m.units),1 FROM ${moved} m
         JOIN shop_items i ON i.id=m.item WHERE m.units<>0 OR ${reason}<>'transfer_in'
         ON CONFLICT (item,location) DO UPDATE SET on_shelf=CASE
           WHEN ${reason}='endless' THEN 0 ELSE on_shelf+excluded.on_shelf END,
           revision=revision+1`,
-          sql<object>`UPDATE shop_items SET counted=1 WHERE id IN(SELECT item FROM ${moved})`,
         ]
+      : []),
+    ...(order === undefined
+      ? [sql<object>`UPDATE shop_items SET counted=1 WHERE id IN(SELECT item FROM ${moved})`]
       : []),
     sql<object>`UPDATE shop_items SET stock = stock + m.units FROM ${moved} m
       WHERE id = m.item`,
@@ -74,7 +76,7 @@ export const moveStock = Effect.fnUntraced(function* (
     )),
     sql<object>`INSERT INTO shop_stock_moves
         (item,location,source, units, free, reason, order_id, note, once, at, by)
-      SELECT v.id, ${order === undefined ? location : null},${source ?? once ?? order ?? null}, m.units,
+      SELECT v.id, ${location ?? (order === undefined ? "main" : null)},${source ?? once ?? order ?? null}, m.units,
         v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},
         ${once ?? null}, ${yield* Clock.currentTimeMillis}, ${staff?.name ?? null}
       FROM ${moved} m JOIN shop_items v ON v.id = m.item`,
@@ -83,6 +85,7 @@ export const moveStock = Effect.fnUntraced(function* (
 });
 
 interface ForOrder<Reason extends StockReason> {
+  readonly location?: string;
   readonly reason: Reason;
   readonly order: string;
 }

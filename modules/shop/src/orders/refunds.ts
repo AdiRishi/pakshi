@@ -10,7 +10,13 @@ import { forStaff } from "../texts/staff/index.ts";
 import { outstandingCredit } from "./allocations.ts";
 import { pieceValue, undeliveredCoverage } from "./coverage.ts";
 import { lateCreditParts, lateSource, saleOf, sold, soldPart } from "./invoice.ts";
-import { refundSources, splitCredit, surrender, usesFor } from "./refund-sources.ts";
+import {
+  refundablePieces,
+  refundSources,
+  splitCredit,
+  surrender,
+  usesFor,
+} from "./refund-sources.ts";
 import { type ReturnedPiece } from "./returned.ts";
 import { findOrders, linesOf, type LineRow, type OrderRow } from "./rows.ts";
 
@@ -231,6 +237,17 @@ export type Reason =
   | (Inspected & { kind: "exchange"; limits: readonly { line: string; value: number }[] })
   | { kind: "goodwill"; payment: string; amount: number };
 
+const readDeduction = rowsOf(Schema.Struct({ left: Schema.Int }));
+
+const returnShipping = Effect.fnUntraced(function* (inspection: string) {
+  const { sql } = yield* Database;
+  const [row] = yield* readDeduction(sql`SELECT q.deduction - coalesce((
+      SELECT sum(f.shipping_deduction) FROM shop_returns r JOIN shop_refunds f ON f.inspection=r.id
+      WHERE r.request=q.id),0) AS "left"
+    FROM shop_returns i JOIN shop_return_requests q ON q.id=i.request WHERE i.id=${inspection}`);
+  return row?.left ?? 0;
+});
+
 /** Reserve against the receipts that covered the selected lines, including earlier pending refunds. */
 export const refundPlan = Effect.fnUntraced(function* (
   order: OrderRow,
@@ -264,8 +281,15 @@ export const refundPlan = Effect.fnUntraced(function* (
     if (!selected || reason.amount > selected.credit)
       return yield* staffRefusal("condition", forStaff.said("return.useCredit"));
   }
-  const requested = reason.amount + (close ? outstandingCredit(receipts, allocated) : 0);
-  if (requested <= 0 && reason.kind !== "exchange")
+  const fee = reason.kind === "return" ? yield* returnShipping(reason.inspection) : 0;
+  const gross =
+    fee && reason.kind === "return"
+      ? yield* refundablePieces(id, reason.pieces, order.pay_by === "cash")
+      : reason.amount;
+  const shippingDeduction = Math.min(fee, gross);
+  const requested =
+    gross - shippingDeduction + (close ? outstandingCredit(receipts, allocated) : 0);
+  if (requested <= 0 && !shippingDeduction && reason.kind !== "exchange")
     return yield* staffRefusal("invalid", forStaff.said("return.amount", { currency }));
   let remaining = requested;
   if (close) {
@@ -373,6 +397,7 @@ export const refundPlan = Effect.fnUntraced(function* (
   return {
     parts,
     transfers: carried,
+    shippingDeduction,
     lines: allLines,
     notes: [...notes, ...inherited.notes],
     ...refundTotals(parts, allLines),
