@@ -479,14 +479,15 @@ it("keeps a custom queue while a record loads and on return after an edit", asyn
   const daniel = inside.getByRole("button", { name: "Daniel Kim" });
   await search.fill("Daniel");
   const release = Promise.withResolvers<void>();
-  await page.route("**/record-page*.js", async (route) => {
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "script") return route.continue();
     await release.promise;
     await route.continue();
   });
-  const loading = page.waitForRequest("**/record-page*.js");
-  await daniel.press("Enter");
-  await loading;
   try {
+    const loading = page.waitForRequest((request) => request.resourceType() === "script");
+    await daniel.press("Enter");
+    await loading;
     await expect(search).toHaveValue("Daniel");
     await expect(daniel).toBeFocused();
   } finally {

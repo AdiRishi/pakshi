@@ -297,7 +297,7 @@ it("chooses the next order on a phone while a message says that the last one is 
 it("sends an order with the last of two scans", async () => {
   const { small } = await addJumper("Grey scarf", 1);
   await order([small]);
-  const { page, name } = await openOrder("Grey scarf");
+  const { page, id, name } = await openOrder("Grey scarf");
   await expect(page.getByLabel("Tracking number")).toBeFocused();
   for (const scanned of ["WRONG1", "RIGHT2"]) {
     await page.keyboard.type(scanned);
@@ -308,6 +308,10 @@ it("sends an order with the last of two scans", async () => {
   await page.keyboard.press("Enter");
   await confirmHandover(page);
   await expect(page.getByText(`${name} is sent`)).toBeVisible();
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    status: "sent",
+    parcels: [{ tracking: "RIGHT2" }],
+  });
 });
 
 it("keeps damaged units of the same size off sale when staff resume a return", async () => {

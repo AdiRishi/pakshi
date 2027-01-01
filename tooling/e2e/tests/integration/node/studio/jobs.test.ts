@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import type { ManyAsked } from "@repo/module/contract";
 import { it } from "vitest";
 
 import {
@@ -81,6 +82,7 @@ it("doesn't sign somebody out again when they go back", async () => {
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/studio\/orders$/u);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 
 it("keeps what somebody writes while a film is on its way", async () => {
@@ -226,11 +228,16 @@ it("confirms a booking on one of the days that the family offered", async () => 
   await expect(page.getByRole("button", { name: "Confirm a day" })).toBeHidden();
 });
 
-it("looks a family up, gives them access and notes an absence for them", async () => {
+async function openFamilies() {
   await addPerson({ email: "ines@example.com", name: "Ines Moreau", phone: "+44 20 7946 0000" });
   await addPerson({ email: "tom@example.com", name: "Tom Baker" });
-  const page = await openStudio();
+  return openStudio();
+}
+
+it("finds a family by name, gives them access and ends it", async () => {
+  const page = await openFamilies();
   await openPage(page, "People");
+  await expect(page.getByRole("link", { name: "Tom Baker" })).toBeVisible();
   await page.getByPlaceholder("Search by name").fill("moreau");
   await expect(page.getByRole("link", { name: "Tom Baker" })).toBeHidden();
   await page.getByRole("link", { name: "Ines Moreau" }).click();
@@ -248,7 +255,10 @@ it("looks a family up, gives them access and notes an absence for them", async (
   await expect(
     page.getByText("Nobody has given them access, and they haven't paid for any."),
   ).toBeVisible();
+});
 
+it("shows an absence on the family selected for it", async () => {
+  const page = await openFamilies();
   await openPage(page, "Lists", "Absences");
   await page.getByRole("link", { name: "New entry" }).first().click();
   await page.getByRole("combobox", { name: /Belongs to/u }).fill("Ines");
@@ -257,6 +267,7 @@ it("looks a family up, gives them access and notes an absence for them", async (
   await page.getByRole("textbox", { name: "Day" }).fill("01/03/2027");
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("link", { name: "Ines Moreau" }).click();
+  await expect(page.getByRole("link", { name: "+442079460000" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Léa/u })).toBeVisible();
 });
 
@@ -267,17 +278,23 @@ it("opens what somebody clicks while their search is still on its way", async ()
   await openPage(page, "People");
   const person = page.getByRole("link", { name: "Yusuf Aydin" });
   await expect(person).toBeVisible();
-  const arrived = Promise.withResolvers<undefined>();
-  await page.route("**/person-page*.js", async (route) => {
-    await arrived.promise;
+  const release = Promise.withResolvers<void>();
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "script") return route.continue();
+    await release.promise;
     await route.continue();
   });
   await page.clock.pauseAt(Date.now() + 60_000);
-  await page.getByPlaceholder("Search by name").fill("yusuf");
-  await person.click();
-  await page.clock.runFor(1_000);
-  arrived.resolve(undefined);
-  await page.clock.resume();
+  try {
+    await page.getByPlaceholder("Search by name").fill("yusuf");
+    const loading = page.waitForRequest((request) => request.resourceType() === "script");
+    await person.click();
+    await loading;
+    await page.clock.runFor(1_000);
+  } finally {
+    release.resolve();
+    await page.clock.resume();
+  }
   await expect(page.getByRole("link", { name: "+442079460001" })).toBeVisible();
 });
 
@@ -292,6 +309,10 @@ it("offers nobody new while Find can't ask for the people", async () => {
   await page.keyboard.type("Priya");
   await expect(page.getByText("Pakshi couldn't look in People.")).toBeVisible();
   await expect(page.getByRole("option", { name: "New person “Priya”" })).toHaveCount(0);
+
+  await page.unrouteAll();
+  await page.keyboard.type(" Patel");
+  await expect(page.getByRole("option", { name: "New person “Priya Patel”" })).toBeVisible();
 });
 
 it("adds and invites a parent, and says which club they run", async () => {
@@ -428,6 +449,16 @@ it("says why a week can't be added when a rule allows only one of something", as
     'There is one with the same "Number of the doctor\'s note" already',
   );
   await expect(messagesOn(page).getByText("1 is added")).toBeHidden();
+  const { items } = await staff.call("records.list", {
+    collection: "absences",
+    show: "all",
+    search: null,
+    where: {},
+    orderBy: [],
+    limit: 10,
+    cursor: null,
+  });
+  expect(items).toMatchObject([{ id: absence.id, values: { day: "2027-05-03", note: "A-12" } }]);
 });
 
 it("repeats an event on the website once, also when the first answer never comes", async () => {
@@ -946,7 +977,7 @@ it("makes a role for a weekend, and invites a colleague to it", async () => {
   await owner.getByLabel("Their email address").fill("sam@millstreet.example");
   await owner.getByRole("radio", { name: /^Weekend help/u }).click();
   await owner.getByRole("button", { name: "Invite", exact: true }).click();
-  await expect(owner.getByText(/on its way to sam@/u)).toBeVisible();
+  await expect(messagesOn(owner).getByText(/on its way to sam@millstreet\.example/u)).toBeVisible();
   await owner.setViewportSize({ width: 320, height: 740 });
   const pending = owner.getByRole("row").filter({ hasText: "sam@millstreet.example" });
   await expect(pending.getByText(/The link works until/u)).toBeInViewport({ ratio: 1 });
@@ -1020,12 +1051,12 @@ it("deletes a whole list, goes on after the window closed, and names the one tha
   await expect(page.getByText("30", { exact: true })).toBeVisible();
   await page.getByRole("checkbox", { name: "Select all on this page" }).click();
   await page.getByRole("button", { name: "Delete" }).click();
-  // The first request only writes down what they chose, and the window closes before the others.
-  let requests = 0;
+  // The Runtime finishes a batch but the window loses its reply.
   await page.route("**/staff/call", async (route) => {
-    if (!route.request().postData()?.includes('"many"')) return route.continue();
-    requests += 1;
-    return requests < 3 ? route.continue() : route.abort();
+    const { call, many }: { call: string; many?: ManyAsked } = route.request().postDataJSON();
+    if (call !== "records.delete" || many?.selection !== null) return route.continue();
+    await route.fetch();
+    await route.abort();
   });
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete 30" }).click();
   await expect(page.getByRole("button", { name: "Go on" })).toBeVisible();
@@ -1044,6 +1075,9 @@ it("deletes a whole list, goes on after the window closed, and names the one tha
     .getByRole("alert");
   await expect(outcome).toContainText("29 are deleted. 1 stayed as it was.");
   await expect(outcome).toContainText("Class outing 1: “Noah” in Club places still needs this.");
+  await expect(next.getByRole("table").getByRole("link", { name: /^Class outing/u })).toHaveText([
+    "Class outing 1",
+  ]);
 });
 
 it("deletes the whole list that somebody saw, and nothing that came in since", async () => {
@@ -1171,8 +1205,11 @@ it("keeps a list with its number for the whole team", async () => {
   await colleague.getByRole("button", { name: "Get started" }).click();
   await openPage(colleague, "School visits");
   const list = colleague.getByRole("radio", { name: "From the harbour" });
-  await expect(list.locator("[data-count]")).toHaveAttribute("data-count", "2");
+  await expect(list).toHaveAccessibleName(/^From the harbour\s*2$/u);
+  const weekend = colleague.getByRole("link", { name: "Weekend tour" });
+  await expect(weekend).toBeVisible();
   await list.click();
+  await expect(weekend).toHaveCount(0);
   await expect(colleague.getByRole("link", { name: /^Harbour school/u })).toHaveCount(2);
 });
 
