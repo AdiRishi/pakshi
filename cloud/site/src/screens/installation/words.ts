@@ -69,20 +69,6 @@ export const words = inLanguages({
     firstSiteWhy: "After creating a site, grant your developer access under Site permissions.",
     toNewSite: "New site",
 
-    sending: "Email limits per site",
-    sendingWhy:
-      "Emails above these limits wait until the site can send more. Sign-in codes don't count.",
-    letters: "Letters",
-    changeSending: "Change limit",
-    notices: "Receipts and other notices",
-    noticesADay: "Receipts and other notices a day",
-    noticesHint: "The limit for letters is twice as high. A change can take a minute to apply.",
-    sendingSaved: "Saved",
-    ownSending: "Sites with their own limit",
-    ownSendingOf: (site: string) => `Email limit for ${site}`,
-    limitOne: "Set a limit for one site…",
-    inADay: (notices: string) => `${notices} a day`,
-
     records: "Compare with Cloudflare",
     recordsWhy:
       "Checks whether this console's records match what runs on Cloudflare. Comparing changes nothing. Pakshi also checks every night.",
@@ -224,21 +210,6 @@ export const words = inLanguages({
     firstSiteWhy:
       "Après avoir créé un site, donnez accès à votre développeur sous Permissions par site.",
     toNewSite: "Nouveau site",
-
-    sending: "Limites des e-mails par site",
-    sendingWhy:
-      "Les e-mails au-delà de ces limites attendent que le site puisse en envoyer d'autres. Les codes de connexion ne comptent pas.",
-    letters: "Lettres",
-    changeSending: "Changer la limite",
-    notices: "Reçus et autres avis",
-    noticesADay: "Reçus et autres avis par jour",
-    noticesHint:
-      "La limite des lettres est deux fois plus haute. Un changement peut prendre une minute.",
-    sendingSaved: "Enregistré",
-    ownSending: "Sites avec leur propre limite",
-    ownSendingOf: (site) => `Limite des e-mails pour ${site}`,
-    limitOne: "Fixer une limite pour un site…",
-    inADay: (notices) => `${notices} par jour`,
 
     records: "Comparer avec Cloudflare",
     recordsWhy:

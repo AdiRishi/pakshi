@@ -1,11 +1,9 @@
 import { installationSettings } from "@repo/cloud-contract/installation-settings";
-import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { action, field, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { deedAreas, kindsIn } from "../deeds/kinds";
 import { listDeeds } from "../deeds/list";
-import { limitAll, readLimits } from "../installation/limits";
 import { findDifferences, writeDownAll } from "../installation/reconcile";
 import { tellOwners } from "../installation/restores";
 import { readRollouts } from "../installation/runtimes";
@@ -23,23 +21,15 @@ export const openInstallation = query({
   run: async ({ account }) => {
     await orNotFound(openAsAdministrator(account));
     const { projects } = site.system.data;
-    const [
-      { versions, online },
-      { items: restores },
-      sites,
-      troubled,
-      sending,
-      administrators,
-      recovery,
-    ] = await Promise.all([
-      readRollouts(),
-      site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
-      projects.count({ where: { dataGoesAt: null } }),
-      projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
-      readLimits(),
-      site.system.data.administrators.count(),
-      projects.all({ where: { studioClaim: { not: null } }, orderBy: { name: "asc" } }),
-    ]);
+    const [{ versions, online }, { items: restores }, sites, troubled, administrators, recovery] =
+      await Promise.all([
+        readRollouts(),
+        site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
+        projects.count({ where: { dataGoesAt: null } }),
+        projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
+        site.system.data.administrators.count(),
+        projects.all({ where: { studioClaim: { not: null } }, orderBy: { name: "asc" } }),
+      ]);
     return {
       sites,
       recovery: recovery.map((project) => project.name),
@@ -55,7 +45,6 @@ export const openInstallation = query({
         trouble: trouble ?? "",
         isWorking: run !== null,
       })),
-      sending,
       restores: restores.map(({ id, from, until, toldAt }) => ({ id, from, until, toldAt })),
     };
   },
@@ -77,14 +66,6 @@ export const giveVersion = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => giveRuntime(await openAsAdministrator(account), input.id)),
-});
-
-export const limitAllEmails = action({
-  signedIn: true,
-  input: { emailsADay: field.number({ min: 1, max: mostEmailsADay }) },
-  refusals,
-  run: ({ input, account, refuse }) =>
-    orRefuse(refuse, async () => limitAll(await openAsAdministrator(account), input.emailsADay)),
 });
 
 /** What Cloudflare and the records don't agree about. It changes nothing. */

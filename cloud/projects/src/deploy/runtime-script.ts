@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { codesADay, entrypoints, isPreviewName } from "@repo/cloud-edge/names";
+import { codesADay } from "@repo/cloud-contract/limits";
+import { entrypoints, isPreviewName } from "@repo/cloud-edge/names";
 import {
   filesToKeep,
   fingerprint,

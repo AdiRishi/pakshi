@@ -1042,3 +1042,36 @@ it("shows an outstanding handoff without reporting a failure while the provider 
     why: null,
   });
 });
+
+it("rechecks staff access after a host delay and does not queue a fresh attempt for a blocked code", async () => {
+  const clock = { now: Date.UTC(2040, 0, 1, 12) };
+  const roomAt = clock.now + 30_000;
+  const staff: StaffReader[] = [
+    { email: "ben@school.example", language: null, permissions: ["settings.edit"] },
+  ];
+  const sent: EmailMessageBuilder[] = [];
+  const site = await openSite({
+    clock,
+    staff,
+    binding: {
+      send: async (email) => {
+        if (clock.now < roomAt)
+          throw Object.assign(new Error("Busy"), { code: "E_DAILY_LIMIT_EXCEEDED", roomAt });
+        sent.push(email);
+      },
+    },
+  });
+  await site.send({ to: { staff: "settings.edit" } });
+  await site.send({ to: "asha@home.example", secret: true });
+  await site.deliverAll();
+  staff.length = 0;
+  clock.now = roomAt;
+  await site.deliverAll();
+  expect(sent).toEqual([]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ state: "skipped", attempts: 1 }),
+      expect.objectContaining({ state: "refused", attempts: 1 }),
+    ]),
+  );
+});

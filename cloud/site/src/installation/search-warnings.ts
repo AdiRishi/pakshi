@@ -1,3 +1,4 @@
+import type { EmailMeter } from "@repo/cloud-contract/limits";
 import type { Engine } from "@repo/cloud-projects";
 
 import { ignore } from "../data/refusals";
@@ -6,7 +7,15 @@ import { findUsageOwners } from "../projects/ownership";
 import { say } from "../say";
 import { site } from "../site";
 import { type Alert, notifyLimits } from "./limit-warnings";
-type Snapshot = Awaited<ReturnType<Engine["searchWarnings"]>>;
+
+type Snapshot = Awaited<ReturnType<Engine["searchWarnings"]>> & { meter?: EmailMeter };
+const names = {
+  code: "Sign-in codes",
+  notice: "Notices",
+  letter: "Letters",
+  recipients: "Notices and letters combined",
+};
+
 async function activeAlerts({ sites, installation }: Snapshot) {
   const alerts = new Map<string, Alert>();
   const organizations = new Set<string>();
@@ -64,14 +73,24 @@ export async function warnAboutSearch() {
   const { searchDigests } = site.system.data;
   for await (const old of searchDigests.all({ where: { until: { lte: now } } }))
     await searchDigests.delete(old.id, { forever: true }).catch(ignore("not_found"));
-  const snapshot = await openPlatform().searchWarnings();
+  await notify(await openPlatform().searchWarnings(), now);
+}
+
+export async function warnAboutMail() {
+  const now = site.now();
+  for (const snapshot of await openPlatform().mailWarnings()) await notify(snapshot, now);
+}
+
+async function notify(snapshot: Snapshot, now: Date) {
+  const { meter, until } = snapshot;
   const { alerts, organizations } = await activeAlerts(snapshot);
   if (!alerts.size || snapshot.until <= now.getTime()) return;
 
+  if (meter) for (const alert of alerts.values()) alert.resource = names[meter];
   await notifyLimits({
-    topic: "search",
-    period: "search.remote:" + snapshot.until,
-    until: snapshot.until,
+    topic: meter ? "mail" : "search",
+    period: (meter ? "email." + meter : "search.remote") + ":" + until,
+    until,
     alerts,
     organizations,
     async current(owned, batch) {
@@ -79,11 +98,17 @@ export async function warnAboutSearch() {
       const current = await activeAlerts({ ...snapshot, sites });
       return current.organizations.size > 0 && batch.every(({ key }) => current.alerts.has(key));
     },
-    subject: "Remote search",
-    help: (
-      operator,
-    ) => `At the limit, hybrid search can still return local word matches. Semantic search needs a remote request for new results. Monthly counts reset on ${say(new Date(snapshot.until))}. A pause stays in place until the limit changes.
+    subject: meter ? names[meter] : "Remote search",
+    help(operator) {
+      if (meter) {
+        const next = operator
+          ? "Review email limits under Installation."
+          : "Ask the installation administrator to review email limits.";
+        return `Notices and letters wait for capacity. Request a new sign-in code if yours could not be sent. This count resets on ${say(new Date(until))}. Other limits can still apply. A pause stays in place until the limit changes.\n\n${next}`;
+      }
+      return `At the limit, hybrid search can still return local word matches. Semantic search needs a remote request for new results. Monthly counts reset on ${say(new Date(until))}. A pause stays in place until the limit changes.
 
-${operator ? "Review remote search limits under Installation." : "Ask the installation administrator to review the limits if you need more requests."}`,
+${operator ? "Review remote search limits under Installation." : "Ask the installation administrator to review the limits if you need more requests."}`;
+    },
   });
 }

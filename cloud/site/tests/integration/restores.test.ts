@@ -4,9 +4,9 @@ import type { TestVisitor } from "pakshi/testing";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { limitAll } from "../../src/installation/limits";
 import { markDifferences } from "../../src/installation/reconcile";
 import { lookForRestore } from "../../src/installation/restores";
+import { readAllowances, reviewAllowances, applyAllowances } from "../../src/pages/allowances";
 import { chooseLanguage } from "../../src/pages/frame";
 import {
   adoptSite,
@@ -16,14 +16,10 @@ import {
   openInstallation as overview,
   repairAll,
 } from "../../src/pages/installation";
-import { limitEmails } from "../../src/pages/settings";
 import { openOffer, openSite } from "../../src/pages/site";
 import { words } from "../../src/screens/site/words";
 import { site } from "../../src/site";
 import {
-  cloud,
-  join,
-  named,
   give,
   intercept,
   invite,
@@ -358,17 +354,6 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
   expect(await tea.page()).toBe("one");
 });
 
-/** What the edge reads. */
-const readAtEdge = async (name: string) => {
-  const answer = await fetch(new URL("/limits", cloud.address));
-  const { forAll, sites } = Limits.parse(await answer.json());
-  return { forAll, own: sites.flatMap((one) => (one.name === name ? [one.emailsADay] : [])) };
-};
-const Limits = z.object({
-  forAll: z.number(),
-  sites: z.array(z.object({ name: z.string(), emailsADay: z.number() })),
-});
-
 /** The site finds out by itself that its records are from before. */
 const restoreEverything = async ({ visitor }: Invited) => {
   await local.advance("5 minutes");
@@ -378,37 +363,35 @@ const restoreEverything = async ({ visitor }: Invited) => {
   await local.advance("5 minutes");
 };
 
-it("tells the edge how many emails each site may send, and again after a restore", async () => {
+it("keeps reviewed mail settings when a restored console repeats the import", async () => {
   const digest = await invite("digest");
-  const { visitor: ada, by } = await openInstallation();
-  const administrator = await by();
-  await ada.run(() => limitAll(administrator, 500));
-  const name = "digest-site";
-  const own = async (emailsADay: number | null) =>
-    expect(await ada.run(() => limitEmails({ name, emailsADay }))).toMatchObject({ ok: true });
-  await own(3000);
-  const before = { forAll: 500, own: [3000] };
-  expect(await readAtEdge("digest-site")).toEqual(before);
-  const line = await lineOf(ada, name);
-  expect(line).toContain('aria-label="Change limit: digest-site"');
-  expect(line).not.toContain("href=");
-  await join(digest, named, "member", ["site.read"]);
-  expect(await lineOf(ada, name)).toContain('href="/sites/digest-site/settings"');
-  await own(null);
-  expect(await readAtEdge("digest-site")).toEqual({ forAll: 500, own: [] });
-
-  await ada.run(() => site.system.data.projects.update(digest.projectId, { emailsADay: 3000 }));
-  await restoreEverything(digest);
-  expect(await readAtEdge("digest-site")).toEqual(before);
-});
-
-it("republishes saved email limits on the next comparison even without a restore", async () => {
-  const bulletin = await invite("bulletin");
-  await bulletin.visitor.run(async () => {
-    await site.system.data.projects.update(bulletin.projectId, { emailsADay: 7 });
-    await markDifferences();
+  const { visitor: admin } = await openInstallation();
+  const read = () => admin.run(() => readAllowances({ meter: "notice" }));
+  const current = await read();
+  const review = await admin.run(() =>
+    reviewAllowances({
+      meter: "notice",
+      kind: "exception",
+      projectId: digest.projectId,
+      site: 17,
+      reason: "January sale",
+      revision: current.revision,
+    }),
+  );
+  expect.assert(review.ok);
+  expect(
+    await admin.run(() => applyAllowances({ meter: "notice", token: review.value.token })),
+  ).toMatchObject({ ok: true, value: { kind: "applied" } });
+  await admin.run(async () => {
+    await site.system.data.projects.update(digest.projectId, { emailsADay: 7 });
+    await site.system.data.limits.update("only", { imported: false });
   });
-  expect((await readAtEdge("bulletin-site")).own).toEqual([7]);
+  await restoreEverything(digest);
+  expect((await read()).policy.exceptions).toContainEqual({
+    projectId: digest.projectId,
+    limit: 17,
+    expires: null,
+  });
 });
 
 it("ends stale previews and offers without mistaking a matching Git tip for live source", async () => {

@@ -1,9 +1,15 @@
+import type { EmailMeter, Limits } from "@repo/cloud-contract/limits";
+import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { UsageDays, type UsageReport } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 
 import type { BillingReport } from "./billing.ts";
+import type { SearchControl } from "./search-allowances.ts";
 
 const id = Schema.String.check(Schema.isUUID());
+const name = Schema.optionalKey(
+  Schema.String.check(Schema.makeFilter((value) => refuseProjectName(value) ?? true)),
+);
 const revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const UsageOwner = Schema.Struct({
@@ -15,8 +21,8 @@ export const UsageOwner = Schema.Struct({
 export type UsageOwner = typeof UsageOwner.Type;
 
 export const UsageChange = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("register") }),
-  Schema.Struct({ kind: Schema.Literal("check") }),
+  Schema.Struct({ kind: Schema.Literal("register"), name }),
+  Schema.Struct({ kind: Schema.Literal("check"), name }),
   Schema.Struct({ kind: Schema.Literal("retire") }),
   Schema.Struct({
     kind: Schema.Literal("pause"),
@@ -47,7 +53,24 @@ export interface SiteSearch {
   readonly warnings: Readonly<Record<Scope, SearchWarning>>;
 }
 
+export type SiteMail = SiteSearch & {
+  readonly meter: EmailMeter;
+  readonly used: number | null;
+  readonly refused: number | null;
+  readonly combined?: boolean;
+  readonly pending?: boolean;
+  readonly roomAt: number | null;
+};
+
 export type UsageControl = {
+  readonly initializeMail: (limits: Limits) => Promise<void>;
+  readonly mailAllowances: (
+    meter: EmailMeter,
+    ...args: Parameters<SearchControl["searchAllowances"]>
+  ) => ReturnType<SearchControl["searchAllowances"]>;
+  readonly mailWarnings: () => Promise<
+    readonly (Awaited<ReturnType<UsageControl["searchWarnings"]>> & { meter: EmailMeter })[]
+  >;
   readonly searchWarnings: () => Promise<{
     readonly until: number;
     readonly installation: SearchWarning;
@@ -71,6 +94,7 @@ export type UsageControl = {
       projectId: string;
       report: typeof UsageReport.Type;
       search: SiteSearch;
+      mail: readonly SiteMail[];
       previewChecks: readonly { previewId: string; meter: string; label: string; total: number }[];
     }[]
   >;

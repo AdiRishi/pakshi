@@ -1,3 +1,4 @@
+import { emailMeters, type EmailMeter } from "@repo/cloud-contract/limits";
 import type { SearchEdit, SearchReport } from "@repo/cloud-projects";
 import { dayOf } from "@repo/definition/time";
 import {
@@ -17,24 +18,30 @@ import {
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import {
-  applySearchAllowances,
-  readSearchAllowances,
-  reviewSearchAllowances,
-} from "../../pages/search-allowances";
+import { applyAllowances, readAllowances, reviewAllowances } from "../../pages/allowances";
 import { useWords } from "../../words";
 import { refusedForm } from "../use-do";
 import { ConfirmLimits } from "./confirm-limits";
-import { searchWords } from "./search-words";
+import { mailWords, searchWords } from "./search-words";
 
-type Current = Awaited<ReturnType<typeof readSearchAllowances>>;
-type Review = Extract<Awaited<ReturnType<typeof reviewSearchAllowances>>, { ok: true }>["value"];
+type Current = Awaited<ReturnType<typeof readAllowances>> & { meter: EmailMeter | "search" };
+type Review = Extract<Awaited<ReturnType<typeof reviewAllowances>>, { ok: true }>["value"] & {
+  meter: EmailMeter | "search";
+};
 type Target = { kind: "defaults" | "undo" } | { kind: "exception" | "inherit"; projectId: string };
 
 const utc = (at: number) => dayOf(at, "UTC") + " 00:00 UTC";
 
-function useLimits({ names }: Pick<Current, "names">) {
-  const text = useWords(searchWords);
+function useLabels(meter: EmailMeter | "search") {
+  const search = useWords(searchWords);
+  const mail = useWords(mailWords);
+  return meter !== "search"
+    ? { ...search, ...mail, title: mail[meter], confirm: mail.confirm + " · " + mail[meter] }
+    : search;
+}
+
+function useLimits({ names, meter }: Pick<Current, "names" | "meter">) {
+  const text = useLabels(meter);
   const { number } = useFormat();
   const nameOf = (id: string) => names.find((one) => one.id === id)?.name ?? id;
   const limit = (value: number | null) => (value === null ? text.observe : text.cap(number(value)));
@@ -75,13 +82,32 @@ function useLimits({ names }: Pick<Current, "names">) {
   return { text, limit, count, defaults, exception, nameOf, describe };
 }
 
-export function SearchAllowances() {
-  const text = useWords(searchWords);
+export function MailAllowances() {
+  const text = useWords(mailWords);
+  const [meter, select] = useState<EmailMeter>("notice");
+  return (
+    <Section title={text.title} description={text.description}>
+      <SelectField
+        label={text.purpose}
+        value={meter}
+        choices={emailMeters.map((value) => ({ value, label: text[value] }))}
+        onChange={(value) => {
+          if (value) select(value);
+        }}
+      />
+      <AllowanceSettings key={meter} meter={meter} />
+    </Section>
+  );
+}
+
+export function AllowanceSettings({ meter = "search" }: { meter?: EmailMeter | "search" }) {
+  const text = useLabels(meter);
   const [current, setCurrent] = useState<Current>();
   const [failed, setFailed] = useState(false);
   async function refresh() {
     try {
-      setCurrent(await readSearchAllowances());
+      const result = await readAllowances({ meter });
+      setCurrent({ ...result, meter });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -90,7 +116,7 @@ export function SearchAllowances() {
   return (
     <Section
       title={text.title}
-      description={text.description}
+      description={meter === "search" ? text.description : text.help}
       action={{ label: current || failed ? text.refresh : text.load, onAction: refresh }}
     >
       {failed && <Notice tone="bad">{text.failed}</Notice>}
@@ -101,6 +127,7 @@ export function SearchAllowances() {
 
 function Limits({ current, refresh }: { current: Current; refresh: () => Promise<void> }) {
   const { text, limit, count, describe } = useLimits(current);
+  const mail = useWords(mailWords);
   const { number, momentInside } = useFormat();
   const [selected, select] = useState<string | null>(null);
   const [history, showHistory] = useState(false);
@@ -111,6 +138,7 @@ function Limits({ current, refresh }: { current: Current; refresh: () => Promise
   const limiting =
     entry && entry.remaining !== null
       ? [
+          entry.combined && mail.recipients,
           entry.site.remaining === entry.remaining && text.siteLimit,
           entry.organization.remaining === entry.remaining && text.organizationLimit,
           installation.remaining === entry.remaining && text.installationLimit,
@@ -146,8 +174,18 @@ function Limits({ current, refresh }: { current: Current; refresh: () => Promise
           />
           <Facts
             items={[
-              [text.used, count(entry.site)],
+              [text.used, entry.site.pending ? mail.pending : count(entry.site)],
               [text.pool, count(entry.organization)],
+              [
+                mail.siteReset,
+                current.meter !== "search" &&
+                  !entry.site.pending &&
+                  (current.meter === "recipients"
+                    ? utc(current.until)
+                    : entry.site.used && entry.site.until
+                      ? momentInside(entry.site.until)
+                      : mail.first),
+              ],
               [text.remaining, entry.remaining === null ? text.observe : number(entry.remaining)],
               [text.limiting, limiting],
               [
@@ -213,7 +251,7 @@ function EditLimits({
   refresh: () => Promise<void>;
 }) {
   const { text, nameOf } = useLimits(current);
-  const review = useAction(reviewSearchAllowances);
+  const review = useAction(reviewAllowances);
   const [proposal, setProposal] = useState<Review>();
   const { policy, revision } = current;
   const projectId = "projectId" in target ? target.projectId : null;
@@ -228,9 +266,15 @@ function EditLimits({
     },
     required: ["reason"],
     save: async (values) => {
-      const answer = await review.run({ ...values, kind: target.kind, revision, projectId });
+      const answer = await review.run({
+        ...values,
+        kind: target.kind,
+        meter: current.meter,
+        revision,
+        projectId,
+      });
       if (!answer.ok) return refusedForm(answer);
-      setProposal(answer.value);
+      setProposal({ ...answer.value, meter: current.meter });
     },
   });
   if (proposal) return <ApplyLimits proposal={proposal} close={close} refresh={refresh} />;
@@ -273,7 +317,8 @@ function ApplyLimits({
   refresh: () => Promise<void>;
 }) {
   const { text, defaults, exception, nameOf } = useLimits(proposal);
-  const { run } = useAction(applySearchAllowances);
+  const mail = useWords(mailWords);
+  const { run } = useAction(applyAllowances);
   const stopped = proposal.sites
     .filter((site) => site.remaining === 0)
     .map((site) => nameOf(site.projectId));
@@ -281,7 +326,7 @@ function ApplyLimits({
     <ConfirmLimits
       title={text.confirm}
       consequence={text.consequence}
-      apply={() => run({ token: proposal.token })}
+      apply={() => run({ meter: proposal.meter, token: proposal.token })}
       close={close}
       refresh={refresh}
     >
@@ -294,6 +339,9 @@ function ApplyLimits({
           [text.local(stopped.length), stopped.join(", ") || text.none],
         ]}
       />
+      {proposal.sites.some(({ site }) => site.pending) && (
+        <Notice tone="waiting">{mail.pending}</Notice>
+      )}
       {stopped.length > 0 && <Notice tone="waiting">{text.fallback}</Notice>}
     </ConfirmLimits>
   );

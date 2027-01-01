@@ -71,6 +71,6 @@ export async function addFromCloudflare(
       noteIn(data, actor, { what: "records.repaired", project: { id, name, organizationId } });
     })
     .catch(failWith("There is a record with this name or this ID already.", "duplicate"));
-  await tryRegisterOwner({ id, ...owner }, "check");
+  await tryRegisterOwner({ id, name, ...owner }, "check");
   await writeDown({ id, name }, seen);
 }

@@ -15,8 +15,18 @@ import { type Assignment, sameOwnership } from "./ownership.ts";
 
 type Arguments = Parameters<Engine["searchAllowances"]>;
 type Site = Arguments[1][number];
-type Store = Pick<SyncKvStorage, "get" | "put">;
-type Count = { used: number; refused: number };
+export type Store = Pick<SyncKvStorage, "get" | "put">;
+export type Count = { used: number; refused: number; until?: number; pending?: boolean };
+export type Book = {
+  kv: Store;
+  at: number;
+  resource: string;
+  until: number;
+  read: (scope: string) => Count | undefined;
+  write: (scope: string, count: Count, first?: boolean) => void;
+  total: Count | undefined;
+  combined?: (owner: Site) => number | null;
+};
 
 const empty = { used: 0, refused: 0 };
 const observe: SearchPolicy = {
@@ -30,9 +40,6 @@ const active = (policy: SearchPolicy, at: number): SearchPolicy => ({
   exceptions: policy.exceptions.filter(({ expires }) => expires === null || expires > at),
 });
 
-const receiptKey = (token: string) => "search:change:" + token;
-const current = "search:current";
-const changes = "search:history";
 type Applied = {
   revision: number;
   previous: SearchPolicy;
@@ -55,7 +62,16 @@ export function searchMonth(kv: Store, at: number) {
   const key = (scope: string) => `search:${month}:${scope}`;
   const read = (scope: string) => kv.get<Count>(key(scope));
   const write = (scope: string, count: Count) => kv.put(key(scope), count);
-  return { kv, at, month, read, write, total: read("installation") };
+  return {
+    kv,
+    at,
+    resource: "search",
+    until: monthEnd(month),
+    month,
+    read,
+    write,
+    total: read("installation"),
+  };
 }
 
 /** Seed the first month after upgrade from the daily starts, including former owners. */
@@ -84,11 +100,12 @@ export function openSearchMonth(storage: DurableObjectStorage, installation: str
   return book;
 }
 
-type SearchMonth = ReturnType<typeof searchMonth>;
+export const tighter = (remaining: number | null, combined: number | null) =>
+  combined !== null && (remaining === null || combined < remaining);
 
-function counters({ read, write, month, total }: SearchMonth, policy: SearchPolicy) {
-  function counter({ used, refused }: Count = empty, limit: number | null) {
-    return { used, refused, limit, remaining: limit === null ? null : Math.max(0, limit - used) };
+function counters({ read, write, until, total, combined }: Book, policy: SearchPolicy) {
+  function counter(count: Count = empty, limit: number | null) {
+    return { ...count, limit, remaining: limit === null ? null : Math.max(0, limit - count.used) };
   }
   const installation = counter(total, policy.installation);
   function forSite({ projectId, organizationId }: Site) {
@@ -103,27 +120,37 @@ function counters({ read, write, month, total }: SearchMonth, policy: SearchPoli
   return {
     installation,
     forSite,
-    start(owner: Site) {
-      const { site, organization, remaining } = forSite(owner);
-      const add = ({ used, refused }: Count) =>
-        remaining === 0 ? { used, refused: refused + 1 } : { used: used + 1, refused };
-      write("site:" + owner.projectId, add(site));
+    start(this: void, owner: Site, blocked = false, counts = forSite(owner)) {
+      const { site, organization, remaining } = counts;
+      const admitted = !blocked && remaining !== 0;
+      const add = ({ used, refused, until }: Count) => ({
+        used: used + Number(admitted),
+        refused: refused + Number(!admitted),
+        ...(until !== undefined && { until }),
+      });
+      write("site:" + owner.projectId, add(site), admitted && site.used === 0);
       write("organization:" + owner.organizationId, add(organization));
       write("installation", add(installation));
-      return remaining !== 0;
+      return admitted;
     },
     report(sites: Arguments[1]): SearchReport {
       return {
         policy,
-        until: monthEnd(month),
+        until,
         installation,
-        sites: sites.map(forSite),
+        sites: sites.map((owner) => {
+          const counts = forSite(owner);
+          const shared = combined?.(owner) ?? null;
+          return tighter(counts.remaining, shared)
+            ? { ...counts, combined: true, remaining: shared }
+            : counts;
+        }),
       };
     },
   };
 }
 
-const policyOf = (kv: Store) => kv.get<SearchPolicy>(current) ?? observe;
+const policyOf = ({ kv, resource }: Book) => kv.get<SearchPolicy>(resource + ":current") ?? observe;
 
 function warning({ limit, used }: SearchReport["installation"]): SearchWarning {
   if (limit === null) return null;
@@ -132,14 +159,16 @@ function warning({ limit, used }: SearchReport["installation"]): SearchWarning {
   return used >= limit - Math.floor(limit / 5) ? "near" : null;
 }
 
-export function searchStatus(book: SearchMonth) {
-  const policy = active(policyOf(book.kv), book.at);
-  const { installation, forSite } = counters(book, policy);
-  const until = monthEnd(book.month);
+export function allowanceStatus(book: Book) {
+  const policy = active(policyOf(book), book.at);
+  const { installation, forSite, start } = counters(book, policy);
+  const { until } = book;
   const host = warning(installation);
   return {
-    forSite(owner: Site): SiteSearch {
-      const { site, organization, remaining } = forSite(owner);
+    start,
+    counts: forSite,
+    forSite(owner: Site, counts = forSite(owner)): SiteSearch {
+      const { site, organization, remaining } = counts;
       const own = policy.exceptions.find((one) => one.projectId === owner.projectId);
       const scopes = { site, organization, installation };
       const order = ["site", "organization", "installation"] as const;
@@ -175,10 +204,6 @@ export function searchStatus(book: SearchMonth) {
   };
 }
 
-export function admitSearch(book: SearchMonth, owner: Site) {
-  return counters(book, active(policyOf(book.kv), book.at)).start(owner);
-}
-
 function proposed(
   state: Applied & { policy: SearchPolicy },
   edit: SearchEdit,
@@ -211,25 +236,29 @@ function proposed(
   }
 }
 
-// New starts invalidate a review only when they change which sites will lose remote search.
+// New starts invalidate a review only when they change which sites lose capacity.
 function impact(sites: Arguments[1], registered: readonly string[], report: SearchReport) {
   return JSON.stringify([
     sites,
     registered,
     report.until,
     report.policy,
+    report.sites.filter((site) => site.site.pending).map((site) => site.projectId),
     report.sites.filter((site) => site.remaining === 0).map((site) => site.projectId),
   ]);
 }
 
-export function manageSearch(
-  book: SearchMonth,
+export function manageAllowances(
+  book: Book,
   assignments: Iterable<[string, Assignment]>,
   administrator: Arguments[0],
   sites: Arguments[1],
   request: Arguments[2],
 ): SearchResult {
-  const { kv, at } = book;
+  const { kv, at, resource } = book;
+  const current = resource + ":current";
+  const changes = resource + ":history";
+  const receiptKey = (token: string) => resource + ":change:" + token;
   const { accountId, grant } = administrator;
   const stale = { kind: "stale" } as const;
   if (request.kind === "apply") {
@@ -251,11 +280,11 @@ export function manageSearch(
   }
 
   const state = {
-    policy: policyOf(kv),
+    policy: policyOf(book),
     ...(kv.get<Applied>(changes) ?? { previous: observe, revision: 0, history: [] }),
   };
   const { revision, history } = state;
-  const pending = "search:review:" + grant;
+  const pending = resource + ":review:" + grant;
   switch (request.kind) {
     case "read":
       return {

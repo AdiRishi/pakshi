@@ -121,6 +121,8 @@ export const words = inLanguages({
     noChange: "Comparaison impossible",
     labels: new Map([
       ...frenchVerificationLabels,
+      ["email.attempted", "Tentatives d’envoi de courriels"],
+      ["email.accepted", "Messages acceptés par le fournisseur"],
       ["search.remote", "Tentatives de recherche à distance"],
     ]),
     units: new Map([["requests", "requêtes"]]),

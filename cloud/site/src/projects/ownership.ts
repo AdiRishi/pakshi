@@ -2,6 +2,7 @@ import { hostedUsage } from "@repo/module/usage";
 import type { BatchOf, RecordOf } from "pakshi";
 
 import { ignore } from "../data/refusals";
+import { initializeMail } from "../installation/limits";
 import { hasChanged } from "../people/save";
 import { openPlatform } from "../platform";
 import { site } from "../site";
@@ -76,10 +77,13 @@ export async function usageOwner(project: Assignment) {
   return owner;
 }
 
-export async function registerOwner(project: Assignment, kind: "register" | "check") {
+export async function registerOwner(
+  project: Assignment & { name: string },
+  kind: "register" | "check",
+) {
   const [owner] = await findUsageOwners([project]);
   if (owner) {
-    await openPlatform().updateUsageOwner(owner, { kind });
+    await openPlatform().updateUsageOwner(owner, { kind, name: project.name });
     return;
   }
   // A transfer can close the assignment while the inventory is being read.
@@ -88,12 +92,16 @@ export async function registerOwner(project: Assignment, kind: "register" | "che
     await openPlatform().suspendUnassigned(project.id);
 }
 
-export async function tryRegisterOwner(project: Assignment, kind: "register" | "check") {
+export async function tryRegisterOwner(
+  project: Assignment & { name: string },
+  kind: "register" | "check",
+) {
   try {
     await registerOwner(project, kind);
+    await initializeMail();
   } catch (error) {
     console.error(
-      "Could not confirm search ownership. The installation comparison will retry.",
+      "Could not confirm usage ownership. The installation comparison will retry.",
       error,
     );
   }
@@ -112,6 +120,6 @@ export async function finishUsageMove(projectId: string, version: string) {
     if (project && project.version !== version)
       await openPlatform().updateUsageOwner(await usageOwner(project), { kind: "finish", version });
   } catch (error) {
-    console.error("Could not resume remote search. Transfer cleanup will retry.", error);
+    console.error("Could not resume metered work. Transfer cleanup will retry.", error);
   }
 }

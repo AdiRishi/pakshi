@@ -1,11 +1,9 @@
-import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import {
   type Action,
   Button,
   Facts,
   FormDialog,
   Mark,
-  NumberField,
   Section,
   SelectField,
   toast,
@@ -13,7 +11,7 @@ import {
   useFormat,
 } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { GitCompareArrows, Globe, History, Mail, Package, ShieldCheck, Wrench } from "lucide-react";
+import { GitCompareArrows, Globe, History, Package, ShieldCheck, Wrench } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
@@ -22,12 +20,10 @@ import {
   adoptSite,
   compareNow,
   giveVersion,
-  limitAllEmails,
   repairAll,
   tellAll,
   tryVersion,
 } from "../../pages/installation";
-import { limitEmails } from "../../pages/settings";
 import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { useMe, useSiteLink } from "../frame/frame";
@@ -36,13 +32,12 @@ import { Row, Rows } from "../frame/rows";
 import { words as frameWords } from "../frame/words";
 import { words as setupWords } from "../people/first-owner-words";
 import { words as peopleWords } from "../people/words";
-import { EmailLimit } from "../site/email-limit";
 import { useRepairs } from "../site/use-repairs";
 import { words as siteWords } from "../site/words";
 import { words as sitesWords } from "../sites/words";
 import { orRefuseForm, orSay } from "../use-do";
+import { MailAllowances, AllowanceSettings } from "./allowances";
 import { missedIn, Outcomes, type Version } from "./outcomes";
-import { SearchAllowances } from "./search-allowances";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/installation");
@@ -111,8 +106,8 @@ export function Installation() {
       )}
       <FirstSteps />
       <Versions />
-      <Sending />
-      <SearchAllowances />
+      <MailAllowances />
+      <AllowanceSettings />
       <Compare />
     </Page>
   );
@@ -303,129 +298,6 @@ function Versions() {
         <p className="text-muted-foreground">{text.noVersions}</p>
       )}
     </Section>
-  );
-}
-
-/** How many emails each site may send. */
-function Sending() {
-  const text = useWords(words);
-  const { sending, online } = route.useLoaderData();
-  const { number } = useFormat();
-  const linkTo = useSiteLink();
-  const { run } = useAction(limitAllEmails);
-  const [isOpen, setIsOpen] = useState(false);
-  const [changed, setChanged] = useState<string>();
-  const [isChanging, setIsChanging] = useState(false);
-  const withoutOwn = online.filter((name) => !sending.sites.some((one) => one.name === name));
-  const form = useForm<{ emailsADay: number | null }>({
-    saved: { emailsADay: sending.forAll },
-    required: ["emailsADay"],
-    save: async ({ emailsADay }) => orRefuseForm(run)({ emailsADay: emailsADay ?? sending.forAll }),
-  });
-  return (
-    <Section
-      title={text.sending}
-      description={text.sendingWhy}
-      action={{ label: text.changeSending, onAction: () => setIsOpen(true) }}
-    >
-      <Facts
-        items={[
-          [text.notices, text.inADay(number(sending.forAll))],
-          [text.letters, text.inADay(number(2 * sending.forAll))],
-        ]}
-      />
-      {sending.sites.length > 0 && (
-        <Rows label={text.ownSending}>
-          {sending.sites.map(({ name, emailsADay }) => (
-            <Row
-              key={name}
-              icon={<Mail />}
-              title={name}
-              link={linkTo(name, "/sites/$name/settings")}
-              detail={text.inADay(number(emailsADay))}
-              actions={[
-                {
-                  label: text.changeSending,
-                  about: name,
-                  onAction: () => {
-                    setChanged(name);
-                    setIsChanging(true);
-                  },
-                },
-              ]}
-            />
-          ))}
-        </Rows>
-      )}
-      {withoutOwn.length > 0 && <LimitOne names={withoutOwn} />}
-      {/* It stays when the site loses its limit and its line, so that it can give the focus back. */}
-      {changed !== undefined && (
-        <EmailLimit
-          key={changed}
-          name={changed}
-          own={sending.sites.find(({ name }) => name === changed)?.emailsADay ?? null}
-          forAll={sending.forAll}
-          title={text.ownSendingOf(changed)}
-          isOpen={isChanging}
-          onOpenChange={setIsChanging}
-        />
-      )}
-      <FormDialog
-        form={form}
-        title={text.sending}
-        submit={text.changeSending}
-        done={text.sendingSaved}
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-      >
-        <NumberField
-          label={text.noticesADay}
-          hint={text.noticesHint}
-          min={1}
-          max={mostEmailsADay}
-          {...form.field("emailsADay")}
-        />
-      </FormDialog>
-    </Section>
-  );
-}
-
-/** Gives a site a limit of its own. */
-function LimitOne({ names }: { readonly names: readonly string[] }) {
-  const text = useWords(words);
-  const { run } = useAction(limitEmails);
-  const [isOpen, setIsOpen] = useState(false);
-  const title = text.limitOne.replace("…", "");
-  const form = useForm<{ site: string | null; emailsADay: number | null }>({
-    saved: { site: null, emailsADay: null },
-    required: ["site", "emailsADay"],
-    save: async ({ site, emailsADay }) => orRefuseForm(run)({ name: site ?? "", emailsADay }),
-  });
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Button label={text.limitOne} onAction={() => setIsOpen(true)} />
-      <FormDialog
-        form={form}
-        title={title}
-        submit={text.changeSending}
-        done={text.sendingSaved}
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-      >
-        <SelectField
-          label={text.trySite}
-          choices={names.map((value) => ({ value, label: value }))}
-          {...form.field("site")}
-        />
-        <NumberField
-          label={text.noticesADay}
-          hint={text.noticesHint}
-          min={1}
-          max={mostEmailsADay}
-          {...form.field("emailsADay")}
-        />
-      </FormDialog>
-    </div>
   );
 }
 

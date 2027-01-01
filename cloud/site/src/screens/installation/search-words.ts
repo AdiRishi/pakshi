@@ -114,3 +114,66 @@ export const searchWords = inLanguages({
     proposed: "Limites proposées",
   },
 });
+
+export const mailWords = inLanguages({
+  en: {
+    title: "Daily email limits",
+    purpose: "Email pool",
+    notice: "Receipts and other notices",
+    letter: "Letters",
+    code: "Sign-in codes",
+    recipients: "Notices and letters combined",
+    description:
+      "Each attempt counts one recipient. Notices and letters count toward both their own limit and the combined limit. Previews capture messages without sending them.",
+    help: "Enter recipients per day. Leave a field empty to count without a limit. Zero pauses sending. Shared pools and the combined pool reset at midnight UTC. Other site limits run for 24 hours after the first attempt.",
+    undoHelp: "Review the previous limits with the current counts.",
+    reset: "Shared pools reset",
+    siteReset: "Site pool resets",
+    remaining: "Recipients left",
+    confirm: "Review email limits",
+    consequence: "Changes apply to the next send. Previous attempts still count.",
+    local: (n: number) => `Sites with no recipients left (${n})`,
+    fallback:
+      "Notices and letters wait for room. Expired or unauthorized messages are skipped. Request a new sign-in code after sending resumes.",
+    remedy: "Ask the installation administrator to review the email limits.",
+    opening: "Earliest retry",
+    paused: "A limit must change",
+    transferred: "This window includes an earlier owner. Only the remaining capacity is shown.",
+    pending:
+      "Earlier attempts will be checked before the next send. The site may have less room than shown.",
+    first: "24 hours after the first attempt",
+    used: "Site attempts",
+    shared: "A site exception cannot raise shared limits or change another email pool.",
+  },
+  fr: {
+    title: "Limites quotidiennes des e-mails",
+    purpose: "Quota d’envoi",
+    notice: "Reçus et autres avis",
+    letter: "Lettres",
+    code: "Codes de connexion",
+    recipients: "Avis et lettres cumulés",
+    description:
+      "Chaque tentative compte pour un destinataire. Les avis et les lettres comptent pour leur propre quota et le quota cumulé. Les aperçus capturent les messages sans les envoyer.",
+    help: "Indiquez le nombre de destinataires par jour. Un champ vide permet le suivi sans limite. Zéro suspend les envois. Les quotas partagés et cumulés sont réinitialisés à minuit UTC. Les autres quotas du site durent 24 heures après la première tentative.",
+    undoHelp: "Vérifiez les limites précédentes avec les décomptes actuels.",
+    reset: "Réinitialisation des quotas partagés",
+    siteReset: "Réinitialisation du quota du site",
+    remaining: "Destinataires restants",
+    confirm: "Vérifier les limites d’envoi",
+    consequence:
+      "La modification s’applique au prochain envoi. Les tentatives précédentes restent comptées.",
+    local: (n) => `Sites sans destinataire restant (${n})`,
+    fallback:
+      "Les avis et lettres attendent. Les messages expirés ou non autorisés sont ignorés. Demandez un nouveau code de connexion après la reprise.",
+    remedy: "Demandez à l’administrateur de l’installation de revoir les limites d’envoi.",
+    opening: "Prochaine tentative possible",
+    paused: "Une limite doit changer",
+    transferred: "Ce quota couvre un ancien propriétaire. Seule la capacité restante est indiquée.",
+    pending:
+      "Les tentatives antérieures seront vérifiées avant le prochain envoi. Le quota restant peut être inférieur au nombre indiqué.",
+    first: "24 heures après la première tentative",
+    used: "Tentatives du site",
+    shared:
+      "Une exception ne permet pas de relever les limites partagées ni de modifier un autre quota.",
+  },
+});

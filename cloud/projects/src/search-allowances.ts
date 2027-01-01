@@ -41,7 +41,7 @@ export const SearchRequest = Schema.Union([
 ]);
 export type SearchRequest = typeof SearchRequest.Type;
 
-/** Remote pages per UTC month. Null observes without a ceiling. Zero stops new starts. */
+/** Remote pages per UTC month or mail recipients per day. Null observes without a ceiling. Zero stops new starts. */
 export type SearchPolicy = typeof Defaults.Type & {
   readonly exceptions: readonly (typeof Exception.Type)[];
 };
@@ -59,6 +59,8 @@ interface Counter {
   readonly refused: number;
   readonly limit: number | null;
   readonly remaining: number | null;
+  readonly until?: number;
+  readonly pending?: boolean;
 }
 
 export interface SearchReport {
@@ -67,6 +69,7 @@ export interface SearchReport {
   readonly installation: Counter;
   readonly sites: readonly {
     readonly projectId: string;
+    readonly combined?: boolean;
     readonly site: Counter;
     readonly organization: Counter;
     readonly remaining: number | null;

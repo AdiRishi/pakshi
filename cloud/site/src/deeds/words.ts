@@ -104,6 +104,12 @@ const words = inLanguages<Words>({
           .join(" · "),
       "limits.projects_paused": (site, about, { organization }) =>
         [site || organization, projectResource("en", about), "paused"].filter(Boolean).join(" · "),
+      "limits.mail_near": (site, about, { organization }) =>
+        `Email reached 80% of the daily limit for ${site || organization || "the installation"} · ${about}`,
+      "limits.mail_spent": (site, about, { organization }) =>
+        `Email reached the daily limit for ${site || organization || "the installation"} · ${about}`,
+      "limits.mail_paused": (site, about, { organization }) =>
+        `Email paused for ${site || organization || "the installation"} · ${about}`,
       "limits.search_near": (site, _, { organization }) =>
         `Remote search reached 80% of the monthly limit for ${site || organization || "the installation"}`,
       "limits.search_spent": (site, _, { organization }) =>
@@ -216,6 +222,12 @@ const words = inLanguages<Words>({
         [site || organization, projectResource("fr", about), "suspension"]
           .filter(Boolean)
           .join(" · "),
+      "limits.mail_near": (site, about, { organization }) =>
+        `80 % du quota quotidien d’e-mails atteint pour ${site || organization || "l’installation"} · ${about}`,
+      "limits.mail_spent": (site, about, { organization }) =>
+        `Quota quotidien d’e-mails atteint pour ${site || organization || "l’installation"} · ${about}`,
+      "limits.mail_paused": (site, about, { organization }) =>
+        `Envoi d’e-mails suspendu pour ${site || organization || "l’installation"} · ${about}`,
       "limits.search_near": (site, _, { organization }) =>
         `Recherche à distance à 80 % du quota mensuel pour ${site || organization || "l’installation"}`,
       "limits.search_spent": (site, _, { organization }) =>

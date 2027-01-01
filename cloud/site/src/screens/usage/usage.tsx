@@ -10,7 +10,7 @@ import { useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { words as frameWords } from "../frame/words";
-import { searchWords } from "../installation/search-words";
+import { searchWords, mailWords } from "../installation/search-words";
 import { Billing } from "./billing";
 import { ProjectLimits, SiteCapacity } from "./project-limits";
 import { InstallationTraffic, SiteTraffic } from "./traffic";
@@ -248,6 +248,91 @@ function SearchAllowance({
   );
 }
 
+function MailAllowance({
+  items,
+  days,
+  time,
+}: {
+  items: readonly Site[];
+  days: number | undefined;
+  time: Time;
+}) {
+  const mail = useWords(mailWords);
+  const text = useWords(words);
+  const labels = useWords(searchWords);
+  const siteLink = useSiteLink();
+  const { language } = useUi();
+  const count = (value: number | null) =>
+    value === null ? labels.observe : value.toLocaleString(language);
+  const scopes = ["site", "organization", "installation"] as const;
+  const rows = items.flatMap(
+    ({ name, report }) =>
+      report?.mail.flatMap((entry) => {
+        const warnings = scopes.flatMap((scope) => {
+          const level = entry.warnings[scope];
+          return level ? [text[scope] + " · " + text[level]] : [];
+        });
+        if (days && !warnings.length) return [];
+        return [{ name, entry, warnings }];
+      }) ?? [],
+  );
+  if (!rows.length) return null;
+  return (
+    <Section title={mail.title} description={mail.description}>
+      {rows.some(({ entry }) => entry.pending) && <Notice tone="waiting">{mail.pending}</Notice>}
+      <Rows label={mail.title}>
+        {rows.map(({ name, entry, warnings }) => {
+          const { meter, remaining, limit, used, refused, roomAt, until, limiting, exception } =
+            entry;
+          const cap = limit === null ? labels.observe : labels.cap(count(limit));
+          return (
+            <Row
+              key={name + ":" + meter}
+              title={days ? name + " · " + mail[meter] : mail[meter]}
+              link={days ? siteLink(name, "/sites/$name/usage", { days }) : undefined}
+              detail={
+                entry.pending
+                  ? cap
+                  : used === null || refused === null
+                    ? mail.transferred
+                    : labels.count(count(used), cap, count(refused))
+              }
+              state={{
+                tone: remaining === 0 || warnings.length ? "waiting" : "good",
+                label: mail.remaining + " · " + count(remaining),
+              }}
+            >
+              {warnings.length > 0 && <p>{warnings.join(". ")}</p>}
+              {!entry.pending && (
+                <p>
+                  {mail.siteReset} ·{" "}
+                  {meter !== "recipients" && used === 0 ? mail.first : time(until)}
+                </p>
+              )}
+              {(entry.combined ||
+                (!warnings.length && limiting.some((scope) => scope !== "site"))) && (
+                <p>
+                  {labels.limiting} · {entry.combined && mail.recipients + " · "}
+                  {limiting.map((scope) => text[scope]).join(", ")}
+                </p>
+              )}
+              {exception && exception.expires !== null && (
+                <p>{text.after(time(exception.expires), count(exception.inherited))}</p>
+              )}
+              {remaining === 0 && (
+                <p>{roomAt === null ? mail.paused : mail.opening + " · " + time(roomAt)}</p>
+              )}
+            </Row>
+          );
+        })}
+      </Rows>
+      <p>
+        {mail.fallback} {days ? text.review : mail.remedy}
+      </p>
+    </Section>
+  );
+}
+
 function Measurements({
   items,
   order,
@@ -299,6 +384,7 @@ function Measurements({
   );
   return (
     <>
+      <MailAllowance items={items} days={days} time={time} />
       <SearchAllowance items={items} days={days} time={time} />
       <div>
         <h2>{text.live}</h2>

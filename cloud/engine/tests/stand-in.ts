@@ -7,8 +7,9 @@ import { usageWindows } from "@repo/module/usage";
 import type * as Clock from "effect/Clock";
 
 import { guard } from "../src/door.ts";
+import { initializeMail, mailReview, mailWarnings, siteMail } from "../src/mail-allowances.ts";
 import { activeOwner, type Assignment, changeOwner } from "../src/ownership.ts";
-import { manageSearch, searchMonth, searchStatus } from "../src/search-allowances.ts";
+import { manageAllowances, searchMonth, allowanceStatus } from "../src/search-allowances.ts";
 
 type Settings = Awaited<ReturnType<typeof serveFakeCloud>>["engine"] & {
   readonly clock?: Clock.Clock;
@@ -53,9 +54,25 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
     },
   };
   const methods: Engine = {
+    async initializeMail(limits) {
+      initializeMail(store, limits, now());
+    },
+    async mailWarnings() {
+      return mailWarnings(store, now(), owners);
+    },
+    async mailAllowances(meter, administrator, sites, request, authorize) {
+      if (!(await authorize())) return { kind: "stale" };
+      return manageAllowances(
+        mailReview(store, now(), meter),
+        owners,
+        administrator,
+        sites,
+        request,
+      );
+    },
     async searchAllowances(administrator, sites, request, authorize) {
       if (!(await authorize())) return { kind: "stale" };
-      return manageSearch(searchMonth(store, now()), owners, administrator, sites, request);
+      return manageAllowances(searchMonth(store, now()), owners, administrator, sites, request);
     },
     ...engine,
     async updateUsageOwner(owner, change) {
@@ -70,20 +87,21 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
         owners.set(projectId, { state: "disputed", owner: current.owner });
     },
     async searchWarnings() {
-      return searchStatus(searchMonth(store, now())).warnings(owners);
+      return allowanceStatus(searchMonth(store, now())).warnings(owners);
     },
     async readBilling() {
       return null;
     },
     async readSiteUsage(requested, days) {
       const at = now();
-      const search = searchStatus(searchMonth(store, at));
+      const search = allowanceStatus(searchMonth(store, at));
       const { today, latestCompleted, previousCompleted } = usageWindows(at, days);
       return requested
         .filter((owner) => activeOwner(owners.get(owner.projectId), owner))
         .map((owner) => ({
           projectId: owner.projectId,
           search: search.forSite(owner),
+          mail: siteMail(store, at, owner),
           previewChecks: [],
           report: {
             currency: "USD",

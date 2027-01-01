@@ -1,6 +1,7 @@
-import type { Limits } from "@repo/cloud-contract/limits";
+import type { MailService } from "@repo/cloud-contract/limits";
+import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 
 const email = {
   from: { name: "Walks", email: "hello@walks.example" },
@@ -10,25 +11,49 @@ const email = {
   html: "<p>Hello</p>",
 };
 
-it("keeps bulk mail separate from sign-in codes, notices and other projects", async () => {
-  const limits: Limits = { forAll: 1, sites: [{ name: "emails", emailsADay: 2 }] };
-  await env.DIRECTORY.put("limits", JSON.stringify(limits));
-  const send = async (purpose: "code" | "letter" | "notice", project = "emails") => {
-    try {
-      await exports.Email({ props: { project } }).send(email, { purpose });
-      return "sent";
-    } catch (error) {
-      return error;
-    }
-  };
-  for (let one = 0; one < 4; one += 1) expect(await send("letter")).toBe("sent");
-  expect(await send("letter")).toMatchObject({
-    code: "E_DAILY_LIMIT_EXCEEDED",
-    roomAt: expect.any(Number),
+const send = async () =>
+  exports.Email({ props: { project: "emails" } }).send(email, { purpose: "notice" });
+const bind = (service: MailService) => Object.assign(env, { MAIL: service });
+afterEach(() => {
+  Reflect.deleteProperty(env, "MAIL");
+});
+
+it("carries the active first-use window to the host without charging the project a second time", async () => {
+  const until = Date.now() + 12345;
+  const usage = env.USAGE.getByName("emails");
+  await runInDurableObject(usage, (_, state) =>
+    state.storage.kv.put("emails notice", { amount: 1, until }),
+  );
+  bind({
+    async send(request, previous, start) {
+      expect(request).toEqual({ project: "emails", previewId: null, purpose: "notice" });
+      expect(await previous()).toEqual({ notice: { amount: 1, until } });
+      await start();
+      return { kind: "sent" };
+    },
   });
-  expect(await send("letter", "songs")).toBe("sent");
-  expect(await send("letter", "songs")).toBe("sent");
-  expect(await send("letter", "songs")).toMatchObject({ code: "E_DAILY_LIMIT_EXCEEDED" });
-  expect(await send("code")).toBe("sent");
-  expect(await send("notice")).toBe("sent");
+  await send();
+  bind({
+    async send(_, previous) {
+      const { notice } = await previous();
+      return { kind: "wait", roomAt: notice?.amount === 1 ? notice.until : null };
+    },
+  });
+  await expect(send()).rejects.toMatchObject({ code: "E_DAILY_LIMIT_EXCEEDED", roomAt: until });
+});
+
+it("defers an unavailable allowance and preserves an accepted send after a lost accounting reply", async () => {
+  bind({
+    async send() {
+      throw new Error("Unavailable");
+    },
+  });
+  await expect(send()).rejects.toMatchObject({ code: "E_DAILY_LIMIT_EXCEEDED", roomAt: null });
+  bind({
+    async send(_, __, start) {
+      await start();
+      throw new Error("Lost reply");
+    },
+  });
+  await expect(send()).resolves.toMatchObject({ messageId: expect.any(String) });
 });

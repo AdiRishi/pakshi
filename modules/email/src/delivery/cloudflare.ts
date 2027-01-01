@@ -38,7 +38,7 @@ const refusals = new Map<string, readonly [About, (to: string, from: string) => 
 const dailyLimit = "E_DAILY_LIMIT_EXCEEDED";
 /** Cloudflare itself doesn't say when. */
 const askAgainAfter = 60 * 60_000;
-const hasRoomAt = Schema.is(Schema.Struct({ roomAt: Schema.Finite }));
+const hostLimit = Schema.is(Schema.Struct({ roomAt: Schema.NullOr(Schema.Finite) }));
 const enoughForToday = forStaff.said("refused.enoughToday");
 const waitsForRoom = forStaff.said("refused.waits");
 
@@ -99,6 +99,12 @@ export const cloudflareDelivery = (binding: Binding) =>
             }
             if (code !== dailyLimit && code !== "E_RATE_LIMIT_EXCEEDED")
               return new DeliveryUncertain({ message: "Cloudflare did not confirm the send." });
+            if (code === dailyLimit && purpose === "code" && hostLimit(error))
+              return new DeliveryRefused({
+                message: refused(code),
+                says: enoughForToday,
+                about: "service",
+              });
             return new DeliveryFailed({
               message: `Cloudflare could not send the email (${code}).`,
               ...(code === dailyLimit &&
@@ -107,7 +113,10 @@ export const cloudflareDelivery = (binding: Binding) =>
                   ? { says: enoughForToday }
                   : {
                       says: waitsForRoom,
-                      againAt: hasRoomAt(error) ? error.roomAt : now + askAgainAfter,
+                      againAt:
+                        hostLimit(error) && error.roomAt !== null
+                          ? error.roomAt
+                          : now + askAgainAfter,
                     })),
             });
           },

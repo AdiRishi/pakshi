@@ -1,6 +1,5 @@
 import type { GitUse } from "@repo/cloud-contract";
 import type { Installation } from "@repo/cloud-contract/installation";
-import type { Limits } from "@repo/cloud-contract/limits";
 import {
   Account,
   type BuildManifest,
@@ -19,7 +18,7 @@ import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
 import { bucketBindingLayer, type BuildsBucket } from "./account/bucket-binding.ts";
-import { directoryBindingLayer, type DirectoryNamespace, tellLimits } from "./account/directory.ts";
+import { directoryBindingLayer, type DirectoryNamespace } from "./account/directory.ts";
 import { exportDatabase, planBackup } from "./backup.ts";
 import { findUpload, offerBuild } from "./builds/offer.ts";
 import { bundledVersion, withOwn, type OwnRuntime } from "./builds/own-runtime.ts";
@@ -74,6 +73,7 @@ export {
 } from "./search-allowances.ts";
 export {
   type SiteSearch,
+  type SiteMail,
   type SearchWarning,
   UsageOwner,
   UsageChange,
@@ -263,10 +263,9 @@ const callsWith = (runtime: OwnRuntime) => ({
   /** See `failures.ts`. */
   findFailures: (project: Project, most: number) => outcomeOf(findFailures(project, most)),
   findRequest: (project: Project, request: string) => outcomeOf(findRequest(project, request)),
-  /** For all projects at once. What this doesn't name has no number of its own any more. */
-  setLimits: (limits: Limits) => outcomeOf(Effect.as(tellLimits(limits), {})),
   readTraffic: (names: readonly string[]) => outcomeOf(readTraffic(names)),
   changeTraffic: (...args: Parameters<typeof changeTraffic>) => outcomeOf(changeTraffic(...args)),
+
   /** See `backup.ts`. */
   planBackup: (project: Project) => outcomeOf(planBackup(project)),
   exportDatabase: (project: Project, bookmark: string) =>

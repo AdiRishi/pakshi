@@ -67,6 +67,10 @@ export const buildEdge = Effect.fnUntraced(function* (input: typeof HostedInput.
       SITES_DOMAIN: sitesDomain,
       EMAIL_DOMAIN: email.slice(email.lastIndexOf("@") + 1),
       EMAIL: yield* Cloudflare.Email.SendEmail("EMAIL"),
+      MAIL: Cloudflare.WorkerEntrypoint(
+        Cloudflare.Worker.lookup({ name: prefix + "-engine" }),
+        "HostedMail",
+      ),
       USAGE: Cloudflare.DurableObject("Usage", { storage: "sqlite" }),
       BACKUPS: Cloudflare.Workflow("NightlyBackup", { workflowName: `${prefix}-backups` }),
       WORKFLOWS: Cloudflare.Workflow("ProjectWorkflow", { workflowName: `${prefix}-workflows` }),

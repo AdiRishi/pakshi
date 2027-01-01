@@ -1,13 +1,4 @@
-import {
-  FormDialog,
-  LongTextField,
-  Notice,
-  Section,
-  SelectField,
-  toast,
-  useForm,
-  useFormat,
-} from "@repo/ui";
+import { FormDialog, LongTextField, Notice, Section, SelectField, toast, useForm } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowRightLeft, CirclePause, LogOut, Mail, Trash2, UserPlus } from "lucide-react";
 import { useAction } from "pakshi/react";
@@ -20,7 +11,6 @@ import { useMe } from "../frame/frame";
 import { Row, Rows } from "../frame/rows";
 import { words as firstOwnerWords } from "../people/first-owner-words";
 import { orRefuseForm, orSay } from "../use-do";
-import { EmailLimit } from "./email-limit";
 import { useSite } from "./frame";
 import { words } from "./settings-words";
 import { words as siteWords } from "./words";
@@ -58,33 +48,15 @@ export function Settings() {
 }
 
 function Emails() {
-  const { name, isAdministrator } = useSite();
-  const {
-    emails: { own, forAll },
-  } = route.useLoaderData();
+  const { name } = useSite();
   const text = useWords(words);
-  const { number } = useFormat();
-  const [isOpen, setIsOpen] = useState(false);
-  const most = own ?? forAll;
   return (
-    <>
-      <Row
-        icon={<Mail />}
-        title={text.emails}
-        detail={text.emailsWhy(number(most), number(2 * most))}
-        actions={
-          isAdministrator ? [{ label: text.changeEmails, onAction: () => setIsOpen(true) }] : []
-        }
-      />
-      <EmailLimit
-        name={name}
-        own={own}
-        forAll={forAll}
-        title={text.emails}
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-      />
-    </>
+    <Row
+      icon={<Mail />}
+      title={text.emails}
+      detail={text.emailsWhy}
+      link={<Link to="/sites/$name/usage" params={{ name }} />}
+    />
   );
 }
 

@@ -1,3 +1,4 @@
+import type { Limits, MailService } from "@repo/cloud-contract/limits";
 import type { Engine, UsageChange, UsageOwner } from "@repo/cloud-projects";
 import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
@@ -19,8 +20,18 @@ import * as Effect from "effect/Effect";
 
 import { billingReport } from "./billing.ts";
 import type { Bindings } from "./bindings.ts";
+import {
+  admitMail,
+  pendingWindows,
+  importWindows,
+  initializeMail,
+  mailReview,
+  mailReady,
+  mailWarnings,
+  siteMail,
+} from "./mail-allowances.ts";
 import { activeOwner, type Assignment, changeOwner } from "./ownership.ts";
-import { admitSearch, manageSearch, openSearchMonth, searchStatus } from "./search-allowances.ts";
+import { manageAllowances, openSearchMonth, allowanceStatus } from "./search-allowances.ts";
 
 interface SearchProps {
   readonly projectId: string;
@@ -33,6 +44,13 @@ export const usageOf = (env: Bindings) => env.USAGE.getByName("installation");
 export class HostedSearch extends WorkerEntrypoint<Bindings, SearchProps> {
   async search(input: AiSearchSearchRequest, deadline: number) {
     return usageOf(this.env).search(this.ctx.props, input, deadline);
+  }
+}
+
+/** Only Edge receives this binding. The message and provider result stay there. */
+export class HostedMail extends WorkerEntrypoint<Bindings> implements MailService {
+  async send(...args: Parameters<MailService["send"]>) {
+    return usageOf(this.env).sendMail(...args);
   }
 }
 
@@ -99,6 +117,16 @@ export class InstallationUsage extends DurableObject<Bindings> {
     ) {
       kv.put("prior:" + projectId, current.owner);
     }
+    if (
+      (change.kind === "register" || change.kind === "check") &&
+      change.name &&
+      next.state === "active"
+    ) {
+      const key = "mail:name:" + change.name;
+      const registered = kv.get<string>(key);
+      if (registered && registered !== projectId) return null;
+      kv.put(key, projectId);
+    }
     kv.put(projectId, next);
     const key = "pending:" + projectId;
     if (next.state === "paused")
@@ -122,6 +150,71 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return Array.from(moves, ([, move]) => move).filter(({ at }) => at <= before);
   }
 
+  initializeMail(limits: Limits) {
+    const { storage } = this.ctx;
+    storage.transactionSync(() => initializeMail(storage.kv, limits, Date.now()));
+  }
+
+  async mailAllowances(
+    ...[meter, administrator, sites, request, authorize]: Parameters<Engine["mailAllowances"]>
+  ) {
+    if (!(await authorize())) return { kind: "stale" } as const;
+    const { storage } = this.ctx;
+    const at = Date.now();
+    return storage.transactionSync(() => {
+      if (!mailReady(storage.kv)) return { kind: "stale" } as const;
+      return manageAllowances(
+        mailReview(storage.kv, at, meter),
+        assignmentsIn(storage),
+        administrator,
+        sites,
+        request,
+      );
+    });
+  }
+
+  mailWarnings() {
+    const { storage } = this.ctx;
+    return mailWarnings(storage.kv, Date.now(), new Map(assignmentsIn(storage)));
+  }
+
+  async sendMail(
+    ...[{ project, previewId, purpose }, previous, send]: Parameters<MailService["send"]>
+  ): ReturnType<MailService["send"]> {
+    const { storage } = this.ctx;
+    const { kv, sql } = storage;
+    const projectId = kv.get<string>("mail:name:" + project);
+    const unavailable = { kind: "unavailable" } as const;
+    if (!projectId || !mailReady(kv)) return unavailable;
+    const windows =
+      previewId === null && kv.get(pendingWindows(projectId)) ? await previous() : null;
+    const at = Date.now();
+    const decision = storage.transactionSync(() => {
+      const assignment = kv.get<Assignment>(projectId);
+      if (assignment?.state !== "active" || at < assignment.owner.since.getTime())
+        return unavailable;
+      const { owner } = assignment;
+      if (windows) importWindows(kv, at, projectId, windows);
+      const wait = admitMail(kv, at, owner, purpose, previewId !== null);
+      if (wait) return wait;
+      const source = {
+        scope: { ...scopeOf(this.env.INSTALLATION.prefix, owner), previewId },
+        since: owner.since.getTime(),
+      };
+      recordRequest("email.attempted", sql, at, source);
+      return { kind: "start", source } as const;
+    });
+    if (decision.kind !== "start") return decision;
+    await send();
+    // Acceptance belongs to this attempt even if a transfer finished while the provider was busy.
+    try {
+      recordRequest("email.accepted", sql, at, decision.source);
+    } catch {
+      console.warn("Could not record provider acceptance.");
+    }
+    return { kind: "sent" };
+  }
+
   async searchAllowances(
     ...[administrator, sites, request, authorize]: Parameters<Engine["searchAllowances"]>
   ) {
@@ -131,7 +224,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return storage.transactionSync(() => {
       const month = openSearchMonth(storage, this.env.INSTALLATION.prefix, at);
       const assignments = assignmentsIn(storage);
-      return manageSearch(month, assignments, administrator, sites, request);
+      return manageAllowances(month, assignments, administrator, sites, request);
     });
   }
 
@@ -165,7 +258,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
         return null;
       const { owner } = assignment;
       const month = openSearchMonth(storage, installation, at);
-      if (!admitSearch(month, owner)) return null;
+      if (!allowanceStatus(month).start(owner)) return null;
       const indexInstance = this.env.INDEXES.get(index);
       recordRequest("search.remote", storage.sql, at, {
         scope: scopeOf(installation, owner),
@@ -182,7 +275,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
     const at = Date.now();
     return storage.transactionSync(() => {
       const month = openSearchMonth(storage, this.env.INSTALLATION.prefix, at);
-      return searchStatus(month).warnings(assignmentsIn(storage));
+      return allowanceStatus(month).warnings(assignmentsIn(storage));
     });
   }
 
@@ -230,13 +323,17 @@ export class InstallationUsage extends DurableObject<Bindings> {
         freshSince: now - Duration.toMillis(Duration.hours(1)),
       };
       const readings = storage.transactionSync(() => {
-        const status = searchStatus(openSearchMonth(storage, installation, now));
+        const status = allowanceStatus(openSearchMonth(storage, installation, now));
         return owners
           .filter((owner) => activeOwner(storage.kv.get<Assignment>(owner.projectId), owner))
-          .map((owner) => ({ owner, search: status.forSite(owner) }));
+          .map((owner) => ({
+            owner,
+            search: status.forSite(owner),
+            mail: siteMail(storage.kv, now, owner),
+          }));
       });
       const results = [];
-      for (const { owner, search } of readings) {
+      for (const { owner, search, mail } of readings) {
         const report = yield* readHostedUsageReport(options, {
           scope: scopeOf(installation, owner),
           since: owner.since.getTime(),
@@ -256,7 +353,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
           )
           .toArray()
           .map((row) => ({ ...row, label: measurements[row.meter].label }));
-        results.push({ projectId: owner.projectId, report, search, previewChecks });
+        results.push({ projectId: owner.projectId, report, search, mail, previewChecks });
       }
       return results;
     });
