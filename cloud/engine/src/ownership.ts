@@ -17,6 +17,10 @@ function same(a: UsageOwner, b: UsageOwner) {
   );
 }
 
+export function activeOwner(current: Assignment | undefined, owner: UsageOwner) {
+  return current?.state === "active" && same(current.owner, owner);
+}
+
 /** A reservation for Studio alone never establishes who owns the project. */
 export function changeOwner(
   current: Assignment | undefined,

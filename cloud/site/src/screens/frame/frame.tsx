@@ -37,8 +37,11 @@ export const useMe = () => app.useLoaderData();
 /** An administrator looks after every site, and opens only those that they have a grant for. */
 export function useSiteLink() {
   const { readable } = useMe();
-  return (name: string, to: "/sites/$name" | "/sites/$name/settings" = "/sites/$name") =>
-    readable.includes(name) ? <Link to={to} params={{ name }} /> : undefined;
+  return (
+    name: string,
+    to: "/sites/$name" | "/sites/$name/settings" | "/sites/$name/usage" = "/sites/$name",
+    search?: { days: number },
+  ) => (readable.includes(name) ? <Link to={to} params={{ name }} search={search} /> : undefined);
 }
 
 export function LoginCommand({ label }: { readonly label: string }) {

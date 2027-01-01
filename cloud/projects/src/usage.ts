@@ -1,3 +1,4 @@
+import { UsageDays, type UsageReport } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 
 const id = Schema.String.check(Schema.isUUID());
@@ -25,7 +26,18 @@ export const UsageChange = Schema.Union([
 ]);
 export type UsageChange = typeof UsageChange.Type;
 
+export const usagePageSize = 25;
+export const usageArguments = [
+  Schema.Array(UsageOwner).check(Schema.isMaxLength(usagePageSize)),
+  UsageDays,
+] as const;
+
 export type UsageControl = {
+  /** Only current, verified assignments are returned. An empty report means no observations. */
+  readonly readSiteUsage: (
+    owners: readonly UsageOwner[],
+    days: number,
+  ) => Promise<readonly { projectId: string; report: typeof UsageReport.Type }[]>;
   /** The earliest safe end of this ownership period, or null on a conflict. */
   readonly updateUsageOwner: (owner: UsageOwner, change: UsageChange) => Promise<number | null>;
   readonly suspendUnassigned: (projectId: string) => Promise<void>;

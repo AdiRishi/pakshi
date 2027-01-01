@@ -59,7 +59,7 @@ import {
 import { askGit, type ChangedFile, checkSource, findChanges, openSource } from "./source.ts";
 import type { UsageControl } from "./usage.ts";
 
-export { UsageOwner, UsageChange } from "./usage.ts";
+export { UsageOwner, UsageChange, usageArguments, usagePageSize } from "./usage.ts";
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export { Wanted, type Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";

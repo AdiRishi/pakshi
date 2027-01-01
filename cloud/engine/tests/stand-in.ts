@@ -2,10 +2,11 @@ import { type Engine, openEngine, type OwnRuntime } from "@repo/cloud-projects";
 import type { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { bindingsOver } from "@repo/cloud-projects/testing/bindings";
 import { minute } from "@repo/definition/time";
+import { usageWindows } from "@repo/module/usage";
 import type * as Clock from "effect/Clock";
 
 import { guard } from "../src/door.ts";
-import { type Assignment, changeOwner } from "../src/ownership.ts";
+import { activeOwner, type Assignment, changeOwner } from "../src/ownership.ts";
 
 type Settings = Awaited<ReturnType<typeof serveFakeCloud>>["engine"] & {
   readonly clock?: Clock.Clock;
@@ -51,6 +52,22 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
       const current = owners.get(projectId);
       if (current?.state === "active")
         owners.set(projectId, { state: "disputed", owner: current.owner });
+    },
+    async readSiteUsage(requested, days) {
+      const { today, latestCompleted, previousCompleted } = usageWindows(now(), days);
+      return requested
+        .filter((owner) => activeOwner(owners.get(owner.projectId), owner))
+        .map(({ projectId }) => ({
+          projectId,
+          report: {
+            currency: "USD",
+            restoredAt: null,
+            meters: [],
+            today: { ...today, subtotal: null },
+            latestCompleted: { ...latestCompleted, subtotal: null },
+            previousCompleted: { ...previousCompleted, subtotal: null },
+          },
+        }));
     },
     async pausedTransfers() {
       const before = now() - minute;
