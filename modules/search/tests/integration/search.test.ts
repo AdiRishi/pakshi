@@ -624,7 +624,7 @@ it("stops suggesting related articles if the source goes offline during retrieva
   await site.settle();
   expect(titles(await site.like("essays", id))).toEqual(["Umbrellas"]);
   withdraw = () => site.unpublish("essays", id);
-  expect(await site.like("essays", id, { mode: "semantic" })).toEqual([]);
+  expect(await site.like("essays", id, { mode: "semantic", in: ["essays"] })).toEqual([]);
   expect(await site.like("essays", id)).toEqual([]);
   expect(await site.find("Rain", { mode: "exact" })).toEqual([]);
 });
@@ -727,9 +727,10 @@ const courses = siteOf(
 );
 
 it("uses each index independently and combines results only for hybrid queries", async () => {
-  const instance = instanceInMemory((query, text) =>
-    query === "ocean" && text === "Tides" ? 0.9 : 0,
-  );
+  const instance = instanceInMemory((query, text, retrieval) => {
+    if (query === text && retrieval === "hybrid") return 1;
+    return query === "ocean" && text === "Tides" ? 0.9 : 0;
+  });
   const site = await openSite(courses, instance);
   await site.publish("courses", {
     code: "NAV-3",
@@ -752,6 +753,7 @@ it("uses each index independently and combines results only for hybrid queries",
     "Currents",
   ]);
   expect(await site.find("Tides", { mode: "fullText" })).toEqual([]);
+  expect(await site.find("Tides", { mode: "hybrid" })).toEqual([]);
   expect(await site.find("Staff", { mode: "hybrid" })).toEqual([]);
   expect(titles(await site.find("NAV-4", { mode: "exact" }))).toEqual(["Currents"]);
 });

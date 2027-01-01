@@ -281,7 +281,11 @@ it("refuses a release that would send private fields to AI Search", async () => 
 });
 
 it("keeps format 6 queries working while the site upgrades", async () => {
-  bind();
+  const retrieval: (string | undefined)[] = [];
+  bind(async ({ query = "", ai_search_options }) => {
+    retrieval.push(ai_search_options?.retrieval?.retrieval_type);
+    return { search_query: query, chunks: [] };
+  });
   await openSite({ ...news, format: 6, search: { articles: ["title"] } });
   const input = { words: "Rain", languages: null, in: null, limit: 5 };
   const ask = async (exact?: boolean) =>
@@ -289,10 +293,11 @@ it("keeps format 6 queries working while the site upgrades", async () => {
   expect(await ask(true)).toEqual({ ok: [] });
   expect(await report()).toMatchObject({ total: null });
   expect(await ask()).toEqual({ ok: [] });
+  expect(retrieval).toEqual(["hybrid"]);
   expect(await report()).toMatchObject({ total: 1 });
 });
 
-it("meters semantic and hybrid pages separately and reuses identical requests until expiry", async () => {
+it("shares the vector page between explicit semantic and hybrid searches until expiry", async () => {
   const modes: (string | undefined)[] = [];
   bind(async ({ query = "", ai_search_options }) => {
     modes.push(ai_search_options?.retrieval?.retrieval_type);
@@ -306,11 +311,11 @@ it("meters semantic and hybrid pages separately and reuses identical requests un
   expect(await Promise.all([find(meaning), find(meaning)])).toEqual([{ ok: [] }, { ok: [] }]);
   expect(await find(english)).toEqual({ ok: [] });
   expect(await find(meaning)).toEqual({ ok: [] });
-  expect(await report()).toMatchObject({ total: 2 });
+  expect(await report()).toMatchObject({ total: 1 });
   vi.setSystemTime(midnight + 30_000);
   expect(await find(meaning)).toEqual({ ok: [] });
-  expect(await report()).toMatchObject({ total: 3 });
-  expect(modes).toEqual(["vector", "hybrid", "vector"]);
+  expect(await report()).toMatchObject({ total: 2 });
+  expect(modes).toEqual(["vector", "vector"]);
 });
 
 const related = async (

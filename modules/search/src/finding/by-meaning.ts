@@ -76,7 +76,8 @@ export const matchMeaning = Effect.fn("search.meaning")(function* (
           query,
           ai_search_options: {
             retrieval: {
-              retrieval_type: mode === "semantic" ? "vector" : "hybrid",
+              retrieval_type:
+                asked.mode === undefined && scope.live.definition.format < 7 ? "hybrid" : "vector",
               max_num_results: pageSize,
               return_on_failure: false,
               filters: {

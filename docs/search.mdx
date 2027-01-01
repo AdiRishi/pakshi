@@ -154,14 +154,14 @@ Each field has one setting. For example, change the story definition to `search:
 
 Choose a mode each time you call `find` or `like`.
 
-| Mode       | What Pakshi searches                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------ |
-| `fullText` | Words in SQLite, including fields marked `both`.                                                 |
-| `semantic` | Cloudflare AI Search by meaning alone.                                                           |
-| `hybrid`   | Local word matches and Cloudflare's combined word and meaning ranking for the passages it holds. |
-| `exact`    | A whole local passage or entry ID. Only `find` accepts this mode.                                |
+| Mode       | What Pakshi searches                                                                 |
+| ---------- | ------------------------------------------------------------------------------------ |
+| `fullText` | Words in SQLite, including fields marked `both`.                                     |
+| `semantic` | Cloudflare AI Search by meaning alone.                                               |
+| `hybrid`   | Word matches from SQLite combined with matches by meaning from Cloudflare AI Search. |
+| `exact`    | A whole local passage or entry ID. Only `find` accepts this mode.                    |
 
-For example, `site.search.find("rough seas", { mode: "semantic" })` can find a story about a storm. Use `site.search.like({ stories: id }, { mode: "hybrid", limit: 3 })` to suggest three other stories. Pakshi samples the source story separately for each index. It only sends public text marked `semantic` or `both` to Cloudflare. A query typed by the reader can contain anything, including a local code.
+For example, `site.search.find("rough seas", { mode: "semantic" })` can find a story about a storm. Use `site.search.like({ stories: id }, { mode: "hybrid", limit: 3 })` to suggest three other stories. Pakshi samples the source story separately for each index. It only sends public text marked `semantic` or `both` to Cloudflare. A field marked `semantic` can match by meaning alone, even in a hybrid search. If a page from an earlier release asks for related stories, both releases must allow the source text to leave the site. A query typed by the reader can contain anything, including a local code.
 
 Semantic search needs a live site with a semantic index. If the service is unavailable, including in development and isolated previews, catch `refused(error, "condition")` and offer a word search. Hybrid search still returns local matches.
 
