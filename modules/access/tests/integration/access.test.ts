@@ -46,6 +46,18 @@ it("reopens a refunded course for a new payment but ignores a replay of the old 
   expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
 });
 
+it("reports expiry when a refund arrives before the expiry notice runs", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha);
+  const payment = { accountId, kind: "payment", id: "p1" } as const;
+  await site.change(({ give }) => give(payment, { courses: "yoga" }, { until: inDays(1) }));
+  await site.settle();
+
+  site.setTime(inDays(2));
+  await site.change(({ end }) => end(payment, "refunded"));
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga expired`]);
+});
+
 it("keeps a membership open through grace and closes it once at the renewed deadline", async () => {
   const site = await openSite();
   const accountId = await site.addAccount(asha);

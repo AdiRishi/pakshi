@@ -119,10 +119,14 @@ export const accessServiceLayer = Layer.effect(
         );
       }, Effect.provideContext(services)),
       end: Effect.fnUntraced(function* (reason, because) {
+        const now = yield* Clock.currentTimeMillis;
+        const open = openAt(sql, now);
         return yield* withNews(
           reason.accountId,
-          sql`UPDATE access_grants SET closes_at = ${yield* Clock.currentTimeMillis},
-            closes_because = ${because}, ended = 1 WHERE ${of(reason)}`,
+          sql`UPDATE access_grants SET ended = 1,
+            closes_at = CASE WHEN ${open} THEN ${now} ELSE closes_at END,
+            closes_because = CASE WHEN ${open} THEN ${because} ELSE closes_because END
+            WHERE ${of(reason)}`,
         );
       }, Effect.provideContext(services)),
       forGood: (accountId) =>
