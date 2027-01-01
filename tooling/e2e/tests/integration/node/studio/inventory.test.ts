@@ -150,18 +150,22 @@ it("shows how many sets can be sold across two warehouses after a damaged transf
   const recipe = page.getByRole("dialog", { name: "What it uses" });
   const add = recipe.getByRole("combobox", { name: "Add an item" });
   await expect(add).toBeVisible();
-  const search = Promise.withResolvers<void>();
+  const search = Promise.withResolvers<Route>();
   const created = Promise.withResolvers<void>();
   await page.route("**/staff/call", async (route) => {
     const body = route.request().postData();
-    if (body?.includes('"stock.items"')) await search.promise;
+    if (body?.includes('"stock.items"') && body.includes('"Harbour coat, S"')) {
+      search.resolve(route);
+      return;
+    }
     if (body?.includes('"stock.create_item"')) await created.promise;
     await route.continue();
   });
   await add.fill("Harbour coat, S");
+  const pending = await search.promise;
   await expect(page.getByText("Searching…", { exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "Add “Harbour coat, S”" })).toHaveCount(0);
-  search.resolve();
+  await pending.continue();
   await page.getByRole("option", { name: "Harbour coat, S", exact: true }).click();
   await recipe.getByRole("textbox", { name: "Pieces for one: Harbour coat, S" }).fill("2");
   await add.fill("Gift box");
