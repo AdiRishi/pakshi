@@ -30,9 +30,8 @@ import { giveRuntime, tryRuntime } from "../src/installation/upgrades";
 import { lookAndWriteDown } from "../src/installation/write-down";
 import { openDoor } from "../src/pages/frame";
 import {
-  grantSitePermission,
+  saveSitePermissions,
   openSiteGrants,
-  revokeSitePermission,
   addMember,
   openOrganization,
   respond,
@@ -525,15 +524,19 @@ export async function grant(
   expect.assert(member);
   const open = () => visitor.run(() => openSiteGrants({ name }));
   const { projectId, ownership } = await open();
-  const input = { projectId, ownership, permission, membershipId: member.id };
-  expect(await visitor.run(() => grantSitePermission(input))).toMatchObject({ ok: true });
+  const target = { projectId, ownership, membershipId: member.id };
+  expect(
+    await visitor.run(() => saveSitePermissions({ ...target, changes: [{ permission }] })),
+  ).toMatchObject({ ok: true });
   const issued = (await open()).grants.find(
     (one) => one.permission === permission && one.membershipId === member.id,
   );
   expect.assert(issued);
   return async () => {
     expect(
-      await visitor.run(() => revokeSitePermission({ projectId, ownership, grantId: issued.id })),
+      await visitor.run(() =>
+        saveSitePermissions({ ...target, changes: [{ permission, grantId: issued.id }] }),
+      ),
     ).toMatchObject({ ok: true });
   };
 }

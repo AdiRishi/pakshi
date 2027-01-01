@@ -49,10 +49,10 @@ export async function listSiteGrants(accountId: string, name: string) {
 type Change = {
   readonly projectId: string;
   readonly ownership: number;
-} & (
-  | { readonly membershipId: string; readonly permission: SitePermission }
-  | { readonly grantId: string }
-);
+  readonly membershipId: string;
+  readonly permission: SitePermission;
+  readonly grantId: string | null;
+};
 
 export async function changeSiteGrant(account: Caller, change: Change) {
   const { projectId, ownership } = change;
@@ -61,10 +61,17 @@ export async function changeSiteGrant(account: Caller, change: Change) {
   const { organizationId } = project;
   const owner = await ownerOf(account.id, organizationId);
   if (!owner) throw hasChanged();
-  const grant =
-    "grantId" in change ? await site.system.data.siteGrants.get({ id: change.grantId }) : change;
-  if (grant?.projectId !== projectId || grant.ownership !== ownership) throw hasChanged();
-  const { membershipId, permission } = grant;
+  const { grantId, membershipId, permission } = change;
+  if (grantId !== null) {
+    const grant = await site.system.data.siteGrants.get({ id: grantId });
+    if (
+      grant?.projectId !== projectId ||
+      grant.ownership !== ownership ||
+      grant.membershipId !== membershipId ||
+      grant.permission !== permission
+    )
+      throw hasChanged();
+  }
   const member = await site.system.data.memberships.get(
     { id: membershipId },
     { include: { account: true } },
@@ -77,22 +84,22 @@ export async function changeSiteGrant(account: Caller, change: Change) {
     (data) => {
       onlyWhileOwner(data, owner);
       data.projects.update(projectId, { organizationId }, { if: { organizationId, ownership } });
-      if ("grantId" in change) {
-        data.siteGrants.delete(change.grantId, { forever: true });
+      if (grantId !== null) {
+        data.siteGrants.delete(grantId, { forever: true });
         noteIn(data, actor, { what: "permission.revoked", project, about });
       } else {
         data.memberships.update(membershipId, { organizationId }, { if: { organizationId } });
-        data.siteGrants.create(change);
+        data.siteGrants.create({ projectId, ownership, membershipId, permission });
         noteIn(data, actor, { what: "permission.granted", project, about });
       }
     },
     {
       ifAccountsActive:
-        "grantId" in change ? [{ id: account.id }] : [{ id: account.id }, { id: member.accountId }],
+        grantId !== null ? [{ id: account.id }] : [{ id: account.id }, { id: member.accountId }],
     },
   );
-  if ("grantId" in change && ["data.export", "data.import", "data.restore"].includes(permission))
-    foundIn(await openPlatform().closeDoors(project, change.grantId));
+  if (grantId !== null && ["data.export", "data.import", "data.restore"].includes(permission))
+    foundIn(await openPlatform().closeDoors(project, grantId));
 }
 
 /** A transfer has already invalidated this generation. Membership removal can also delete these rows. */

@@ -20,7 +20,9 @@ import { removeAddress, removePerson } from "../people/removal";
 import { invitationRoles } from "../people/roles";
 import { readableSites, listSites } from "../projects/list";
 import { listOffers } from "../projects/transfer";
+import { tasks, words as permissionWords } from "../screens/people/permission-words";
 import { longestName, site } from "../site";
+import { languageOf } from "./frame";
 
 const role = field.select({ options: organizationRoles, default: "member" });
 const address = field.text({ format: "email" });
@@ -109,24 +111,34 @@ export const openSiteGrants = query({
   run: ({ account, input }) => orNotFound(listSiteGrants(account.id, input.name)),
 });
 
-const grantTarget = { projectId: field.text(), ownership: field.number() };
-
-export const grantSitePermission = action({
+export const saveSitePermissions = action({
   signedIn: true,
   input: {
-    ...grantTarget,
+    projectId: field.text(),
+    ownership: field.number(),
     membershipId: field.text(),
-    permission: field.select({ options: sitePermissions }),
+    changes: field.list({
+      max: sitePermissions.length,
+      fields: {
+        permission: field.select({ options: sitePermissions }),
+        grantId: field.text({ optional: true }),
+      },
+    }),
   },
   refusals,
-  run: ({ account, input, refuse }) => orRefuse(refuse, () => changeSiteGrant(account, input)),
-});
-
-export const revokeSitePermission = action({
-  signedIn: true,
-  input: { ...grantTarget, grantId: field.text() },
-  refusals,
-  run: ({ account, input, refuse }) => orRefuse(refuse, () => changeSiteGrant(account, input)),
+  run: async ({ account, input: { changes, ...target }, refuse }) => {
+    // Stop at the first refusal. The page refresh keeps the remaining edits.
+    for (const change of changes) {
+      await orRefuse(
+        (code, why) => {
+          const language = languageOf(account.language);
+          const task = tasks[language][change.permission];
+          return refuse(code, permissionWords[language].notSaved(task.label, why));
+        },
+        () => changeSiteGrant(account, { ...target, ...change }),
+      );
+    }
+  },
 });
 
 export const addMember = action({
