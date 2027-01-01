@@ -1,6 +1,6 @@
 {
   "name": "@pakshi/cli",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0-alpha.10",
   "description": "The `pakshi` command: runs a Pakshi site on your computer and puts it into its owner's Cloudflare account.",
   "license": "MIT",
   "repository": {

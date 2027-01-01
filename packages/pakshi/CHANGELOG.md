@@ -1,5 +1,9 @@
 # pakshi
 
+## 0.1.0-alpha.10
+
+No changes in this release.
+
 ## 0.1.0-alpha.9
 
 ### Patch Changes
