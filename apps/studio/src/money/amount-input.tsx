@@ -14,7 +14,12 @@ export type Amount = WireMoney | null | undefined;
 interface AmountInputProps extends FieldProps {
   currency: string;
   value: Amount;
-  onChange: (amount: Amount) => void;
+  /** What stands there while the value is undefined, kept with the value. */
+  unread?: string | undefined;
+  /** What the price is of, such as a size in one market. */
+  target: string;
+  /** With the text, to keep it as `unread`. */
+  onChange: (amount: Amount, text: string) => void;
   readOnly?: boolean;
   /** Its name in a table, where the head is the label. Enter goes to the next one below. */
   column?: string;
@@ -24,6 +29,8 @@ interface AmountInputProps extends FieldProps {
 export function AmountInput({
   currency,
   value,
+  unread,
+  target,
   onChange,
   readOnly,
   column,
@@ -33,14 +40,16 @@ export function AmountInput({
   const decimals = decimalsOf(currency);
   const { problem = field.error, input } = useDecimal({
     // The same number of units is another price in another currency.
-    value: value?.$money[1] === currency ? value.$money[0] : undefined,
+    value: value && (value.$money[1] === currency ? value.$money[0] : null),
+    unread,
+    identity: JSON.stringify([target, currency, locale]),
     decimals,
     read: (text) => {
       const read = readAmount(text, { source: "localized", locale, currency });
       return read.state === "valid" ? read.units : undefined;
     },
     write: (units) => editableAmount(units, currency, locale),
-    onRead: (units) => onChange(units == null ? units : wireMoney(units, currency)),
+    onRead: (units, text) => onChange(units == null ? units : wireMoney(units, currency), text),
   });
   const control = ({ className, ...props }: ComponentProps<"input">) => (
     <span className="relative block max-w-44">

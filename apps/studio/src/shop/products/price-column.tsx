@@ -96,8 +96,9 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
                 column="price"
                 currency={currency}
                 value={pricing.value(variant, "price")}
+                {...pricing.inputOf(variant, "price")}
                 readOnly={save.isPending}
-                onChange={(next) => pricing.type(id, [variant], "price", next)}
+                onChange={(next, text) => pricing.type(id, [variant], "price", next, text)}
               />
             </span>
           </div>
