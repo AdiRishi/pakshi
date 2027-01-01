@@ -224,8 +224,7 @@ it("opens to everybody of a family what the family was given, for as long as the
   ];
   const maySing = (who: typeof meera) => who.run(() => site.access.has("songs", "all"));
 
-  const until = site.at(site.today({ days: 40 }), "12:00");
-  await visitor.run(() => access.give({ to, opens: { songs: "all" }, until }));
+  await visitor.run(() => access.give({ to, opens: { songs: "all" } }));
   expect(await visitor.run(() => access.has("songs", "all", { to }))).toBe(true);
   expect([await maySing(meera), await maySing(tom)]).toEqual([true, false]);
 
@@ -238,12 +237,34 @@ it("opens to everybody of a family what the family was given, for as long as the
 
   await visitor.run(() => access.end({ to, opens: { songs: "all" } }));
   expect(await maySing(tom)).toBe(false);
-  await visitor.run(() => access.give({ to, opens: { songs: "all" }, until }));
-  await local.advance("41 days");
-  expect(await maySing(tom)).toBe(false);
-
   await visitor.run(() => access.give({ to, opens: { songs: "all" } }));
+  expect(await maySing(tom)).toBe(true);
   await visitor.run(() => accounts.update(tom.accountId ?? "", { familyId: null }));
+  expect(await maySing(tom)).toBe(false);
+});
+
+it("ends a member's access when the family gift expires", async () => {
+  const visitor = await local.visitor();
+  const { id } = await visitor.run(() => site.system.data.families.create({ name: "Shah" }));
+  const member = await local.visitor({ email: "raj@choir.example", voice: "alto", familyId: id });
+  const until = site.at(site.today({ days: 40 }), "12:00");
+  await visitor.run(() =>
+    site.system.access.give({ to: { families: id }, opens: { songs: "all" }, until }),
+  );
+  const maySing = () => member.run(() => site.access.has("songs", "all"));
+  await local.advance("39 days");
+  expect(await maySing()).toBe(true);
+  await local.advance(until);
+  expect(await maySing()).toBe(false);
+});
+
+it("removes a permanent gift when the family is deleted for good", async () => {
+  const visitor = await local.visitor();
+  const { access, data } = site.system;
+  const { id } = await visitor.run(() => data.families.create({ name: "Lee" }));
+  const to = { families: id };
+  await visitor.run(() => access.give({ to, opens: { songs: "all" } }));
+  expect(await visitor.run(() => access.has("songs", "all", { to }))).toBe(true);
   await visitor.run(() => data.families.delete(id));
   await local.advance("32 days");
   expect(await visitor.run(() => access.has("songs", "all", { to }))).toBe(false);

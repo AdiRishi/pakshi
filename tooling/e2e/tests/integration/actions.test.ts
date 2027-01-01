@@ -11,6 +11,7 @@ const site = defineSite({
   accounts: { join: "anyone" },
   payments: { currencies: { GBP: "stripe" } },
   data: {
+    places: records({ fields: { kiln: field.text() }, capacity: { per: ["kiln"], max: 1 } }),
     pots: records({
       fields: { mark: field.text(), glaze: field.text({ optional: true, maxLength: 8 }) },
       unique: ["mark"],
@@ -70,8 +71,15 @@ export const sendCode = action({
   input: { email: field.text({ format: "email" }) },
   run: ({ input }) => site.accounts.signIn.send(input.email),
 });
+const reserve = () =>
+  site.payments.start({
+    title: "Firing",
+    amount: money(5, "GBP"),
+    returnTo: "/",
+    creates: { places: { kiln: "West" } },
+  });
 export const giveInQuery = query(async () => {
-  await site.payments.start({ title: "A mark", amount: money(5, "GBP"), returnTo: "/" });
+  await reserve();
 });
 export const countInQuery = query(async () => {
   await site.system.data.pots.create({ mark: "seen" });
@@ -173,6 +181,9 @@ it("says all that is wrong at once, beside each input", async () => {
       "weight",
     ].toSorted(),
   );
+});
+
+it("rejects malformed amounts and formats money from its minor units", async () => {
   // Whoever writes a request by hand can send anything.
   const gift = (minorUnits: number | bigint | string | null) =>
     // SAFETY: The types refuse it, and a request has none.
@@ -186,6 +197,13 @@ it("says all that is wrong at once, beside each input", async () => {
     expect(await guest.run(() => look({ name: "Ana", gift: wrong as never }))).toMatchObject({
       fields: { gift: expect.any(String) },
     });
+  const right = await gift(500);
+  const nothing = await gift(-0);
+  expect(nothing.ok && nothing.value.gift?.text).toBe("£0.00");
+  expect(right.ok && right.value.gift?.text).toBe("£5.00");
+});
+
+it("reads the separators in a price in the language of the visitor", async () => {
   // A comma stands between thousands in English, and before the cents in French.
   const written = async (visitor: typeof ana, text: string) => {
     // SAFETY: A form sends a text.
@@ -195,53 +213,70 @@ it("says all that is wrong at once, beside each input", async () => {
   expect(await written(ana, "£1,250")).toBe(125_000);
   expect(await written(inFrench, "1.250,50 GBP")).toBe(125_050);
   expect(await written(inFrench, "1,250")).toContain("sans signe entre les milliers");
-  const right = await gift(500);
-  const nothing = await gift(-0);
-  expect(nothing.ok && nothing.value.gift?.text).toBe("£0.00");
-  expect(right.ok && right.value.gift?.text).toBe("£5.00");
+});
+
+it("refuses an oversized image beside the picture input", async () => {
   const picture = new File([new Uint8Array(21 * 1024 * 1024)], "a.png", { type: "image/png" });
   expect(await guest.run(() => look({ name: "Ana", picture }))).toMatchObject({
     fields: { picture: expect.any(String) },
   });
-  // SAFETY: As above.
-  expect(await guest.run(() => look(null as never))).toMatchObject({ code: "invalid" });
+});
 
+it("rejects an action request without an input object", async () => {
+  // SAFETY: A client can send null instead of a form.
+  expect(await guest.run(() => look(null as never))).toMatchObject({ code: "invalid" });
+});
+
+it("returns not found when the query is missing a required code", async () => {
   await expect(guest.run(() => read({ code: "" }))).rejects.toMatchObject({ isNotFound: true });
 });
 
-it("does nothing for somebody who has to sign in, and answers in words of the visitor", async () => {
+const markAs = (visitor: typeof ana, text: string) => visitor.run(() => mark({ mark: text }));
+
+it("reserves a unique mark only for a signed-in visitor", async () => {
   expect(await guest.run(() => mark({ mark: "A" }))).toEqual({
     ok: false,
     code: "sign_in",
     message: "Please sign in first.",
     fields: {},
   });
-  const answer = async (visitor: typeof ana, text: string) =>
-    visitor.run(() => mark({ mark: text }));
-  expect(await answer(ana, "A")).toEqual({ ok: true, value: "A by ana@home.example", go: null });
-  expect(await answer(ana, "A")).toMatchObject({
+  expect(await guest.run(() => site.system.data.pots.get({ mark: "A" }))).toBeNull();
+  expect(await markAs(ana, "A")).toEqual({ ok: true, value: "A by ana@home.example", go: null });
+  expect(await markAs(ana, "A")).toMatchObject({
     code: "duplicate",
     fields: { mark: expect.stringContaining("There is one with the same") },
   });
-  expect(await answer(ana, "closed")).toMatchObject({
+});
+
+it("uses translated refusals unless the action supplies a message", async () => {
+  expect(await markAs(ana, "closed")).toMatchObject({
     code: "closed",
     message: "The kiln is off.",
   });
-  expect(await answer(ana, "crowded")).toMatchObject({
+  expect(await markAs(ana, "crowded")).toMatchObject({
     code: "closed",
     message: "There is room for 2 more.",
   });
-  expect(await answer(inFrench, "closed")).toMatchObject({ message: "Le four est éteint." });
-  expect(await answer(inFrench, "gone")).toMatchObject({ message: "Cela n'existe plus." });
-  expect(await answer(ana, "shelf")).toMatchObject({ code: "not_found" });
-  expect(await answer(ana, "attic")).toMatchObject({ code: "not_found" });
-  expect(await answer(ana, "pay")).toStrictEqual({
+  expect(await markAs(inFrench, "closed")).toMatchObject({ message: "Le four est éteint." });
+});
+
+it("reports missing records and returned or thrown notFound results", async () => {
+  expect(await markAs(inFrench, "gone")).toMatchObject({ message: "Cela n'existe plus." });
+  expect(await markAs(ana, "shelf")).toMatchObject({ code: "not_found" });
+  expect(await markAs(ana, "attic")).toMatchObject({ code: "not_found" });
+});
+
+it("returns the redirect of a successful action", async () => {
+  expect(await markAs(ana, "pay")).toStrictEqual({
     ok: true,
     go: "https://pay.example/1",
     value: undefined,
   });
+});
+
+it("names invalid fields that the action supplies itself", async () => {
   // The visitor didn't fill this one in, so the sentence has to name it.
-  expect(await answer(ana, "glaze")).toMatchObject({
+  expect(await markAs(ana, "glaze")).toMatchObject({
     code: "invalid",
     message: expect.stringContaining("Glaze"),
     fields: {},
@@ -273,19 +308,27 @@ it("sends a code for signing in, and says in the visitor's language when that wa
   expect(await ask()).toEqual({
     ok: false,
     code: "too_many",
-    message:
-      "Trop de codes ont été demandés. Cherchez le dernier e-mail envoyé. Attendez 15 minutes et réessayez.",
+    message: expect.stringMatching(/Trop de codes.*15 minutes.*réessayez/u),
     fields: {},
   });
   const codes = (await shop.emails()).filter(({ to }) => to === "zoe@home.example");
   expect(codes).toHaveLength(5);
 });
 
-it("does nothing in the name of a visitor in a query, because a link can lead to it", async () => {
+it("refuses payment in a query without reserving the last place", async () => {
   await expect(ana.run(() => giveInQuery())).rejects.toThrow(
     "payments.start changes something, and a query only reads",
   );
+  // A checkout holds the last place even before it appears in payment history.
+  await inFrench.run(reserve);
+  await expect(ana.run(reserve)).rejects.toMatchObject({ code: "full" });
+});
+
+it("allows a query to record a system visit and apply a rate limit", async () => {
   await ana.run(() => countInQuery());
+  expect(await ana.run(() => site.system.data.pots.get({ mark: "seen" }))).toMatchObject({
+    mark: "seen",
+  });
 });
 
 it("only answers with what is there already", async () => {

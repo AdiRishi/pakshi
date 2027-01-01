@@ -201,7 +201,7 @@ const createSession = (values: Record<string, Json>, id = crypto.randomUUID()) =
     values: { who: "Asha", day: "2027-03-01", price: 40, ...values },
   });
 
-it("asks before staff change a record or bring one back, and not what the site's code writes", async () => {
+it("blocks staff price edits on paid sessions but permits a site discount", async () => {
   const session = { collection: "sessions", id: crypto.randomUUID() };
   const { version } = await createSession({ who: "Ben", paid: true }, session.id);
   await expect(
@@ -209,35 +209,46 @@ it("asks before staff change a record or bring one back, and not what the site's
   ).rejects.toThrow("This session is paid. Refund it first.");
   await local.press("sessions", "discount", session.id);
   const visitor = await local.visitor();
-  const move = (day: string) =>
-    visitor.run(() => site.system.data.sessions.update(session.id, { day }));
-  expect(await move("2027-12-25")).toMatchObject({ price: 20 });
+  expect(await visitor.run(() => site.system.data.sessions.get({ id: session.id }))).toMatchObject({
+    price: 20,
+  });
+});
+
+it("checks the day again when staff restore a session moved by site code", async () => {
+  const session = { collection: "sessions", id: crypto.randomUUID() };
+  await createSession({}, session.id);
+  const visitor = await local.visitor();
+  await visitor.run(() => site.system.data.sessions.update(session.id, { day: "2027-12-25" }));
   await staff.call("records.delete", { ...session, forever: false });
   await expect(staff.call("records.bring_back", session)).rejects.toMatchObject({
     problems: [{ field: "day", message: "We are closed." }],
   });
+});
 
+it("points to the invalid time on the second break", async () => {
   const breaks = [{ at: "ten" }, { at: "noon" }];
   await expect(createSession({ who: "Break", breaks })).rejects.toMatchObject({
     problems: [{ field: "breaks", path: "breaks.2.at", label: "Breaks, 2, At" }],
   });
 });
 
-it("saves nothing if the rule breaks, takes too long, says nothing or wants to write", async () => {
-  const visitor = await local.visitor();
-  const count = () =>
-    visitor.run(async () => [
-      await site.system.data.sessions.count(),
-      await site.system.data.log.count(),
-    ]);
-  const before = await count();
-  for (const who of ["Broken", "Slow", "Speechless", "Writes"])
+it.each(["Broken", "Slow", "Speechless", "Writes"])(
+  "saves neither the session nor a log entry when the %s check fails",
+  async (who) => {
+    const visitor = await local.visitor();
+    const count = () =>
+      visitor.run(async () => [
+        await site.system.data.sessions.count(),
+        await site.system.data.log.count(),
+      ]);
+    const before = await count();
     await expect(createSession({ who })).rejects.toMatchObject({
       code: "too_many",
       message: expect.stringContaining("nothing was saved"),
     });
-  expect(await count()).toEqual(before);
-});
+    expect(await count()).toEqual(before);
+  },
+);
 
 it("checks test submissions against the questions staff currently require", async () => {
   const ask = (optional: boolean, revision: string | null) =>

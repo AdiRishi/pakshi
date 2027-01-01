@@ -58,7 +58,7 @@ it("sells the last seats once, and finds a booking by its link", async () => {
   });
 });
 
-it("shows what staff would see before they first publish a page", async () => {
+it("shows visitors the default homepage before staff first publish it", async () => {
   const visitor = await local.visitor();
   const home = await visitor.run(() => site.data.home.get());
   expect(home).toMatchObject({ headline: "Welcome", url: "https://site.test/" });
