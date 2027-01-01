@@ -22,9 +22,7 @@ it("keeps private pages out of a reader's menu, phone tabs and direct visits", a
     "keys",
     "records",
   ]) {
-    expect((await draw(owner.visitor, `${home}/${page}`)).text).toContain(
-      "This page isn&#x27;t here",
-    );
+    expect((await draw(owner.visitor, `${home}/${page}`)).text).toContain("This page isn't here");
   }
   await grant(owner, owner.accountId, "domains.read");
   const allowed = await draw(owner.visitor, home);

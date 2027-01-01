@@ -49,7 +49,7 @@ it("leads an owner without access to a site to what each person may do there", a
   expect((await openEditor(owner, accountId)).allowed).toEqual(["Deploy to production"]);
 
   for (const address of [people, theirs.address])
-    expect((await draw(member.visitor, address)).text).toContain("This page isn&#x27;t here");
+    expect((await draw(member.visitor, address)).text).toContain("This page isn't here");
   expect((await draw(member.visitor, `/organizations/${id}`)).html).not.toContain(people);
 });
 
@@ -69,7 +69,7 @@ it("says that somebody has left instead of showing an editor for them", async ()
   const owner = await invite("heath", []);
   const { visitor, organizationId: id, params } = owner;
   const address = `/organizations/${id}/permissions/${params.project}/${crypto.randomUUID()}`;
-  expect((await draw(visitor, address)).text).toContain("isn&#x27;t in the organization any more");
+  expect((await draw(visitor, address)).text).toContain("isn't in the organization any more");
 });
 
 it("doesn't offer site creation or link to a member's site for an operator without grants", async () => {
@@ -82,7 +82,7 @@ it("doesn't offer site creation or link to a member's site for an operator witho
   const person = await draw(visitor, `/people/${owner.accountId}`);
   expect(person.text).toContain("rise-site");
   expect(person.html).not.toContain(`href="${home}"`);
-  expect((await draw(visitor, home)).text).toContain("This page isn&#x27;t here");
+  expect((await draw(visitor, home)).text).toContain("This page isn't here");
 });
 
 it("keeps an operator's own organization separate from the sites they can open", async () => {

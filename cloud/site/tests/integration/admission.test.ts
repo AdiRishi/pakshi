@@ -44,7 +44,7 @@ it("keeps the only organization's site private after a colleague accepts the inv
   const page = await draw(visitor, "/sites");
   expect(page.text).toContain("Ask an owner or an administrator");
   expect(page.text).not.toContain(named);
-  expect((await draw(visitor, "/sites/gallery")).text).toContain("This page isn&#x27;t here");
+  expect((await draw(visitor, "/sites/gallery")).text).toContain("This page isn't here");
   const { ask } = await login(visitor, "a laptop");
   const status = () => ask((cloud) => cloud.project.status({ params: { project } }));
   expect(await ask((cloud) => cloud.account.projects())).toEqual([]);

@@ -7,7 +7,7 @@ import { nominateStudioOwner, openStudioSetup } from "../../src/pages/site";
 import { Provider } from "../../src/screens/frame/provider";
 import { Invitation } from "../../src/screens/people/first-owner";
 import { invite, type Invited, join, local, openInstallation } from "../cloud";
-import { draw } from "../draw";
+import { draw, textIn } from "../draw";
 
 const setupOf = ({ organizationId, params }: Invited) =>
   `/organizations/${organizationId}/studio/${params.project}`;
@@ -22,14 +22,14 @@ it("leads an owner without site permissions to the first Studio owner, and nobod
     expect((await draw(visitor, page)).html).toContain(`href="${setup}"`);
   const { html, text } = await draw(visitor, setup);
   expect(text).toContain("First Studio owner of orchard-site");
-  expect(text).toContain("This page can&#x27;t tell");
+  expect(text).toContain("This page can't tell");
   expect(text).toContain("Invite the first owner");
   expect(html).toContain('href="https://orchard-site--studio.sites.example"');
 
   const member = await join(site, "picker@example.com", "member", ["site.read", "releases.deploy"]);
   const { visitor: operator } = await openInstallation();
   for (const other of [member.visitor, operator]) {
-    expect((await draw(other, setup)).text).toContain("This page isn&#x27;t here");
+    expect((await draw(other, setup)).text).toContain("This page isn't here");
     expect((await draw(other, organization)).html).not.toContain(setup);
   }
 });
@@ -57,16 +57,18 @@ it("tells a queued invitation from one for somebody else and from a Studio that 
     );
     expect.assert(answer.ok);
     const known = { ...answer.value, email };
-    return renderToStaticMarkup(
-      <Provider language="en">
-        <Invitation known={known} onReplace={() => {}} />
-      </Provider>,
+    return textIn(
+      renderToStaticMarkup(
+        <Provider language="en">
+          <Invitation known={known} onReplace={() => {}} />
+        </Provider>,
+      ),
     );
   };
 
   const queued = await ask("vintner@example.org");
   expect(queued).toContain("The invitation for vintner@example.org is queued");
-  expect(queued).toContain("can&#x27;t see whether it arrives");
+  expect(queued).toContain("can't see whether it arrives");
   expect(queued).toContain("Replace the invitation");
 
   const pending = await ask("cooper@example.org");

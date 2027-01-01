@@ -50,7 +50,7 @@ it("keeps asking for attention when one of five sites goes back to its old Runti
   const after = await page();
   expect(after).not.toContain("No action needed");
   expect(after).toContain("1 item needs attention");
-  expect(after).toContain(`1 site couldn&#x27;t be updated to ${target}`);
+  expect(after).toContain(`1 site couldn't be updated to ${target}`);
   const working = (await museum.record())?.liveRuntime;
   expect(after).toMatch(/Reverted 1 site museum-site/u);
   expect(after).toContain(`Current version ${working}, target ${target}`);
@@ -80,7 +80,7 @@ it("says in French which site is too old for the version that all sites get", as
   expect(text).not.toContain("Rien à faire");
   expect(text).toMatch(/Mise à jour impossible \d sites? .*garden-site/u);
   expect(text).toContain(`version visée ${target}`);
-  expect(text).toContain((await garden.record())?.skippedRuntimeWhy?.replaceAll("'", "&#x27;"));
+  expect(text).toContain((await garden.record())?.skippedRuntimeWhy);
 
   // Going back leaves the skip on record, but the site has the version that all get.
   const first = await openRuntime(garden, (await garden.record())?.liveRuntime ?? "");
@@ -108,7 +108,7 @@ it("shows why a trial could not start even when the site kept the default Runtim
   await local.advance("2 minutes");
 
   const text = await page();
-  expect(text).toContain(`1 site couldn&#x27;t be updated to ${target}`);
+  expect(text).toContain(`1 site couldn't be updated to ${target}`);
   expect(text).toContain("The site needs WEATHER_KEY");
   expect(text).not.toContain("No action needed");
 });
@@ -135,7 +135,7 @@ it("asks for attention when a refused build ends a trial", async () => {
   await club.want(build);
   await local.advance("0 minutes");
   const text = await page();
-  expect(text).toContain(`1 site couldn&#x27;t be updated to ${target}`);
+  expect(text).toContain(`1 site couldn't be updated to ${target}`);
   expect(text).toMatch(/Skipped 1 site club-site/u);
   expect(text).toContain(problem);
 });
@@ -151,7 +151,7 @@ it("explains the trouble of a site that has the version already", async () => {
   expect(versions).toMatch(
     /Needs attention.+Updated 1 stuck \d+ sites? market-site Stuck Current version/u,
   );
-  expect(versions).toContain("The Runtime doesn&#x27;t match the live release. Choose");
+  expect(versions).toContain("The Runtime doesn't match the live release. Choose");
   expect(text).not.toContain(runtimeDiffers);
   expect(text).not.toContain("No action needed");
 });
