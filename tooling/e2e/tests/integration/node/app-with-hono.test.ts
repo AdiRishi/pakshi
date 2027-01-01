@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -78,7 +78,7 @@ async function makeApp(copyOf?: string) {
   return app;
 }
 
-it("checks an existing Vite app without rebuilding it or claiming the Worker ran", async () => {
+async function checkedApp() {
   const app = await makeApp();
   const name = workerName(app, "orchard");
   await writeFile(join(app, "wrangler.json"), JSON.stringify(wranglerConfig(name)));
@@ -89,7 +89,13 @@ it("checks an existing Vite app without rebuilding it or claiming the Worker ran
       env: siteEnv,
     });
   await command("generate");
-  const wrapper = await readFile(join(app, "src/pakshi.gen.ts"), "utf8");
+  const registration = () => readFile(join(app, "src/pakshi.gen.ts"), "utf8");
+  const wrapper = await registration();
+  return { app, command, registration, wrapper };
+}
+
+it("checks an existing Vite app without rebuilding it or claiming the Worker ran", async () => {
+  const { app, command, registration, wrapper } = await checkedApp();
   await writeFile(
     join(app, "src/site.ts"),
     `${files["src/site.ts"]}\nconsole.log("Radio settings");`,
@@ -128,13 +134,21 @@ export default worker;
     stdout: expect.stringContaining("Export the wrapped Worker as the default export"),
   });
 
-  await writeFile(join(app, "src/worker.ts"), files["src/worker.ts"]);
+  expect(await registration()).toBe(wrapper);
+});
+
+it("names a missing site definition in the check report", async () => {
+  const { app, command, registration, wrapper } = await checkedApp();
   await rm(join(app, "src/site.ts"));
   await expect(command("check", "--json")).rejects.toMatchObject({
     code: 1,
     stdout: expect.stringContaining('"file":"src/site.ts"'),
   });
-  await writeFile(join(app, "src/site.ts"), files["src/site.ts"]);
+  expect(await registration()).toBe(wrapper);
+});
+
+it("reports a Cloudflare plugin missing in development", async () => {
+  const { app, command, registration, wrapper } = await checkedApp();
   await writeFile(
     join(app, "vite.config.ts"),
     `import { pakshi } from "pakshi/vite";
@@ -145,7 +159,7 @@ export default ({ command }) => ({ plugins: [pakshi(), command === "build" && cl
     code: 1,
     stdout: expect.stringContaining("@cloudflare/vite-plugin"),
   });
-  expect(await readFile(join(app, "src/pakshi.gen.ts"), "utf8")).toBe(wrapper);
+  expect(await registration()).toBe(wrapper);
 });
 
 /** What `vite dev` or this code prints until it ends by itself. */
@@ -155,10 +169,11 @@ async function startInVain(app: string, env: NodeJS.ProcessEnv, code?: string) {
   onTestFinished(() => void vite.kill());
   let printed = "";
   for (const output of [vite.stdout, vite.stderr]) output.on("data", (text) => (printed += text));
-  const { promise, resolve } = Promise.withResolvers<void>();
-  vite.once("exit", () => resolve());
-  await promise;
-  return printed;
+  const { promise, resolve, reject } = Promise.withResolvers<number | null>();
+  vite.once("error", reject);
+  vite.once("close", resolve);
+  const exit = await promise;
+  return { printed, code: exit };
 }
 
 it("connects Studio before the first registry poll and warns when the Hono app hides Pakshi pages", async () => {
@@ -174,11 +189,6 @@ process.env.CHOKIDAR_INTERVAL = "60000";`,
     (await fetch(address + path, { method, body: method === "POST" ? "a=1" : null })).text();
   expect(await ask("/api/echo?pakshi-action=/admin/delete")).toBe("echo");
   expect(await ask("/api/greeting", "GET")).toBe("Hello from Hono");
-  const generated = await readFile(join(app, "src/pakshi.gen.ts"), "utf8");
-  expect(generated.match(/import .*"\.\/.*/gu)).toEqual([
-    'import "./handlers/picked";',
-    'import { site } from "./site";',
-  ]);
   const runtime = connectToRuntime({
     address: new URL(studio).origin,
     send: fetch,
@@ -186,12 +196,38 @@ process.env.CHOKIDAR_INTERVAL = "60000";`,
   });
   const staff = createStaffClient({ send: runtime.askAsStaff });
   expect(await staff.call("studio.open", {})).toMatchObject({ name: "Orchard" });
+  const home = { collection: "home", id: "home" };
+  const { revision } = await staff.call("content.save_draft", {
+    ...home,
+    language: "en-GB",
+    values: { heading: "Orchard" },
+    seo: null,
+    revision: null,
+  });
+  await staff.call("content.publish", { ...home, languages: ["en-GB"], revision });
+  expect(
+    await staff.call("content.run_action", {
+      ...home,
+      language: "en-GB",
+      action: "pick",
+      input: {},
+    }),
+  ).toEqual({ message: "Picked" });
   expect(printed()).toContain('"run_worker_first": ["/pakshi/*", "/api/*"]');
+}, 90_000);
 
-  // A worktree of the same app, which would work with the records of this one.
-  expect(await startInVain(await makeApp(app), siteEnv)).toContain("Another copy of this app runs");
-  const staging = { ...siteEnv, NODE_ENV: "staging" };
-  expect(await startInVain(await makeApp(), staging)).toContain('NODE_ENV is "staging" here');
+it("refuses a second worktree that shares a running app's database", async () => {
+  const app = await makeApp();
+  await startDev(app);
+  const { printed, code } = await startInVain(await makeApp(app), siteEnv);
+  expect(code).toBe(1);
+  expect(printed).toContain("Another copy of this app runs");
+}, 90_000);
+
+it("refuses to develop an app with staging settings", async () => {
+  const { printed, code } = await startInVain(await makeApp(), { ...siteEnv, NODE_ENV: "staging" });
+  expect(code).toBe(1);
+  expect(printed).toContain('NODE_ENV is "staging" here');
 }, 90_000);
 
 it("keeps Hono running and names the required binding when a renamed site still points to the old Runtime", async () => {
@@ -213,7 +249,10 @@ import("vite").then(async ({ createServer }) => {
 });
 `;
   const production = { ...siteEnv, NODE_ENV: "production" };
-  const printed = await startInVain(await makeApp(), production, code);
+  const app = await makeApp();
+  const { printed, code: exit } = await startInVain(app, production, code);
+  expect(exit).toBe(0);
   expect(printed).toContain("closed");
-  expect(printed).not.toContain("Studio");
+  for (const file of ["data", "runtime.json"])
+    await expect(stat(join(app, ".pakshi", file))).rejects.toMatchObject({ code: "ENOENT" });
 }, 30_000);

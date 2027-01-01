@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -47,7 +46,9 @@ const streamRoute = `
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/stream")({
-  server: { handlers: { GET: () => new Response(new ReadableStream()) } },
+  server: { handlers: { GET: () => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode("ready")); },
+  })) } },
 });
 `;
 
@@ -62,8 +63,10 @@ it("builds a site after a formatter changes the generated registration", async (
 it("keeps site links on Vite's host and fallback port and picks up edits", async () => {
   const busy = createServer().listen(0);
   onTestFinished(() => void busy.close());
-  // SAFETY: It listens on a port, and only a socket file gives a string here.
-  const { port } = busy.address() as AddressInfo;
+  await once(busy, "listening");
+  const bound = busy.address();
+  if (!bound || typeof bound === "string") throw new Error("Expected a listening port.");
+  const { port } = bound;
   const { site, save } = await makeSite({
     "site.ts": 'export { site } from "@/shop";',
     "shop.ts": siteCode("buyer"),
@@ -90,7 +93,8 @@ it("keeps site links on Vite's host and fallback port and picks up edits", async
     "--port",
     String(port),
   );
-  expect(address).not.toContain(String(port));
+  expect(Number(new URL(address).port)).toBeGreaterThan(port);
+  expect(new URL(address).hostname).toBe("127.0.0.1");
   const developerLink = new URL(studio);
   const siteHost = new URL(address).hostname;
   expect(developerLink.hostname).not.toBe(siteHost);
@@ -108,7 +112,10 @@ it("keeps site links on Vite's host and fallback port and picks up edits", async
   // A page can keep a request open for as long as somebody looks at it.
   const stream = new AbortController();
   onTestFinished(() => stream.abort());
-  void fetch(`${address}/stream`, { signal: stream.signal }).catch(() => {});
+  const response = await fetch(`${address}/stream`, { signal: stream.signal });
+  expect(response.status).toBe(200);
+  const first = await response.body?.getReader().read();
+  expect(new TextDecoder().decode(first?.value)).toBe("ready");
   await save("word.ts", 'export const word = "two";');
   await expect.poll(() => open("/word")).toEqual({ status: 200, text: "two" });
 
@@ -180,9 +187,7 @@ export const site = defineSite({
   },
 );
 
-it("shows what a new shop needs and identifies the server using its database", async ({
-  signal,
-}) => {
+it("shows what a new shop needs", async () => {
   const { site } = await makeSite({
     "site.ts": `
 import { defineSite } from "pakshi";
@@ -198,10 +203,15 @@ export const site = defineSite({
 });
 `,
   });
-  const { printed, pid } = await startDev(site);
+  const { printed } = await startDev(site);
   expect(printed()).toContain("Read local emails in this terminal");
   expect(printed()).toContain("Add a way to deliver or collect orders");
   expect(printed()).toContain("count its stock under Inventory");
+});
+
+it("identifies the process that holds the local database", async ({ signal }) => {
+  const { site } = await makeSite({});
+  const { pid } = await startDev(site);
   await expect(
     run(process.execPath, ["node_modules/vite/bin/vite.js", "dev"], {
       cwd: site,
