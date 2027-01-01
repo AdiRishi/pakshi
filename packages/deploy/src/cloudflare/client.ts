@@ -25,6 +25,7 @@ export type Permission =
   | "Account API Tokens: Edit"
   | "Account Settings: Read"
   | "Artifacts: Edit"
+  | "Billing: Read"
   | "DNS: Edit"
   | "Email Sending: Edit"
   | "Email Sending: Read"

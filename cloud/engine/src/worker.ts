@@ -30,17 +30,22 @@ const methods = guard({
   readSiteUsage: (owners, days) => usageOf(env).readSiteUsage(owners, days),
   searchWarnings: () => usageOf(env).searchWarnings(),
   searchAllowances: (...args) => usageOf(env).searchAllowances(...args),
+  readBilling: (email, days, refresh) =>
+    email === env.BILLING_OPERATOR?.trim().toLowerCase() && env.BILLING_TOKEN
+      ? usageOf(env).readBilling(days, refresh)
+      : Promise.resolve(null),
   pausedTransfers: () => usageOf(env).pausedTransfers(),
   uploadFile: uploadsTo(findUpload, env.BUILDS),
 });
 
 /**
- * Only the Cloud site can call the methods. The engine knows no people, and believes the Cloud
- * site about who may do what. If somebody takes the Cloud site over:
+ * Only the Cloud site can call these methods. It verifies the caller, including the email
+ * checked against the optional billing delegation. If somebody takes the Cloud site over:
  *
  * - They could deploy code that reads project secrets, delete sites, change domains, access data
  *   and nominate the first owner of a Studio that has not yet been set up.
- * - They couldn't read the token, so they can do nothing any more once the binding is cut.
+ * - With billing enabled they could read account usage and charges for the named operator.
+ * - They couldn't read the tokens, so they can do nothing any more once the binding is cut.
  * - They couldn't reach anything else in the account. `door.ts` only lets in what has the form of an ID,
  *   a name or a hash, and Distilled makes each of them one part of a path.
  * - They couldn't give a site a binding of their choice. The engine makes those from its own list.

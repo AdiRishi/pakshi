@@ -72,6 +72,9 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
     async searchWarnings() {
       return searchStatus(searchMonth(store, now())).warnings(owners);
     },
+    async readBilling() {
+      return null;
+    },
     async readSiteUsage(requested, days) {
       const at = now();
       const search = searchStatus(searchMonth(store, at));

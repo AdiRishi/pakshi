@@ -39,6 +39,7 @@ export const allocateCharge = Effect.fn("allocateCharge")(function* (
     cost.amount === null ||
     account.kind !== "usage" ||
     account.coverage !== "complete" ||
+    typeof account.quantity !== "number" ||
     !account.quantity
   )
     return null;
