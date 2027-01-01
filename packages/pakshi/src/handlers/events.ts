@@ -137,7 +137,7 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
             readonly reference: string;
             /** The sale on the original receipt, even when its credit paid for another plan. */
             readonly payment: PaymentOf<S>;
-            /** The amount of this transfer applied to this approval. */
+            /** The amount the provider returned for this approval. Concurrent refunds can exceed the approved total. */
             readonly amount: PaymentOf<S>["amount"];
             /** The provider's refund timestamp. Stripe reports creation time, which can precede confirmation. */
             readonly at: Date;

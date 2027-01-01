@@ -1425,7 +1425,28 @@ it("tells staff if a refund went out while somebody gave a part of it back", asy
     await site.job("payments.compare_taken_back", { id: attempt.id });
   };
   await site.advance(day / 12);
-  expect(await wentBack(site)).toEqual([2000, 3000]);
+  const sent = await site.bank.refunds();
+  expect(sent).toMatchObject([{ minorUnits: 2000 }, { minorUnits: 3000 }]);
+  const [dashboard, retry] = sent;
+  assert(dashboard && retry);
+  const { approvals, transfers, confirmed } = await site.staff("money.payment", { id });
+  expect(approvals).toMatchObject([{ amount: money(3000) }]);
+  const [decision] = approvals;
+  assert(decision);
+  const movements = [
+    { approval: decision.id, reference: dashboard.id, amount: money(2000) },
+    { approval: decision.id, reference: retry.id, amount: money(3000) },
+  ];
+  expect(confirmed).toEqual(money(5000));
+  expect(transfers).toHaveLength(2);
+  const successes = site.events
+    .filter(({ name }) => name === "refund.succeeded")
+    .map(({ event }) => event);
+  expect(successes).toHaveLength(2);
+  for (const part of movements) {
+    expect(transfers).toContainEqual(expect.objectContaining(part));
+    expect(successes).toContainEqual(expect.objectContaining(part));
+  }
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { words: expect.stringContaining("gave £30.00 back, and only £10.00 was still due") },
   ]);
