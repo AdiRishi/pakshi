@@ -4,6 +4,14 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { updateSecret } from "@distilled.cloud/cloudflare/workers";
+import {
+  burstLimits,
+  installedTraffic,
+  runtimeLimits,
+  siteLimits,
+  type TrafficProfile,
+  trafficProfiles,
+} from "@repo/cloud-contract/traffic";
 import { isEmailDomain } from "@repo/definition/values";
 import {
   Account,
@@ -28,7 +36,14 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { engineToken, hostAccess, type HostAccess } from "../host/access.ts";
-import { checkAccount, checkWebsite, installed, occupied, zonesOfToken } from "../host/account.ts";
+import {
+  checkAccount,
+  checkWebsite,
+  installed,
+  occupied,
+  settings,
+  zonesOfToken,
+} from "../host/account.ts";
 import { cloudflareDiagnostic } from "../host/diagnostics.ts";
 import { checkDomain, hostingDomain } from "../host/domain.ts";
 import { ensureOutbound } from "../host/outbound.ts";
@@ -160,6 +175,7 @@ const giveLink = Effect.fnUntraced(function* (
 type Action =
   | {
       kind: "host";
+      traffic: string | null;
       approvals: readonly string[] | null;
       publicRegistration: boolean;
       turnstile: boolean;
@@ -279,6 +295,28 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
           )
         : null;
     if (setup?.outbound && !setup.account.directory) return yield* occupied(outboundName(prefix));
+    let traffic: TrafficProfile = saved?.traffic ?? "observe";
+    if (action.kind === "host") {
+      const chosen =
+        action.traffic ??
+        (saved
+          ? traffic
+          : yield* ask(
+              "Choose traffic limits. Type observe to measure bursts or pilot to refuse them and reduce site CPU.",
+            ));
+      if (!Schema.is(Schema.Literals(trafficProfiles))(chosen))
+        return yield* new HostError({ message: "Choose observe or pilot for --traffic." });
+      traffic = chosen;
+      const limits = siteLimits[traffic];
+      yield* Console.error(
+        [
+          traffic === "pilot" ? "Pilot. Refuse bursts." : "Observe bursts.",
+          `Allow about ${burstLimits.LIVE_BURST} requests per minute per location and ${burstLimits.PREVIEW_BURST} across a site's previews. Studio and critical routes have separate pools.`,
+          `Per call, the site gets ${limits.cpuMs} ms CPU and ${limits.subRequests} subrequests. Runtime gets ${runtimeLimits.cpuMs} ms CPU and ${runtimeLimits.subRequests} subrequests.`,
+          "Site overrides stay in effect. These limits cannot cap your bill.",
+        ].join(" "),
+      );
+    }
     if (!saved) {
       yield* approve(
         [
@@ -335,6 +373,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
           prepareHosted(folder, installationSettings, {
             account,
             prefix,
+            traffic,
             visitsWorker:
               action.visitsWorker === "none"
                 ? null
@@ -358,6 +397,13 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
       if (!saved) yield* setEngineToken(account, engine, access, domain.domainsZone);
       yield* Console.error("Publishing the edge that answers for sites and Studio.");
       yield* installHost({ ...worker, stack: "edge" });
+      const published = yield* settings(prepared.input.installation.edge);
+      if (!published || installedTraffic(published, directoryId) !== traffic)
+        return yield* new HostError({
+          message: "Cloudflare did not confirm the Edge traffic limits. The update is incomplete.",
+          advice:
+            "Check the Edge rate limiting bindings and run the host command again before opening the installation.",
+        });
       yield* Console.error(`Connecting the addresses and enabling email from mail.${sitesDomain}.`);
       yield* installHost({ ...host, stack: "network", ...setup.domain });
       yield* Console.error(`Publishing the ${installationSettings.name} console.`);
@@ -444,6 +490,7 @@ export const host = Effect.fnUntraced(function* ({
   publicRegistration = false,
   turnstile = false,
   withoutCustomerDomains = false,
+  traffic = null,
   visitsWorker = null,
 }: {
   name: string;
@@ -451,6 +498,7 @@ export const host = Effect.fnUntraced(function* ({
   publicRegistration?: boolean;
   turnstile?: boolean;
   withoutCustomerDomains?: boolean;
+  traffic?: string | null;
   visitsWorker?: string | null;
 }) {
   if (visitsWorker !== null && !Schema.is(WorkerName)(visitsWorker))
@@ -466,6 +514,7 @@ export const host = Effect.fnUntraced(function* ({
   return yield* command(name, {
     kind: "host",
     approvals,
+    traffic,
     publicRegistration,
     turnstile,
     withoutCustomerDomains,
