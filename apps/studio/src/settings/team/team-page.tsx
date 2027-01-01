@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import {
   DataTable,
   Mark,
@@ -10,7 +11,7 @@ import {
   type Action,
   type Column,
 } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
@@ -27,6 +28,7 @@ import {
   accessQuery,
   otherOwner,
   ownerRole,
+  rolesQuery,
   teamQuery,
   useRefreshTeam,
   type Team,
@@ -35,6 +37,8 @@ import { InviteDialog, LinkDialog, RoleDialog, type NewLink } from "./dialogs.ts
 import { RecoveryOptions } from "./recovery-options.tsx";
 import { ReleaseDialog } from "./release/number-dialog.tsx";
 import { words as releaseWords } from "./release/words.ts";
+import { replacementWords } from "./replacement-words.ts";
+import { ReplacementDialog, type Review } from "./replacement.tsx";
 import { words } from "./words.ts";
 
 type Member = Team["members"][number];
@@ -43,6 +47,7 @@ type Invitation = Team["invitations"][number];
 type Open =
   | { kind: "invite"; again?: Invitation }
   | { kind: "role"; member: Member }
+  | ({ kind: "replace" } & Review)
   | { kind: "release" }
   | ({ kind: "link" } & NewLink);
 
@@ -55,6 +60,8 @@ const all = { id: "all", name: "", view: {} };
 /** Who works on the site, and what each of them can do. */
 export function TeamPage() {
   const text = useWords(words);
+  const replacement = useWords(replacementWords);
+  const client = useQueryClient();
   const { nobodyGets, nobodyGetsWhy, yourAccount } = useWords(settingsWords);
   const { choose } = useWords(releaseWords);
   const { assignments } = useWords(assignmentWords);
@@ -109,7 +116,9 @@ export function TeamPage() {
         ) : (
           <Mark tone="waiting">
             <span className="text-balance whitespace-normal">
-              {text.invited(momentInside(row.invitation.expiresAt))}
+              {(row.invitation.isReplacement ? replacement.pending : text.invited)(
+                momentInside(row.invitation.expiresAt),
+              )}
             </span>
           </Mark>
         ),
@@ -144,10 +153,29 @@ export function TeamPage() {
       });
     },
   });
+  const replace = (person: Member | Invitation): Action[] => {
+    if (me.isLooking || me.role.id !== ownerRole) return [];
+    return [
+      {
+        label: "name" in person ? replacement.replace : replacement.review,
+        onAction: async () => {
+          try {
+            const access = await client.query({ ...accessQuery(person.id), staleTime: 0 });
+            const roles = await client.query({ ...rolesQuery, staleTime: 0 });
+            setOpen({ kind: "replace", person, access, roles });
+          } catch (error) {
+            if (error instanceof StaffRefusal) await refresh();
+            throw error;
+          }
+        },
+      },
+    ];
+  };
   const ofMember = (member: Member): readonly (readonly Action[])[] => [
     [
       { label: text.changeRole, onAction: () => setOpen({ kind: "role", member }) },
       ...(canMakeLink ? [passwordLink(member)] : []),
+      ...replace(member),
     ],
     [
       {
@@ -168,10 +196,14 @@ export function TeamPage() {
   ];
   const ofInvitation = (invitation: Invitation): readonly (readonly Action[])[] => [
     [
-      {
-        label: text.inviteAgain,
-        onAction: () => setOpen({ kind: "invite", again: invitation }),
-      },
+      ...(invitation.isReplacement
+        ? replace(invitation)
+        : [
+            {
+              label: text.inviteAgain,
+              onAction: () => setOpen({ kind: "invite", again: invitation }),
+            },
+          ]),
       {
         label: text.cancelInvitation,
         onAction: async () => {
@@ -182,7 +214,7 @@ export function TeamPage() {
         asks: {
           kind: "delete",
           question: text.cancelTitle(invitation.email),
-          consequence: text.cancelWhy,
+          consequence: invitation.isReplacement ? replacement.cancel : text.cancelWhy,
           confirm: text.cancelConfirm,
         },
       },
@@ -282,6 +314,15 @@ export function TeamPage() {
           onLink={(link) => setOpen({ kind: "link", ...link })}
           onClose={close}
         />
+      )}
+      {open?.kind === "replace" && (
+        <SecondStep onClose={close}>
+          <ReplacementDialog
+            {...open}
+            onClose={close}
+            onLink={(link) => setOpen({ kind: "link", ...link })}
+          />
+        </SecondStep>
       )}
       {open?.kind === "role" && <RoleDialog member={open.member} onClose={close} />}
       {open?.kind === "release" && <ReleaseDialog onClose={close} />}

@@ -58,12 +58,26 @@ interface InviteDialogProps {
   onClose: () => void;
 }
 
+export function useInvitationDelivery({
+  onClose,
+  onLink,
+}: Pick<InviteDialogProps, "onClose" | "onLink">) {
+  const text = useWords(words);
+  const refresh = useRefreshTeam();
+  return async (email: string, link: Answer<"staff.invite">) => {
+    await refresh();
+    onClose();
+    if (link.emailed) toast.success(text.sent(email));
+    else onLink({ link, title: text.linkFor(email), why: text.linkWhy });
+  };
+}
+
 export function InviteDialog({ email, role, onLink, onClose }: InviteDialogProps) {
   const text = useWords(words);
   const { powers } = useWords(recoveryWords);
   const hasSecondStep = useHasSecondStep();
   const [isConnecting, setIsConnecting] = useState(false);
-  const refresh = useRefreshTeam();
+  const deliver = useInvitationDelivery({ onClose, onLink });
   const form = useForm({
     saved: { email, role },
     required: ["email", "role"],
@@ -74,10 +88,7 @@ export function InviteDialog({ email, role, onLink, onClose }: InviteDialogProps
       }
       try {
         const link = await api.call("staff.invite", { email, role: role ?? "" });
-        await refresh();
-        onClose();
-        if (link.emailed) toast.success(text.sent(email));
-        else onLink({ link, title: text.linkFor(email), why: text.linkWhy });
+        await deliver(email, link);
         return undefined;
       } catch (error) {
         if (!(error instanceof StaffRefusal && error.fields.includes("email"))) throw error;

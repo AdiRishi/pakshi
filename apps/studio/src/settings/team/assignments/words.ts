@@ -40,6 +40,8 @@ export const words = inLanguages({
     allTitle: (directory: string) => `Everything in ${directory}, now and later`,
     allWhy: (name: string) =>
       `When somebody adds one, ${name} can work with its records at once, and nobody is asked.`,
+    choose: "Use these assignments",
+    onInvitation: "These choices apply only if the person accepts the new invitation.",
     save: "Save assignments",
     covers: (collections: string) => `Applies to ${collections} as soon as you save.`,
     takesAway: (name: string, collections: string) =>
@@ -90,6 +92,8 @@ export const words = inLanguages({
     allTitle: (directory) => `Tout dans ${directory}, maintenant et plus tard`,
     allWhy: (name) =>
       `Quand quelqu'un ajoute un élément, ${name} peut aussitôt travailler avec ses enregistrements, sans autre décision.`,
+    choose: "Utiliser ces affectations",
+    onInvitation: "Ces choix ne prennent effet que si la personne accepte la nouvelle invitation.",
     save: "Enregistrer les affectations",
     covers: (collections) => `S'applique dès que vous enregistrez à : ${collections}.`,
     takesAway: (name, collections) =>
