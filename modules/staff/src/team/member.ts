@@ -90,8 +90,14 @@ export const actionInitiator = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;
   const [member] = yield* readRole(sql`SELECT role FROM staff_users WHERE id = ${id}`);
   if (!member) return yield* staffRefusal("not_allowed", forStaff.said("member.gone"));
-  const { roles, assignments } = yield* accessOf(id);
-  return { id, assignments, permissions: yield* permissionsOfRole(roles, member.role) };
+  const { roles, assignments, accessRevision } = yield* accessOf(id);
+  return {
+    id,
+    role: member.role,
+    assignments,
+    accessRevision,
+    permissions: yield* permissionsOfRole(roles, member.role),
+  };
 }, transaction);
 
 /** Who is signed in with this browser, or `null`. It asks the database every time. */
@@ -173,6 +179,7 @@ export const staffOf = (
     assignments,
     hasAuthenticator,
     isDeveloper,
+    isLooking,
   }: Member["Service"],
   language: TextLanguage,
   sentCode = false,
@@ -181,6 +188,7 @@ export const staffOf = (
   name,
   email,
   role: role.id,
+  ...(isLooking && { isLooking }),
   assignments,
   permissions,
   hasAuthenticator,

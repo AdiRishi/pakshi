@@ -85,6 +85,7 @@ export const PressedBySchema = Schema.Struct({
   name: Schema.String,
   press: Schema.String,
   button: Schema.NullOr(Schema.String),
+  selection: Schema.optionalKey(Schema.String),
   forReport: Schema.optionalKey(Schema.Literal(true)),
   record: Schema.optionalKey(
     Schema.Struct({

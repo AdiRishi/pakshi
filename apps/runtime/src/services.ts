@@ -1,6 +1,7 @@
 import { accessServiceLayer } from "@repo/access/runtime";
 import { Auth, signedInLayer } from "@repo/accounts/runtime";
 import { Collections } from "@repo/data";
+import { AudienceSelections } from "@repo/data/runtime";
 import { emailServiceLayer, simulatedDelivery } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { pretendPrinter } from "@repo/invoices/runtime";
@@ -58,6 +59,7 @@ const kernelOf = ({ bound, storage, key, begin }: Options) => {
   });
   return Layer.mergeAll(
     Layer.succeed(Bindings, bound),
+    AudienceSelections.layer,
     Layer.sync(Releases, () => new Map()),
     Modules.layer(modulesFor(bound), { areAll: true }),
     AddedModules.layer(added, {

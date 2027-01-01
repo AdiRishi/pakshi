@@ -1,3 +1,9 @@
+export {
+  answerSelection,
+  AudienceSelections,
+  resumeAudience,
+  selectAudience,
+} from "./actions/audience.ts";
 export { actionCaller } from "./actions/resume.ts";
 export { formRoutes } from "./forms/routes.ts";
 export { importModule } from "./importing/handlers.ts";

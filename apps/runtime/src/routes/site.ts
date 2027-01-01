@@ -1,4 +1,4 @@
-import { actionCaller, onlyLooks } from "@repo/data/runtime";
+import { actionCaller, answerSelection, onlyLooks } from "@repo/data/runtime";
 import { PressedBySchema } from "@repo/definition/schema";
 import {
   appUserHeader,
@@ -142,6 +142,13 @@ export const siteRoutes = HttpRouter.add(
   Effect.gen(function* () {
     const { message, files } = yield* readMessage;
     const { call, input, visitor: browser, inQuery: _, inCheck = false, ...caller } = message;
+    if (caller.pressedBy?.selection !== undefined) {
+      const answer = yield* calling(
+        caller,
+        answerSelection(call, input).pipe(Effect.catchTag("Refusal", answerRefusal)),
+      );
+      return HttpServerResponse.jsonUnsafe(answer);
+    }
     if (isChangeInQuery(message))
       return HttpServerResponse.jsonUnsafe({
         failed: `${call} changes something, and a query only reads, because any link can lead to its page. Do this in an action().`,
