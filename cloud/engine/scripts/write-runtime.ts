@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { packRuntime } from "@repo/cloud-contract/runtime";
-import { readFiles, runtimeBuildOf } from "@repo/deploy";
+import { readRuntimeBuild } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -16,11 +16,7 @@ const folder = join(import.meta.dirname, "../dist/runtime");
 const write = Effect.gen(function* () {
   const read = (path: string) => Effect.promise(() => readFile(inCommand(path)));
   const { version } = yield* Schema.decodeEffect(Manifest)(String(yield* read("package.json")));
-  const runtime = runtimeBuildOf(
-    version,
-    yield* read("dist/runtime-worker.js"),
-    yield* readFiles(inCommand("dist/studio-files")),
-  );
+  const runtime = yield* readRuntimeBuild(version, inCommand("dist"));
   const { about, files } = yield* packRuntime(runtime);
   yield* Effect.promise(async () => {
     await mkdir(folder, { recursive: true });

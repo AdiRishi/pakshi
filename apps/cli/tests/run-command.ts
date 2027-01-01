@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { siteFormat } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
 import type { TestContext } from "vitest";
 
@@ -57,7 +57,10 @@ export async function writeBuildScript(
   await folder.write("build.mjs", script);
 }
 
-export async function writeBuild(folder: Awaited<ReturnType<typeof openFolder>>) {
+export async function writeBuild(
+  folder: Awaited<ReturnType<typeof openFolder>>,
+  collections: SiteDefinition["collections"] = {},
+) {
   const output = ".cloudflare/output/v1";
   const files = {
     "definition.json": JSON.stringify({
@@ -65,7 +68,7 @@ export async function writeBuild(folder: Awaited<ReturnType<typeof openFolder>>)
       name: "School",
       timeZone: "Australia/Sydney",
       languages: ["en"],
-      collections: {},
+      collections,
       pages: {},
       secrets: [],
       handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },

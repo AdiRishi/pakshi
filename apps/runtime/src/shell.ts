@@ -30,9 +30,11 @@ import {
   withMadeKeys,
 } from "@repo/staff/runtime";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import * as Data from "effect/Data";
 
 import { sendBackup } from "./backup/workflow.ts";
 import { againHeader, doorHeader, type Door } from "./door.ts";
+import { staffScopeNeeded, staffScopeRequired } from "./staff-scope.ts";
 import { studioFile } from "./studio-files.ts";
 
 /*
@@ -88,6 +90,13 @@ export interface Host<Bound> {
   /** Pakshi's version with a hash of this Runtime's files. */
   readonly version: string;
   readonly versions: {
+    /** Only a shell that checks each version before dispatch provides this. */
+    readonly staffScope?: {
+      readonly required: () => boolean;
+      /** Only enforcing versions receive this check for outstanding work in older modules. */
+      readonly drained?: () => boolean;
+      readonly capable: (version: string) => Promise<boolean>;
+    };
     /** All that the script has. */
     readonly all: readonly string[];
     /** The one that visitors get. */
@@ -111,6 +120,7 @@ interface Runtime {
 
 /** What the module of a version exports. */
 interface RuntimeModule<Bound> {
+  readonly enforcesStaffScope?: boolean;
   readonly open: (host: Host<Bound>) => Runtime | Promise<Runtime>;
 }
 
@@ -120,6 +130,7 @@ export interface Versions<Bound> {
 }
 
 interface ShellBound {
+  readonly FOLLOWS_SITE?: string;
   /** The site's object. */
   readonly OBJECT: DurableObjectNamespace;
   /** Where Cloudflare should make the object. It only counts for the first request to it. */
@@ -255,6 +266,10 @@ interface Sending {
   readonly madeKeys?: string;
 }
 
+class IncompatibleRuntime extends Data.TaggedError("IncompatibleRuntime")<{
+  readonly message: string;
+}> {}
+
 export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
   const all = Object.keys(versions);
   const [first = ""] = all;
@@ -345,8 +360,13 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
   /** The site's object: its database, and the Runtime that runs beside it. */
   class SiteObject extends DurableObject<Bound> {
+    // A follower ships one module. Every definition follows it across Worker replacements.
+    readonly #followsSite = this.env.FOLLOWS_SITE && all.length === 1;
+    readonly #requiresStaffScope = staffScopeRequired(this.ctx.storage);
+    readonly #modules = new Map<string, RuntimeModule<Bound>>();
     readonly #open = new Map<string, Promise<Runtime>>();
     #live: string | undefined;
+    #olderWork = 0;
     /** What somebody asked for, and no alarm has rung for yet. */
     #wakesAt = Infinity;
     /** Whether the bucket has said what the object left there for itself. */
@@ -453,8 +473,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       await this.#comeAgain();
       try {
         if (!(await this.#knowsItself())) return;
-        const load = versions[this.#liveVersion];
-        const next = load ? await (await this.#runtime(this.#liveVersion, load)).wake() : Infinity;
+        const next = await this.#use(this.#liveVersion, (runtime) => runtime.wake());
         // Somebody can have asked for an earlier time meanwhile.
         this.#wakesAt = Math.min(this.#wakesAt, next);
         if (this.#wakesAt === Infinity) await storage.deleteAlarm();
@@ -496,6 +515,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     /** Lists this version for a release, and says which of the others stay in the list. */
     #list(release: number, version: string, isKnown: (release: number) => boolean) {
+      if (this.#followsSite) return;
       const { listed, others } = this.#releases;
       const before = listed.filter((one) => one.release !== release && isKnown(one.release));
       const next: Releases = { listed: [{ release, version }, ...before], others };
@@ -504,21 +524,18 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     /** See `Releases`. */
     #versionFor(release: number) {
+      if (this.#followsSite) return first;
       const { listed, others } = this.#releases;
       const own = listed.find((one) => one.release === release)?.version ?? others;
       return Object.hasOwn(versions, own) ? own : null;
     }
 
-    /** The release with which somebody comes: that of the site, or the one that they make live. */
-    async #releaseOf(request: Request) {
-      const door: Door = JSON.parse(request.headers.get(doorHeader) ?? "{}");
-      if (door.door === "site") return door.release;
-      if (door.door !== undefined || new URL(request.url).pathname !== activatePath)
-        return undefined;
+    async #activation(request: Request) {
+      if (new URL(request.url).pathname !== activatePath) return undefined;
       // The Runtime reads it again, and asks who sends it.
       try {
         const asked: { readonly release?: number } = JSON.parse(await request.clone().text());
-        return asked.release;
+        return typeof asked.release === "number" ? asked.release : undefined;
       } catch {
         return undefined;
       }
@@ -537,72 +554,135 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     #switchTo(version: string) {
       this.ctx.storage.kv.put(liveKey, version);
-      this.#live = version;
+      // A later check in the same storage transaction can still undo the switch.
+      this.#live = undefined;
     }
 
-    #runtime(version: string, load: Versions<Bound>[string]) {
-      const known = this.#open.get(version);
+    async #module(version: string) {
+      const known = this.#modules.get(version);
       if (known) return known;
-      const opened = load().then(({ open }) =>
-        open({
-          storage: this.ctx.storage,
-          waitUntil: (work) => this.ctx.waitUntil(work),
-          goTo: (moment) => this.#goTo(moment),
-          wakeAt: (time) => this.#wakeAt(time),
-          knowsItself: () => this.#knowsItself(),
-          key: this.#key,
-          renewKey: () => {
-            this.#makeKey();
-            this.#open.clear();
+      const load = versions[version];
+      if (!load) throw new Error("This Runtime has no such version.");
+      const module = await load();
+      this.#modules.set(version, module);
+      return module;
+    }
+
+    #checkVersion(version: string, release?: number) {
+      if (this.#modules.get(version)?.enforcesStaffScope === true) {
+        if (release === undefined) return;
+        const pinned = this.#versionFor(release);
+        if (pinned !== null && this.#modules.get(pinned)?.enforcesStaffScope === true) return;
+      }
+      if (this.#requiresStaffScope(release))
+        throw new IncompatibleRuntime({ message: staffScopeNeeded });
+    }
+
+    async #use<A>(version: string, run: (runtime: Runtime) => Promise<A>, release?: number) {
+      const module = this.#modules.get(version) ?? (await this.#module(version));
+      return this.#track(version, async () => {
+        let opened = this.#open.get(version);
+        if (!opened) {
+          this.#checkVersion(version, release);
+          opened = Promise.resolve(module.open(this.#host(version)));
+          this.#open.set(version, opened);
+        }
+        const runtime = await opened;
+        this.#checkVersion(version, release);
+        return run(runtime);
+      });
+    }
+
+    async #track<A>(version: string, work: () => Promise<A>) {
+      if (this.#modules.get(version)?.enforcesStaffScope === true) return work();
+      this.#olderWork++;
+      try {
+        return await work();
+      } finally {
+        this.#olderWork--;
+      }
+    }
+
+    #host(version: string): Host<Bound> {
+      return {
+        storage: this.ctx.storage,
+        waitUntil: (work) => this.ctx.waitUntil(this.#track(version, () => work)),
+        goTo: (moment) => this.#goTo(moment),
+        wakeAt: (time) => this.#wakeAt(time),
+        knowsItself: () => this.#knowsItself(),
+        key: this.#key,
+        renewKey: () => {
+          this.#makeKey();
+          this.#open.clear();
+        },
+        resting: {
+          get: () => this.ctx.storage.kv.get<boolean>(restingKey) ?? false,
+          set: (isResting) => this.ctx.storage.kv.put(restingKey, isResting),
+        },
+        env: this.env,
+        version,
+        versions: {
+          all,
+          staffScope: {
+            required: this.#requiresStaffScope,
+            ...(this.#modules.get(version)?.enforcesStaffScope === true && {
+              drained: () => this.#olderWork === 0,
+            }),
+            capable: async (name) =>
+              all.includes(name) && (await this.#module(name)).enforcesStaffScope === true,
           },
-          resting: {
-            get: () => this.ctx.storage.kv.get<boolean>(restingKey) ?? false,
-            set: (isResting) => this.ctx.storage.kv.put(restingKey, isResting),
+          live: () => this.#liveVersion,
+          // A rewind says it, whose releases were never listed or are from another time.
+          switchTo: (wanted) => {
+            this.#checkVersion(wanted);
+            this.#switchTo(wanted);
+            this.ctx.storage.kv.put(releasesKey, {
+              listed: [],
+              others: wanted,
+            } satisfies Releases);
           },
-          env: this.env,
-          version,
-          versions: {
-            all,
-            live: () => this.#liveVersion,
-            // A rewind says it, whose releases were never listed or are from another time.
-            switchTo: (wanted) => {
-              this.#switchTo(wanted);
-              this.ctx.storage.kv.put(releasesKey, {
-                listed: [],
-                others: wanted,
-              } satisfies Releases);
-            },
-            versionOf: (release) => this.#versionFor(release),
-            prepare: (release, known) =>
-              this.#list(release, version, (other) => known.includes(other)),
-            activate: (release) => {
-              this.#list(release, version, () => true);
-              this.#switchTo(version);
-            },
+          versionOf: (release) => this.#versionFor(release),
+          prepare: (release, known) =>
+            this.#list(release, version, (other) => known.includes(other)),
+          activate: (release) => {
+            this.#checkVersion(version, release);
+            this.#list(release, version, () => true);
+            this.#switchTo(version);
           },
-        }),
-      );
-      this.#open.set(version, opened);
-      return opened;
+        },
+      };
     }
 
     async backup(night: Night, action: BackupAction) {
-      const load = versions[this.#liveVersion];
-      if (!load || !(await this.#knowsItself())) throw new Error("The site is not ready.");
-      const { backup } = await this.#runtime(this.#liveVersion, load);
-      if (!backup) throw new Error("The live Runtime cannot make a backup.");
-      return backup(night, action);
+      if (!(await this.#knowsItself())) throw new Error("The site is not ready.");
+      return this.#use(this.#liveVersion, ({ backup }) => {
+        if (!backup) throw new Error("The live Runtime cannot make a backup.");
+        return backup(night, action);
+      });
     }
 
     override async fetch(request: Request) {
       const named = namesVersion(request) ? request.headers.get(versionHeaderName) : null;
-      const release = named === null ? await this.#releaseOf(request) : undefined;
+      const door: Door = JSON.parse(request.headers.get(doorHeader) ?? "{}");
+      const release = door.door === undefined ? await this.#activation(request) : door.release;
       const own = release === undefined ? null : this.#versionFor(release);
-      const version = named ?? own ?? this.#liveVersion;
+      // A preview uses the live Runtime but must still check its release's version.
+      const version = named ?? (door.door === "preview" ? null : own) ?? this.#liveVersion;
       // Anybody can send the header, and an object has more names than its versions.
-      const load = Object.hasOwn(versions, version) ? versions[version] : undefined;
-      if (!load) return new Response("This Runtime has no such version.", { status: 404 });
-      return (await this.#runtime(version, load)).fetch(request);
+      if (!Object.hasOwn(versions, version))
+        return new Response("This Runtime has no such version.", { status: 404 });
+      try {
+        if (own !== null && own !== version && this.#requiresStaffScope(release))
+          await this.#module(own);
+        return await this.#use(version, (runtime) => runtime.fetch(request), release);
+      } catch (error) {
+        if (error instanceof Error && wasCutOff(error)) throw error;
+        if (!(error instanceof IncompatibleRuntime))
+          return failed(request, "The site's object couldn't run this Runtime", 500, error);
+        return namesVersion(request)
+          ? Response.json({ refused: error.message }, { status: 422 })
+          : new Response("The site is unavailable.", { status: 503 });
+      }
     }
   }
 

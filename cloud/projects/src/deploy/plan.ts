@@ -1,5 +1,6 @@
 import {
   type BuildManifest,
+  checkScopeReplacement,
   encodeBuild,
   findMissingSecrets,
   versionWith,
@@ -36,9 +37,15 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
   const { required, payments } = findMissingSecrets(manifest.definition, secrets);
   const missing = filesMissing(manifest, files).length;
   const isLive = site?.build === build && site.runtime === version;
+  const client = liveRuntime ? (yield* openRuntime(project))() : null;
+  if (client)
+    yield* checkScopeReplacement(runtime, manifest.definition, yield* client.liveStatus, {
+      site,
+      runtime: liveRuntime,
+    });
   const leftBehind =
-    liveRuntime && !isLive
-      ? yield* (yield* openRuntime(project))().leftBehind(manifest.definition)
+    client && !isLive
+      ? yield* client.leftBehind(manifest.definition)
       : { values: [], remarks: [], keptUntil: 0 };
   return {
     /** The release that visitors get now, or `null`. */

@@ -1,4 +1,5 @@
-import { waitEverywhere } from "@repo/deploy/shared";
+import { hasStaffScope } from "@repo/definition";
+import { checkScopePin, waitEverywhere } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { tellOnline } from "../account/directory.ts";
@@ -57,6 +58,12 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
       yield* deployRelease(deployment, found);
       continue;
     }
+    yield* checkScopePin(
+      status,
+      site.release,
+      hasStaffScope(deployment.manifest.definition),
+      runtime.version,
+    );
     if (status.live !== site.release) {
       yield* activateSite(deployment, site, found.runtime, status.live, "wanted");
       continue;

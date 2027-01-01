@@ -104,6 +104,7 @@ export const readyToUpload = Effect.fnUntraced(function* (
       ].filter(({ path }) => !replaced.has(path))
     : filesToKeep("studio", before?.studio ?? [], runtime.studio);
   const script = runtimeScript(keptModules.flat(), runtime.version, files.modules);
+  const allIncapable = [runtime, ...kept].every((one) => one.enforcesStaffScope === false);
   const keeps = kept.map(({ version }) => version).join("|");
   const { proof } = yield* uploadAssets(
     target,
@@ -120,7 +121,11 @@ export const readyToUpload = Effect.fnUntraced(function* (
     })),
     compatibility: runtime.compatibility,
     bindings,
-    tags: writeRuntimeLabel({ ...label, ...(keeps && { keeps }) }),
+    tags: writeRuntimeLabel({
+      ...label,
+      ...(keeps && { keeps }),
+      ...(allIncapable && { enforcesStaffScope: "no" }),
+    }),
     objects: [siteObjectClass],
   } satisfies NewScript;
 });

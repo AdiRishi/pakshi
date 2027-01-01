@@ -13,6 +13,7 @@ export interface RuntimeBuild {
   readonly fingerprint: string;
   /** The sites that it works with. */
   readonly accepts: FormatRange;
+  readonly enforcesStaffScope: boolean;
   /** The one file that is this version of the Runtime. */
   readonly code: Uint8Array;
   /** The file with the modules that the site added. */
@@ -86,7 +87,7 @@ export const runtimeCompatibility = {
 /** The Runtime is one file and Studio beside it, the same for every site. */
 export function runtimeBuildOf(
   pakshi: string,
-  code: Uint8Array,
+  { code, enforcesStaffScope }: Pick<RuntimeBuild, "code" | "enforcesStaffScope">,
   studioFiles: readonly BuiltFile[],
 ): RuntimeBuild {
   const built = studioFiles.map(assetOf);
@@ -100,6 +101,7 @@ export function runtimeBuildOf(
     version,
     fingerprint: hash,
     accepts: acceptedFormats,
+    enforcesStaffScope,
     code,
     added: noAddedModules,
     studio: built.map((asset) =>

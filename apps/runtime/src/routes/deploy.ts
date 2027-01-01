@@ -1,7 +1,7 @@
 import { countPasskeyOwners, linkForAccount } from "@repo/accounts/runtime";
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { DeploymentApi, type StudioOwnership } from "@repo/definition/deployment-api";
-import { listGivenUp } from "@repo/kernel";
+import { listGivenUp, nameRelease } from "@repo/kernel";
 import { keepReleases } from "@repo/module/host";
 import { Refusal } from "@repo/module/runtime";
 import { disconnectProviders } from "@repo/payments/runtime";
@@ -28,13 +28,21 @@ import {
   prepareRelease,
   refuseHalfRewound,
 } from "../releases.ts";
+import { staffScopeNeeded } from "../staff-scope.ts";
 import { openCandidate } from "./candidate.ts";
 import { orRefuse } from "./only-deployer.ts";
 
 const status = Effect.gen(function* () {
-  const live = yield* liveRelease;
   const versions = yield* Versions;
+  const scope = versions.staffScope;
+  const capable = scope
+    ? yield* Effect.filter(versions.all, (version) => Effect.promise(() => scope.capable(version)))
+    : [];
+  const live = (yield* hasTable("pakshi_releases"))
+    ? yield* nameRelease("live").pipe(Effect.catchTag("Refusal", () => Effect.succeed(null)))
+    : null;
   return {
+    ...(scope && { staffScope: { required: scope.required(), capable } }),
     version: versions.own,
     worker: (yield* Bindings).VERSION?.id ?? null,
     accepts: acceptedFormats,
@@ -55,6 +63,9 @@ const switchRuntime = Effect.fnUntraced(function* (to: string) {
       message: `This site's Runtime Worker has no version ${to}.`,
       fix: "Deploy the site again.",
     });
+  const scope = versions.staffScope;
+  if (scope?.required() && !(yield* Effect.promise(() => scope.capable(to))))
+    return yield* new Refusal({ code: "invalid", message: staffScopeNeeded });
   versions.switchTo(to);
   return { live: to };
 }, orRefuse);
@@ -143,7 +154,6 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("activate", ({ payload: { release } }) =>
       Effect.gen(function* () {
         yield* goLive(release);
-        (yield* Versions).activate(release);
         return { live: release };
       }).pipe(orRefuse),
     )

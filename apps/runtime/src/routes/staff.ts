@@ -9,6 +9,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { Bindings, Versions } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import { forInstalled } from "../modules.ts";
+import { reviewRuntime } from "../release-access.ts";
 
 /** Before the first deployment has finished. */
 const noRelease = ({ message }: Refusal) =>
@@ -21,14 +22,6 @@ const signIn = calling(stranger, answerSignIn).pipe(Effect.catchTag("Refusal", n
 const runtimeVersion = Effect.gen(function* () {
   const { own } = yield* Versions;
   return LOCAL_BUILD ? ((yield* Bindings).PAKSHI_VERSION ?? own) : own;
-});
-const reviewRuntime = Effect.gen(function* () {
-  const { versionOf } = yield* Versions;
-  const local = LOCAL_BUILD && (yield* Bindings).PAKSHI_VERSION;
-  return (release: number) => {
-    const version = versionOf(release);
-    return version === "local" && local ? local : version;
-  };
 });
 const call = calling(
   stranger,

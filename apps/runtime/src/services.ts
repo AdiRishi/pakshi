@@ -32,11 +32,11 @@ import * as Scheduler from "effect/Scheduler";
 
 import added from "./added-modules.js";
 import { modeOf, Bindings, type Bound, settingValues } from "./bindings.ts";
-import { Releases } from "./calling.ts";
 import { delivery } from "./delivery.ts";
 import { jobVersions, modulesFor } from "./modules.ts";
 import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
+import { Releases } from "./release-access.ts";
 import { pretendProviders, previewSite } from "./simulation/index.ts";
 import { online, wholeErrors } from "./watching.ts";
 

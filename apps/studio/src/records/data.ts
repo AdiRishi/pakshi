@@ -19,7 +19,10 @@ export const canInList = ({
 }: Pick<Collection, "can" | "canOnSome">): NonNullable<Collection["canOnSome"]> => canOnSome ?? can;
 
 export const recordQuery = (collection: string, id: string) =>
-  ask("records.open", { collection, id });
+  queryOptions({
+    queryKey: ["records.open", { collection, id }],
+    queryFn: ({ signal }) => api.call("records.open", { collection, id }, { signal }),
+  });
 
 export const recordsQuery = (input: Question<"records.list">) =>
   queryOptions({

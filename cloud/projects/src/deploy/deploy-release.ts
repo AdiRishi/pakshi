@@ -1,5 +1,10 @@
+import { hasStaffScope } from "@repo/definition";
 import {
   checkRestoreLaunch,
+  checkScopePin,
+  checkScopeReplacement,
+  checkScopeSupport,
+  knownUnscoped,
   CloudflareError,
   createBucket,
   createSearchInstance,
@@ -37,13 +42,27 @@ const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: 
   if (hasSearch) yield* step("Preparing the search index", createSearchInstance(searchIndex, mark));
 });
 
-/** How long a Runtime may take to say which of its versions visitors get. */
-export const patienceWithLive = "20 seconds";
-/** What the live Runtime says, or `null` if it doesn't. */
-export const askLive = ({ open }: Deployment) =>
-  open().status.pipe(
-    Effect.timeout(patienceWithLive),
-    Effect.orElseSucceed(() => null),
+const preflight = Effect.fnUntraced(function* (
+  { project, runtime, runtimeSettings, open, manifest }: Deployment,
+  found: Found,
+) {
+  if (!found.runtime) return null;
+  if (
+    !isUpload(found.runtime, runtimeSettings.label) &&
+    !(yield* hasObjects((yield* scriptsOf(project)).runtime))
+  )
+    return yield* new ProjectRefused({
+      reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
+    });
+  const status = yield* open().liveStatus;
+  yield* checkScopeReplacement(runtime, manifest.definition, status, found);
+  return status;
+});
+type LiveStatus = Effect.Success<ReturnType<typeof preflight>>;
+
+export const uploadRuntime = (deployment: Deployment, found: Found) =>
+  Effect.flatMap(preflight(deployment, found), (status) =>
+    replaceRuntime(deployment, found, status),
   );
 
 /**
@@ -53,17 +72,13 @@ export const askLive = ({ open }: Deployment) =>
  * decides: nobody gets a version that hasn't prepared the database. The wanted version answers
  * what a deployment asks next, so a broken Runtime can still be replaced.
  */
-export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
+const replaceRuntime = Effect.fn("replaceRuntime")(function* (
   deployment: Deployment,
   found: Found,
+  status: LiveStatus,
 ) {
   const { project, runtime, runtimeSettings, open, step } = deployment;
   const script = (yield* scriptsOf(project)).runtime;
-  if (found.runtime && !(yield* hasObjects(script)))
-    return yield* new ProjectRefused({
-      reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
-    });
-  const status = found.runtime ? yield* askLive(deployment) : null;
   const inCharge = status?.runtimes.live ?? null;
   // It is another one if nobody could make the release live that visitors have.
   const forVisitors = status?.releases.find(
@@ -79,12 +94,20 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   const kept = versions.filter(
     ({ version }) => version !== runtime.version && needed.includes(version),
   );
+  if (status?.staffScope?.required)
+    for (const retained of kept) yield* checkScopeSupport(retained, true);
   yield* claimStorage(deployment);
   const upload = yield* readyToUpload(script, runtime, runtimeSettings, kept, versions[0] ?? null);
   yield* step("Uploading Pakshi's Runtime", uploadScript(script, upload));
+  const canRestore =
+    versions[0]?.enforcesStaffScope || knownUnscoped(status, found.site, found.runtime);
   yield* open(runtime.version)
     .runs({ id: uploadOf(runtimeSettings.label) })
-    .pipe(Effect.tapError(() => uploadBefore(deployment, found, script, versions)));
+    .pipe(
+      Effect.tapError(() =>
+        canRestore ? uploadBefore(deployment, found, script, versions) : Effect.void,
+      ),
+    );
 });
 
 const uploadBefore = Effect.fn("uploadBefore")(function* (
@@ -148,15 +171,24 @@ const uploadBefore = Effect.fn("uploadBefore")(function* (
 const prepareRelease = Effect.fn("prepareRelease")(function* (
   deployment: Deployment,
   found: Found,
+  status: LiveStatus,
 ) {
   const { manifest, runtime, runtimeSettings, open, step } = deployment;
   const next = open(runtime.version);
-  if (!isUpload(found.runtime, runtimeSettings.label)) yield* uploadRuntime(deployment, found);
+  if (!isUpload(found.runtime, runtimeSettings.label))
+    yield* replaceRuntime(deployment, found, status);
   else if (found.site?.worker !== uploadOf(runtimeSettings.label))
     yield* next.runs({ id: uploadOf(runtimeSettings.label) });
   if (found.runtime && !found.site)
     yield* checkRestoreLaunch(next.askDatabase, deployment.want.restoredBackup);
-  return yield* step("Preparing the database", next.prepare(manifest.definition));
+  const release = yield* step("Preparing the database", next.prepare(manifest.definition));
+  yield* checkScopePin(
+    yield* next.status,
+    release,
+    hasStaffScope(manifest.definition) || status?.staffScope?.required,
+    runtime.version,
+  );
+  return release;
 });
 
 /** The build that visitors get now, if this one replaces another. */
@@ -202,10 +234,11 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
 ) {
   const { project, want, manifest, runtime, siteSettings, open, step } = deployment;
   const scripts = yield* scriptsOf(project);
+  const status = yield* preflight(deployment, found);
   const before = yield* findBuildBefore(deployment, found);
   const [release, candidateFiles] = yield* Effect.all(
     [
-      prepareRelease(deployment, found),
+      prepareRelease(deployment, found, status),
       step(
         "Uploading the files for browsers",
         uploadFiles(project, scripts.siteCandidate, manifest, before),

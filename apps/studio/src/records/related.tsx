@@ -7,6 +7,7 @@ import { useDescribe, type Titles } from "../fields/describe.ts";
 import type { Values } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { useSite, type Collection } from "../shell/site.ts";
+import { recordsQuery } from "./data.ts";
 import { linkToRecord } from "./link.ts";
 import { words } from "./words.ts";
 
@@ -52,7 +53,7 @@ interface RecordsOfProps {
 export function RecordsOf(props: RecordsOfProps) {
   const { collection, by } = props;
   const { data } = useQuery(
-    ask("records.list", { ...pointingAt(collection, by), show: "all", search: null }),
+    recordsQuery({ ...pointingAt(collection, by), show: "all", search: null }),
   );
   return (
     data && (

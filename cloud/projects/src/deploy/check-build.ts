@@ -1,5 +1,5 @@
-import { refuseFormat } from "@repo/definition";
-import { type BuildManifest, setCommands } from "@repo/deploy/shared";
+import { hasStaffScope, refuseFormat } from "@repo/definition";
+import { type BuildManifest, checkScopeSupport, setCommands } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import type { ProjectRuntime } from "../builds/runtimes.ts";
@@ -23,10 +23,12 @@ export function refuseUpgrade(format: number, { oldest, newest }: Formats) {
 /** Refuses a build that can't run with this Runtime or without a secret, before anything changes. */
 export const checkBuild = Effect.fn("checkBuild")(function* (
   { definition }: BuildManifest,
-  { accepts }: Pick<ProjectRuntime, "accepts">,
+  runtime: Pick<ProjectRuntime, "accepts" | "enforcesStaffScope">,
   live: SiteLabel | null,
   missingSecrets: readonly string[],
 ) {
+  const { accepts } = runtime;
+  yield* checkScopeSupport(runtime, hasStaffScope(definition));
   const reason =
     refuseFormat(definition.format, accepts) ?? (live && refuseUpgrade(live.format, accepts));
   if (reason !== null) return yield* new ProjectRefused({ reason });

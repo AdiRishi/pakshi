@@ -4,6 +4,7 @@ import {
   NoAnswer,
   NoHistory,
   RestoreRefused,
+  StaffScopeUnsupported,
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -43,6 +44,7 @@ export type Outcome<Found = unknown> =
 export const isRefusal = (error: { readonly message: string }) =>
   error instanceof ProjectRefused ||
   error instanceof DefinitionRefused ||
+  error instanceof StaffScopeUnsupported ||
   error instanceof RestoreRefused ||
   error instanceof NoHistory;
 

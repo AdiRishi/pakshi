@@ -1,7 +1,7 @@
 import { hash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-import { acceptedFormats, type SiteDefinition } from "@repo/definition";
+import { acceptedFormats, hasStaffScope, type SiteDefinition } from "@repo/definition";
 import { FirstOwner, StudioOwnership } from "@repo/definition/deployment-api";
 import {
   activatePath,
@@ -81,8 +81,13 @@ const shopRules = {
 };
 
 /** What the tests upload as one version of the Runtime. */
-export const runtimeCode = (note: string) =>
-  Buffer.from(`export const shell = () => ({}); export class Runtime { fetch() {} } // ${note}`);
+export function runtimeCode(note: string) {
+  const enforcesStaffScope = note.startsWith("capable");
+  const code = Buffer.from(
+    `export const enforcesStaffScope = ${enforcesStaffScope}; export const shell = () => ({}); export class Runtime { fetch() {} } // ${note}`,
+  );
+  return { code, enforcesStaffScope };
+}
 export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class Runtime");
 
 /** The versions of the Runtime that a script has, in the order of its entry. */
@@ -290,8 +295,20 @@ export async function fakeRuntime(
       files.set(file, content);
       return Response.json(saved);
     }
-    case "/deploy/status":
+    case "/deploy/status": {
+      const live = database.live && database.releases[database.live - 1];
+      const capable = runtimesIn(version).filter((name) =>
+        version.modules.some(
+          (file) =>
+            file.name === `runtime-${name}/worker.js` &&
+            textOf(file).includes("enforcesStaffScope = true"),
+        ),
+      );
       return Response.json({
+        staffScope: {
+          required: !!live && hasStaffScope(live),
+          capable,
+        },
         version: own,
         worker: version.id,
         accepts: acceptedFormats,
@@ -302,6 +319,7 @@ export async function fakeRuntime(
           version: runtimesIn(version).includes(its) ? its : null,
         })),
       });
+    }
     case "/deploy/problems":
       return Response.json({ problems: [] });
     case "/deploy/runtime": {

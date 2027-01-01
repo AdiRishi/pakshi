@@ -9,6 +9,7 @@ import { openPage, testRelease, waitEverywhere } from "../asking/test-release.ts
 import { NotActivated, SiteChanged, SiteSwitchUnconfirmed } from "../errors.ts";
 import type { ClaimedWorker } from "../finding/claim.ts";
 import { checkStillLive, replaceLive, testBesideLive } from "./replace-live.ts";
+import { checkScopePin } from "./staff-scope.ts";
 
 type Site = Pick<ClaimedWorker, "name" | "live" | "url">;
 type Client = Pick<RuntimeClient, "activate" | "status">;
@@ -38,7 +39,10 @@ const restoreVisitors = Effect.fnUntraced(
   function* (site: Site, client: Client, previous: ClaimedWorker) {
     const release = previous.label?.release;
     // A previous deployment may itself have stopped before activation.
-    if (release === undefined || !releaseStatus(yield* client.status, release).active) return null;
+    if (release === undefined) return null;
+    const status = yield* client.status;
+    if (!releaseStatus(status, release).active) return null;
+    yield* checkScopePin(status, release);
     yield* replaceLive(site, previous.live, { once: true }).pipe(
       Effect.catchTag("CloudflareError", (error) =>
         switchUnconfirmed(error) ? Effect.void : error,

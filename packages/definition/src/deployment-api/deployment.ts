@@ -72,6 +72,13 @@ const deployment = HttpApiGroup.make("deployment")
         live: Schema.NullOr(Schema.Int),
         /** Cloudflare's ID of the version of the Runtime Worker that the object runs. `null` on a computer. */
         worker: Schema.NullOr(Schema.String),
+        /** Older shells cannot attest which versions enforce staffScope. */
+        staffScope: Schema.optionalKey(
+          Schema.Struct({
+            required: Schema.Boolean,
+            capable: Schema.Array(Schema.String),
+          }),
+        ),
         /** The versions of the Runtime that the site's object has, and the one that visitors get. */
         runtimes: Schema.Struct({ live: Schema.String, all: Schema.Array(Schema.String) }),
         /**

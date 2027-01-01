@@ -1,6 +1,6 @@
 import { placeOf } from "@repo/definition/hosting";
 import {
-  checkLiveFormat,
+  checkLiveRuntime,
   createSearchInstance,
   namesOf,
   withModules,
@@ -40,10 +40,6 @@ export const runtime = () =>
     Effect.fnUntraced(function* (site, source) {
       const { account, name, visitors, address, studio } = site;
       const code = yield* readRuntime;
-      // The files can be made without a sign-in, such as in a CI that only builds.
-      yield* checkLiveFormat(name, code.accepts).pipe(
-        Effect.catchTag("SignInNeeded", () => Effect.void),
-      );
       const names = namesOf(name);
       const staged = site.ownTool ? null : yield* stageProject({ ...site, ownTool: true }, source);
       const isInApp = yield* isApp;
@@ -51,6 +47,7 @@ export const runtime = () =>
         ? siteInApp
         : buildSite({ again: true, project: staged?.directory });
       if (staged) yield* staged.check;
+      yield* checkLiveRuntime(name, code, definition);
       const hasSearch = definition.search !== undefined;
       if (hasSearch) yield* createSearchInstance(names.searchIndex, names.mark);
       const settings = {

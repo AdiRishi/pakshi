@@ -17,6 +17,7 @@ export { type InputOfField, inputsOf, type InputsOfForm } from "./fields/inputs.
 export {
   acceptedFormats,
   formatReasons,
+  hasStaffScope,
   type FormatRange,
   refuseFormat,
   releasedFormat,

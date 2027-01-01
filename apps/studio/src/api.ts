@@ -51,9 +51,14 @@ export const ask = <const Name extends Call>(call: Name, input: Question<Name>) 
 
 export const meQuery = queryOptions({
   queryKey: ["staff.me"],
-  queryFn: async () => {
+  queryFn: async ({ client }) => {
     try {
       const me = await api.call("staff.me", {});
+      // A record can move out of view without changing the reader's assignments.
+      if (me.accessRevision !== undefined) {
+        for (const operation of ["records.list", "records.open"])
+          client.setQueryDefaults([operation], { gcTime: 0, staleTime: 0 });
+      }
       // Before anything shows, because it belongs to the person and not to the browser.
       if (me.language && me.language !== i18next.language) await setLanguage(me.language);
       return me;

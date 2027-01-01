@@ -24,6 +24,7 @@ import {
   Account,
   addDomain,
   backUp,
+  checkLiveRuntime,
   Cloudflare,
   Credentials,
   databaseCalls,
@@ -220,6 +221,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     restore: (folder: string, build: SiteBuild, erasedFiles?: readonly string[]) =>
       run(restoreFrom(folder, build, erasedFiles)),
     rewind: (at: Date, bookmark: string | null = null) => run(rewindSite(name, { at, bookmark })),
+    checkRuntime: (build: SiteBuild, runtime: string) =>
+      run(checkLiveRuntime(name, runtimeOf(runtime), build.definition)),
     plan: (build: SiteBuild) => run(deployment(build)),
     /** The name that a version of the Runtime has in the site's object. */
     runtimeVersion: (runtime: string) => runtimeOf(runtime).version,

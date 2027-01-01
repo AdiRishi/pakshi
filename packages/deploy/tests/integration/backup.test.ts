@@ -32,9 +32,9 @@ const handlers = {
   workflows: [{ name: "remind", input: {} }],
 };
 
-async function openBusyShop(people = 2500, build = buildOf("shop", { handlers })) {
+async function openBusyShop(people = 2500, build = buildOf("shop", { handlers }), runtime = "new") {
   const shop = openShop();
-  await shop.deploy(build, "new");
+  await shop.deploy(build, runtime);
   const sql = databaseOf(shop.account, "shop");
   fillShop(sql, shop.account.files, people, build.definition);
   return { ...shop, sql };
@@ -472,7 +472,7 @@ async function openRewindableShop() {
 }
 
 async function openStaffShop(build = buildOf("shop")) {
-  const shop = await openBusyShop(5, build);
+  const shop = await openBusyShop(5, build, "capable");
   shop.sql.exec(`
     INSERT INTO pakshi_migrations VALUES ('staff', 1, 'staff');
     CREATE TABLE staff_setup (singleton INTEGER PRIMARY KEY, ownership INTEGER, initialized_at INTEGER);
@@ -584,7 +584,7 @@ it.for([
   noteState(findDatabase(shop.account, "shop"), at.getTime());
   if (sql === null) {
     const next = shop.release("agencies");
-    await shop.deploy(next, "second");
+    await shop.deploy(next, "capable upgrade");
     shop.sql
       .prepare("INSERT INTO pakshi_releases VALUES (2, ?, 1, 1, NULL)")
       .run(JSON.stringify(next.definition));

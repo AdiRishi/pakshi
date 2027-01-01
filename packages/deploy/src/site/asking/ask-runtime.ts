@@ -142,6 +142,9 @@ export const aboutRuntime = <E, R>({ ask }: RuntimeAsker<E, R>) =>
 /** Longer than one try with a provider that never answers. A broken site has to go all the same. */
 const patienceWithProviders = "40 seconds";
 
+/** A broken live Runtime must still be replaceable. */
+export const patienceWithLive = "20 seconds";
+
 /** What a deployment asks a Runtime for. */
 export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) => {
   const status = ask("say what is live", ({ deployment }) => deployment.status(), {
@@ -173,6 +176,10 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
     );
   return {
     status,
+    liveStatus: status.pipe(
+      Effect.timeout(patienceWithLive),
+      Effect.orElseSucceed(() => null),
+    ),
     runs,
     /**
      * What Pakshi has given up, or `null` if this Runtime can't say. Whoever wants to know what is live

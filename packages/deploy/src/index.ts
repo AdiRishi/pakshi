@@ -2,10 +2,11 @@ export { backUp, openToBackUp, type SiteToBackUp } from "./backup/back-up.ts";
 export { checkRestoreSource } from "./backup/restore-source.ts";
 export type { KnownError } from "./backup/errors.ts";
 export { fillSite, openBackup, restoreSite, secretsToSet } from "./backup/restore.ts";
-export { BuildUnreadable, readFiles } from "./build/files.ts";
+export { BuildUnreadable } from "./build/files.ts";
 export { BuildManifest, packBuild } from "./build/manifest.ts";
 export { readBuild, type SiteBuild } from "./build/read-build.ts";
 export { writeFinishedRuntime } from "./build/finished-runtime.ts";
+export { readRuntimeBuild } from "./build/read-runtime.ts";
 export { runtimeBuildOf, type RuntimeBuild, withModules } from "./build/runtime-build.ts";
 export { Account, AccountId, listAccounts } from "./cloudflare/account.ts";
 export { Cloudflare } from "./cloudflare/client.ts";
@@ -28,7 +29,7 @@ export { destroySite, findOwned } from "./destroy.ts";
 export { addDomain, readDomains, removeDomain } from "./domains.ts";
 export { type LogLine, readFailures, readRequest } from "./failures.ts";
 export { describeLeftBehind } from "./left-behind.ts";
-export { checkLiveFormat, openLiveRuntime } from "./live-runtime.ts";
+export { checkLiveRuntime, openLiveRuntime } from "./live-runtime.ts";
 export { inviteFirstOwner, linkForAccount } from "./links.ts";
 export {
   type Deployment,

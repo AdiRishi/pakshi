@@ -11,16 +11,18 @@ import {
   pretendReceivers,
 } from "@repo/kernel";
 import { migrate } from "@repo/module/host";
-import { Database, log, Refusal, rowsOf } from "@repo/module/runtime";
+import { Database, log, Refusal, rowsOf, transaction } from "@repo/module/runtime";
+import { checkActiveScopes, checkScopeReview } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { modeOf, Bindings, SiteObject } from "./bindings.ts";
-import { calling, Host } from "./calling.ts";
+import { modeOf, Bindings, SiteObject, Versions } from "./bindings.ts";
+import { calling, checkingRelease } from "./calling.ts";
 import { hasTable } from "./has-table.ts";
 import { refuseMissing, refuseUndeclared } from "./missing-module.ts";
 import { installed, modulesFor } from "./modules.ts";
 import { checkPendingWork } from "./pending-work.ts";
+import { checkRuntime, selectRelease, type Selection } from "./release-access.ts";
 
 /** Half of a site's data looks like all of it, so nothing goes online with that. */
 const refuseHalfRestored = Effect.gen(function* () {
@@ -124,21 +126,50 @@ export const prepareRelease = Effect.fnUntraced(function* (
   return release;
 });
 
-export const goLive = Effect.fnUntraced(function* (release: number) {
-  yield* refuseHalfRewound;
-  const { onActivation } = yield* installed;
-  const switched = Effect.gen(function* () {
+const checkCandidate = Effect.fnUntraced(function* (selection: Selection, activate: boolean) {
+  const { release, before, current, scoped, confirm } = selection;
+  const missing = refuseMissing(release.definition);
+  if (missing) return yield* missing;
+  const versions = yield* Versions;
+  const runtime = yield* checkRuntime(selection, activate);
+  const finish = Effect.gen(function* () {
+    yield* confirm;
     yield* refuseHalfRestored;
     yield* refuseHalfRewound;
-    const before = yield* Effect.catchCause(liveRelease, () => Effect.undefined);
-    if (before?.number !== release) yield* checkPendingWork;
+    if (!current) yield* checkPendingWork;
+    if (scoped && !versions.staffScope?.drained?.())
+      return yield* new Refusal({
+        code: "condition",
+        message: "An older Runtime is still working. Try this release again.",
+      });
+    const review = scoped ? yield* checkScopeReview(runtime) : undefined;
+    if (!review) yield* checkActiveScopes(before?.definition);
+    if (!activate) return;
+    const { onActivation } = yield* installed;
     const jobs = yield* onActivation.save(before?.definition);
-    yield* activateRelease(release, jobs);
-  });
-  yield* calling(
-    { actor: "business" },
-    checkReleaseData(switched.pipe(Effect.catchTag("SqlError", Effect.die))),
-  ).pipe(Effect.updateService(Host, (host) => ({ ...host, release })));
+    yield* activateRelease(release.number, jobs);
+    yield* selection.confirmActivated;
+    if (review) yield* review.commit;
+    else yield* checkActiveScopes(release.definition);
+    versions.activate(release.number);
+  }).pipe(Effect.catchTag("SqlError", Effect.die));
+  if (activate) yield* checkReleaseData(finish);
+  else if (!current) {
+    yield* checkReleaseData(null);
+    yield* transaction(finish);
+  }
+});
+
+export const probeRelease = Effect.fnUntraced(function* (asked: number | null) {
+  const selection = yield* selectRelease(asked);
+  yield* checkingRelease(selection, checkCandidate(selection, false));
+  return selection.release.number;
+});
+
+export const goLive = Effect.fnUntraced(function* (release: number) {
+  yield* refuseHalfRewound;
+  const selection = yield* selectRelease(release);
+  yield* checkingRelease(selection, checkCandidate(selection, true));
   const { sql } = yield* Database;
   yield* sql`DROP TABLE IF EXISTS ${sql(restoredTable)}`;
   (yield* SiteObject).resting.set(false);

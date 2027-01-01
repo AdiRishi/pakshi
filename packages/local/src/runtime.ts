@@ -112,7 +112,13 @@ export function simulatedRuntime(
     name,
     ...workerCompatibility,
     modules: [
-      { type: "ESModule", path: "worker.js", contents: worker },
+      // workerd treats every export of the entry module as a handler, including capability flags.
+      {
+        type: "ESModule",
+        path: "worker.js",
+        contents: 'export { default, SiteObject, NightlyBackup } from "./runtime.js";',
+      },
+      { type: "ESModule", path: "runtime.js", contents: worker },
       { type: "ESModule", path: addedModulesFile, contents: added },
     ],
     r2Buckets,

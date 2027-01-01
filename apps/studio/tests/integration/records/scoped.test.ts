@@ -189,6 +189,16 @@ it("deletes only the version of a request that staff have read", async () => {
   );
 });
 
+it("leaves out a transferred request when returning to the list", async () => {
+  const { transfer } = openRequests("records/requests?list=all");
+  fireEvent.click(await screen.findByRole("link", { name: "New easel" }, wait));
+  await screen.findByDisplayValue("New easel", {}, wait);
+  transfer("easel");
+  fireEvent.click(within(screen.getByRole("main")).getByRole("link", { name: "Requests" }));
+  await screen.findByRole("link", { name: "Kiln repair" }, wait);
+  expect(screen.queryByRole("link", { name: "New easel" })).toBeNull();
+});
+
 it("offers bulk changes only while every chosen request allows them", async () => {
   openRequests("records/requests?list=all");
   await screen.findByRole("link", { name: "Kiln repair" }, wait);
