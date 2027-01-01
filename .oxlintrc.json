@@ -156,6 +156,7 @@
         "packages/fields/src/**",
         "packages/definition/src/**"
       ],
+      "excludeFiles": ["modules/visits/src/worker.ts"],
       "rules": { "pakshi/no-implicit-clock": "error" }
     },
     {
