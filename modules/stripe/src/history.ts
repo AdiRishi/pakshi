@@ -7,9 +7,12 @@ import type { StripeApi } from "./api.ts";
 import { ours } from "./currencies.ts";
 import { ListedPayment, ListedSession, TakenFrom } from "./objects.ts";
 
-function amountOf({ status, amount, amount_received, currency }: typeof ListedPayment.Type) {
-  if (status === "succeeded") return ours(amount_received, currency.toUpperCase());
-  if (status === "processing") return ours(amount, currency.toUpperCase());
+function outcomeOf(
+  { status, amount_received, currency }: typeof ListedPayment.Type,
+  created: number,
+) {
+  if (status === "succeeded") return { amount: ours(amount_received, currency.toUpperCase()) };
+  if (status === "processing") return { pendingSince: created * 1000 };
   return null;
 }
 
@@ -38,13 +41,15 @@ export const history = (api: StripeApi) =>
         const name = metadata?.["pakshi_checkout"];
         if (name === undefined || status !== "complete") return [];
         // A completed session can still have a failed debit. Card setup has no PaymentIntent.
-        const amount = payment ? amountOf(payment) : currency && ours(0, currency.toUpperCase());
-        if (!amount) return [];
+        const outcome = payment
+          ? outcomeOf(payment, session.created)
+          : currency && { amount: ours(0, currency.toUpperCase()) };
+        if (!outcome) return [];
         return [
           {
             id: name,
             reference: id,
-            amount,
+            ...outcome,
             email: buyer?.email ?? null,
             payment: payment?.id ?? null,
             ...quoteTime(metadata?.["pakshi_quoted_at"]),
@@ -54,8 +59,10 @@ export const history = (api: StripeApi) =>
       ...payments.flatMap((payment) => {
         const id = payment.metadata?.["pakshi_charge"];
         if (id === undefined) return [];
-        const amount = amountOf(payment);
-        return amount ? [{ id, reference: null, amount, email: null, payment: payment.id }] : [];
+        const outcome = outcomeOf(payment, payment.created);
+        return outcome
+          ? [{ id, reference: null, ...outcome, email: null, payment: payment.id }]
+          : [];
       }),
     ];
     const takenBack = [...refunds, ...disputes].flatMap(({ payment_intent: id }) => id ?? []);

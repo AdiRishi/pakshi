@@ -54,7 +54,7 @@ export const ListedPayment = Schema.Struct({
   amount_received: Schema.Int,
   id: Schema.String,
   status: Schema.String,
-  amount: Schema.Int,
+  created: Schema.Int,
   currency: Schema.String,
   metadata: Names,
 });
@@ -63,6 +63,7 @@ export const SessionIdentity = Schema.Struct({ id: Schema.String, metadata: Name
 
 export const ListedSession = Schema.Struct({
   ...SessionIdentity.fields,
+  created: Schema.Int,
   status: CheckoutSession.fields.status,
   currency: CheckoutSession.fields.currency,
   customer_details: Schema.optionalKey(

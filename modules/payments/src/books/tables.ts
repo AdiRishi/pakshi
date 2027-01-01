@@ -260,4 +260,5 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_settled_payment ON payments_settled (payment) WHERE payment IS NOT NULL`,
     `CREATE INDEX payments_settled_payout ON payments_settled (payout)`,
   ],
+  ["ALTER TABLE payments_compared ADD COLUMN pending_since INTEGER"],
 ];

@@ -50,7 +50,8 @@ const mostAtOnce = 10;
 /** A bank can change its mind about a dispute that the owner has won. */
 const appealsWithin = 120 * day;
 
-type Paid = History["paid"][number];
+type HistoryPayment = History["paid"][number];
+type Collected = Exclude<HistoryPayment, { readonly pendingSince: number }>;
 
 /**
  * Compares Pakshi's books with those of each provider, from the last comparison on. After a restore
@@ -124,7 +125,9 @@ export const compareAfterRestore = Effect.fnUntraced(function* (name: string) {
   });
 });
 
-const readUntil = rowsOf(Schema.Struct({ until: Schema.Int }));
+const readUntil = rowsOf(
+  Schema.Struct({ until: Schema.Int, pendingSince: Schema.NullOr(Schema.Int) }),
+);
 const readTime = rowsOf(Schema.Struct({ at: Schema.NullOr(Schema.Int) }));
 
 /** `false` if there is more to do. Another run does it soon. */
@@ -133,7 +136,8 @@ const compare = Effect.fnUntraced(function* (name: string) {
   const { sql, attempts, refunds, alertStaff } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const { account } = provider;
-  const [last] = yield* readUntil(sql`SELECT until FROM payments_compared
+  const [last] =
+    yield* readUntil(sql`SELECT until, pending_since AS pendingSince FROM payments_compared
     WHERE provider = ${name} AND account = ${account}`);
   const [restore] = yield* readTime(sql`SELECT min(taken_at) AS at
     FROM pakshi_restores WHERE restored_at > ${last?.until ?? 0}`);
@@ -145,16 +149,21 @@ const compare = Effect.fnUntraced(function* (name: string) {
       ),
     );
   }
+  let pendingSince: number | null = null;
   if (provider.history) {
     // The first comparison can fail, so the next one begins with the first payment.
     const [first] = yield* readTime(sql`SELECT min(created_at) AS at
       FROM payments_attempts WHERE provider = ${name} AND account = ${account}`);
     const since = last?.until ?? restore?.at ?? first?.at ?? now;
-    const { paid, takenBack } = yield* provider.history(new Date(since - overlap));
-    if (!(yield* findPaid(name, provider, paid, takenBack))) {
+    // An unknown debit has no attempt to poll. Keep it in history even after the restore is complete.
+    const from = Math.min(since - overlap, last?.pendingSince ?? Infinity);
+    const { paid, takenBack } = yield* provider.history(new Date(from));
+    const found = yield* findPaid(name, provider, paid, takenBack);
+    if (!found) {
       yield* compareSoon;
       return false;
     }
+    pendingSince = found.pendingSince;
     yield* followUnknown(name, provider, takenBack);
     // A bank can decide long after the dispute began, when the history no longer has it.
     const changed = yield* attempts.find(sql`provider = ${name} AND account = ${account} AND (
@@ -182,9 +191,10 @@ const compare = Effect.fnUntraced(function* (name: string) {
               SELECT id FROM payments_attempts WHERE provider = ${name} AND account = ${account})`,
           verifyReturnNow(now),
         );
-      yield* sql`INSERT INTO payments_compared (provider, account, until)
-        VALUES (${name}, ${account}, ${now})
-        ON CONFLICT (provider, account) DO UPDATE SET until = excluded.until`;
+      yield* sql`INSERT INTO payments_compared (provider, account, until, pending_since)
+        VALUES (${name}, ${account}, ${now}, ${pendingSince})
+        ON CONFLICT (provider, account) DO UPDATE SET
+          until = excluded.until, pending_since = excluded.pending_since`;
     }),
   );
   return true;
@@ -228,7 +238,7 @@ const checkTakenBack = (attempt: Attempt) =>
 const findPaid = Effect.fnUntraced(function* (
   name: string,
   provider: PaymentProvider,
-  paid: readonly Paid[],
+  paid: History["paid"],
   takenBack: History["takenBack"],
 ) {
   const { sql, attempts } = yield* Books;
@@ -353,7 +363,7 @@ const readMeaning = Effect.fnUntraced(function* ({ payment: id, plan }: Meaning)
 const writeDownAgain = Effect.fnUntraced(function* (
   providerName: string,
   provider: PaymentProvider,
-  { id, reference, email, payment: theirs, quotedAt }: Paid,
+  { id, reference, email, payment: theirs, quotedAt }: HistoryPayment,
   meaning: Meaning,
 ) {
   const { subscriptions, attempts, note, alertOnce } = yield* Books;
@@ -464,7 +474,7 @@ const readAbout = rowsOf(Schema.Struct({ about: Schema.String }));
 const reportUnknown = Effect.fnUntraced(function* (
   name: string,
   provider: PaymentProvider,
-  paid: readonly Paid[],
+  paid: History["paid"],
   takenBack: History["takenBack"],
   room: number,
   meanings: ReadonlyMap<string, Meaning>,
@@ -479,8 +489,14 @@ const reportUnknown = Effect.fnUntraced(function* (
       )}`,
     )).map(({ about }) => about),
   );
-  // A lost card setup moved no money and cannot invalidate a later buyer approval.
-  const news = paid.filter((one) => one.amount.minorUnits > 0 && !told.has(aboutUnknown(one.id)));
+  const news: Collected[] = [];
+  let pendingSince: number | null = null;
+  for (const one of paid) {
+    if (told.has(aboutUnknown(one.id))) continue;
+    if ("pendingSince" in one) pendingSince = Math.min(pendingSince ?? Infinity, one.pendingSince);
+    // A lost card setup moved no money and cannot invalidate a later buyer approval.
+    else if (one.amount.minorUnits > 0) news.push(one);
+  }
   for (const one of news.slice(0, room)) {
     const { payment } = one;
     const isTouched = payment !== null && takenBack.includes(payment);
@@ -492,7 +508,7 @@ const reportUnknown = Effect.fnUntraced(function* (
       meanings.get(one.id)?.payment ?? null,
     );
   }
-  return news.length <= room;
+  return news.length <= room ? { pendingSince } : false;
 });
 
 const intact = { back: 0, isDisputed: false };
@@ -597,7 +613,7 @@ export const lookAtTakenBack = Effect.fnUntraced(function* (id: string) {
 const tellOfUnknown = Effect.fnUntraced(function* (
   name: string,
   provider: PaymentProvider,
-  { id, amount, email, payment }: Paid,
+  { id, amount, email, payment }: Collected,
   gone: Gone,
   paymentId: string | null,
 ) {

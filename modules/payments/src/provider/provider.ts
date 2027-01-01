@@ -89,20 +89,25 @@ export type RefundStanding =
     }
   | { readonly state: "failed"; readonly reason: Reason };
 
+type HistoryPayment = {
+  readonly id: string;
+  /** As in `Opened`. */
+  readonly reference: string | null;
+  /** The quote instant saved with the checkout, if the provider retains it. */
+  readonly quotedAt?: number;
+  /** Who paid, if the provider says so. */
+  readonly email: string | null;
+  /** The payment, by `Standing.reference`, if the provider says so. */
+  readonly payment: string | null;
+} & (
+  | { readonly amount: Amount }
+  /** The creation time in milliseconds to include when reading history again. */
+  | { readonly pendingSince: number }
+);
+
 export interface History {
   /** Checkouts and charges with a name of ours that somebody paid, or whose money is on its way. */
-  readonly paid: readonly {
-    readonly id: string;
-    /** As in `Opened`. */
-    readonly reference: string | null;
-    readonly amount: Amount;
-    /** The quote instant saved with the checkout, if the provider retains it. */
-    readonly quotedAt?: number;
-    /** Who paid, if the provider says so. */
-    readonly email: string | null;
-    /** The payment, by `Standing.reference`, if the provider says so. */
-    readonly payment: string | null;
-  }[];
+  readonly paid: readonly HistoryPayment[];
   /** Payments, by `Standing.reference`, of which something went back. */
   readonly takenBack: readonly string[];
 }

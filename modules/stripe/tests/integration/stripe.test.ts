@@ -92,8 +92,9 @@ it("removes a delayed debit from history if it fails after checkout completes", 
   const checkout = checkoutOf("GBP");
   await run(open(checkout));
   company.payLater(checkout.id);
+  Object.assign(company.intents[0]!, { created: now.getTime() / 1000 + 60 });
   expect((await run(history(now))).paid).toMatchObject([
-    { id: checkout.id, amount: { currency: "GBP", minorUnits: 2000 } },
+    { id: checkout.id, pendingSince: now.getTime() },
   ]);
 
   company.intents[0]!.status = "requires_payment_method";

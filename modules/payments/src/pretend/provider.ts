@@ -82,6 +82,12 @@ function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   };
 }
 
+function historyOf(standing: Standing | ChargeStanding, madeAt: number) {
+  if (standing.state === "processing") return { pendingSince: madeAt };
+  if (standing.state === "paid") return { amount: standing.amount };
+  return null;
+}
+
 /** What became of one period of a schedule. */
 function scheduledPayment(
   { schedule, charge }: NonNullable<typeof Scheduled.Type>,
@@ -271,27 +277,38 @@ export function pretendProvider({
     history: Effect.fn("Pretend.history")(function* (since: Date) {
       const { checkouts, charges, refunds } = yield* get("history", AllCheckouts);
       const from = since.getTime();
+      const now = yield* Clock.currentTimeMillis;
       const paid: History["paid"] = [
-        ...checkouts.flatMap(({ id, minorUnits, currency, email, madeAt, paidAt, quotedAt }) => {
-          const amount = { minorUnits, currency };
-          return paidAt !== null && madeAt >= from
-            ? [
-                {
-                  id,
-                  reference: null,
-                  amount,
-                  email,
-                  payment: `checkout/${id}`,
-                  ...(quotedAt !== undefined && { quotedAt }),
-                },
-              ]
-            : [];
+        ...checkouts.flatMap((checkout) => {
+          const { id, madeAt, quotedAt, email } = checkout;
+          if (madeAt < from) return [];
+          const outcome = historyOf(standingOf(checkout, now), madeAt);
+          if (!outcome) return [];
+          return [
+            {
+              id,
+              reference: null,
+              email,
+              payment: `checkout/${id}`,
+              ...(quotedAt !== undefined && { quotedAt }),
+              ...outcome,
+            },
+          ];
         }),
-        ...charges.flatMap(({ id, minorUnits, currency, madeAt, outcome, scheduled }) => {
-          const amount = { minorUnits, currency };
-          return outcome === "paid" && madeAt >= from && !scheduled
-            ? [{ id, reference: null, amount, email: null, payment: `charge/${id}` }]
-            : [];
+        ...charges.flatMap((charge) => {
+          const { id, madeAt, scheduled } = charge;
+          if (madeAt < from || scheduled) return [];
+          const outcome = historyOf(chargeStandingOf(charge, now), madeAt);
+          if (!outcome) return [];
+          return [
+            {
+              id,
+              reference: null,
+              email: null,
+              payment: `charge/${id}`,
+              ...outcome,
+            },
+          ];
         }),
       ];
       const back = refunds.filter(({ at, fails }) => at >= from && !fails);

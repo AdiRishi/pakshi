@@ -2,4 +2,4 @@
 "@pakshi/cli": patch
 ---
 
-Stripe checkout history now reports the amount Stripe captured and excludes delayed payments that failed after checkout. This keeps payment alerts accurate when Pakshi compares a restored site with Stripe.
+After a restore, Pakshi waits for Stripe to confirm a delayed debit before reporting an unknown payment or pausing automatic renewals. Payment alerts show the amount Stripe captured.

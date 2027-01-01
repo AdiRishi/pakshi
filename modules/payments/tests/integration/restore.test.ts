@@ -414,6 +414,65 @@ it("leaves a plan to staff if its money was taken back since the backup", async 
   expect(await site.bank.payments()).toHaveLength(1);
 });
 
+it.each([
+  { result: "fails", bounces: true, renewal: "automatic", alerts: [] },
+  {
+    result: "settles",
+    bounces: false,
+    renewal: "by_link",
+    alerts: [{ words: expect.stringContaining("asha@home.example paid £20.00") }],
+  },
+])(
+  "waits for an unknown debit that $result days after restore",
+  async ({ bounces, renewal, alerts }) => {
+    const site = await openSite();
+    const asha = browserOf(site, "asha");
+    const restore = await site.backUp();
+    const id = await asha.buy({ title: "Workshop", amount: 2000 }, { days: 4, bounces });
+    await site.advance(minute);
+    await restore();
+    await site.hourly();
+    expect(await asha.payment(id)).toBeNull();
+    expect(await site.staff("money.alerts", {})).toEqual([]);
+
+    await asha.buy(club);
+    await site.advance(2 * day);
+    expect(await site.staff("money.alerts", {})).toEqual([]);
+    expect(await asha.plans()).toMatchObject([{ renewal: "automatic" }]);
+
+    await site.advance(3 * day);
+    await site.hourly();
+    expect(await site.staff("money.alerts", {})).toMatchObject(alerts);
+    expect(await asha.plans()).toMatchObject([{ renewal }]);
+  },
+);
+
+it.each([
+  { saved: "sale", result: "paid", bounces: false },
+  { saved: "checkout", result: "paid", bounces: false },
+  { saved: "sale", result: "failed", bounces: true },
+  { saved: "checkout", result: "failed", bounces: true },
+])(
+  "tracks a delayed payment until it is $result after restoring the $saved",
+  async ({ saved, result, bounces }) => {
+    const site = await openSite();
+    const asha = browserOf(site, "asha");
+    const { id, url } = await asha.start({ title: "Workshop", amount: 2000 });
+    if (saved === "checkout") await asha.agree(url);
+    const restore = await site.backUp();
+    await asha.payAt(url, { days: 4, bounces });
+    await site.advance(minute);
+    await restore();
+    await site.hourly();
+    expect(await asha.payment(id)).toMatchObject({ status: "processing" });
+    expect(asha.checkoutIn(await asha.agree(url))).toBeNull();
+    await site.advance(5 * day);
+    expect(await asha.payment(id)).toMatchObject({ status: result, amount: money(2000) });
+    expect(await site.bank.payments()).toHaveLength(bounces ? 0 : 1);
+    expect(await site.staff("money.alerts", {})).toEqual([]);
+  },
+);
+
 it("says whose sale it lost and what went back of it, and is silent if all of it did", async () => {
   const site = await openSchool();
   const restore = await site.backUp();
@@ -592,7 +651,7 @@ it("ends a comparison although many payments that the bank lists never arrive", 
   await site.advance(minute);
   for (let gift = 0; gift < 12; gift += 1) {
     const { url } = await cara.start({ title: `Gift ${gift}`, amount: 700 });
-    await site.bank.pay(cara.checkoutIn(await cara.agree(url)) ?? "", { bounces: true });
+    await site.bank.pay(cara.checkoutIn(await cara.agree(url)) ?? "", { days: 3, bounces: true });
   }
   const { id, url } = await cara.start({ title: "Concert", amount: 1800 });
   const restore = await site.backUp();
