@@ -1,11 +1,11 @@
-import { writeLine } from "@repo/module/log";
 import type { SiteStorage } from "@repo/module/runtime";
 import { recordReporting, type ReportingObservation } from "@repo/module/usage";
 import type { VisitsBinding } from "@repo/visits/runtime";
 
 import { type Bound, isStandalone } from "./bindings.ts";
+import { logFailure, recordOrLog } from "./failures.ts";
 
-const failed = () => writeLine("warn", { what: "Couldn't record reporting usage", request: null });
+const unrecorded = "Couldn't record reporting usage";
 
 export function meteredVisits(
   bound: Bound,
@@ -18,7 +18,7 @@ export function meteredVisits(
   let pending: ReportingObservation[] = [];
   function observe(rows: readonly ReportingObservation[] | void) {
     if (!rows?.length) return;
-    try {
+    recordOrLog(unrecorded, () => {
       if (local) storage.transactionSync(() => recordReporting(storage.sql, rows));
       else if (host) {
         // Never wait for installation usage on the visitor's request. Lost replies cannot be retried.
@@ -31,15 +31,13 @@ export function meteredVisits(
                 if (pending === batch) pending = [];
                 await host.record(batch);
               })
-              .catch(failed),
+              .catch((error) => logFailure("warn", unrecorded, error)),
           );
         }
         pending.push(...rows);
         if (pending.length >= 128) pending = [];
       }
-    } catch {
-      failed();
-    }
+    });
   }
   return {
     async collect(view, zone, occurredAt) {

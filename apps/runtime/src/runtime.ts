@@ -43,6 +43,7 @@ import { modeOf, type Bound, SiteObject, Versions } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { doorHeader, type Door } from "./door.ts";
 import { followSite } from "./follow-site.ts";
+import { tableExists } from "./has-table.ts";
 import { pages as modulePages, pagesInPreview } from "./modules.ts";
 import { addressRoute } from "./routes/addresses.ts";
 import { deploymentRoutes, inboxRoutes } from "./routes/deployer.ts";
@@ -195,10 +196,7 @@ export function open(host: ObjectHost<Bound>) {
 
   let isPrepared = false;
   /** Whether a deployment has made the tables of the jobs. */
-  const hasTables = () =>
-    (isPrepared ||=
-      storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_jobs'").toArray().length >
-      0);
+  const hasTables = () => (isPrepared ||= tableExists(storage, "pakshi_jobs"));
 
   /** That of the live release, or `null` before the tables have one. */
   const findDefinition = () =>
@@ -211,15 +209,11 @@ export function open(host: ObjectHost<Bound>) {
     );
 
   const isBeingFilled = () =>
-    storage.sql
-      .exec("SELECT 1 FROM sqlite_schema WHERE name IN (?, ?)", restoringTable, rewindingTable)
-      .toArray().length > 0;
+    tableExists(storage, restoringTable) || tableExists(storage, rewindingTable);
   // Half of a site's data looks like all of it. Only a deployer begins and ends this.
   let isClosed = isBeingFilled();
   /** The jobs of a backup wait until its site is there. */
-  const isRestored = () =>
-    storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE name = ?", restoredTable).toArray().length >
-    0;
+  const isRestored = () => tableExists(storage, restoredTable);
   let waitsForSite = isRestored();
   // A backup can include older prepared releases that never went live.
   const isRestoreCandidate = (door: Door) =>
@@ -313,7 +307,7 @@ export function open(host: ObjectHost<Bound>) {
         calling(
           {
             actor: "visitor",
-            visitor: readVisitor(request),
+            browser: readVisitor(request),
             appUser: request.headers.get(appUserHeader),
           },
           page,

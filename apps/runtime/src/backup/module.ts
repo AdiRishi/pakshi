@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/time";
 import { job } from "@repo/module/contract";
 import { tellAt } from "@repo/module/host";
 import { type Jobs, Database, doing, type Module, nightly, rowsOf } from "@repo/module/runtime";
@@ -9,7 +10,7 @@ import { modeOf, Bindings } from "../bindings.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 const start = job("backups.copy", {});
-const delay = 2 * 86_400_000;
+const delay = 2 * day;
 const dates = rowsOf(Schema.Struct({ since: Schema.Int }));
 
 const due = Effect.gen(function* () {

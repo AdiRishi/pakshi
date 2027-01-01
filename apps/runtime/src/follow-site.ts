@@ -1,5 +1,6 @@
 import type { DurableObjectStorage, Fetcher } from "@cloudflare/workers-types";
 import { describeIssue } from "@repo/definition/schema";
+import { day, minute } from "@repo/definition/time";
 import { sha256 } from "@repo/definition/values";
 import { findNamedRelease, nameRelease, rememberAsked } from "@repo/kernel";
 import { StoredDefinition } from "@repo/module/host";
@@ -19,14 +20,13 @@ const nearlyAll = 18;
 /** Two looks have to agree before another release is live. */
 const beforeSecondLook = 3_000;
 const shortestPause = 5_000;
-const longestPause = 5 * 60_000;
+const longestPause = 5 * minute;
 /** So long after somebody asked as another release than the live one, the Runtime goes on looking. */
-const patience = 15 * 60_000;
+const patience = 15 * minute;
 /** A site that nobody visits can still have been deployed with other schedules. */
-const longAgo = 24 * 3600_000;
+const longAgo = day;
 /** While a release doesn't fit, not every visitor makes the Runtime try it again. */
 const refusedFor = 30_000;
-const aDay = 86_400_000;
 
 const decodeDefinition = Effect.fnUntraced(function* (text: string) {
   return yield* Schema.decodeEffect(StoredDefinition)(text).pipe(
@@ -110,7 +110,7 @@ export function followSite({ site, storage, worker, run, waitUntil, wakeAt }: Su
   /** `null` for one that nobody knows, or that was forgotten since. */
   async function find(name: string) {
     const before = known.get(name);
-    if (before && Date.now() - before.noted < aDay) return before.number;
+    if (before && Date.now() - before.noted < day) return before.number;
     const number = await run(
       Effect.tap(findNamedRelease(name), (found) =>
         found === null ? Effect.void : rememberAsked(found),

@@ -102,7 +102,7 @@ const beat = 30_000;
  */
 const oneWake = 10_000;
 /** A schedule that couldn't start is tried again so often. */
-const pause = 60_000;
+const pause = minute;
 
 const minimum = (sql: SiteStorage["sql"], query: string, ...values: readonly number[]) =>
   sql.exec<{ at: number | null }>(query, ...values).toArray()[0]?.at ?? Infinity;

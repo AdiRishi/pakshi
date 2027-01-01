@@ -158,8 +158,6 @@ export const siteRoutes = HttpRouter.add(
       return HttpServerResponse.jsonUnsafe({
         failed: `${call} changes something, and a site.check() only looks, because the entry may still be refused. Do this in site.on(), once it is saved.`,
       } satisfies CallAnswer);
-    // Without a visitor, every module takes the one who asks for the business.
-    const visitor = caller.actor === "visitor" ? browser : null;
     const { headers } = yield* HttpServerRequest.HttpServerRequest;
     if (headers[againHeader.toLowerCase()] !== undefined && !reads.has(call))
       return HttpServerResponse.text(`Nobody knows whether ${call} was done.`, { status: 503 });
@@ -170,7 +168,6 @@ export const siteRoutes = HttpRouter.add(
     const body = yield* calling(
       {
         ...caller,
-        visitor,
         browser,
         files,
         rememberGuest,

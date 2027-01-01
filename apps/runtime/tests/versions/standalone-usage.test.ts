@@ -333,3 +333,23 @@ it("counts actual originals, pending uploads, variants, nightly copies and SQLit
   expect(sizes["database.stored"]).toBeGreaterThan(0);
   expect(sizes).not.toHaveProperty("builds.stored");
 });
+
+it("logs which error kept the storage report from refreshing without its message", async () => {
+  Object.assign(env, { VERSION: version });
+  await openSite(school);
+  const owner = await openAsOwner();
+  const lines: unknown[] = [];
+  using _log = vi.spyOn(console, "warn").mockImplementation((line) => void lines.push(line));
+  using _outage = vi
+    .spyOn(env.FILES, "list")
+    .mockRejectedValue(new TypeError("files/asha-rao could not be listed"));
+  await owner.call("staff.usage", { days: 1 });
+  expect(lines).toContainEqual(
+    expect.objectContaining({
+      what: expect.stringContaining("storage"),
+      error: "TypeError",
+      at: expect.any(Array),
+    }),
+  );
+  expect(JSON.stringify(lines)).not.toContain("asha-rao");
+});

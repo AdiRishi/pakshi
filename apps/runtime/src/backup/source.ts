@@ -2,6 +2,7 @@ import type { DurableObjectStorage } from "@cloudflare/workers-types";
 import { readMigrationsSql } from "@repo/definition/hosting";
 import { allBackupRules } from "@repo/kernel";
 
+import { tableExists } from "../has-table.ts";
 import { modules } from "../modules.ts";
 
 export const supportedBy = (available: typeof modules) => ({
@@ -9,10 +10,12 @@ export const supportedBy = (available: typeof modules) => ({
   without: allBackupRules(available).without,
 });
 
-export function backupSource({ sql }: DurableObjectStorage) {
-  const ready = sql.exec("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_migrations'").toArray();
-  if (!ready.length) return { migrations: {}, rules: allBackupRules([]) };
-  const migrations = Object.fromEntries(sql.exec(readMigrationsSql).raw<[string, number]>());
+export function backupSource(storage: DurableObjectStorage) {
+  if (!tableExists(storage, "pakshi_migrations"))
+    return { migrations: {}, rules: allBackupRules([]) };
+  const migrations = Object.fromEntries(
+    storage.sql.exec(readMigrationsSql).raw<[string, number]>(),
+  );
   const installed = modules.filter(
     (part) => !part.migrations.length || Object.hasOwn(migrations, part.id),
   );

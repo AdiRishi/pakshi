@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/time";
 import { takeJobs, type Taken } from "@repo/kernel";
 import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -76,8 +77,6 @@ export const runJobNow = Effect.fn("runJobNow")(function* (name: string) {
 });
 
 const Due = Schema.Struct({ at: Schema.NullOr(Schema.Int) });
-
-const day = 86_400_000;
 
 /** When a schedule or a job is due next. */
 export const readNextDue = atSimulatedTime(

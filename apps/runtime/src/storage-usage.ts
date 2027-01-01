@@ -1,11 +1,11 @@
 import type { R2Bucket } from "@cloudflare/workers-types";
 import { nights } from "@repo/definition/hosting";
 import type { FileAccounting } from "@repo/files/runtime";
-import { writeLine } from "@repo/module/log";
 import type { SiteStorage } from "@repo/module/runtime";
 import { type HostedStorage, recordInventory } from "@repo/module/usage";
 
 import { type Bound, isStandalone } from "./bindings.ts";
+import { logFailure } from "./failures.ts";
 
 async function originals(bucket: R2Bucket, host?: HostedStorage) {
   const prefix = "files/";
@@ -91,7 +91,7 @@ export async function measureStorage(bound: Bound, { sql }: SiteStorage, at: num
         "database.stored": database,
       });
     }
-  } catch {
-    writeLine("warn", { what: "Could not refresh the storage inventory", request: null });
+  } catch (error) {
+    logFailure("warn", "Couldn't refresh the storage inventory", error);
   }
 }
