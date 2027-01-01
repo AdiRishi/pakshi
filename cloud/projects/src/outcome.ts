@@ -3,7 +3,10 @@ import {
   DefinitionRefused,
   NoAnswer,
   NoHistory,
+  PermissionMissing,
   RestoreRefused,
+  RuntimeFailed,
+  SignInNeeded,
   StaffScopeUnsupported,
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
@@ -60,6 +63,30 @@ const isTried = (error: { readonly message: string }) =>
   error instanceof DefinitionRefused ||
   ((error instanceof ProjectRefused || error instanceof Later) && error.isTried === true);
 
+const replaceToken = "An administrator has to replace it with `npx @pakshi/cli host token`.";
+/** The operator gave the engine its token, so nobody can help with a sign-in of their own. */
+export const askForPermission = ({ doing, permission }: PermissionMissing) =>
+  `The Engine's Cloudflare token isn't allowed to ${doing}, because it has no permission "${permission}". ${replaceToken}`;
+
+/**
+ * `@repo/deploy` words these errors for somebody at a terminal who owns the Cloudflare account. Here
+ * the Cloud site asks again by itself or says when to, and only the operator can open the account.
+ */
+const reasonOf = (error: { readonly message: string }) => {
+  if (error instanceof NoAnswer)
+    return `${error.who} didn't answer as it should. The last answer was ${error.last}.`;
+  if (error instanceof RuntimeFailed)
+    return `Pakshi's Runtime failed to ${error.doing}: ${error.detail}`;
+  if (error instanceof PermissionMissing) return askForPermission(error);
+  if (error instanceof SignInNeeded)
+    return `Cloudflare no longer accepts the Engine's token. ${replaceToken}`;
+  if (error instanceof CloudflareError)
+    return error.status === 0
+      ? `Cloudflare didn't answer when asked to ${error.doing}.`
+      : `Cloudflare didn't ${error.doing}: ${error.detail}`;
+  return error.message;
+};
+
 /** Puts the answer in the form that every call has. What is left fails, and only we can mend it. */
 export const outcomeOf = <Found extends object, E extends { readonly message: string }, R>(
   work: Effect.Effect<Found, E, R>,
@@ -71,8 +98,16 @@ export const outcomeOf = <Found extends object, E extends { readonly message: st
       (error) =>
         Effect.succeed<Outcome<Found>>({
           status: isPassing(error) ? "later" : "refused",
-          reason: error.message,
+          reason: reasonOf(error),
           ...(isTried(error) && { isTried: true }),
         }),
+    ),
+    // Only the message of an error reaches the Cloud site, which shows it to administrators.
+    Effect.mapError((error) =>
+      error instanceof PermissionMissing ||
+      error instanceof SignInNeeded ||
+      error instanceof RuntimeFailed
+        ? new Error(reasonOf(error), { cause: error })
+        : error,
     ),
   );

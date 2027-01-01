@@ -2,7 +2,7 @@ import { failuresIn, type LogOfSite, type PermissionMissing, requestIn } from "@
 import * as Effect from "effect/Effect";
 
 import { scriptsOf } from "./deploy/look.ts";
-import { ProjectRefused } from "./outcome.ts";
+import { askForPermission, ProjectRefused } from "./outcome.ts";
 import type { Project } from "./platform.ts";
 
 /** A release that no visitor gets yet has the site's name too, and is in a namespace of its own. */
@@ -14,10 +14,8 @@ const logOf = (project: Project) =>
   }));
 
 /** Everything else works without this permission, so only whoever wants to read a log hears of it. */
-const mayNotRead = ({ permission }: PermissionMissing) =>
-  new ProjectRefused({
-    reason: `Pakshi Cloud can't read the logs yet. An administrator has to give its Cloudflare token the permission "${permission}".`,
-  });
+const mayNotRead = (error: PermissionMissing) =>
+  new ProjectRefused({ reason: askForPermission(error) });
 
 /** The last failures of a project, the newest first. */
 export const findFailures = Effect.fn("findFailures")(
