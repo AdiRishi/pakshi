@@ -206,6 +206,29 @@ it("tells a handler that uses site what to use in its place", async () => {
   });
 });
 
+it("tells a job that reads the shop's markets where the business has them", async () => {
+  const site = defineSite({
+    name: "Saanjh",
+    timeZone: "Europe/London",
+    languages: ["en-GB"],
+    email: { from: "hello@saanjh.example" },
+    payments: { currencies: { GBP: "stripe" } },
+    shop: { deliverTo: ["GB"] },
+    data: {},
+  });
+  inHandlers(() => {
+    site.job("check markets", {
+      cron: "0 6 * * *",
+      async run() {
+        await site.shop.markets();
+      },
+    });
+  });
+  expect(await openSite(site).handle("job:check markets", {}, "j1")).toMatchObject({
+    failed: expect.stringContaining("site.system.shop."),
+  });
+});
+
 it("runs a handler for the Runtime alone, without a visitor and with the name of its run", async () => {
   const site = makeSite();
   inHandlers(() => {
@@ -528,7 +551,12 @@ it("queries the entire spring Sunday in London without including Monday", () => 
     gte: new Date("2027-03-28T00:00Z"),
     lt: new Date("2027-03-28T23:00Z"),
   });
-  expect(() => site.dayRange("2027-02-29")).toThrow("calendar day");
+  expect(() => site.dayRange("2027-02-29")).toThrow(
+    expect.objectContaining({
+      message: expect.stringContaining("calendar day"),
+      fix: expect.stringContaining("site.dayRange("),
+    }),
+  );
 });
 
 it("keeps a standalone workflow when an older Runtime cannot record the attempt", async () => {

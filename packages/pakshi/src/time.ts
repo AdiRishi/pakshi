@@ -35,24 +35,25 @@ export const today = (timeZone: string, { days }: { readonly days: number } = { 
 export const startOf = (timeZone: string, day: string) => new Date(startOfDay(day, timeZone));
 
 export function onDay(timeZone: string, day = today(timeZone)) {
-  if (!isDay(day)) throw invalid(`"${day}" isn't a calendar day.`);
+  if (!isDay(day)) throw invalid(`"${day}" isn't a calendar day.`, 'site.dayRange("2027-06-01")');
   const { from, until } = dayRange(day, timeZone);
   return { gte: new Date(from), lt: new Date(until) };
 }
 
 /** The moment when a clock in that time zone shows this time. */
 export function at(timeZone: string, day: string, time: string) {
+  const example = 'site.at("2027-06-01", "09:00")';
   const shown = readLocal(`${day}T${time}`);
-  if (!shown) throw invalid(`"${day}" and "${time}" aren't a day and a time.`);
+  if (!shown) throw invalid(`"${day}" and "${time}" aren't a day and a time.`, example);
   const moment = resolveLocal(shown, timeZone);
   if (moment === undefined)
-    throw invalid(`The clocks skip ${time} on ${day}. Choose another time.`);
+    throw invalid(`The clocks skip ${time} on ${day}. Choose another time.`, example);
   return new Date(moment);
 }
 
-const invalid = (message: string) =>
+const invalid = (message: string, example: string) =>
   new RefusalError({
     code: "invalid",
     message,
-    fix: 'Pass a day and a time, as in site.at("2027-06-01", "09:00").',
+    fix: `Write it as in ${example}.`,
   });

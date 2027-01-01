@@ -207,7 +207,10 @@ export interface Site<S extends SiteDefinition>
         : never;
     },
   ): Promise<void>;
-  /** Runs on a schedule. `cron` follows the site's time zone: "0 6 * * *" is six in the morning. */
+  /**
+   * Runs on a schedule. `cron` follows the site's time zone: "0 6 * * *" is six in the morning. A job
+   * has no visitor, so read with `site.system`, as in `site.system.data.bookings.all()`.
+   */
   job(
     name: string,
     options: { cron: string; run: (job: { readonly now: Date }) => Awaitable<void> },
