@@ -305,6 +305,7 @@ export async function limitBranchVisits() {
     collections: { ...definition.collections, branches, branchVisits: visits },
   });
   await runtime.use(withVisits(branchVisits));
+  await staff.call("staff.me", {});
   await runtime.use(withVisits({ ...branchVisits, staffScope: "branchId" })).then(
     () => {
       throw new Error("The release went live without a review.");
