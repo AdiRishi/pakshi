@@ -44,6 +44,8 @@ export const en = {
     "It could not go out before its code or link stopped working. They can ask for a new one.",
   "refused.sender":
     "Cloudflare doesn't let the site send from {from} yet, so nobody gets its emails. Whoever looks after the site sets up the domain of this address in Cloudflare Email Service.",
+  "refused.hostSender":
+    "Cloudflare doesn't let Pakshi Cloud send from {from} yet, so nobody gets the emails of this site. Nothing has to change on the site. Ask the installation administrator to set up the domain of this address in Cloudflare Email Service.",
   "draft.missing": "This email draft no longer exists.",
   "draft.changed": "Someone changed or discarded this draft. Reopen it or save a new draft.",
   "draft.language": "Choose a language of this site.",

@@ -1215,7 +1215,14 @@ it("names the host's address in the status and in a refusal, and asks for it onl
   expect(refused).toMatchObject({
     state: "unverified",
     from,
-    why: expect.stringContaining("send from school@mail.sites.example"),
+    why: expect.stringMatching(
+      /send from school@mail\.sites\.example.*Ask the installation administrator/u,
+    ),
   });
-  expect(JSON.stringify([refused, await site.problems()])).not.toContain("hello@school.example");
+  const said = JSON.stringify([refused, await site.problems()]);
+  expect(said).not.toMatch(/hello@school\.example|Whoever looks after the site/u);
+
+  // Readers see the same address, but nobody knows yet how the new setting does.
+  await site.changeSender("Mill Street <office@school.example>");
+  expect(await standing()).toMatchObject({ state: "unused", from, lastSentAt: null, why: null });
 });

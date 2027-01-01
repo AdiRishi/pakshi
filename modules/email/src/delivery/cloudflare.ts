@@ -11,6 +11,8 @@ import { Delivery, DeliveryFailed, DeliveryRefused, DeliveryUncertain } from "./
 
 /** Cloudflare may not send from this address. */
 const notOurs = (from: string) => forStaff.said("refused.sender", { from });
+/** The host's own domain. Nobody who looks after the site can set that up. */
+const notOfHost = (from: string) => forStaff.said("refused.hostSender", { from });
 const notAccepted = forStaff.said("refused.any");
 
 /**
@@ -143,7 +145,7 @@ export const cloudflareDelivery = (binding: Binding, askSender?: () => Promise<s
           if (!askSender || about !== "sender") return Effect.fail(refusal);
           // It asks only now, so an email that goes out costs no second call to the host.
           return Effect.tryPromise(() => askSender()).pipe(
-            Effect.match({ onSuccess: notOurs, onFailure: () => notAccepted }),
+            Effect.match({ onSuccess: notOfHost, onFailure: () => notAccepted }),
             Effect.flatMap((says) => Effect.fail(new DeliveryRefused({ message, says, about }))),
           );
         }),
