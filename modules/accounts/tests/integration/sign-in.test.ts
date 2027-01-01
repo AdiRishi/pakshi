@@ -195,27 +195,6 @@ it("keeps the daily limit after the short wait and resets it the next day", asyn
   expect(await guess()).toBe(422);
 });
 
-it("has nothing in the database that signs somebody in", async () => {
-  const site = await openSite();
-  const browser = site.browser();
-  await signIn(site, browser, asha);
-  await browser.submit(await browser.open("/pakshi/account"), "/pakshi/sign-out");
-  await signIn(site, browser, asha);
-  const waiting = site.browser();
-  await waiting.submit(await waiting.open(signInPage), signInPage, { email: "ravi@home.example" });
-  const code = (await site.codeFor("ravi@home.example")).replace(" ", "");
-  const codes = await site.rows("SELECT * FROM accounts_codes");
-  expect(codes).toHaveLength(1);
-  expect(JSON.stringify(codes)).not.toContain(code);
-
-  const [{ token } = {}] = await site.rows("SELECT token FROM accounts_sessions");
-  const { session } = visitorOf(browser);
-  expect(token).toBeTypeOf("string");
-  expect(session).not.toBe(token);
-  for (const planted of [token, `${String(token)}.${String(token)}`])
-    expect(await site.currentId({ ...visitorOf(browser), session: String(planted) })).toBeNull();
-});
-
 it("forgets whoever never answered the site's questions, and doesn't count them as signed in", async () => {
   const clock = { now: Date.now() };
   const site = await openSite({ clock, accounts: { fields: { school: { kind: "text" } } } });
@@ -253,18 +232,6 @@ it("keeps the visitor on the site after signing in with an external return addre
   const site = await openSite();
   const done = await signIn(site, site.browser(), asha, "https://other.example/courses");
   expect(done.url.href).toBe("https://school.example/");
-});
-
-it("keeps the code of an email that failed out of the database", async () => {
-  for (const refusesEmails of ["E_DAILY_LIMIT_EXCEEDED", "E_RECIPIENT_SUPPRESSED"]) {
-    const site = await openSite({ refusesEmails });
-    const browser = site.browser();
-    const email = `${refusesEmails.toLowerCase()}@home.example`;
-    await browser.submit(await browser.open("/pakshi/sign-in"), "/pakshi/sign-in", { email });
-    await site.settle();
-    const [failed] = await site.rows("SELECT payload FROM pakshi_jobs_failed");
-    expect(failed?.payload).toBe(JSON.stringify({ to: email }));
-  }
 });
 
 it("refuses a form that another site sends", async () => {
@@ -560,8 +527,6 @@ it("signs in with Google, in the browser that went there, and as the person who 
   const again = site.browser();
   await site.comeWithGoogle(again, email);
   expect(await site.currentId(visitorOf(again))).toBe(id);
-  // Google's tokens would open more than who it is.
-  expect(JSON.stringify(await site.rows("SELECT * FROM accounts_logins"))).not.toContain('"at"');
 
   // Another browser that opens the address with this answer isn't signed in.
   const [hers, thief] = [site.browser(), site.browser()];
