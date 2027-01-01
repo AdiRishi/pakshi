@@ -936,3 +936,69 @@ it("refuses automatic replies with actions even when a visitor supplies a public
     expect.stringMatching(/bookings.reply.*button/u),
   ]);
 });
+
+const audience = {
+  kind: "collection",
+  name: "guests",
+  label: "Guests",
+  needs: ["bookings.read"],
+  collection: "bookings",
+  to: "guest",
+  input: {},
+} as const;
+const mailing = siteOf({
+  bookings: records({
+    guest: { kind: "text", format: "email" },
+    contact: text,
+    internal: { kind: "text", format: "email", staff: "hidden", optional: true },
+    emergency: { kind: "text", format: "email", private: true },
+  }),
+  archive: { ...records({ guest: { kind: "text", format: "email" } }), staff: "hidden" },
+  "seats/orders": records({ guest: { kind: "text", format: "email" } }),
+});
+const withAudiences = (audiences: NonNullable<SiteDefinition["handlers"]["audiences"]>) => ({
+  ...mailing,
+  handlers: { ...mailing.handlers, audiences },
+});
+
+it.each([
+  { to: "contact" },
+  { to: "internal" },
+  { to: "emergency" },
+  { to: "accountId" },
+  { collection: "archive" },
+  { collection: "missing" },
+  { collection: "seats/orders" },
+  { needs: ["bookings.mail"] },
+  { needs: [] },
+  { label: " " },
+  { input: { archiveId: { kind: "reference", to: "archive" } } },
+  { input: { orderId: { kind: "reference", to: "seats/orders" } } },
+  { input: { workshopId: { kind: "reference", to: "missing" } } },
+] as const)("rejects an invalid audience in a release, %j", (change) => {
+  const site = parseSiteDefinition(JSON.stringify(withAudiences([{ ...audience, ...change }])));
+  expect(checkDefinition(site)).toContainEqual(expect.stringContaining("guests"));
+});
+
+it("accepts an earlier release without audience definitions", () => {
+  const site = parseSiteDefinition(JSON.stringify({ ...mailing, format: 5 }));
+  expect(checkDefinition(site)).toEqual([]);
+});
+
+it("rejects two audiences with the same name in a release", () => {
+  expect(checkDefinition(withAudiences([audience, audience]))).toContainEqual(
+    expect.stringContaining("guests"),
+  );
+});
+
+it("refuses collection options on a custom selector in a serialized definition", () => {
+  const site = withAudiences([audience]);
+  expect(() =>
+    parseSiteDefinition(
+      JSON.stringify({
+        ...site,
+        handlers: { ...site.handlers, audiences: [{ ...audience, kind: "custom" }] },
+      }),
+    ),
+  ).toThrow(/audiences/u);
+});

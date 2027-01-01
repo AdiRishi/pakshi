@@ -154,6 +154,7 @@ export type HandlerKind =
   | "job"
   | "action"
   | "check"
+  | "audience"
   | "report"
   | "tile"
   | "workflow"

@@ -2,7 +2,7 @@ import { content, currentOption, defineSite, field, records } from "pakshi";
 import { extensionFrom } from "pakshi/extension";
 import { expect, it } from "vitest";
 
-import { inHandlers } from "../support/site-worker.ts";
+import { inHandlers, openSite } from "../support/site-worker.ts";
 
 const basics = { name: "x", timeZone: "Europe/London", languages: ["en-GB"] } as const;
 
@@ -72,4 +72,21 @@ it("matches a saved choice only while it is on offer", () => {
   expect(currentOption(venues, "Other")).toBe("Other");
   expect(currentOption(venues, "Pier")).toBeUndefined();
   expect(currentOption(venues, null)).toBeUndefined();
+});
+
+it("only declares audience metadata when the site registers a selector", async () => {
+  const site = defineSite({ ...basics, data: {} });
+  expect((await openSite(site).readDefinition()).handlers).not.toHaveProperty("audiences");
+  inHandlers(() => {
+    site.audience("team", {
+      label: "Team",
+      needs: "people.read",
+      recipients: ({ staff }) => [{ email: staff.email }],
+    });
+  });
+  const worker = openSite(site);
+  expect((await worker.readDefinition()).handlers.audiences).toEqual([
+    { name: "team", label: "Team", needs: ["people.read"], kind: "custom", input: {} },
+  ]);
+  expect(await worker.handle("audience:team", {})).toMatchObject({ isUnknown: true });
 });

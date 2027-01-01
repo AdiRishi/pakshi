@@ -1,5 +1,10 @@
 import type { Needs, SiteLook } from "@repo/definition";
-import { checkDefinition, checkPermissions, checkProviders } from "@repo/definition/check";
+import {
+  checkAudiences,
+  checkDefinition,
+  checkPermissions,
+  checkProviders,
+} from "@repo/definition/check";
 import type { TextFile } from "@repo/definition/texts";
 import { invoiceAuthority } from "@repo/definition/wire";
 import { writeMoneyIn } from "@repo/module/site";
@@ -148,13 +153,15 @@ export function partsOfSite(
     Object.entries(files).map(([path, own]) => [languageOf(path), own]),
   );
   const isChanged = Object.keys(texts).length > 0;
+  const { audiences, ...listed } = registry.listed;
   const built = {
     ...definition,
     handlers: {
-      ...registry.listed,
+      ...listed,
+      ...(audiences.length && { audiences }),
       ...(registry.webhooks.size && { webhooks: [...registry.webhooks.keys()] }),
       pages: [
-        ...registry.listed.pages,
+        ...listed.pages,
         ...Object.entries(studio).map(([file, { label, needs }]) => ({
           name: file.replace(/^.*\/|\.[^.]+$/gu, ""),
           label,
@@ -165,7 +172,7 @@ export function partsOfSite(
     ...(isChanged && { texts }),
     ...(Object.keys(look).length > 0 && { look }),
   };
-  const problems = checkPermissions(built);
+  const problems = [...checkPermissions(built), ...checkAudiences(built)];
   if (problems.length) throw new Error(problems.join("\n"));
   return { ...parts, definition: built };
 }

@@ -37,6 +37,7 @@ import type { Menus } from "./features/menus.ts";
 import type { Payments } from "./features/payments.ts";
 import type { Search } from "./features/search.ts";
 import type { ProductOf, Shop, ShopSystem } from "./features/shop.ts";
+import type { Audiences } from "./handlers/audiences.ts";
 import type { EventHandlers, EventsOf, ExtensionHandlers } from "./handlers/events.ts";
 import type { SignedAs } from "./handlers/signatures.ts";
 import type { StaffMember } from "./handlers/staff.ts";
@@ -138,7 +139,7 @@ type PathsIn<F> = {
 export type ExtensionHost<S extends SiteDefinition> = Omit<Site<S>, "on"> & ExtensionHandlers<S>;
 
 export interface Site<S extends SiteDefinition>
-  extends Parts<S, "visitor">, EventHandlers<EventsOf<S>> {
+  extends Parts<S, "visitor">, EventHandlers<EventsOf<S>>, Audiences<S> {
   /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
   readonly [definition]?: S;
   readonly accounts: S["accounts"] extends object ? Accounts<S> : TurnedOff<Say<"accounts">>;
