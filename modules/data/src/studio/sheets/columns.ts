@@ -18,7 +18,7 @@ import * as Effect from "effect/Effect";
 
 import { Collections } from "../../schema/collections.ts";
 import { namedBy } from "../../titles/references.ts";
-import { titlesAndNames } from "../../titles/title.ts";
+import { nameReader, titlesAndNames } from "../../titles/title.ts";
 
 type Words = Parameters<typeof asText>[2];
 
@@ -35,17 +35,12 @@ export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonl
   const titles = yield* titlesAndNames(yield* Collections.forStaff, references, languages[0]);
   const fileIds = all.flatMap((stored) => filesIn(fields, stored, true).map(({ id }) => id));
   const files = yield* (yield* Files).describe([...new Set(fileIds)], { private: true });
-  const referencesById = new Map(
-    titles.map(({ collection, id, title }) => [`${collection}/${id}`, title]),
-  );
-  const names = new Map([
-    ...titles.map(({ id, title }) => [id, title] as const),
-    ...[...files].map(([id, { name }]) => [id, name] as const),
-  ]);
   return {
     timeZone,
-    nameOf: (id, collection) =>
-      collection ? referencesById.get(`${collection}/${id}`) : names.get(id),
+    nameOf: nameReader(
+      titles,
+      [...files].map(([id, { name }]) => [id, name]),
+    ),
   } satisfies Words;
 });
 

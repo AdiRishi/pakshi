@@ -226,6 +226,19 @@ export const titlesOf = Effect.fnUntraced(function* (
   return found.flat();
 });
 
+/** Gives a function that names what a field points at. Entries of two collections can have one ID. */
+export function nameReader(
+  titles: Effect.Success<ReturnType<typeof titlesOf>>,
+  files: Iterable<readonly [id: string, name: string]>,
+) {
+  const entries = new Map(
+    titles.map(({ collection, id, title }) => [`${collection}/${id}`, title]),
+  );
+  const others = new Map([...titles.map(({ id, title }) => [id, title] as const), ...files]);
+  return (id: string, collection?: string) =>
+    collection === undefined ? others.get(id) : entries.get(`${collection}/${id}`);
+}
+
 /**
  * The same with the names of the people that a field names, for an answer to Studio. Of what links
  * lead to, it names only the pages among which this person could choose.

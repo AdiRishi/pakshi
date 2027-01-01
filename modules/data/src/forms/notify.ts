@@ -34,7 +34,7 @@ import type { Collection, ShownCollection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
-import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
+import { clockOf, nameReader, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
 import { findForm } from "./gone.ts";
 import { formEmail, type Notice } from "./notice.ts";
@@ -112,11 +112,11 @@ const describe = Effect.fnUntraced(function* (
   );
   const ids = filesIn(definition.fields, stored, true).map((file) => file.id);
   const files = yield* (yield* Files).describe(ids, { private: true });
-  const names = new Map([
-    ...titles.map(({ id, title }) => [id, title] as const),
-    ...[...files].map(([id, file]) => [id, `${file.name} (${say("notify.inStudio")})`] as const),
-  ]);
-  const reading = { ...clock, nameOf: (id: string) => names.get(id) };
+  const nameOf = nameReader(
+    titles,
+    [...files].map(([id, file]) => [id, `${file.name} (${say("notify.inStudio")})`]),
+  );
+  const reading = { ...clock, nameOf };
   const open = withAmounts ? definition.fields : withoutMoney(definition.fields);
   const answerIn = (fields: Fields, name: string) => {
     const field = fields[name];
