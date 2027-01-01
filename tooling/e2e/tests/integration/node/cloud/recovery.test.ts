@@ -11,28 +11,15 @@ import { workspace } from "../dev-server";
 import { openPage } from "../hosted";
 import { prebuiltProject, pressAndConfirm, productionOn, shopHistory } from "./project";
 
-it("recovers an offline site and restores its earlier records in another project", async () => {
-  const {
-    page,
-    computer,
-    folder,
-    write,
-    pakshi,
-    cloud: { address, account },
-  } = await prebuiltProject([
+it("keeps a secret draft and shows a saved domain when console refresh recovers", async () => {
+  const { page, pakshi } = await prebuiltProject([
     "See the names of secrets",
     "Save and replace secrets",
     "See domains",
     "Add, change and remove domains",
-    "Delete the site and bring it back",
-    "Sign everybody out of the site",
-    "Take the records back to an earlier time",
-    "Copy all data",
   ]);
   await pakshi("deploy", "--prebuilt");
   const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await comeBack();
-  await expect(productionOn(page)).toContainText(/Release\s*1/u);
   await openPage(page, "Secrets");
   // The page refreshes itself, and a lost request takes nothing away from somebody who types.
   await page.getByRole("button", { name: "Save a secret" }).click();
@@ -61,12 +48,31 @@ it("recovers an offline site and restores its earlier records in another project
   expect((await pakshi("domain", "list")).answer).toContain(
     "https://www.walks.example (doesn't show the site yet)",
   );
+}, 90_000);
 
+it("recovers an offline site and restores its earlier records in another project", async () => {
+  const {
+    page,
+    computer,
+    folder,
+    write,
+    pakshi,
+    cloud: { address, account },
+  } = await prebuiltProject([
+    "Delete the site and bring it back",
+    "Sign everybody out of the site",
+    "Take the records back to an earlier time",
+    "Copy all data",
+  ]);
+  await pakshi("deploy", "--prebuilt");
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await comeBack();
+  await expect(productionOn(page)).toContainText(/Release\s*1/u);
   expect((await pakshi("destroy", "--confirm", "walks")).answer).toContain(
     "walks is going offline",
   );
   await expect.poll(() => account.visit("walks").ok, { timeout: 20_000 }).toBe(false);
-  await openPage(page, "Overview");
+  await comeBack();
   await pressAndConfirm(page, "Bring it back");
   await expect(productionOn(page)).toContainText(/Release\s*1/u);
   await expect

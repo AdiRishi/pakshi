@@ -9,7 +9,7 @@ import { it } from "vitest";
 import { installStarter } from "../../../../scripts/copy-site.ts";
 import { siteEnv, workspace } from "../dev-server";
 import { createProject, openPage, projectFolder } from "../hosted";
-import { releaseOn } from "./project";
+import { prebuiltProject, releaseOn } from "./project";
 
 const run = promisify(execFile);
 const siteFile = "src/site.ts";
@@ -38,7 +38,6 @@ it("saves the source of each release without secrets, and gets an earlier one ba
     await starterInWorkspace("hills", [
       "See, make and end deploy keys",
       "See releases",
-      "See problems",
       "Download the source code",
     ]);
   await openPage(page, "Deploy keys");
@@ -106,27 +105,6 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   await expect(releaseOn(page, 3)).toContainText("Online now");
   await expect(releaseOn(page, 2)).toContainText(/src\/site\.ts.+key CI/u);
 
-  const broken = {
-    level: "error",
-    what: "A handler failed",
-    request: "77aa",
-    handler: "job:tidy",
-    error: "TypeError",
-    message: "The list of rooms is empty.",
-  };
-  const [worker = ""] = cloud.account.namesIn("sites");
-  const lost = { worker, namespace: "sites", source: broken };
-  cloud.account.logs.push(
-    { at: Date.now() - 60_000, ...lost },
-    { at: Date.now() - 1_000, ...lost },
-  );
-  expect((await pakshi("failures")).answer).toContain("The list of rooms is empty.");
-  await openPage(page, "Problems");
-  await expect(page.getByText("2 times")).toBeVisible();
-  await page.getByRole("button", { name: "Show all of it" }).click();
-  await expect(page.getByRole("dialog")).toContainText("TypeError");
-  await page.keyboard.press("Escape");
-
   const pulled = join(computer, "hills-2");
   const { answer } = await pakshi("pull", "hills", pulled, "--release", "2");
   expect(answer).toContain("links that lead out of the folder: out.");
@@ -160,6 +138,29 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   expect((await git("-C", latest, "log", "--format=%s")).trim().split("\n")).toHaveLength(3);
   expect((await git("-C", latest, "rev-parse", "--is-shallow-repository")).trim()).toBe("false");
 }, 120_000);
+
+it("groups repeated handler failures in the console and reports them in the CLI", async () => {
+  const { page, cloud, pakshi } = await prebuiltProject(["See problems"]);
+  await pakshi("deploy", "--prebuilt");
+  const broken = {
+    level: "error",
+    what: "A handler failed",
+    request: "77aa",
+    handler: "job:tidy",
+    error: "TypeError",
+    message: "The list of rooms is empty.",
+  };
+  const [worker = ""] = cloud.account.namesIn("sites");
+  const lost = { worker, namespace: "sites", source: broken };
+  const now = Date.now();
+  cloud.account.logs.push({ at: now - 60_000, ...lost }, { at: now - 1_000, ...lost });
+  expect((await pakshi("failures")).answer).toContain("The list of rooms is empty.");
+  await openPage(page, "Problems");
+  await expect(page.getByText("2 times")).toBeVisible();
+  await page.getByRole("button", { name: "Show all of it" }).click();
+  await expect(page.getByRole("dialog")).toContainText("TypeError");
+  await page.keyboard.press("Escape");
+}, 90_000);
 
 it("allows previews but keeps the project offline until its source can be saved", async () => {
   const { computer, folder, write, pakshi, original } = await starterInWorkspace("cliffs", []);
