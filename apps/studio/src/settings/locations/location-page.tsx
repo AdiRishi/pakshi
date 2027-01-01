@@ -137,8 +137,12 @@ function LocationForm({ location: given }: { location?: Location }) {
     if (!location) return;
     const outcome = await store({ ...location, active }, null);
     await refreshShopAndMoney(client);
-    if (outcome.status === "unanswered") throw outcome.error;
-    if (outcome.status !== "saved") throw outcome.refusal;
+    if (outcome.status === "saved_earlier") throw outcome.refusal;
+    const why = settled(outcome);
+    if (why) {
+      toast.warning(why.problem);
+      return;
+    }
     toast.success(active ? text.isOpen(location.name) : text.isClosed(location.name));
   };
 

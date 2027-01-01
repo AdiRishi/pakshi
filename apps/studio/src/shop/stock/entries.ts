@@ -63,6 +63,8 @@ export async function saveEntries(
       continue;
     }
     if (outcome.status === "unanswered") return { done, refused, stopped: outcome.error };
+    if (outcome.status === "busy")
+      return { done, refused, stopped: new Error("An earlier try is still on its way.") };
     const { refusal } = outcome;
     const isRecorded = outcome.status === "saved_earlier";
     if (!isRecorded && refusal.code !== "condition") return { done, refused, stopped: refusal };

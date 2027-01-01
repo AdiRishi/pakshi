@@ -14,13 +14,32 @@ export function useRefusalWords() {
     isUnsure ? `${message} ${text.unsure}` : message;
 }
 
+/** What a form shows for an answer that has nothing more to say than why it stays open. */
+export function useSettled() {
+  const text = useWords(words);
+  const explain = useRefusalWords();
+  return <Value, Typed>(outcome: Outcome<Value, Typed>) => {
+    switch (outcome.status) {
+      case "saved":
+        return undefined;
+      case "saved_earlier":
+        return { problem: text.savedEarlier };
+      case "busy":
+        return { problem: text.busy };
+      case "unanswered":
+        throw outcome.error;
+      case "refused":
+        if (!outcome.isUnsure) throw outcome.refusal;
+        return { problem: explain({ ...outcome, message: outcome.refusal.message }) };
+    }
+  };
+}
+
 /**
  * One decision of this page, such as a delivery that somebody counts in. Keep it above whatever draws
  * itself again, so that a retry has the same key. `first` is that key if something else names it too.
  */
 export function useRecorded<Typed = void>(first?: string) {
-  const text = useWords(words);
-  const explain = useRefusalWords();
   const client = useQueryClient();
   const [decision] = useState(() => decide<Typed>(api, first));
   // Whoever leaves without an answer has to see what is there now before they decide the same again.
@@ -30,21 +49,5 @@ export function useRecorded<Typed = void>(first?: string) {
     },
     [client, decision],
   );
-  return {
-    decision,
-    /** For a form with nothing more to say than why it stays open. */
-    settled: <Value>(outcome: Outcome<Value, Typed>) => {
-      switch (outcome.status) {
-        case "saved":
-          return undefined;
-        case "saved_earlier":
-          return { problem: text.savedEarlier };
-        case "unanswered":
-          throw outcome.error;
-        case "refused":
-          if (!outcome.isUnsure) throw outcome.refusal;
-          return { problem: explain({ ...outcome, message: outcome.refusal.message }) };
-      }
-    },
-  };
+  return { decision, settled: useSettled() };
 }

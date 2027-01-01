@@ -65,13 +65,15 @@ function losing(studio: Studio) {
 
 async function makeScarf(studio: Studio) {
   const { id } = await studio.call("stock.create_item", { name: "Scarf", once: "scarf" });
-  const receive = (units: number) => (once: string) => ({
-    once,
-    location: "main",
-    reason: "received" as const,
-    lines: [{ item: id, units }],
-    note: null,
-  });
+  const receive =
+    (units: number) =>
+    <Key extends string>(once: Key) => ({
+      once,
+      location: "main",
+      reason: "received" as const,
+      lines: [{ item: id, units }],
+      note: null,
+    });
   const onShelf = async () =>
     (await studio.call("stock.item", { item: id })).levels.find(
       ({ location }) => location === "main",
@@ -143,10 +145,12 @@ it("leaves the number free for a retry after the shop refused it", async () => {
   const { id, receive, onShelf } = await makeScarf(owner);
   await owner.call("stock.adjust", receive(5)("start"));
   const broken = decide<number>(client);
-  const damaged = (units: number) => (once: string) => ({
-    ...receive(units)(once),
-    reason: "damaged" as const,
-  });
+  const damaged =
+    (units: number) =>
+    <Key extends string>(once: Key) => ({
+      ...receive(units)(once),
+      reason: "damaged" as const,
+    });
   expect(await broken.send("stock.adjust", damaged(9), 9)).toMatchObject({
     status: "refused",
     refusal: { code: "condition", earlier: "none" },
@@ -165,14 +169,16 @@ it("accepts a count that was saved, and asks for another one if a colleague coun
     (await owner.call("stock.item", { item: id })).levels.find(
       ({ location }) => location === "main",
     )?.revision ?? 0;
-  const count = (units: number, seen: number) => (once: string) => ({
-    once,
-    item: id,
-    location: "main",
-    revision: seen,
-    units,
-    note: null,
-  });
+  const count =
+    (units: number, seen: number) =>
+    <Key extends string>(once: Key) => ({
+      once,
+      item: id,
+      location: "main",
+      revision: seen,
+      units,
+      note: null,
+    });
   const before = await revision();
   const mine = decide<number>(client);
   connection.loseReply("stock.count_level");
@@ -212,7 +218,9 @@ const places = async (studio: Studio) =>
 it("acknowledges a lost pickup address without touching what a colleague wrote since", async () => {
   const { owner, client, connection } = await openBakery();
   const mine = decide<string>(client);
-  const save = (location: typeof leeds) => (once: string) => ({ ...location, once });
+  const save =
+    (location: typeof leeds) =>
+    <Key extends string>(once: Key) => ({ ...location, once });
   connection.loseReply("stock.save_location");
   await mine.send("stock.save_location", save(leeds), "first");
   const [created] = await places(owner);
@@ -288,7 +296,11 @@ it("opens the whole copy after a lost reply, with what a colleague has written i
   const { state } = await owner.call("content.open", recipe);
   assert.isOk(state);
   const mine = decide(client, "copy");
-  const copy = (key: string) => ({ ...recipe, revision: state.revision, copy: key });
+  const copy = <Key extends string>(key: Key) => ({
+    ...recipe,
+    revision: state.revision,
+    copy: key,
+  });
   connection.loseReply("content.copy");
   expect(await mine.send("content.copy", copy)).toMatchObject({ status: "unanswered" });
 
@@ -393,7 +405,7 @@ it("opens a lost copy of a product with the prices of its own new sizes", async 
   await setPrices(owner, "mug", { small: 900, large: 1400 });
   const mine = decide(client, "mug-copy");
   connection.loseReply("content.copy");
-  const copy = (key: string) => ({ ...product, revision, copy: key });
+  const copy = <Key extends string>(key: Key) => ({ ...product, revision, copy: key });
   await mine.send("content.copy", copy);
   expect(await mine.send("content.copy", copy)).toMatchObject({ status: "saved" });
   const { languages } = await owner.call("content.open", { ...product, id: "mug-copy" });

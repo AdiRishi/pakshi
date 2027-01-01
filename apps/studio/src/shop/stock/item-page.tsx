@@ -175,10 +175,10 @@ function ItemOf({ item }: { item: Item }) {
   );
 }
 
-const countOf = (
+const countOf = <Key extends string>(
   { product, variant, revision, onShelf: from }: Stock,
   to: number | null,
-  once: string,
+  once: Key,
 ) => ({ once, changes: [{ product, variant, revision, from, to }] });
 
 /** For something that never ran out until now. */

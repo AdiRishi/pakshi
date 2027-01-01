@@ -12,6 +12,20 @@ type Recorded<Calls> = Calls extends { readonly recorded: infer Key }
 /** The calls whose answer can be asked for again, because the Runtime records each decision. */
 export type RecordedCall = Tag<Recorded<StaffCall>>;
 
+declare const ofDecision: unique symbol;
+/** Names one decision. Only a decision gives it, so that nobody sends one under a key of their own. */
+export type DecisionKey = string & { readonly [ofDecision]: true };
+
+/**
+ * The input of a recorded call with the key in the place that its contract says in `recorded`. The key
+ * is needed here also where the contract lets the site's code leave it out.
+ */
+type Keyed<Name extends RecordedCall> = Input<StaffCall, Name> & {
+  readonly [
+    Key in Extract<StaffCall, { readonly _tag: Name; readonly recorded: string }>["recorded"]
+  ]: DecisionKey;
+};
+
 /** What became of one submission. `typed` is what the person had filled in for it. */
 export type Outcome<Value, Typed> =
   | { readonly status: "saved"; readonly value: Value; readonly typed: Typed }
@@ -23,7 +37,9 @@ export type Outcome<Value, Typed> =
   /** With `isUnsure`, an earlier submission may still have been saved. Nobody could tell. */
   | { readonly status: "refused"; readonly refusal: StaffRefusal; readonly isUnsure: boolean }
   /** No answer came. It may have been saved. */
-  | { readonly status: "unanswered"; readonly error: Error };
+  | { readonly status: "unanswered"; readonly error: Error }
+  /** Another submission of this decision is still on its way, so this one wasn't sent. */
+  | { readonly status: "busy" };
 
 interface Submission<Value, Typed> {
   readonly typed: Typed;
@@ -36,86 +52,106 @@ export interface Decision<Typed> {
   readonly unanswered: readonly Typed[];
   /**
    * Sends what they typed under the key of this decision, which stays until something is saved under
-   * it. So at most one of its submissions is saved, in whatever order they arrive. While one is on its
-   * way, pressing the button again waits for that one.
+   * it. So at most one of its submissions is saved, in whatever order they arrive. It sends nothing
+   * while another one is on its way, because that could make a second decision of a double click.
    */
   readonly send: <const Name extends RecordedCall>(
     call: Name,
-    input: (key: string) => Input<StaffCall, Name>,
+    input: (key: DecisionKey) => Keyed<Name>,
     typed: Typed,
   ) => Promise<Outcome<Output<StaffCall, Name>, Typed>>;
-  /** Sends exactly the same once more as the last one without an answer. */
+  /**
+   * Sends exactly the same once more as the last one without an answer. It waits for one that is on its
+   * way, and then does nothing if that has settled it.
+   */
   readonly settle: () => Promise<Outcome<unknown, Typed> | undefined>;
   /** They no longer ask what became of it, so what they send next is another decision. */
   readonly giveUp: () => void;
+}
+
+/** All that belongs to one key. An answer that comes late changes only its own. */
+interface Attempt<Typed> {
+  readonly key: DecisionKey;
+  unanswered: readonly Submission<unknown, Typed>[];
+  running: Promise<unknown> | undefined;
 }
 
 export function decide<Typed = void>(
   client: Pick<StaffClient, "call">,
   first: string = crypto.randomUUID(),
 ): Decision<Typed> {
-  let key = first;
-  let unanswered: readonly Submission<unknown, Typed>[] = [];
-  let running: Promise<unknown> | undefined;
-
+  const attemptAt = (key: string): Attempt<Typed> => ({
+    // SAFETY: This is the one place that names a decision.
+    key: key as DecisionKey,
+    unanswered: [],
+    running: undefined,
+  });
+  let now = attemptAt(first);
   const beginAnother = () => {
-    key = crypto.randomUUID();
-    unanswered = [];
+    now = attemptAt(crypto.randomUUID());
+  };
+  const end = (attempt: Attempt<Typed>) => {
+    attempt.unanswered = [];
+    if (now === attempt) beginAnother();
   };
 
   async function submit<Value>(
+    attempt: Attempt<Typed>,
     submission: Submission<Value, Typed>,
   ): Promise<Outcome<Value, Typed>> {
     const { typed, send } = submission;
+    const others = attempt.unanswered.filter((one) => one !== submission);
     try {
       const value = await send();
-      beginAnother();
+      end(attempt);
       return { status: "saved", value, typed };
     } catch (error) {
       if (!(error instanceof StaffRefusal)) {
-        unanswered = [...unanswered.filter((one) => one !== submission), submission];
+        attempt.unanswered = [...others, submission];
         return {
           status: "unanswered",
           error: Error.isError(error) ? error : new Error(String(error)),
         };
       }
       if (error.earlier === "saved") {
-        const [only, ...others] = unanswered.filter((one) => one !== submission);
-        beginAnother();
+        end(attempt);
+        const [only, ...more] = others;
         return {
           status: "saved_earlier",
           refusal: error,
-          ...(only && !others.length && { typed: only.typed }),
+          ...(only && !more.length && { typed: only.typed }),
         };
       }
-      if (error.earlier === "none") unanswered = [];
-      return { status: "refused", refusal: error, isUnsure: unanswered.length > 0 };
+      if (error.earlier === "none") attempt.unanswered = [];
+      return { status: "refused", refusal: error, isUnsure: attempt.unanswered.length > 0 };
     }
   }
 
-  /** Two at once would leave open which of them an answer is about. */
-  async function alone<Value>(submission: Submission<Value, Typed>) {
-    while (running) await running;
-    const work = submit(submission);
-    running = work;
+  async function start<Value>(attempt: Attempt<Typed>, submission: Submission<Value, Typed>) {
+    const work = submit(attempt, submission);
+    attempt.running = work;
     try {
       return await work;
     } finally {
-      running = undefined;
+      attempt.running = undefined;
     }
   }
 
   return {
     get unanswered() {
-      return unanswered.map(({ typed }) => typed);
+      return now.unanswered.map(({ typed }) => typed);
     },
-    send: (call, input, typed) => {
-      const asked = input(key);
-      return alone({ typed, send: () => client.call(call, asked) });
+    send: async (call, input, typed) => {
+      const attempt = now;
+      if (attempt.running) return { status: "busy" };
+      const asked = input(attempt.key);
+      return start(attempt, { typed, send: () => client.call(call, asked) });
     },
     settle: async () => {
-      const last = unanswered.at(-1);
-      return last && alone(last);
+      const attempt = now;
+      while (attempt.running) await attempt.running;
+      const last = now === attempt ? attempt.unanswered.at(-1) : undefined;
+      return last && start(attempt, last);
     },
     giveUp: beginAnother,
   };

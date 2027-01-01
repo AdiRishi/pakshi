@@ -59,6 +59,7 @@ export function useDuplicate({ name: collection }: Collection, id: string, draft
         (copy) => ({ collection, ...from, copy }),
         from,
       );
+      if (outcome.status === "busy") return undefined;
       if (outcome.status === "unanswered") return setFailure(outcome.error);
       if (outcome.status === "refused" && outcome.isUnsure) return setFailure(outcome.refusal);
       setFailure(undefined);

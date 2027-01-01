@@ -61,7 +61,7 @@ export function Adjust({ item, location, close }: AdjustProps) {
               lines: [{ item: item.id, units }],
               note,
             }));
-      if (outcome.status === "unanswered") throw outcome.error;
+      if (outcome.status === "unanswered" || outcome.status === "busy") return settled(outcome);
       const refreshing = refreshShopAndMoney(client);
       if (outcome.status === "saved") {
         await refreshing;
