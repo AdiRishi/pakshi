@@ -98,7 +98,7 @@ export function useFieldFilters(
       case "money":
         return { ...own, kind: "amount", currency: field.currency };
       case "number":
-        return { ...own, kind: "number" };
+        return { ...own, kind: "number", decimals: field.decimals ?? 0 };
       case "reference":
         return { ...own, kind: "pick", search: choices(field.to) };
       default:
