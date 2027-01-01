@@ -1168,3 +1168,20 @@ it("sends one tracking email when staff retry a resend after losing the reply", 
   await expect(dialog).toBeHidden();
   expect(await notices()).toHaveLength(2);
 });
+
+it("asks staff to tell the buyer when a parcel waits again after its dispatch email", async () => {
+  const { small } = await addJumper("Harbour scarf", 1);
+  await order([small]);
+  const { page, id } = await openOrder("Harbour scarf");
+  await staff.call("orders.send", { id, tracking: "SCARF1" });
+  await settle();
+  expect((await emails()).filter(({ text }) => text.includes("SCARF1"))).toHaveLength(1);
+  await page.reload();
+  await page.getByRole("button", { name: "What to do with parcel 1" }).click();
+  await page.getByRole("menuitem", { name: "It wasn't sent after all" }).click();
+  const message = messagesOn(page)
+    .getByText(/waits again/u)
+    .first();
+  await expect(message).toContainText("may already have the dispatch email");
+  await expect(message).not.toContainText("gets no email");
+});

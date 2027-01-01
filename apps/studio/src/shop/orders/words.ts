@@ -178,6 +178,8 @@ export const words = inLanguages({
     isCollected: (number: string) => `Order ${number} is collected`,
     takeBack: "Take back",
     isTakenBack: (number: string) => `Order ${number} waits again. The buyer gets no email.`,
+    isTakenBackLate: (number: string) =>
+      `Order ${number} waits again. The buyer may already have the dispatch email. Tell them that the parcel hasn't left.`,
     not: {
       ready: "It isn't ready after all",
       sent: "It wasn't sent after all",
@@ -501,6 +503,8 @@ export const words = inLanguages({
     takeBack: "Annuler l'action",
     isTakenBack: (number: string) =>
       `La commande ${number} attend de nouveau. L'acheteur ne reçoit pas d'e-mail.`,
+    isTakenBackLate: (number: string) =>
+      `La commande ${number} attend de nouveau. L'acheteur a peut-être déjà reçu l'e-mail d'expédition. Dites-lui que le colis n'est pas parti.`,
     not: {
       ready: "Finalement, elle n'est pas prête",
       sent: "Finalement, elle n'est pas envoyée",
