@@ -95,6 +95,16 @@ Check the payment on the order. A buyer can reach this page before payment clear
 
 The link can hide the name, address, and tracking 30 days after the final dispatch, delivery, collection, or cancellation. Use `leftOut.signInUrl` when available. On a site with accounts, `site.shop.orders.mine()` lists the signed-in buyer's orders.
 
+## Let buyers review an order change
+
+The copied order block links to the private review page when `order.editUrl` is present. To build your own review, read `order.edit`. Offer a decision only when its `status` is `pending`. Keep both the private link and the proposal ID from this read.
+
+Show `before` and `after`, including delivery, discounts, and tax. Format `difference`, `due`, and `credit` in minor units of `currency`. Show `until` as a local time with a time zone. It counts milliseconds since 1970.
+
+In a form action, call `site.shop.orders.respond({ link, proposal, decision })` with `"accept"` or `"decline"`. Pass the proposal ID the buyer saw. If the decision fails, reload the order before asking again. On success, reload to show the agreed items and any balance link. Accepting a change does not charge the buyer.
+
+For staff tools use `site.system.shop.orders.revisions({ id })` to read the current revision, outstanding line IDs, and proposals. Pass `id`, `revision`, `changes`, and `additions` to `reviewEdit`. Each change sets the line ID, variant, and quantity. Each addition sets a variant and quantity. Pass the same input and the returned `reviewed` value to `submitEdit`. Use the `send` action with `minutes` or the `confirm` action with `buyerApproved: true` after direct agreement. Use `decideEdit` to withdraw or confirm an outstanding proposal.
+
 ## Test the copied pages
 
 Start in the cart. Choose post, switch to collection, and check that the delivery charge disappears. Pay in the simulator. Open the emailed order link in a second browser. Expect the same paid amount. Remove the query string and check that no order details appear.

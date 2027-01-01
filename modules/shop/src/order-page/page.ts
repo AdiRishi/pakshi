@@ -197,6 +197,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
       buyerStyles +
       `
 .proposal:first-child{margin-top:0;padding-top:0;border:0}
+.proposal form+form{margin-top:0}
 .proposal .sums+.sums{font-weight:600;border-top:1px solid var(--rule)}
 .place bdi,.receipt .help,.summary .item dt{display:block}
 .summary .item br{display:none}

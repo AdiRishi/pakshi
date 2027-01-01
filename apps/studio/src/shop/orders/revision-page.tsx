@@ -21,10 +21,12 @@ import { api, ask, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
 import { Page } from "../../shell/page.tsx";
-import type { Order } from "../data.ts";
+import { followsSales, type Order } from "../data.ts";
 import { words as stockWords } from "../stock/words.ts";
 import { Buyer, useBuyerAccess } from "./beside.tsx";
+import { editWords } from "./edit-words.ts";
 import { progressWords } from "./progress-words.ts";
+import { EditItems } from "./proposals.tsx";
 import { revisionWords } from "./revision-words.ts";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
@@ -101,26 +103,47 @@ function Editor({ order }: { order: Order }) {
   const text = useWords(revisionWords);
   const labels = useWords(words);
   const name = nameOf(order);
-  const query = useQuery(ask("orders.revisions", { id: order.id }));
+  const edits = useWords(editWords);
+  const [multiple, setMultiple] = useState(false);
+  const query = useQuery({ ...ask("orders.revisions", { id: order.id }), ...followsSales });
   const link = <Link to="/orders/$order" params={{ order: name }} />;
   return (
     <Page
-      title={text.title}
+      title={text.edit}
       back={{ label: labels.order(name), link }}
       facts={order.buyer.name}
       aside={<Beside order={order} />}
     >
       <Loaded from={query}>
-        {({ revision, editable }) => {
+        {(revisions) => {
+          const { revision, editable, outstanding, proposals } = revisions;
           if (revision !== order.revision)
             return (
               <Notice tone="waiting" actions={[{ label: text.open, link }]}>
                 {text.changed}
               </Notice>
             );
-          if (!editable.length)
+          const pending = proposals.some((entry) => entry.status === "pending");
+          if (!outstanding.length && !pending)
             return <Empty title={text.none} action={{ label: text.open, link }} />;
-          return <Choose key={revision} order={order} editable={editable} />;
+          const full = pending || multiple || !editable.length;
+          return (
+            <>
+              {!pending && editable.length > 0 && (
+                <div>
+                  <Button
+                    label={full ? edits.single : edits.edit}
+                    onAction={() => setMultiple(!full)}
+                  />
+                </div>
+              )}
+              {full ? (
+                <EditItems key={revision} order={order} revisions={revisions} />
+              ) : (
+                <Choose key={revision} order={order} editable={editable} />
+              )}
+            </>
+          );
         }}
       </Loaded>
       <Shipped order={order} />

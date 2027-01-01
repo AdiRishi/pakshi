@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, openStudio, order, settle, staff } from "./school";
+import { addJumper, emails, openBrowser, openStudio, order, settle, staff } from "./school";
 
 async function latestOrder() {
   const {
@@ -142,4 +142,37 @@ it("names the components released and reserved when a gift box changes size", as
   await expect(page.getByText("Reserve Mug × 2", { exact: true })).toBeVisible();
   await expect(page.getByText("Release Ribbon × 1", { exact: true })).toBeVisible();
   await expect(page.getByText(/^(Reserve|Release) Tin/u)).toHaveCount(0);
+});
+
+it("lets the buyer approve a larger shirt and the last belt from the emailed order page", async () => {
+  const shirt = await addJumper("Oxford shirt", 1, { price: 3000 });
+  await addJumper("Leather belt", 1, { price: 1200 });
+  await order([shirt.small]);
+  const { number } = await latestOrder();
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/orders/${number}`, page.url()).href);
+  await page.getByRole("link", { name: "Edit order" }).click();
+  await page.getByRole("button", { name: "Change items and quantities" }).click();
+  await page.getByRole("combobox", { name: "Oxford shirt, S" }).click();
+  await page.getByRole("option", { name: "Oxford shirt, M" }).click();
+  await page.getByRole("combobox", { name: "Add an item" }).fill("belt");
+  await page.getByRole("option", { name: /Leather belt, M/u }).click();
+  await page.getByRole("button", { name: "Review proposal" }).click();
+  await page.getByRole("textbox", { name: /Hold stock/u }).fill("15");
+  await page.getByRole("button", { name: "Send proposal" }).click();
+  const history = page.getByRole("group", { name: "Order proposals" });
+  await expect(history).toContainText("Stock held until");
+  await settle();
+  const email = (await emails()).find(({ subject }) => subject.includes("Review a change"));
+  const link = /http\S+\/pakshi\/order\/\w+/u.exec(email?.text ?? "")?.[0];
+  if (!link) throw new Error("The buyer did not get the review link.");
+  const buyer = await openBrowser({ width: 390, height: 844 });
+  await buyer.goto(link);
+  await expect(buyer.getByText("Stock held until", { exact: false })).toBeVisible();
+  await expect(buyer.getByText("Leather belt, M")).toBeVisible();
+  await buyer.getByRole("button", { name: "Accept change" }).click();
+  await expect(buyer.getByRole("link", { name: "Pay £12.00" })).toBeVisible();
+  await page.reload();
+  await expect(history).toContainText("Accepted");
+  await expect(page.getByRole("heading", { name: "£12.00 still to pay" })).toBeVisible();
 });

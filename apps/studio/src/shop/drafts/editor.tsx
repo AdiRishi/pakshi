@@ -25,7 +25,6 @@ import { useRef, useState } from "react";
 
 import { api, ask, type Answer, type Question } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { useMoney } from "../../money/names.ts";
 import { nameOfPerson } from "../../people/data.ts";
 import { atFields } from "../../saving/refused.ts";
 import { marketsQuery, type Market } from "../../settings/delivery/data.ts";
@@ -37,6 +36,7 @@ import { usualMarket, useMarketName } from "../markets.ts";
 import { useOrdersBack } from "../orders/back.tsx";
 import { useOrderCall } from "../orders/use-order-call.ts";
 import { words as orderWords } from "../orders/words.ts";
+import { useVariantSearch } from "../use-variant-search.ts";
 import { words } from "./words.ts";
 
 type Draft = Answer<"orders.draft">;
@@ -395,9 +395,8 @@ function Buyer({ form }: { form: ReturnType<typeof useForm<Values>> }) {
 
 function Items({ form }: { form: ReturnType<typeof useForm<Values>> }) {
   const text = useWords(words);
-  const money = useMoney();
   const { items, market, language } = form.values;
-  const cursors = useRef(new Map<number, string | null>());
+  const search = useVariantSearch(market, language);
   const change = (line: Line, next: Partial<Line>) =>
     form.change(
       "items",
@@ -463,27 +462,7 @@ function Items({ form }: { form: ReturnType<typeof useForm<Values>> }) {
               { variant: found.value, label: found.label, quantity: 1, note: "" },
             ]);
         }}
-        search={async (query, { signal, page }) => {
-          const result = await api.call(
-            "orders.draft_choices",
-            {
-              market,
-              language,
-              search: query.trim() || null,
-              cursor: cursors.current.get(page) ?? null,
-            },
-            { signal },
-          );
-          if (!signal.aborted) cursors.current.set(page + 1, result.nextCursor);
-          return {
-            items: result.items.map((one) => ({
-              value: one.variant,
-              label: nameOfThing(one),
-              hint: one.price ? money(one.price) : text.unavailable,
-            })),
-            hasMore: result.nextCursor !== null,
-          };
-        }}
+        search={search}
       />
     </>
   );
