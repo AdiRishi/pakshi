@@ -42,7 +42,7 @@ The Engine's account token can edit Workers Scripts, Workers R2 Storage, Turnsti
 
 ### Install without a browser
 
-Supply an account token as `CLOUDFLARE_API_TOKEN` through a secret manager. **On first install, Pakshi saves this token as the Engine secret.** Give it the Engine permissions and the installation permissions above, with SSL and Certificates only for customer domains. Token provisioning isn't required.
+Supply an account token as `CLOUDFLARE_API_TOKEN` through a secret manager. **On first install, Pakshi saves this token as the Engine secret.** Give it the Engine permissions and the installation permissions above, with SSL and Certificates only for customer domains. Token provisioning isn't required. Deployments fail once this token expires or is revoked. [Replace it](#recover-access) before then.
 
 Set `CLOUDFLARE_ACCOUNT_ID`. For a new installation, supply the answers in step 2 and the installation name on standard input, one per line. An update of a completed installation with a token can run without confirmation.
 
@@ -156,7 +156,7 @@ Invoices and nightly backups run independently of the upload limit. Check build 
 
 ## Recover access
 
-- To restore administrator access, run `npx @pakshi/cli host admin ada@acme.com` with the verified address. Confirm the installation. This grants administrator rights even outside the allowed domains. Other administrators keep access and receive a separate email with the address and time of recovery. Review unexpected access in **People**. Use and delete the private file as above.
+- To restore administrator access, run `npx @pakshi/cli host admin ada@acme.com` with the verified address. Confirm the installation. This grants administrator rights even outside the allowed domains. Other administrators keep access and receive a separate email with the address and time of recovery. Review unexpected access in **People**. Use and delete the private file as above. Administrator rights don't open any site's Studio. If a site has lost its Studio owners, [review a replacement](./organizations.mdx#recover-studio-ownership).
 - To replace the Engine token, run `npx @pakshi/cli host token`. Confirm the target. For unattended rotation, supply the replacement account token through `CLOUDFLARE_API_TOKEN`. Deploy a site with a new search index to verify the replacement before revoking the old token in **Account API Tokens**.
 
 ## Resume after interruption
@@ -164,6 +164,8 @@ Invoices and nightly backups run independently of the upload limit. Check build 
 Pakshi installs the Engine before setting its token. If installation stops after token creation or during rotation, check the Engine's `TOKEN` secret and deployment history. Keep both tokens until you verify a replacement. Use `host token` if you can't identify the active one.
 
 Repeat the installation command with the same account, name and version. An existing Engine keeps its secret. Allow time for the certificate. You may need to confirm the administrator again.
+
+An update publishes the Engine, the Edge and then the console. If it stops partway, repeat the same command before you change settings or deploy sites. Then check the version and traffic limits in **Installation**.
 
 After a console restore, review membership and deploy keys. Use **Notify owners and administrators**. In **Installation**, choose **Compare now** after deployments finish. Check each discrepancy against the live site. **Keep the live version** updates the site's record. **Apply the site record** can replace a newer release, take the site offline or schedule deletion. It can't recover lost data.
 

@@ -32,8 +32,10 @@ Pakshi runs on Cloudflare Workers. Keep an [existing app](./existing-app.mdx) on
 
 [Running Pakshi Cloud](./host.mdx) requires Workers for Platforms. A single site can [deploy to the owner's account](./deploy.mdx) directly. Reserve deployment access for people trusted with site data. Editors who only publish content need Studio access.
 
+**Hosting access never grants Studio access.** Keep at least two Studio owners. If a standalone site loses every owner, Pakshi has no command that appoints another, even for the owner of the Cloudflare account. On Pakshi Cloud, an organization owner can [ask for a reviewed replacement](./organizations.mdx#recover-studio-ownership).
+
 ## What can be recovered?
 
-Keep [downloaded backups](./backups.mdx), source and secret values separately. Nightly copies in the site's bucket won't survive loss of that bucket. Rewinding changes the whole site. For a deleted entry or record, open its list in Studio and choose **Show deleted ones** within 30 days. For an unwanted edit to existing content, restore an earlier version.
+Keep [downloaded backups](./backups.mdx), source and secret values separately. Nightly copies in the site's bucket won't survive loss of that bucket. Live records can go back 30 days. Rewinding changes the whole site. For a deleted entry or record, open its list in Studio and choose **Show deleted ones** within 30 days. For an unwanted edit to existing content, restore an earlier version.
 
 [Transfer a site](./move.mdx) between organizations on one installation. A restore into another site can expose its data at a new public address. Confirm the destination, access controls and any erasures before restoring. A CLI session connects to one Pakshi Cloud installation at a time.

@@ -1,19 +1,25 @@
 ---
 title: "Build a website with Pakshi"
-description: "Start a new site or add Pakshi to an existing app. Check the result as a visitor and in Studio."
+description: "Start a site, continue one or add Pakshi to an existing app. Check the result as a visitor and in Studio."
 ---
 
-Pakshi runs TypeScript sites on Cloudflare Workers. Staff use Studio to manage the site. Use Node 26 and the project's package manager.
+Pakshi runs TypeScript sites on Cloudflare Workers. Staff use Studio to manage the site. Use Node 26 and the project's package manager. Choose the section that matches what the owner gave you.
 
-**If Pakshi is installed**, run `npx pakshi info --json` first beside the site's `package.json`. Keep the installed versions and skip setup. Check `issues` for missing settings or mismatched packages. Open the listed guides and [follow the instructions for the owner's task](#build-what-the-owner-asked-for).
+- **No code yet.** [Start a new project](#start-a-new-project).
+- **`package.json` lists `pakshi`.** [Continue a Pakshi site](#continue-a-pakshi-site).
+- **An app without Pakshi.** [Work on the existing project](#work-on-an-existing-project).
 
-Run this command only in a project you trust. It loads the build configuration and `src/site.ts` in a separate process. The process can read local files and load native dependencies used by build plugins. It lists configured modules and the IDs of modules the site adds. A `null` value means Pakshi couldn't verify that setting. An empty module list means the site configured none.
+The website can describe a newer release than the project uses. Once `pakshi` is installed, follow the guides in `node_modules/pakshi`.
 
-For a hosted site, compare `destination.origin` and `destination.cloud` with the owner's console and project. If a value is missing or different, confirm it with the owner before signing in. The same name can belong to different sites on different consoles.
+## Know where the site will run
 
-Check `release` before planning a launch. For `organization`, a member with release access deploys the site on Pakshi Cloud. For `owner`, the owner or a delegate uses Pakshi in the owner's Cloudflare account. For `app`, keep the app's own release and rollback process. Confirm the destination and permission with the owner. Only [check the live release](./deploy.mdx#verify-the-release-and-give-staff-access) with production access.
+Build and try every site locally first. You need no Cloudflare account until you deploy. Take the destination from the owner's brief.
 
-[Start a new project](#start-a-new-project) if you need a separate site. To connect an app or finish a partial installation, [work on the existing project](#work-on-an-existing-project).
+- **The owner's Cloudflare account.** Plan for this unless the brief says otherwise. The owner hosts the site and needs no Pakshi account or console. You release it with [a standalone deployment](./deploy.mdx#deploy-standalone).
+- **An existing Worker.** The app keeps its Worker, address and release process. Pakshi adds a second Worker, the Runtime, to the same Cloudflare account. Start with [the existing project](#work-on-an-existing-project).
+- **An organization's Pakshi Cloud console.** Someone else hosts the site. Use this only if the brief gives a console or project address, such as `https://pakshi.acme-sites.com`. Follow [the organization guide](./organizations.mdx).
+
+If the brief names no destination, stay local and ask the owner before you deploy.
 
 ## Start a new project
 
@@ -26,9 +32,25 @@ cd my-site
 npm run dev
 ```
 
-If the brief names a Pakshi Cloud console, use `npm create pakshi my-site -- --origin https://pakshi.acme-sites.com` with the supplied HTTPS origin. This saves the console in `pakshi.json` even before a project exists. Follow [the organization guide](./organizations.mdx) to choose the project. Otherwise stay local until the owner confirms where to deploy.
+If the brief gives a console address, add its HTTPS origin, as in `npm create pakshi my-site -- --origin https://pakshi.acme-sites.com`. This saves the console in `pakshi.json` even before a project exists.
 
 Open the website and Studio at the two addresses in the terminal. Continue with [the owner's task](#build-what-the-owner-asked-for).
+
+## Continue a Pakshi site
+
+1. Get the source with its lockfile. If the owner gave you only a hosted project, [pull the live source](./move.mdx#resume-work-on-the-live-release).
+2. Review the code before you run it. If `node_modules` is missing, install from the lockfile, for example with `npm ci`. Until then `npx pakshi` can't find the command. Keep the installed versions and skip setup.
+3. Run `npx pakshi info --json` beside the site's `package.json`. Check `issues` for missing settings or mismatched packages. If `src/site.ts` is missing, finish [the setup for an existing project](#work-on-an-existing-project).
+4. Check `release` before you plan a launch.
+   - `owner` means that the owner or a delegate deploys with Pakshi to the owner's Cloudflare account.
+   - `app` means that the app's own process releases it and rolls it back.
+   - `organization` means that a member with release access deploys it on Pakshi Cloud. Compare `destination.origin` and `destination.cloud` with the owner's console and project before you sign in. Different consoles can have sites with the same name.
+   - `null` means that `pakshi.json` is missing or unreadable. Confirm the destination with the owner.
+5. Open the listed guides and continue with [the owner's task](#build-what-the-owner-asked-for).
+
+`info` loads the build configuration and `src/site.ts` in a separate process. That process can read local files and load native dependencies of build plugins, so run it only in a project you trust. A `null` value means Pakshi couldn't verify that setting. An empty module list means the site configured none.
+
+A new clone starts with an empty local site. The records on the live site stay there. If the owner gave you a `.pakshi` folder, keep it in place. It holds the local records. Only [check the live release](./deploy.mdx#verify-the-release-and-give-staff-access) with production access.
 
 ## Work on an existing project
 
@@ -38,7 +60,7 @@ Open the website and Studio at the two addresses in the terminal. Continue with 
 
 ## Build what the owner asked for
 
-1. Before editing, read the project's `AGENTS.md` if present. Open the guide for the owner's task in `node_modules/pakshi/llms.txt`. Resolve links relative to that file. These guides match the installed SDK.
+1. Before editing, read the project's `AGENTS.md` if present. Open the guide for the owner's task in `node_modules/pakshi/llms.txt`. Resolve links relative to that file.
 2. Check `node_modules/pakshi/docs/limits.md` before promising a feature. Ask before collecting personal details or making a commitment the owner hasn't approved.
 3. Keep the owner's design. In a fresh starter, replace the welcome page at `/` in `src/routes/index.tsx`. If staff only need to edit one detail on a page, see `node_modules/pakshi/docs/singles.md`. When combining examples, add the parts you need to the site's existing collections and routes.
 
@@ -48,7 +70,16 @@ Open the website and Studio at the two addresses in the terminal. Continue with 
 2. Run `npm run check` in a new site or the app's own checks. Compare existing routes with the responses you saved. On a phone, try the main link or button. If the owner wants visitors to call, use a `tel:` link. If the page must work without scripts, turn off JavaScript and reload.
 3. Give the owner the addresses, one change to try and the result to expect. Say which steps you tried, what you couldn't verify and whether the site is local, a preview or live. [Deploy](./deploy.mdx) only with approval.
 
+## Leave the code ready for the next agent
+
+1. Commit the source, lockfile, `pakshi.json` and `src/pakshi.gen.ts`. Keep `.pakshi/`, `.env` and `.dev.vars` files and other credentials out of Git.
+2. Write down in `AGENTS.md` what the code can't explain, such as the owner's rule for late cancellations. Name the outside accounts the site uses and who controls them.
+3. Clone the repository into a new folder. Install from the lockfile, run `npx pakshi info --json` and then the project's checks. Fix anything that worked only in your folder.
+4. Give the owner access to the repository. Pakshi saves the source of a release only on Pakshi Cloud. For a standalone site or an existing Worker, the repository is the only copy.
+
+To move a live site with its records, [transfer or restore it](./move.mdx).
+
 ## Other starting points
 
 - [Install a module](./install-module.mdx), [write one for other sites](./module-actions.mdx) or [add a rule to this site](./modules.mdx).
-- [Connect to an organization's project](./organizations.mdx) or [install Pakshi Cloud](./host.mdx) to host sites for several organizations.
+- To host sites for several organizations yourself, [install Pakshi Cloud](./host.mdx). One site doesn't need it.

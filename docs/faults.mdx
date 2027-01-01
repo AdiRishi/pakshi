@@ -7,7 +7,7 @@ For a refusal such as `full` or `duplicate`, [look up the code](./errors.mdx). I
 
 ## Trace a live request
 
-Check `pakshi.json` in the site folder. On Pakshi Cloud use a member's [full account login](./organizations.mdx) for logs. For standalone use the [owner's account](./deploy.mdx) with Workers Observability read access.
+Check `pakshi.json` in the site folder. On Pakshi Cloud use a [full account login](./organizations.mdx#work-with-your-full-account) with **See the site and its status** and **See problems**. For standalone use the [owner's account](./deploy.mdx) with Workers Observability read access.
 
 ```sh
 npx pakshi status
@@ -22,9 +22,18 @@ Reproduce locally with `npm run dev`, synthetic data and the same language and t
 
 ## Check an unfinished job
 
-Have authorized staff open **Home** in Studio. Under **Needs attention**, open **View details** and check for more failures. A deployment summary can omit the reason and private details.
+Have authorized staff open **Home** in Studio and read the item under **Needs attention**. It shows the number for the developer and the reason, if Pakshi has them. Choose **Show more failures** if the button appears. Pass the number to `npx pakshi failures`.
 
-Check the recipient, bank or courier before repeating an outside action. If the outcome is uncertain, leave it for investigation. Once you know the action failed, correct the cause and choose **Try again** where available. **Dismiss** removes the item from the list and stops retries. Verify the result at the recipient.
+While the item says Pakshi is still trying, wait. Pakshi makes up to ten retries of a failed handler over about six hours. When retries stop, follow the instructions on the item. Some problems need a decision. For example, if two invoices have the same number after a restore, ask your accountant which needs a credit note.
+
+**A failed job may already have done its work.** A lost reply looks the same as a refusal. Before you retry, look for the result where it would appear.
+
+- **Site handlers.** Search the other service for the `eventId` the handler sent. Every retry sends the same one. If the service uses it to ignore repeats, a retry is safe. If the handler sends no key, compare the service's records with the site's.
+- **Connected apps.** Choose **View details** to open the app's deliveries. Match the message ID in the app before you choose **Retry**. Pakshi sends the same ID again.
+- **Email.** Check **Delivery history**. If the email service didn't confirm a message, Pakshi won't send it again. Ask the service before you send another.
+- **Payments, refunds and couriers.** Check the provider's records. Leave an uncertain transfer alone until the provider confirms the outcome.
+
+If the work is missing, fix the cause and choose **Try again** if Studio offers it. If the work is done, open the item's menu and choose **Dismiss**. Dismissing stops retries and undoes nothing. **Retry latest** repeats several jobs at once, so check each one first. Then verify the result at the recipient.
 
 ## Roll back compatible code
 
@@ -32,9 +41,9 @@ If ten customers ordered after a broken release, a code rollback keeps those ten
 
 Pakshi blocks a Runtime that cannot enforce live staff restrictions. If the earlier code changes or removes a restriction, [review access in the live Studio](./deploy.mdx#prepare-an-existing-site-for-staff-restrictions) when prompted, then retry the rollback. If the Runtime is incompatible, rebuild the fix with the current restrictions.
 
-1. Confirm the current release and intended earlier release with the owner. On Pakshi Cloud check **Releases** or `status`. Use a member's full login or a project deploy key for rollback. A production project login can't roll back. For an existing app with its own deployment tool, use that tool's rollback process.
+1. Confirm the current release and intended earlier release with the owner. On Pakshi Cloud check **Releases** or `status`. Use a deploy key or a full login with **Roll back to an earlier release** and **See the site and its status**. A project login can't roll back. For an existing app with its own deployment tool, use that tool's rollback process.
 2. Check that the earlier code can handle today's data, modules, secrets and unfinished work. Availability depends on retained builds. The 30-day cleanup window doesn't guarantee that a build is available.
-3. With approval, run `npx pakshi rollback 1` with the actual release number. Omitting the number selects the previous release. Check the result. Pakshi Cloud can assign a new release number to the old build. Standalone can use today's Runtime and modules if the original Runtime is gone.
+3. With approval, run `npx pakshi rollback 1` with the actual release number. Omitting the number selects the previous release. Check the result. Pakshi Cloud can assign a new release number to the old build. The old code runs with today's secrets. Standalone can use today's Runtime and modules if the original Runtime is gone.
 4. Run `npx pakshi status` again. Wait for the expected page to reach visitors. Verify that checkout works. Have staff open the ten orders. Compare totals, payments, refunds, stock and documents. Confirm that erased accounts stay inaccessible.
 5. Check the source before the next deployment. Your working folder still contains the newer code. On Pakshi Cloud, [pull the live source](./move.mdx) if available.
 
@@ -42,4 +51,21 @@ If Pakshi refuses because of unfinished work, let the current release finish it 
 
 ## Resolve an interrupted deployment
 
-Stop competing deployments. Check `status` and the public page before retrying. For a standalone Runtime mismatch, deploy again from the intended source after other deployments finish. On Pakshi Cloud, check **Overview** for the refusal or waiting change. If the console and live site disagree, ask an administrator to [compare the installation with Cloudflare](./host.mdx).
+Visitors can already be on the new release when a deployment stops. Let other deployments finish. Run `npx pakshi status` and open the public page before you retry.
+
+### Standalone
+
+Keep the source, `.cloudflare/output` and the CLI version you started with.
+
+1. Check the release number in `status`. An unfinished deployment means the active Runtime and the site disagree. Visitors may already see the new release while Studio and background jobs still use the previous one.
+2. If the deployment is unfinished or the previous release is still live, run the same `npx pakshi deploy --reviewed REVIEW_ID` command again. It uses the files you reviewed and continues from what is already on Cloudflare. If the output is gone or has changed, review a new build from the source you want live.
+3. If the Runtime refuses the new release, deploy a compatible build or run `npx pakshi rollback` with the number of a compatible release.
+4. Run `status` again. Finish when it shows the intended release and no unfinished deployment.
+
+### Pakshi Cloud
+
+An accepted deployment continues without the CLI. If `status` says something is happening, wait for it to finish.
+
+Open **Overview** and read **Needs attention**. After a refusal, visitors keep the previous release. Fix the reason and deploy again. If the build waits for secrets, it goes online once the last one is saved. To stop it, choose **Keep release** with the current number. Before the first release the button is **Don't publish it**.
+
+If the page says that Pakshi can't update the site, ask an administrator to [compare the installation with Cloudflare](./host.mdx#resume-after-interruption).

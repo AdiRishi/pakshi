@@ -16,6 +16,10 @@ A restore or rewind expires pending Studio invitations. Send new invitations aft
 
 For [branch assignments](./roles.mdx#assign-a-role-per-branch), Pakshi also checks the roles, the reference and its directory, and which records belong to each branch. A missing assigned branch or a request that switched branches can block recovery. Choose a later rewind time or [take a fresh backup for the move](./move.mdx#restore-and-check-the-copy). Verify access as a colleague with limited assignments before reopening.
 
+### Check work that was in progress
+
+A restore or rewind doesn't repeat jobs that were due by the recovered time or had already started. Work planned for later still runs. Jobs that were failing appear on **Home** in Studio. So do webhooks the site had accepted but not finished. [Check for their effects](./faults.mdx#check-an-unfinished-job) before staff retry or dismiss them.
+
 ## Download a backup
 
 Get permission to copy personal data. Choose restricted, encrypted storage outside the repository. The files themselves are unencrypted and contain personal details, messages and staff password hashes. Keep control of old copies after erasures.
@@ -42,7 +46,7 @@ The site's private bucket holds seven nights of records and file lists. A downlo
 
 ## Rewind live records
 
-A rewind keeps the current code. The CLI shows the requested time in UTC. Cloudflare may restore a point a few minutes earlier. You lose every change after that point, including new orders and payment records.
+On Pakshi Cloud you need **Take the records back to an earlier time** and **See the site and its status**. A rewind keeps the current code. The CLI shows the requested time in UTC. Cloudflare may restore a point a few minutes earlier. You lose every change after that point, including new orders and payment records.
 
 A rewind doesn't reverse payments, recall messages or cancel shipments. Deleted files stay deleted.
 
@@ -51,6 +55,12 @@ A rewind doesn't reverse payments, recall messages or cancel shipments. Deleted 
 3. Save the printed undo command exactly. On standalone it includes a bookmark. On Pakshi Cloud it uses the exact time, and **Records** in the console also offers the undo for 30 days. Undo also discards changes saved since the rewind.
 4. Everyone signs in again. Check staff and account access, erasures and private links. A recent erasure may still be waiting for its separate copy in the bucket. Compare payments, refunds, orders, invoices, stock and courier purchases against independent records before reopening.
 5. If you must undo the rewind, keep writes paused and use the saved command. Check the records again before resuming.
+
+### If a rewind stops
+
+On standalone, a stopped rewind can leave the site closed. Run the same command again to finish it. To return to the records from before the rewind, run the undo command it printed.
+
+On Pakshi Cloud, the rewind continues without the CLI. Check **Overview**. If the rewind failed, the page gives the reason and the records are as they were before.
 
 ### If a rewind or undo would restore access
 
@@ -62,7 +72,7 @@ This creates a gift without charging the buyer. It doesn't recreate the purchase
 
 ## Remove a site
 
-Wait until any move and its source checks are complete. Get the owner's approval for permanent deletion and agree which records to keep. Verify any required copy first. For a temporary closure on Pakshi Cloud, an owner can choose **Take offline** under **Settings**. This ends previews but keeps the data.
+Wait until any move and its source checks are complete. Get the owner's approval for permanent deletion and agree which records to keep. Verify any required copy first. For a temporary closure on Pakshi Cloud, choose **Take offline** under **Settings**. You need **Take the site offline and put it back online**. This ends previews but keeps the data.
 
 For an app deployed with your own tool, use that tool's removal process. For a site managed by Pakshi, check the retiring site in `pakshi.json`. If you can read its status, run `npx pakshi status` again. Confirm the account, project and consequences below before running `npx pakshi destroy`.
 

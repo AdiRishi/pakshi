@@ -72,6 +72,8 @@ PAKSHI_CLOUD=https://pakshi.acme-sites.com npx pakshi login
 - Owners also manage membership, site permissions and [transfers](./move.mdx).
 - Administrators manage all organizations, console accounts and Pakshi versions.
 
+## Invite the first Studio owner
+
 After launch, an organization owner invites the first Studio owner. No site permission is needed, but the site must be online with [email set up](./email.mdx).
 
 1. On the organization page, find the site under **Site permissions** and choose **First Studio owner**.
@@ -80,6 +82,21 @@ After launch, an organization owner invites the first Studio owner. No site perm
 4. Verify that the owner can sign in to the live Studio. Staff decide what content to publish.
 
 After someone accepts, the first setup stays closed, even if every owner leaves. The owners in Studio invite everyone else.
+
+## Recover Studio ownership
+
+If an owner can still sign in, have them invite a colleague under **Team** in Studio. Use this process only when no Studio owner can act. The site must be online, with no transfer or restore in progress.
+
+It takes an organization owner, a separate installation administrator and the successor. The successor can't already be a Studio owner or have an open Studio invitation.
+
+1. As an organization owner, open the organization page and choose **Recover Studio ownership** next to the site. Choose **Request a replacement**. Name the successor. If a Studio owner remains, enter the email address of the owner to replace. If the last owner has already left, leave that field blank. Explain why no owner can act. Confirm with the emailed code. Each later decision needs its own code.
+2. Pakshi notifies Studio owners, organization owners and administrators. Approval opens 24 hours after the first attempt. A queued notice doesn't prove that anyone received it.
+3. After the wait, an administrator other than the requester and the successor opens the site under **Recover Studio ownership** in **Installation**. They verify the requester's authority from an established business contact or existing company records. Control of a mailbox or DNS isn't enough. They then email the invitation or hand over a private link.
+4. The invitation lasts one hour. Within it, the successor accepts and the requester chooses **Confirm ownership change**. A new successor sets up a password and an authenticator app first.
+
+If you named an owner to replace, they lose all Studio access. Other owners stay. If the hour passes, the administrator can issue another invitation.
+
+Any Studio owner can object under **Team**. Organization owners and administrators can choose **Record an objection**. An objection freezes the request. The console then offers no way to approve or cancel it, so object only to a real dispute.
 
 ## Automate releases
 
@@ -101,6 +118,6 @@ For a planned departure, ask a Studio owner on each affected site to open **Sett
 
 As an installation administrator, open the person's entry in **People** and choose **Remove from** followed by the console name. If the person isn't listed, open **Removed** and choose **Remove an address**.
 
-Check **Removed** for Studios that have yet to confirm removal and sites that reported no owner. Hosting permissions do not grant Studio access. Removing the last owner does not reopen first setup. Replace affected deploy keys.
+Check **Removed** for Studios that have yet to confirm removal and sites that reported no owner. Hosting permissions do not grant Studio access. Removing the last owner does not reopen first setup. Use [the reviewed replacement](#recover-studio-ownership). Replace affected deploy keys.
 
 Before deleting your console account, leave every organization. If you are an administrator, ask another administrator to remove that role too.
