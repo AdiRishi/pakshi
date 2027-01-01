@@ -124,12 +124,28 @@ export const Route = createFileRoute("/_school/$language/courses/$slug")({
 `,
   "src/routes/_school.$language.slow.tsx": `
 import { createFileRoute } from "@tanstack/react-router";
-import { readSlowly } from "../school";
+import { useState } from "react";
+import { openHome, readSlowly } from "../school";
 
 export const Route = createFileRoute("/_school/$language/slow")({
-  loader: () => readSlowly(),
-  component: () => <h1>{Route.useLoaderData()}</h1>,
+  loader: async () => {
+    const title = await readSlowly();
+    performance.mark(title);
+    return title;
+  },
+  component: Slow,
 });
+
+function Slow() {
+  const [home, setHome] = useState("");
+  return (
+    <>
+      <h1>{Route.useLoaderData()}</h1>
+      <button onClick={async () => setHome(await openHome())}>Read home</button>
+      <output>{home}</output>
+    </>
+  );
+}
 `,
   "src/routes/$language.tsx": `
 import { createFileRoute, Outlet } from "@tanstack/react-router";
@@ -303,21 +319,23 @@ it("keeps the language of the chosen page when another navigation finishes late"
   await page.goBack({ waitUntil: "networkidle" });
 
   // Hold English at the Runtime. Playwright routing disables the cache that can hold up Hindi.
-  const english = page.waitForResponse(
-    async (response) =>
-      response.url().includes("_serverFn") && (await response.text()).includes("Slow in en"),
-  );
+  const hindi = `${address}/hi/slow`;
   try {
     await link("Slow in English").click();
     await expect(page).toHaveURL(`${address}/en/slow`);
     await counting.promise;
     await link("Slow in Hindi").click();
+    await expect(page).toHaveURL(hindi);
     await expect(title).toHaveText("Slow in hi");
     await expect(courses).toHaveText("राग");
   } finally {
     finishCount.resolve();
   }
-  await english;
+  // Once the browser has read English, ask for fresh data on the page that won.
+  await page.waitForFunction(() => performance.getEntriesByName("Slow in en", "mark").length > 0);
+  await page.getByRole("button", { name: "Read home" }).click();
+  await expect(page.getByRole("status")).toHaveText("स्वागत");
+  await expect(page).toHaveURL(hindi);
   await expect(title).toHaveText("Slow in hi");
   await expect(courses).toHaveText("राग");
   expect(problems).toEqual([]);
