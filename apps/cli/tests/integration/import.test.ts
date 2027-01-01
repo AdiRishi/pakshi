@@ -219,13 +219,22 @@ async function openImport(onTestFinished: OnFinish) {
 
   const writeEntry = (name: string, entry: { readonly [name: string]: Json }) =>
     folder.write(`${name}.json`, JSON.stringify(entry));
-  const run = (collection: string, path: string, { publish = false, dryRun = false } = {}) =>
+  const run = (
+    collection: string,
+    path: string,
+    {
+      publish = false,
+      dryRun = false,
+      numberLocale,
+    }: { publish?: boolean; dryRun?: boolean; numberLocale?: string } = {},
+  ) =>
     importEntries({
       collection,
       folder: resolve(folder.path, path),
       local: true,
       publish,
       dryRun,
+      numberLocale,
     }).pipe(
       // Resolve the local server file inside this project without changing the process working directory.
       Effect.updateService(FileSystem.FileSystem, (fs) => ({
@@ -1181,15 +1190,81 @@ it("refuses ambiguous or incomplete spreadsheet prices without dropping part of 
   await expect(run("supplies", "wrong")).rejects.toMatchObject({
     _tag: "MistakesFound",
     mistakes: expect.arrayContaining([
-      ...[2, 3, 4, 5, 6, 7].map((line) =>
+      ...[2, 3, 4, 5].map((line) =>
         expect.stringContaining(
           `supplies.csv line ${line}: abroad needs an amount for each of EUR and MUR`,
         ),
       ),
-      expect.stringContaining("supplies.csv line 8: price needs an amount in EUR"),
+      'supplies.csv line 6: abroad "1,250 EUR, 90 MUR" can mean 1.250 or 1250.',
+      'supplies.csv line 7: abroad "1.250 EUR, 90 MUR" can mean 1.250 or 1250.',
+      'supplies.csv line 8: price "1.250" can mean 1.250 or 1250.',
+      expect.stringMatching(/supplies\.csv: .*--number-locale de for 1\.250,5/u),
     ]),
   });
   expect(await listStock()).toEqual([]);
+});
+
+it("keeps a saved price until the format of the next file is known, for records and products", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, listStock, productsIn, runtime } = await openImport(onTestFinished);
+  const write = (price: string) =>
+    Promise.all([
+      folder.write("sheet/supplies.csv", `name;left;fresh;price\nDates;1;yes;${price}\n`),
+      folder.write("sheet/products.csv", `Product;Categories;Price\nKite;Toys;${price}\n`),
+    ]);
+  const prices = async () => {
+    await runtime.settle();
+    return [(await listStock())[0]?.values["price"], await productsIn("toys")];
+  };
+  const both = ["supplies", "shop/products"] as const;
+  const saved = (units: number) => [
+    { $money: [units, "EUR"] },
+    { items: [{ variants: [{ price: { $money: [units, "EUR"] } }] }] },
+  ];
+  await write("12,50");
+  for (const collection of both) await run(collection, "sheet", { publish: true });
+  expect(await prices()).toMatchObject(saved(1250));
+
+  await write("1.250");
+  for (const collection of both)
+    await expect(run(collection, "sheet", { publish: true })).rejects.toMatchObject({
+      mistakes: expect.arrayContaining([
+        expect.stringMatching(/line 2: [Pp]rice "1\.250" can mean 1\.250 or 1250\./u),
+      ]),
+    });
+  expect(await prices()).toMatchObject(saved(1250));
+
+  const preview = await folder.pakshi(
+    "import",
+    "supplies",
+    "sheet",
+    "--local",
+    "--dry-run",
+    "--number-locale",
+    "de",
+  );
+  expect(preview.stdout).toContain('price "1.250" is 1250.00 EUR (line 2)');
+  expect(await prices()).toMatchObject(saved(1250));
+  for (const collection of both) {
+    await run(collection, "sheet", { publish: true, numberLocale: "de" });
+    expect(await run(collection, "sheet", { publish: true, numberLocale: "de" })).toMatchObject({
+      new: [],
+      changed: [],
+    });
+  }
+  expect(await prices()).toMatchObject(saved(125_000));
+
+  const wrong = await folder.pakshi(
+    "import",
+    "supplies",
+    "sheet",
+    "--local",
+    "--number-locale",
+    "?",
+  );
+  expect(wrong.code).not.toBe(0);
+  expect(wrong.stderr + wrong.stdout).toContain("is no locale");
 });
 
 it("asks for an ID when no spreadsheet column identifies a visit", async ({ onTestFinished }) => {

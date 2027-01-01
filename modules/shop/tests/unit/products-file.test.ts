@@ -10,7 +10,7 @@ it("reads a row for each size, and what the product has once from its first row"
     "Product,Categories,Tags,Option 1,Value 1,Price,Stock,SKU,Weight in grams,Comment",
     'Moor jumper,"Clothes > Knitwear, Hats\\, gloves","wool, Winter",Size,S,£18.00,5,MJ-S,310,x',
     "Moor jumper,,,Size,M,19.5,,MJ-M,,",
-    'Mug,,,,,"1,250",∞,,,',
+    'Mug,,,,,"1,250.00",∞,,,',
   );
   expect(mistakes).toEqual([]);
   expect(products).toMatchObject([
@@ -101,6 +101,22 @@ it("keeps the decimal point in a semicolon file and refuses a different currency
   const { products, mistakes } = read("Product;Price;MRP", "Socks;12.50;GBP 15", "Hat;USD 20;£22");
   expect(products[0]?.variants).toMatchObject([{ price: pounds(1250), recommended: pounds(1500) }]);
   expect(mistakes).toMatchObject([{ line: 3, column: "price", is: "not_a_price" }]);
+});
+
+it("asks for the format of a price that can mean two, whatever divides the cells", () => {
+  for (const divider of [",", ";"]) {
+    const file = [`title${divider}price`, `cup${divider}"1.250"`].join("\n");
+    const inDinars = (numberLocale?: string) =>
+      readProductsFile(file, { currency: "KWD", numberLocale });
+    const { products, mistakes } = inDinars();
+    expect(products[0]?.variants[0]?.price).toBeNull();
+    expect(mistakes).toMatchObject([
+      { line: 2, column: "price", is: "not_a_price", read: { meanings: ["1.250", "1250"] } },
+    ]);
+    const priceIn = (locale: string) => inDinars(locale).products[0]?.variants[0]?.price;
+    expect(priceIn("en")).toEqual({ $money: [1250, "KWD"] });
+    expect(priceIn("de")).toEqual({ $money: [1_250_000, "KWD"] });
+  }
 });
 
 it("reports the line with a spare cell before a decimal comma can shift the stock", () => {

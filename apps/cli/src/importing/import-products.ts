@@ -15,6 +15,7 @@ import { ask, ImportStopped } from "./ask.ts";
 import { refuseMistakes } from "./check.ts";
 import type { Target } from "./convert.ts";
 import { lookAtFile, openFile } from "./files.ts";
+import { formatAdvice, wrongFormat } from "./numbers.ts";
 import type { Mistake } from "./read-folder.ts";
 import { extraCellsMessage, TableUnreadable } from "./read-table.ts";
 import { readText } from "./read-text.ts";
@@ -60,6 +61,7 @@ interface Importing {
   readonly folder: string;
   readonly publish: boolean;
   readonly dryRun: boolean;
+  readonly numberLocale?: string | undefined;
   readonly report: (step: string) => Effect.Effect<void>;
 }
 
@@ -75,14 +77,22 @@ const download = (source: string) =>
 /** Imports a spreadsheet of products. Nothing changes before all of it is right. */
 export const importProducts = Effect.fn("importProducts")(function* (
   text: string,
-  { staff, target, currency, folder, publish, dryRun, report }: Importing,
+  { staff, target, currency, folder, publish, dryRun, numberLocale, report }: Importing,
 ) {
-  const read = readProductsFile(text, { currency });
+  const read = readProductsFile(text, { currency, numberLocale });
   const products = read.products.map(toImport);
-  const mistakes: Mistake[] = read.mistakes.map(({ line, is, value }) => ({
-    file: `${fileName} line ${line}`,
-    text: says[is] + (value ? `: "${value}".` : ""),
-  }));
+  const mistakes: Mistake[] = read.mistakes.map(({ line, column, is, value, read: number }) => {
+    const why = number && wrongFormat(number, numberLocale);
+    const name = column && read.names[read.columns.indexOf(column)];
+    return {
+      file: `${fileName} line ${line}`,
+      text: why ? `${name} "${value}" ${why}` : says[is] + (value ? `: "${value}".` : ""),
+    };
+  });
+  const isUnclear = read.mistakes.some(
+    (one) => one.read && wrongFormat(one.read, numberLocale) !== undefined,
+  );
+  if (isUnclear && numberLocale === undefined) mistakes.push(formatAdvice(fileName));
 
   /** Sends them in groups, one after the other, because visitors wait for the same database. */
   const inTurn = Effect.fnUntraced(function* <E, R>(
@@ -192,5 +202,6 @@ export const importProducts = Effect.fn("importProducts")(function* (
     left: [],
     published,
     remarks: [...remarks, ...warnings],
+    numbers: read.numbers,
   };
 });

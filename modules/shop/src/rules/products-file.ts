@@ -1,5 +1,11 @@
 import { hasExtraCells, readCsv } from "@repo/definition/csv";
-import { amountReader, optionLabel, readDecimal } from "@repo/definition/values";
+import {
+  type AmountReading,
+  type DecimalReading,
+  type NumberSample,
+  spreadsheetNumbers,
+} from "@repo/definition/numbers";
+import { optionLabel } from "@repo/definition/values";
 import { type WireMoney, wireMoney } from "@repo/definition/wire";
 
 import { tagsIn } from "./tags.ts";
@@ -65,6 +71,8 @@ interface Mistake {
   readonly is: ProductMistake;
   /** What stands there. */
   readonly value: string;
+  /** How a number there was read. */
+  readonly read?: AmountReading | DecimalReading;
 }
 
 /** Without a key, the file has no such column, and `null` is an empty cell. */
@@ -99,6 +107,8 @@ interface ProductsFile {
   readonly columns: readonly (ProductColumn | null)[];
   readonly products: readonly FileProduct[];
   readonly mistakes: readonly Mistake[];
+  /** A number of each column with what it was read as. */
+  readonly numbers: readonly NumberSample[];
 }
 
 /** Guesses what each column of the first line is. One that nobody knows is `null`. */
@@ -150,10 +160,15 @@ export function readProductsFile(
   {
     currency,
     columns,
-  }: { readonly currency: string; readonly columns?: readonly (ProductColumn | null)[] },
+    numberLocale,
+  }: {
+    readonly currency: string;
+    readonly columns?: readonly (ProductColumn | null)[];
+    /** Whose format the numbers have. Without it, one that could mean two things is a mistake. */
+    readonly numberLocale?: string | undefined;
+  },
 ): ProductsFile {
-  const { rows, hasDecimalComma } = readCsv(text);
-  const [heading, ...others] = rows;
+  const [heading, ...others] = readCsv(text);
   const names = heading?.cells ?? [];
   const known = columns ?? guessColumns(names);
   const has = (column: ProductColumn) => known.includes(column);
@@ -176,32 +191,32 @@ export function readProductsFile(
     return last;
   });
 
-  const language = hasDecimalComma ? "de" : "en";
-  const readAmount = amountReader(currency, language);
+  const numbers = spreadsheetNumbers(numberLocale);
   const skus = new Set<string>();
   const readVariant = ({ line, cellOf }: Line, optionNames: readonly (string | null)[]) => {
-    const report = (column: ProductColumn, is: ProductMistake) =>
-      mistakes.push({ line, column, is, value: cellOf(column) });
+    const report = (
+      column: ProductColumn,
+      is: ProductMistake,
+      read?: AmountReading | DecimalReading,
+    ) => mistakes.push({ line, column, is, value: cellOf(column), ...(read && { read }) });
+    const placeOf = (column: ProductColumn) => ({
+      line,
+      column: names[known.indexOf(column)] ?? "",
+    });
     const text = <Name extends "sku" | "barcode" | "hsCode" | "taxClass">(name: Name) =>
       has(name) ? { [name]: cellOf(name) || null } : {};
     const price = (column: "price" | "recommended") => {
       const cell = cellOf(column);
       if (!cell && column === "price") report(column, "no_price");
-      const minor = readAmount(cell);
-      if (minor !== undefined && minor >= 0 && Number.isSafeInteger(minor))
-        return wireMoney(minor, currency);
-      if (cell) report(column, "not_a_price");
+      const read = numbers.amount(cell, currency, placeOf(column));
+      if (read.state === "valid") return wireMoney(read.units, currency);
+      if (cell) report(column, "not_a_price", read);
       return null;
     };
     const number = (name: "stock" | "grams") => {
-      const found = readDecimal(cellOf(name), name === "grams" ? 6 : 0, language)?.value;
-      if (
-        found !== undefined &&
-        found >= 0 &&
-        (name === "grams" ? Number.isFinite(found) : Number.isSafeInteger(found))
-      )
-        return found;
-      if (cellOf(name)) report(name, "not_a_number");
+      const read = numbers.decimal(cellOf(name), name === "grams" ? 6 : 0, placeOf(name));
+      if (read.state === "valid" && read.value >= 0) return read.value;
+      if (cellOf(name)) report(name, "not_a_number", read);
       return null;
     };
 
@@ -283,5 +298,6 @@ export function readProductsFile(
     columns: known,
     products,
     mistakes: mistakes.toSorted((one, other) => one.line - other.line),
+    numbers: numbers.samples(),
   };
 }
