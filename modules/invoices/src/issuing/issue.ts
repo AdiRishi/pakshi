@@ -4,6 +4,7 @@ import type { InputOf } from "@repo/module/contract";
 import { Database, Jobs, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Struct from "effect/Struct";
 
 import { type Document, invoices, type Issuer } from "../contract/index.ts";
 import { checkNumbers } from "../issuers/check.ts";
@@ -209,8 +210,14 @@ export const findIssuerFor = Effect.fnUntraced(function* (asked: Asked) {
     return { issuer: issuer ?? credit.original.issuer, credit };
   }
   const original = yield* issuerAt(id, asked.suppliedAt);
+  if (original) {
+    // The sale keeps its seller. Its number comes from the series that goes on today.
+    const current = all.find((one) => one.id === original.id);
+    const numbers =
+      current && Struct.pick(current, ["invoiceFormat", "creditFormat", "width", "yearStarts"]);
+    return { issuer: { ...original, ...numbers } };
+  }
   const issuer =
-    original ??
     all.find((one) => (id === null ? one.isMain : one.id === id)) ??
     (asked.sale ? (yield* readFormerIssuers).find((one) => one.id === id) : undefined);
   if (issuer) return { issuer };

@@ -837,8 +837,12 @@ it("stops a series before the next serial exceeds its configured country limit",
   const { id } = await site.saveIssuer({}, { next: 999_999 });
   expect(await site.issue(orderOf("last"))).toMatchObject({ number: "RJ/26-27/I999999" });
   await expect(site.issue(orderOf("another"))).rejects.toMatchObject({ code: "invalid" });
-  await site.saveIssuer({ invoiceFormat: "RJ2/I" }, { id });
-  expect(await site.issue(orderOf("another"))).toMatchObject({ number: "RJ2/I00001" });
+  site.clock.now += 60_000;
+  await site.saveIssuer({ invoiceFormat: "RJ2/I", legalName: "New name" }, { id });
+  const late = await site.issue(orderOf("another"));
+  expect(late).toMatchObject({ number: "RJ2/I00001" });
+  const shown = await site.ask("invoices.get", { id: late?.id ?? "" }, site.asStaff);
+  expect(shown.document.seller.legalName).toBe(rangrez.legalName);
 });
 
 it("reserves a credit before the invoice has a number and carries the same remainder into issuance", async () => {
