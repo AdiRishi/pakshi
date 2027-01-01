@@ -427,6 +427,34 @@ it(
   }),
 );
 
+it(
+  "keeps a private invitation out of the failure notice when its public payload is null",
+  withQueue(function* () {
+    const invite = job("classes.invite", { email: Schema.String });
+    const work = [doing(invite, () => full)];
+    const notices = attentionModule([
+      {
+        id: "classes",
+        migrations: [],
+        work,
+        explainJob: (_, payload) => ({
+          needs: "settings.edit",
+          title:
+            payload === null
+              ? "Private invitation failed"
+              : `Could not invite ${Schema.decodeUnknownSync(invite.payloadSchema)(payload).email}`,
+        }),
+      },
+    ]);
+    yield* (yield* Jobs).saveSecret(invite, { email: "mira@example.com" }, null);
+    yield* runTaken(yield* takeOne, dispatcherOf([], work).run);
+    const view = Modules.layer([notices], { areAll: false });
+    expect(yield* problems.pipe(Effect.provide(view))).toMatchObject([
+      { title: "Private invitation failed", failedJobs: { canRunAgain: false } },
+    ]);
+  }),
+);
+
 const queueParcel = Effect.fnUntraced(function* (webhook: string, id: string) {
   yield* Effect.all(yield* saveOutgoing({ webhook, id, event: null, data: { parcel: id } }));
 });
