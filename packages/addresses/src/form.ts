@@ -117,8 +117,9 @@ const findRegion = ({ regions }: PlaceForm, typed: string) =>
 /**
  * Reads what somebody typed: the postcode as the post writes it, the region as its code, and from the
  * postcode if they left it out. What the country doesn't have in its addresses is dropped, such as a ZIP
- * code from before they chose the Emirates, and so is a region that they chose for another country. A postcode that is of another region than the chosen one is fine,
- * because no list is always right, and nobody should be unable to order for that.
+ * code from before they chose the Emirates, and so is a region that they chose for another country.
+ * A postcode of another region than the chosen one is fine, because no list is always right, and
+ * nobody should be unable to order for that.
  */
 export function readPlace(form: PlaceForm, typed: Place) {
   const { rows, needs, regions, mistakes: say } = form;
