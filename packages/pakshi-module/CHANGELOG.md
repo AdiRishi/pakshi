@@ -1,5 +1,40 @@
 # @pakshi/module
 
+## 0.1.0-alpha.6
+
+### Patch Changes
+
+- Add a translated button to a named email with `action` and a single `"button"` slot in its layout. Studio previews and tests use a fictional URL. Supply the real `actionUrl` when you send the message. Automatic form replies cannot use these messages. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Choose the initial Studio columns for a form, records or content with `views: [{ table: ["company", "date", "agreedDate", "confirmed"] }]`. Studio keeps the row title first and honors saved column choices. Automatic tables now put fields from `todo` first, including checkboxes. ([#941](https://github.com/AdiRishi/pakshi/pull/941))
+
+  For self-hosted sites, update `@pakshi/cli` alongside `pakshi` and redeploy before using an ordered table.
+
+- Keep email audience selection tied to the initiating staff member and live release. Nested site functions cannot change records or start workflows during selection. Studio cannot run an audience yet. ([#948](https://github.com/AdiRishi/pakshi/pull/948))
+- Tax providers can supply `recording: { record, reverse, lookup }` in `defineTaxProvider`. Shop records numbered sales and reverses credits with the original provider, even after a change of calculator. Providers that only calculate tax need no changes. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+
+  Use `operation` as the idempotency key for each write. After a restore or an uncertain reply, Shop asks `lookup` for the reference. Return `{ pending: true }` while the result is unknown and `{ absent: true }` only when Shop can safely repeat the write.
+
+  Staff can read references in `taxes.ofOrder` and see unconfirmed entries in Studio. Keep the original provider installed with its keys for future credits.
+
+- Connect an invoicing authority with `defineInvoiceProvider` from `@pakshi/module`. Install it as `payments.invoiceProvider` to register invoices and credit notes before buyers receive them. Pakshi looks up an unanswered submission before sending the document again. ([#939](https://github.com/AdiRishi/pakshi/pull/939))
+
+  Once a release enables registration, later releases must keep an invoice provider. Resolve outstanding submissions with the original provider before switching. If the connection fails, Pakshi holds the affected copies until the authority accepts them.
+
+- Use `site.system.shop.taxes.providers()` to check installed calculators and `setProvider({ country, provider, expected })` to change the calculator for a destination. Pass the previous choice as `expected`. A null choice uses Pakshi. The staff API exposes the same operations as `taxes.providers` and `taxes.set_provider`. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+
+  Checkout, drafts and exchanges use the saved choice where the seller collects tax. If the selected service cannot quote, the affected offer is unavailable. Order edits keep the original calculator. Read the accepted quote reference and amounts with `taxes.ofOrder`. Providers can set `expiresAt` in milliseconds since the Unix epoch.
+
+  Delivery tests use the saved choice by default. Pass `calculator: "pakshi"` or an installed ID to compare calculators without changing the choice.
+
+- Define an email audience with `site.audience` in `src/handlers`. Choose a collection, filter and destination, or supply a `recipients` function that returns or yields email addresses and account IDs. This release registers the definitions only. Staff cannot select or send to them yet. ([#948](https://github.com/AdiRishi/pakshi/pull/948))
+- New builds use site format 7. Update the CLI, SDK and module SDK together. On Pakshi Cloud, update the Runtime before deploying the new build. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+
+  Create a tax calculator with `defineTaxProvider` from `@pakshi/module` and register it in `shop.taxProviders`. Pass its ID as `calculator` to `site.system.shop.delivery.tryAddress` or the staff API's `shop.try_delivery`. The preview uses the provider's server credentials and returns its quote reference. A failed quote makes the delivery method unavailable.
+
+- Use `site.dayRange()` to filter a datetime field to the current calendar day in the site's time zone, or pass a date such as `site.dayRange("2027-03-28")`. The result includes the first instant of that day and excludes the start of the next day. ([#950](https://github.com/AdiRishi/pakshi/pull/950))
+
+  Studio preserves the exact time when staff edit another field. Staff can choose either offset when an hour repeats. Forms and imports reject nonexistent times and invalid dates. Include an offset or `Z` for an absolute timestamp. Existing Workers need a compatibility date of 2026-12-01 or later or the `temporal` flag.
+
 ## 0.1.0-alpha.5
 
 ### Patch Changes

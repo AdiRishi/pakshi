@@ -1,5 +1,93 @@
 # @pakshi/cli
 
+## 0.1.0-alpha.6
+
+### Patch Changes
+
+- When you recover an installation administrator, the console emails the other administrators so they can review the account in People. If the console can't queue a message, it retries without restoring access that another administrator has since removed. ([#944](https://github.com/AdiRishi/pakshi/pull/944))
+- Staff can confirm a saved email draft for a reviewed audience through `email.send_draft`. Pakshi checks the recipients again before accepting the send. If a reply is lost, retry the same request in the same session to recover the communication ID. A fresh preview and confirmation starts another send. ([#948](https://github.com/AdiRishi/pakshi/pull/948))
+- Pakshi can now activate sites with staff access by branch. Update the SDK, CLI, and module SDK together. Before adding the first `staffScope` to an existing site, deploy the current definition with a compatible Runtime. Wait for `npx pakshi status` to show that release as live, then deploy the restriction. A new site can start with restrictions. ([#930](https://github.com/AdiRishi/pakshi/pull/930))
+
+  If deployment or rollback stops for access review, give the release number to a Studio owner. In the live Studio, open **Settings**, then **Team**, and choose **Review a release**. Check who gains or loses access. After approval, retry the deployment or rollback. New bookings can still arrive. Moving an existing booking to another branch or changing the branch directory can require another review.
+
+  Pakshi blocks incompatible Runtimes. If Pakshi cannot verify live restrictions, retry when the Runtime answers or deploy a compatible Runtime with the current restrictions.
+
+  When you return to a record or list in Studio, you see only the records you can still open.
+
+  This update also fixes a Runtime startup error in local development and site tests.
+
+- Guests and signed-in buyers can choose **I'm buying for a company** on the direct payment page. The invoice names the company. The buyer keeps their receipt and access. The choice works without JavaScript and appears for new purchases with `payments.tax` and a main seller in Studio. If the site already supplied `buyer.billing`, the payment link keeps those details private. ([#937](https://github.com/AdiRishi/pakshi/pull/937))
+- Staff can add pictures from Media to shared email drafts and preview them with descriptions in HTML and plain text. A saved draft keeps its pictures from being replaced or deleted until staff remove them or discard the draft. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Shop now lists fully paid orders under `paid` when a dispute puts fulfilment on hold. The `unpaid` filter excludes these orders. Staff still have to wait for the hold to clear before dispatch. ([#940](https://github.com/AdiRishi/pakshi/pull/940))
+- The hosting console now warns that removing a person or email address can leave a site without a Studio owner. For a planned departure, confirm that the successor can sign in as an owner first. You can still remove access immediately. Removing the last owner does not reopen first setup. ([#944](https://github.com/AdiRishi/pakshi/pull/944))
+- Pakshi Cloud now gives the live Runtime the installation and project ID for its search index on the next deployment. Site code and dedicated previews don't receive this information. ([#947](https://github.com/AdiRishi/pakshi/pull/947))
+- When running a Pakshi site with `vite dev`, put dummy values for a tax calculator's declared keys in `.dev.vars` and restart the server. Studio can check the calculator and try a quote. The calculator runs offline, so use a fixture that can answer without contacting a service. Hosted previews receive no keys. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+- Add a translated button to a named email with `action` and a single `"button"` slot in its layout. Studio previews and tests use a fictional URL. Supply the real `actionUrl` when you send the message. Automatic form replies cannot use these messages. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Use `layout` in a named site email to order the heading, greeting, note and groups of facts. Receipts can show a table with a total that staff edits cannot remove. Automatic form replies can group answers but cannot include a total. Existing messages keep their order. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Nightly backups keep the email template text saved when the backup started, even if staff edit it while the backup runs. ([#945](https://github.com/AdiRishi/pakshi/pull/945))
+- Use `optional: ["room"]` in a named email to omit the room row in HTML and plain text when you send a booking without a room. Totals and placeholders still require values. Studio flags saved wording that uses a newly optional value and falls back to the site's wording for that field. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Studio keeps your edits when a colleague changes an order. Review the latest buyer, delivery or pickup details, then reapply your edits before saving. ([#940](https://github.com/AdiRishi/pakshi/pull/940))
+
+  Callers of `orders.change_buyer` must now pass the `revision` from the `orders.get` result used to fill the form. If the order changes, review the new details before trying again.
+
+- Choose the initial Studio columns for a form, records or content with `views: [{ table: ["company", "date", "agreedDate", "confirmed"] }]`. Studio keeps the row title first and honors saved column choices. Automatic tables now put fields from `todo` first, including checkboxes. ([#941](https://github.com/AdiRishi/pakshi/pull/941))
+
+  For self-hosted sites, update `@pakshi/cli` alongside `pakshi` and redeploy before using an ordered table.
+
+- Staff with settings access and permission to select an audience can preview it for a saved email draft through the staff API. The preview returns recipient counts and a comparison value. It never returns addresses or sends mail. ([#948](https://github.com/AdiRishi/pakshi/pull/948))
+- Staff apps can use `email.preview_draft` to preview an unsaved one-off email. Staff with `settings.edit` can review its subject, branded HTML and plain text without saving or sending it. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Keep email audience selection tied to the initiating staff member and live release. Nested site functions cannot change records or start workflows during selection. Studio cannot run an audience yet. ([#948](https://github.com/AdiRishi/pakshi/pull/948))
+- `pakshi host admin` now rechecks the installation after you confirm. If the target changes, run the command again and review the details. The CLI saves a private sign-in file only for the confirmed console. If recovery stops after the administrator change, it warns that access may already have changed and explains how to retry. ([#944](https://github.com/AdiRishi/pakshi/pull/944))
+- Tax providers can supply `recording: { record, reverse, lookup }` in `defineTaxProvider`. Shop records numbered sales and reverses credits with the original provider, even after a change of calculator. Providers that only calculate tax need no changes. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+
+  Use `operation` as the idempotency key for each write. After a restore or an uncertain reply, Shop asks `lookup` for the reference. Return `{ pending: true }` while the result is unknown and `{ absent: true }` only when Shop can safely repeat the write.
+
+  Staff can read references in `taxes.ofOrder` and see unconfirmed entries in Studio. Keep the original provider installed with its keys for future credits.
+
+- Before a rewind or restore, the CLI now shows the UTC cutoff and explains what happens to later changes. A rewind by time can discard changes from a few minutes before the requested time. Neither command reverses payments, recalls messages or cancels shipments. ([#945](https://github.com/AdiRishi/pakshi/pull/945))
+- Connect an invoicing authority with `defineInvoiceProvider` from `@pakshi/module`. Install it as `payments.invoiceProvider` to register invoices and credit notes before buyers receive them. Pakshi looks up an unanswered submission before sending the document again. ([#939](https://github.com/AdiRishi/pakshi/pull/939))
+
+  Once a release enables registration, later releases must keep an invoice provider. Resolve outstanding submissions with the original provider before switching. If the connection fails, Pakshi holds the affected copies until the authority accepts them.
+
+- A Studio owner can verify with a fresh code and replace a colleague's inaccessible membership. The invitation carries the reviewed role and branch assignments. The colleague gets a new account and the old sessions and links stop working. ([#943](https://github.com/AdiRishi/pakshi/pull/943))
+- After each restore or rewind, Shop starts a fresh series of order numbers. Existing orders keep their numbers. In Studio, search for the complete number with or without the leading `#`. ([#946](https://github.com/AdiRishi/pakshi/pull/946))
+
+  Sales reports now return order numbers as text. Keep the full number in reports and use the order ID for integrations.
+
+- Pakshi refuses a rewind or undo that would reopen or extend private access or lift an account block. A rewind can still remove access from a later purchase. Check the payment and any refunds before granting that access again in Studio. ([#945](https://github.com/AdiRishi/pakshi/pull/945))
+- Staff with settings access can save, reopen and discard shared one-off email drafts through the staff API. If someone else edits or discards a draft, the API refuses changes based on the older revision. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Guests can tick **I'm buying for a company** in the built-in Shop checkout and give its legal name, billing address and the registrations of its country. The invoice names the company, while the contact and the delivery stay as they are. Leaving the box unticked removes a company saved earlier in that checkout. Personal buyers see no company fields. The choice appears once the shop has seller details in Studio, because the shop issues no invoices without them. ([#937](https://github.com/AdiRishi/pakshi/pull/937))
+
+  The form also has an optional recipient name for an order that goes to somebody else. Everything works without JavaScript.
+
+- Use `site.system.shop.taxes.providers()` to check installed calculators and `setProvider({ country, provider, expected })` to change the calculator for a destination. Pass the previous choice as `expected`. A null choice uses Pakshi. The staff API exposes the same operations as `taxes.providers` and `taxes.set_provider`. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+
+  Checkout, drafts and exchanges use the saved choice where the seller collects tax. If the selected service cannot quote, the affected offer is unavailable. Order edits keep the original calculator. Read the accepted quote reference and amounts with `taxes.ofOrder`. Providers can set `expiresAt` in milliseconds since the Unix epoch.
+
+  Delivery tests use the saved choice by default. Pass `calculator: "pakshi"` or an installed ID to compare calculators without changing the choice.
+
+- Define an email audience with `site.audience` in `src/handlers`. Choose a collection, filter and destination, or supply a `recipients` function that returns or yields email addresses and account IDs. This release registers the definitions only. Staff cannot select or send to them yet. ([#948](https://github.com/AdiRishi/pakshi/pull/948))
+- On sites with email, Studio now notifies staff when they reset their password, even if they stop before entering their two-factor code. ([#943](https://github.com/AdiRishi/pakshi/pull/943))
+- After redeployment, standalone sites keep a daily count of remote search requests in their own database. Each page and retry counts when the Runtime starts it, even if the reply times out. The count can be incomplete and does not show what Cloudflare billed. ([#947](https://github.com/AdiRishi/pakshi/pull/947))
+- After redeploying a standalone site, Studio owners can open **Usage** under **Reports**. Or run `pakshi usage` with the site's Cloudflare credentials to compare the last seven completed UTC days with the previous seven. Today's readings appear separately. Use `--days` to compare periods of 1 to 31 days or `--json` for the full report. The report flags gaps and stale readings. Prices, when available, are estimates before allowances. ([#947](https://github.com/AdiRishi/pakshi/pull/947))
+- Staff can choose a site audience for a saved draft in Studio. They can review eligible recipients and exclusions, confirm the send and retry the same request if the response is lost. ([#948](https://github.com/AdiRishi/pakshi/pull/948))
+- In Studio, staff with settings access can compose a one-off email with text, buttons and pictures from the library. They can share unfinished drafts, preview unsaved changes and send themselves a test of a saved draft. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Studio now explains how to sign in after losing your phone, replace your authenticator app and save new recovery codes. If you use your last recovery code to sign in, you still need the app to turn off the phone code or get new codes. ([#943](https://github.com/AdiRishi/pakshi/pull/943))
+- Studio reminds a site's only owner to invite another trusted owner and review password reset email and recovery codes. First owners see a warning during setup if the site cannot send password reset links. ([#943](https://github.com/AdiRishi/pakshi/pull/943))
+- Studio owners can make a password link for a colleague only on sites without email configured. The dialog explains how to share the link privately and reminds owners when the colleague still needs a second factor. ([#943](https://github.com/AdiRishi/pakshi/pull/943))
+- In Studio, owners can review and change the site role and branch assignments before replacing a colleague's account. If access changes before the colleague joins, review the pending replacement in Team to issue a new link. ([#943](https://github.com/AdiRishi/pakshi/pull/943))
+- Staff who can edit settings choose Pakshi or an installed tax calculator for each country under Settings, Tax. Studio names the countries where a missing, disconnected or removed calculator stops orders, and staff can switch back to Pakshi there. Settings, Connections lists the keys that each calculator still needs. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+- New builds use site format 7. Update the CLI, SDK and module SDK together. On Pakshi Cloud, update the Runtime before deploying the new build. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+
+  Create a tax calculator with `defineTaxProvider` from `@pakshi/module` and register it in `shop.taxProviders`. Pass its ID as `calculator` to `site.system.shop.delivery.tryAddress` or the staff API's `shop.try_delivery`. The preview uses the provider's server credentials and returns its quote reference. A failed quote makes the delivery method unavailable.
+
+- Use `site.dayRange()` to filter a datetime field to the current calendar day in the site's time zone, or pass a date such as `site.dayRange("2027-03-28")`. The result includes the first instant of that day and excludes the start of the next day. ([#950](https://github.com/AdiRishi/pakshi/pull/950))
+
+  Studio preserves the exact time when staff edit another field. Staff can choose either offset when an hour repeats. Forms and imports reject nonexistent times and invalid dates. Include an offset or `Z` for an absolute timestamp. Existing Workers need a compatibility date of 2026-12-01 or later or the `temporal` flag.
+
+- Staff with settings access can send a test of a saved one-off email to their own address. The test keeps its pictures until delivery history cleanup, even if someone changes or discards the draft. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Studio now asks owners for a fresh authenticator or recovery code before removing a team member. Removal signs the member out on all devices immediately. ([#943](https://github.com/AdiRishi/pakshi/pull/943))
+
 ## 0.1.0-alpha.5
 
 ### Patch Changes

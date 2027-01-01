@@ -22,6 +22,6 @@
     "typescript": "catalog:"
   },
   "peerDependencies": {
-    "pakshi": "^0.1.0-alpha.5"
+    "pakshi": "^0.1.0-alpha.6"
   }
 }

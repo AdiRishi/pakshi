@@ -1,5 +1,72 @@
 # pakshi
 
+## 0.1.0-alpha.6
+
+### Patch Changes
+
+- Studio pages can check report names, columns, record actions and initial values at compile time. Add the types returned by `site.report` and `site.action` to `Register` as `reports` and `actions`. Existing pages can keep using dynamic names without changes. ([#941](https://github.com/AdiRishi/pakshi/pull/941))
+- The copied checkout block lets a guest tick **I'm buying for a company** and give its legal name, billing address and the registrations of its country, which can differ from the delivery country. A separate field names whoever receives the parcel. Personal buyers get no extra required fields, and unticking the box removes a company saved earlier in that checkout. ([#937](https://github.com/AdiRishi/pakshi/pull/937))
+
+  To add this to a checkout you have already copied, run `npx pakshi update` and review the merge.
+
+- Pakshi can now activate sites with staff access by branch. Update the SDK, CLI, and module SDK together. Before adding the first `staffScope` to an existing site, deploy the current definition with a compatible Runtime. Wait for `npx pakshi status` to show that release as live, then deploy the restriction. A new site can start with restrictions. ([#930](https://github.com/AdiRishi/pakshi/pull/930))
+
+  If deployment or rollback stops for access review, give the release number to a Studio owner. In the live Studio, open **Settings**, then **Team**, and choose **Review a release**. Check who gains or loses access. After approval, retry the deployment or rollback. New bookings can still arrive. Moving an existing booking to another branch or changing the branch directory can require another review.
+
+  Pakshi blocks incompatible Runtimes. If Pakshi cannot verify live restrictions, retry when the Runtime answers or deploy a compatible Runtime with the current restrictions.
+
+  When you return to a record or list in Studio, you see only the records you can still open.
+
+  This update also fixes a Runtime startup error in local development and site tests.
+
+- Guests and signed-in buyers can choose **I'm buying for a company** on the direct payment page. The invoice names the company. The buyer keeps their receipt and access. The choice works without JavaScript and appears for new purchases with `payments.tax` and a main seller in Studio. If the site already supplied `buyer.billing`, the payment link keeps those details private. ([#937](https://github.com/AdiRishi/pakshi/pull/937))
+- The hosting console now warns that removing a person or email address can leave a site without a Studio owner. For a planned departure, confirm that the successor can sign in as an owner first. You can still remove access immediately. Removing the last owner does not reopen first setup. ([#944](https://github.com/AdiRishi/pakshi/pull/944))
+- Add a translated button to a named email with `action` and a single `"button"` slot in its layout. Studio previews and tests use a fictional URL. Supply the real `actionUrl` when you send the message. Automatic form replies cannot use these messages. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Use `layout` in a named site email to order the heading, greeting, note and groups of facts. Receipts can show a table with a total that staff edits cannot remove. Automatic form replies can group answers but cannot include a total. Existing messages keep their order. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Use `optional: ["room"]` in a named email to omit the room row in HTML and plain text when you send a booking without a room. Totals and placeholders still require values. Studio flags saved wording that uses a newly optional value and falls back to the site's wording for that field. ([#942](https://github.com/AdiRishi/pakshi/pull/942))
+- Studio keeps your edits when a colleague changes an order. Review the latest buyer, delivery or pickup details, then reapply your edits before saving. ([#940](https://github.com/AdiRishi/pakshi/pull/940))
+
+  Callers of `orders.change_buyer` must now pass the `revision` from the `orders.get` result used to fill the form. If the order changes, review the new details before trying again.
+
+- Choose the initial Studio columns for a form, records or content with `views: [{ table: ["company", "date", "agreedDate", "confirmed"] }]`. Studio keeps the row title first and honors saved column choices. Automatic tables now put fields from `todo` first, including checkboxes. ([#941](https://github.com/AdiRishi/pakshi/pull/941))
+
+  For self-hosted sites, update `@pakshi/cli` alongside `pakshi` and redeploy before using an ordered table.
+
+- Keep email audience selection tied to the initiating staff member and live release. Nested site functions cannot change records or start workflows during selection. Studio cannot run an audience yet. ([#948](https://github.com/AdiRishi/pakshi/pull/948))
+- Tax providers can supply `recording: { record, reverse, lookup }` in `defineTaxProvider`. Shop records numbered sales and reverses credits with the original provider, even after a change of calculator. Providers that only calculate tax need no changes. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+
+  Use `operation` as the idempotency key for each write. After a restore or an uncertain reply, Shop asks `lookup` for the reference. Return `{ pending: true }` while the result is unknown and `{ absent: true }` only when Shop can safely repeat the write.
+
+  Staff can read references in `taxes.ofOrder` and see unconfirmed entries in Studio. Keep the original provider installed with its keys for future credits.
+
+- Before a rewind or restore, the CLI now shows the UTC cutoff and explains what happens to later changes. A rewind by time can discard changes from a few minutes before the requested time. Neither command reverses payments, recalls messages or cancels shipments. ([#945](https://github.com/AdiRishi/pakshi/pull/945))
+- Connect an invoicing authority with `defineInvoiceProvider` from `@pakshi/module`. Install it as `payments.invoiceProvider` to register invoices and credit notes before buyers receive them. Pakshi looks up an unanswered submission before sending the document again. ([#939](https://github.com/AdiRishi/pakshi/pull/939))
+
+  Once a release enables registration, later releases must keep an invoice provider. Resolve outstanding submissions with the original provider before switching. If the connection fails, Pakshi holds the affected copies until the authority accepts them.
+
+- After each restore or rewind, Shop starts a fresh series of order numbers. Existing orders keep their numbers. In Studio, search for the complete number with or without the leading `#`. ([#946](https://github.com/AdiRishi/pakshi/pull/946))
+
+  Sales reports now return order numbers as text. Keep the full number in reports and use the order ID for integrations.
+
+- Guests can tick **I'm buying for a company** in the built-in Shop checkout and give its legal name, billing address and the registrations of its country. The invoice names the company, while the contact and the delivery stay as they are. Leaving the box unticked removes a company saved earlier in that checkout. Personal buyers see no company fields. The choice appears once the shop has seller details in Studio, because the shop issues no invoices without them. ([#937](https://github.com/AdiRishi/pakshi/pull/937))
+
+  The form also has an optional recipient name for an order that goes to somebody else. Everything works without JavaScript.
+
+- Use `site.system.shop.taxes.providers()` to check installed calculators and `setProvider({ country, provider, expected })` to change the calculator for a destination. Pass the previous choice as `expected`. A null choice uses Pakshi. The staff API exposes the same operations as `taxes.providers` and `taxes.set_provider`. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+
+  Checkout, drafts and exchanges use the saved choice where the seller collects tax. If the selected service cannot quote, the affected offer is unavailable. Order edits keep the original calculator. Read the accepted quote reference and amounts with `taxes.ofOrder`. Providers can set `expiresAt` in milliseconds since the Unix epoch.
+
+  Delivery tests use the saved choice by default. Pass `calculator: "pakshi"` or an installed ID to compare calculators without changing the choice.
+
+- Define an email audience with `site.audience` in `src/handlers`. Choose a collection, filter and destination, or supply a `recipients` function that returns or yields email addresses and account IDs. This release registers the definitions only. Staff cannot select or send to them yet. ([#948](https://github.com/AdiRishi/pakshi/pull/948))
+- New builds use site format 7. Update the CLI, SDK and module SDK together. On Pakshi Cloud, update the Runtime before deploying the new build. ([#936](https://github.com/AdiRishi/pakshi/pull/936))
+
+  Create a tax calculator with `defineTaxProvider` from `@pakshi/module` and register it in `shop.taxProviders`. Pass its ID as `calculator` to `site.system.shop.delivery.tryAddress` or the staff API's `shop.try_delivery`. The preview uses the provider's server credentials and returns its quote reference. A failed quote makes the delivery method unavailable.
+
+- Use `site.dayRange()` to filter a datetime field to the current calendar day in the site's time zone, or pass a date such as `site.dayRange("2027-03-28")`. The result includes the first instant of that day and excludes the start of the next day. ([#950](https://github.com/AdiRishi/pakshi/pull/950))
+
+  Studio preserves the exact time when staff edit another field. Staff can choose either offset when an hour repeats. Forms and imports reject nonexistent times and invalid dates. Include an offset or `Z` for an absolute timestamp. Existing Workers need a compatibility date of 2026-12-01 or later or the `temporal` flag.
+
 ## 0.1.0-alpha.5
 
 ### Patch Changes
