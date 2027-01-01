@@ -1,9 +1,11 @@
+import { setTimeout } from "node:timers/promises";
+
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import type { Answer, Question } from "../../../src/api.ts";
 import type { Market, PricedVariant } from "../../../src/shop/pricing/data.ts";
-import type { Promotion } from "../../../src/shop/pricing/rules.ts";
+import type { PriceList, Promotion } from "../../../src/shop/pricing/rules.ts";
 import { member, renderStudio, site, type StaffRequest } from "../studio.tsx";
 
 const pounds = (minor: number) => ({ $money: [minor, "GBP"] as const });
@@ -20,6 +22,8 @@ const market: Market = {
   online: "works",
   cash: false,
 };
+const japan: Market = { ...market, id: "japan", name: "Japan", currency: "JPY", revision: 1 };
+const yen = (minor: number) => ({ $money: [minor, "JPY"] as const });
 const summer: Promotion = {
   id: "summer",
   market: "default",
@@ -65,10 +69,14 @@ function openStudio(
   path: string,
   {
     promotion = summer,
+    lists: known = [],
+    markets = () => [market],
     variants = [],
     codes = () => ({ items: [], nextCursor: null }),
   }: {
     promotion?: Promotion;
+    lists?: readonly PriceList[];
+    markets?: () => readonly Market[] | Promise<readonly Market[]>;
     variants?: readonly PricedVariant[];
     codes?: (asked: Question<"pricing.promotions">) => Answer<"pricing.promotions">;
   },
@@ -86,10 +94,11 @@ function openStudio(
       case "staff.views":
       case "attention.waiting":
       case "pricing.groups":
-      case "pricing.lists":
         return [];
+      case "pricing.lists":
+        return known;
       case "pricing.readiness":
-        return [market];
+        return markets();
       case "pricing.promotions":
         return codes(input);
       case "pricing.promotion":
@@ -123,7 +132,7 @@ function openStudio(
       searching.resolve();
       await release.promise;
     }
-    return Response.json({ ok: answer(message) });
+    return Response.json({ ok: await answer(message) });
   });
   return { promotions, lists, searching: searching.promise, release: release.resolve };
 }
@@ -273,3 +282,86 @@ it(
     await screen.findByText("LOYAL comes off these prices as well.");
   },
 );
+
+const slowly = async (markets: readonly Market[]) => {
+  await setTimeout(300);
+  return markets;
+};
+const inYen: Promotion = {
+  ...summer,
+  market: "japan",
+  code: "NATSU",
+  takes: { amount: yen(500) },
+  used: 1,
+  standing: "works",
+};
+
+it("takes 25 yen off when staff type 25 as soon as the code opens", async () => {
+  const { promotions } = openStudio("shop/promotions/summer", {
+    promotion: inYen,
+    markets: () => slowly([market, japan]),
+  });
+  await screen.findByRole("textbox", { name: /^Amount/u }, { timeout: 4000 });
+  type(/^Amount/u, "25");
+  type(/^Smallest order/u, "3000");
+  await screen.findByText("Japan, JPY");
+  press("Save");
+  await waitFor(() =>
+    expect(promotions).toMatchObject([
+      { market: "japan", takes: { amount: yen(25) }, least: yen(3000) },
+    ]),
+  );
+});
+
+it("takes 25 yen off in a market that a colleague added after Studio read the others", async () => {
+  const answers = [[market], [market, japan]];
+  const { promotions } = openStudio("shop/promotions", {
+    promotion: inYen,
+    codes: () => ({ items: [inYen], nextCursor: null }),
+    markets: () => slowly(answers.shift() ?? [market, japan]),
+  });
+  const code = await screen.findByRole("link", { name: /NATSU/u }, { timeout: 4000 });
+  await waitFor(() => expect(answers).toHaveLength(1));
+  await setTimeout(400);
+  fireEvent.click(code);
+  await screen.findByRole("textbox", { name: /^Amount/u }, { timeout: 4000 });
+  type(/^Amount/u, "25");
+  await screen.findByText("Japan, JPY");
+  press("Save");
+  await waitFor(() => expect(promotions).toMatchObject([{ takes: { amount: yen(25) } }]));
+});
+
+it("saves a price in yen for a closed market that loads after the products", async () => {
+  const { lists } = openStudio("shop/price-lists/sale", {
+    lists: [
+      {
+        id: "sale",
+        name: "Sale",
+        market: "japan",
+        revision: 1,
+        group: null,
+        from: null,
+        until: null,
+        prices: [{ variant: "v0", price: yen(8000) }],
+      },
+    ],
+    variants: [{ ...catalogue(1)[0]!, price: yen(10_000) }],
+    markets: () => slowly([market, { ...japan, isOpen: false, state: "not_selling" }]),
+  });
+  await screen.findByRole("textbox", { name: "List price of Shirt 0, 0" }, { timeout: 4000 });
+  type("List price of Shirt 0, 0", "2500");
+  await screen.findByText("Japan, JPY");
+  press("Save");
+  await waitFor(() => expect(lists[0]?.prices).toEqual([{ variant: "v0", price: yen(2500) }]));
+});
+
+it("edits a code of the main market while the others can't load", async () => {
+  const { promotions } = openStudio("shop/promotions/summer", {
+    promotion: { ...inYen, market: "default", takes: { amount: pounds(500) } },
+    markets: () => new Promise(() => {}),
+  });
+  await screen.findByRole("textbox", { name: /^Amount/u }, { timeout: 4000 });
+  type(/^Amount/u, "25");
+  press("Save");
+  await waitFor(() => expect(promotions).toMatchObject([{ takes: { amount: pounds(2500) } }]));
+});

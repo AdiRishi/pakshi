@@ -24,6 +24,7 @@ import { atFields } from "../../saving/refused.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
+import { usualMarket } from "../markets.ts";
 import {
   codesQuery,
   listsQuery,
@@ -46,11 +47,12 @@ import {
 } from "./rules.ts";
 import {
   MarketField,
-  useCurrencyOf,
   useTerms,
   useWallTime,
   WhenFields,
   WhoField,
+  WithCurrencies,
+  type CurrencyOf,
 } from "./terms.tsx";
 import { words as termWords } from "./words.ts";
 
@@ -68,8 +70,20 @@ export function PriceListPage() {
   );
 }
 
+interface ListFormProps {
+  list?: PriceList;
+}
+
 /** Special prices for a group or a time. Without `list` it is a new one. */
-function ListForm({ list }: { list?: PriceList }) {
+function ListForm(props: ListFormProps) {
+  return (
+    <WithCurrencies market={props.list?.market ?? usualMarket}>
+      {(currencyOf) => <ListEditor {...props} currencyOf={currencyOf} />}
+    </WithCurrencies>
+  );
+}
+
+function ListEditor({ list, currencyOf }: ListFormProps & { currencyOf: CurrencyOf }) {
   const text = useWords(words);
   const terms = useWords(termWords);
   const names = usePageNames();
@@ -77,7 +91,6 @@ function ListForm({ list }: { list?: PriceList }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const { toField, toTime } = useWallTime();
-  const currencyOf = useCurrencyOf();
   const now = useNow();
   const [id] = useState(() => list?.id ?? crypto.randomUUID());
   const [added, setAdded] = useState<readonly PricedVariant[]>([]);

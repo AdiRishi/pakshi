@@ -31,11 +31,19 @@ import { usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { followsSales } from "../data.ts";
+import { usualMarket } from "../markets.ts";
 import { listsQuery, promotionQuery, saving } from "./data.ts";
 import { words } from "./promotion-words.ts";
 import { StandingMark, useGives } from "./promotions-page.tsx";
 import { discountOn, isTogether, stateOfList, type PriceList, type Promotion } from "./rules.ts";
-import { MarketField, useCurrencyOf, useWallTime, WhenFields, WhoField } from "./terms.tsx";
+import {
+  MarketField,
+  useWallTime,
+  WhenFields,
+  WhoField,
+  WithCurrencies,
+  type CurrencyOf,
+} from "./terms.tsx";
 import { words as termWords } from "./words.ts";
 
 export function NewPromotion() {
@@ -91,7 +99,19 @@ interface PromotionFormProps {
 }
 
 /** A discount code. Without `promotion` it is a new one. */
-function PromotionForm({ promotion, replaces }: PromotionFormProps) {
+function PromotionForm(props: PromotionFormProps) {
+  return (
+    <WithCurrencies market={(props.promotion ?? props.replaces)?.market ?? usualMarket}>
+      {(currencyOf) => <PromotionEditor {...props} currencyOf={currencyOf} />}
+    </WithCurrencies>
+  );
+}
+
+function PromotionEditor({
+  promotion,
+  replaces,
+  currencyOf,
+}: PromotionFormProps & { currencyOf: CurrencyOf }) {
   const text = useWords(words);
   const terms = useWords(termWords);
   const names = usePageNames();
@@ -99,7 +119,6 @@ function PromotionForm({ promotion, replaces }: PromotionFormProps) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const { toField, toTime } = useWallTime();
-  const currencyOf = useCurrencyOf();
   const givesOf = useGives();
   const [id] = useState(() => promotion?.id ?? crypto.randomUUID());
   const known = promotion ?? replaces;
