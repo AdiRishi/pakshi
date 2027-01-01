@@ -171,8 +171,9 @@ export function AnswerForm({
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const answer = await run(readAnswers(token, invitation, new FormData(event.currentTarget)));
-    if (answer.ok) onSaved();
+    const form = event.currentTarget;
+    const answer = await run(readAnswers(token, invitation, new FormData(form)));
+    if (answer.ok && form.isConnected) onSaved();
   }
 
   const canCall = refused?.code === "closed" || refused?.code === "barn_full";
