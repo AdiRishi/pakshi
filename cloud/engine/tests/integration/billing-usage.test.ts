@@ -368,21 +368,22 @@ it("explains one account charge only with complete matching series and separates
 });
 
 it("does not let a late answer replace a more recent provider correction", async () => {
-  const started = Promise.withResolvers<void>();
-  const original = Promise.withResolvers<Response>();
-  let corrected = false;
-  provider((metric) => {
+  let release: (() => void) | undefined;
+  provider(async (metric) => {
     if (metric === "usage") return ok(requests);
-    if (corrected) return ok({ ...cost, BilledCost: 0.15 });
-    started.resolve();
-    return original.promise;
+    if (release) return ok({ ...cost, BilledCost: 0.15 });
+    const first = Promise.withResolvers<void>();
+    release = first.resolve;
+    await first.promise;
+    return ok(cost);
   });
   const pending = read();
-  await started.promise;
+  // The mock fetch can only resume in the Durable Object that started it.
+  const finish = await vi.waitUntil(() => release);
   vi.mocked(Date.now).mockReturnValue(midnight + 100);
-  corrected = true;
-  expect((await read())?.cost.rows[0]?.amount).toBe("0.15");
-  original.resolve(ok(cost));
-  expect((await pending)?.cost.rows[0]?.amount).toBe("0.15");
+  const correction = await read().finally(() => runInDurableObject(installation(), finish));
+  const late = await pending;
+  expect(correction?.cost.rows[0]?.amount).toBe("0.15");
+  expect(late?.cost.rows[0]?.amount).toBe("0.15");
   expect((await read(false))?.cost.rows[0]?.amount).toBe("0.15");
 });
