@@ -181,6 +181,7 @@ it("stops another buyer checking out the belt until the deadline and rejects a l
   const other = browserOf(shop, "jamie");
   await other.add(belt);
   expect(await other.cart()).toMatchObject({ total: pounds(0) });
+  expect((await other.get(await other.checkout())).text).toContain("Nothing is left to order");
   shop.elapse(until - shop.now());
   expect(await other.cart()).toMatchObject({ total: pounds(1200) });
   await other.buy({ delivery: "post" });
