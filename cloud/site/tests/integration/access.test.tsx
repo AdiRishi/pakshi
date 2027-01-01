@@ -117,6 +117,25 @@ it("puts a version that has stopped before everything else about the installatio
   expect(text.indexOf("Continue rollout")).toBeLessThan(text.indexOf("Next steps"));
 });
 
+it("waits for the second administrator to sign in before the installation is set up", async () => {
+  await invite("hazel");
+  const email = "backup@elsewhere.example";
+  const steps = async () => {
+    const { text, rows } = await draw(ada, "/installation");
+    return { text, people: rows.find((row) => row.text.includes("Second administrator")) };
+  };
+  expect((await steps()).people?.links).toEqual(["/people"]);
+  await ada.run(() => inviteAnybody({ email, organization: null, role: "administrator" }));
+  const invited = await steps();
+  expect(invited.text).toContain("1 step left");
+  expect(invited.people?.text).toContain("Not signed in yet");
+  expect(invited.people?.links).toEqual(["/people?list=invited"]);
+
+  const backup = await local.visitor({ email });
+  await backup.run(() => openDoor());
+  expect((await steps()).text).not.toContain("1 step left");
+});
+
 it("has one page of organizations, with all of them only for an administrator", async () => {
   const [oat, rye] = [await invite("oat"), await invite("rye")];
   const guest = await local.visitor({ email: "guest@pakshi-installation.example" });

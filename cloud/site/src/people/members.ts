@@ -132,6 +132,19 @@ export async function listAdministrators() {
   return all.flatMap(({ account }) => account?.email ?? []);
 }
 
+/**
+ * Somebody who was invited and has never signed in can't stand in for another administrator yet.
+ * `reader` is signed in, also if their first page is still writing that down.
+ */
+export async function countAdministrators(reader: string) {
+  const all = await site.system.data.administrators.all();
+  const others = all.flatMap(({ accountId }) => (accountId === reader ? [] : [accountId]));
+  const invited = await site.system.data.admissions.count({
+    where: { accountId: { in: others } },
+  });
+  return { active: all.length - invited, invited };
+}
+
 /** The addresses of everybody who owns an organization or looks after the installation. */
 export async function listAllOwners() {
   const owners = { where: { role: "owner" }, include: { account: true } } as const;
