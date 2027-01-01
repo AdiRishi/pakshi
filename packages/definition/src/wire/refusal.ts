@@ -50,6 +50,12 @@ export interface WireRefusal {
   /** The `name` of the rule in `capacity` that is full. */
   readonly rule?: string;
   readonly fields?: readonly string[];
+  /**
+   * What the Runtime has recorded under the key of this decision. "saved": an earlier submission with
+   * other content was saved, and this one wasn't. "none": nothing was. It is missing if nobody looked,
+   * such as before a permission was checked, so it says nothing about an earlier submission then.
+   */
+  readonly earlier?: "saved" | "none";
   /** One for each mistake in what somebody filled in. */
   readonly problems?: readonly WireProblem[];
 }

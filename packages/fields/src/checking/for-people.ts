@@ -19,10 +19,11 @@ export const saidTo = ({ message, says = message, problems = [] }: Refusal): Sai
 
 /** The same refusal for whoever clicked, without what the site's developer can do. */
 export const forPeople = (refusal: Refusal) => {
-  const { code, collection, fields, problems } = refusal;
+  const { code, collection, fields, earlier, problems } = refusal;
   return staffRefusal(code, saidTo(refusal), {
     ...(collection !== undefined && { collection }),
     ...(fields && { fields }),
+    ...(earlier && { earlier }),
     ...(problems && { problems }),
   });
 };
