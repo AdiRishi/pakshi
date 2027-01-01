@@ -34,7 +34,8 @@ export const startSchedules = calling(
   { actor: "business" },
   Effect.gen(function* () {
     const { definition } = (yield* Call).release;
-    const schedules = yield* Effect.forEach((yield* installed).parts, ({ id, schedules: say }) =>
+    const { parts } = yield* installed;
+    const schedules = yield* Effect.forEach(parts, ({ id, schedules: say }) =>
       Effect.sync(() => say?.(definition) ?? []).pipe(
         // A module by another author must not stop the clock of all others.
         Effect.catchCause((cause) =>
@@ -53,7 +54,10 @@ export const startSchedules = calling(
         ),
       ),
     );
-    yield* tick(schedules.flat());
+    yield* tick(
+      schedules.flat(),
+      parts.flatMap(({ keepsFailures = [] }) => keepsFailures),
+    );
   }),
 ).pipe(Effect.catchTag("Refusal", () => Effect.void));
 

@@ -1,4 +1,4 @@
-import { Database, Jobs, log, note, Refusal, type Schedule } from "@repo/module/runtime";
+import { Database, isOneOf, Jobs, log, note, Refusal, type Schedule } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Cron from "effect/Cron";
 import * as Effect from "effect/Effect";
@@ -33,9 +33,13 @@ const keepFailures = 30 * 86_400_000;
 
 /**
  * Saves a job for each schedule that is due. It compares what is stored with what the live release
- * wants, so a release needs no step of its own, only this once.
+ * wants, so a release needs no step of its own, only this once. It also forgets old failures, except
+ * those of the jobs in `kept`.
  */
-export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
+export const tick = Effect.fn("tick")(function* (
+  wanted: readonly Schedule[],
+  kept: readonly { readonly _tag: string }[] = [],
+) {
   const { sql, batch, guard } = yield* Database;
   const jobs = yield* Jobs;
   const now = yield* Clock.currentTimeMillis;
@@ -81,5 +85,10 @@ export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
     );
   for (const { name } of wanted) known.delete(name);
   for (const name of known.keys()) yield* sql`DELETE FROM pakshi_schedules WHERE name = ${name}`;
-  yield* sql`DELETE FROM pakshi_jobs_failed WHERE status <> 'unconfirmed' AND failed_at < ${now - keepFailures}`;
+  yield* sql`DELETE FROM pakshi_jobs_failed WHERE status <> 'unconfirmed'
+    AND failed_at < ${now - keepFailures} AND NOT ${isOneOf(
+      sql,
+      "name",
+      kept.map(({ _tag }) => _tag),
+    )}`;
 });

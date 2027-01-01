@@ -106,6 +106,8 @@ export interface Module<Services = never> extends MigrationsOf {
   readonly attention?: FindAttention<Services>;
   /** Failures reported through `Jobs.giveUp` that have no handler and cannot be retried. */
   readonly failures?: readonly JobWith<unknown>[];
+  /** Its jobs whose failures stay until staff start or dismiss them. Others are forgotten after 30 days. */
+  readonly keepsFailures?: readonly { readonly _tag: string }[];
   /** Tells staff what one of its jobs didn't do. Without it, staff with `settings.edit` see a generic failure. */
   readonly explainJob?: ExplainJob;
   /** Group jobs that failed for the same reason unless each needs a separate decision. */
