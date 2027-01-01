@@ -141,7 +141,7 @@ export const servicesOf = (options: Options) => {
     ),
     Layer.provideMerge(
       Layer.mergeAll(
-        mode === "live" ? delivery(bound) : simulatedDelivery,
+        mode === "live" ? delivery(bound, storage.sql) : simulatedDelivery,
         staffAddressesServiceLayer,
       ),
     ),

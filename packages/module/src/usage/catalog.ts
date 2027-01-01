@@ -83,6 +83,14 @@ export const measurements = {
     aggregation: "total",
     unit: "requests",
   },
+  "email.attempted": {
+    feature: "email",
+    label: "Email attempts",
+    producer: "delivery",
+    visibility: "site",
+    aggregation: "total",
+    unit: "messages",
+  },
   "email.accepted": {
     feature: "email",
     label: "Messages accepted by the provider",

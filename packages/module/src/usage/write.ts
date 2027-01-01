@@ -110,7 +110,10 @@ interface Owner {
   readonly since: number;
 }
 
-type RequestMeter = Extract<Meter, "search.remote" | `turnstile.${string}`>;
+type RequestMeter = Extract<
+  Meter,
+  "search.remote" | "email.attempted" | "email.accepted" | `turnstile.${string}`
+>;
 
 export function recordRequest(
   meter: RequestMeter,

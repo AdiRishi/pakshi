@@ -1,5 +1,6 @@
 import { recordRequest, recordPrice, recordUsage } from "@repo/module/usage";
 import { createStaffClient } from "@repo/staff-client";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -13,7 +14,7 @@ import {
   openStudio,
   siteOf,
 } from "../support/studio.ts";
-import { run } from "../support/usage.ts";
+import { run, site } from "../support/usage.ts";
 
 const today = Date.UTC(2040, 0, 2);
 const hour = 3_600_000;
@@ -261,5 +262,42 @@ it("meters event reports, hides amounts from analysts and keeps the dashboard th
   await openSite({ ...school, roles });
   expect(await analyst.call("visits.explore", { query })).toMatchObject({
     series: [{ rows: [{ count: 1, paid: [{ $money: null }] }] }],
+  });
+});
+
+it("reports a standalone provider attempt and acceptance without the console or recipient details", async () => {
+  Object.assign(env, { VERSION: version });
+  await openSite(school);
+  using pending = await runInDurableObject(site(), (_, state) => vi.spyOn(state, "waitUntil"));
+  const result = await askAsSite(
+    "email.send",
+    {
+      to: "asha@home.example",
+      subject: "Details",
+      parts: [{ text: "Details" }],
+      replyTo: null,
+      unsubscribe: null,
+      once: null,
+      secret: false,
+    },
+    null,
+  );
+  expect(result.ok).toBe(true);
+  await runDurableObjectAlarm(site());
+  for (const [work] of pending.mock.calls) await work;
+  const response = await (await openDeployer()).post("/deploy/usage", JSON.stringify({ days: 1 }));
+  const report = await response.json();
+  expect(JSON.stringify(report)).not.toContain("asha@home.example");
+  expect(report).toMatchObject({
+    meters: expect.arrayContaining([
+      expect.objectContaining({
+        meter: "email.attempted",
+        today: expect.objectContaining({ total: 1 }),
+      }),
+      expect.objectContaining({
+        meter: "email.accepted",
+        today: expect.objectContaining({ total: 1 }),
+      }),
+    ]),
   });
 });
