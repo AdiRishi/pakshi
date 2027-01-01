@@ -186,7 +186,9 @@ export function currentContext() {
   return context;
 }
 
-export function workflowsOf({ workflows }: Context) {
+export function workflowsOf({ workflows, pressedBy }: Context) {
+  if (pressedBy?.selection !== undefined)
+    throw authorError("Selecting an email audience can't start or restart a workflow.");
   if (!workflows)
     throw authorError("This Worker has no binding WORKFLOWS to Cloudflare Workflows.");
   return workflows;

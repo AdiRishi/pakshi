@@ -5,10 +5,16 @@ import {
   studioOriginPath,
   type SiteCaller,
 } from "@repo/definition/hosting";
-import { cameFromHeader, type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
+import {
+  cameFromHeader,
+  handlerName,
+  selectionPrefix,
+  type HandleAnswer,
+  type HandleMessage,
+} from "@repo/definition/wire";
 import type { JsonObject } from "@repo/module/site";
 
-import { callerOf } from "../calling/calls.ts";
+import { callerOf, checkSelection } from "../calling/calls.ts";
 import type {
   CloudflareStep,
   RunEvent,
@@ -18,6 +24,7 @@ import { type Context, contextOf, runIn } from "../calling/context.ts";
 import { readCookie, signInOf, visitorOf } from "../calling/cookies.ts";
 import { type AnySite, type FilesOfTexts, type StudioFiles, partsOfSite } from "../define-site.ts";
 import { signInPath } from "../features/accounts.ts";
+import { selectRecipients } from "../handlers/audiences.ts";
 import { UnknownHandler } from "../handlers/registry.ts";
 import { receive, webhookAt } from "../handlers/webhooks.ts";
 import { wayBack } from "../react/way-back.ts";
@@ -112,12 +119,27 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
     // SAFETY: Only the Runtime gets here, and it sends only this.
     const { handler: name, input, run, pressedBy } = (await request.json()) as HandleMessage;
     try {
-      return {
-        // SAFETY: Every handler gets an object.
-        ok: await runIn({ ...context, run, pressedBy }, () =>
-          registry.run(name, input as JsonObject),
-        ),
-      };
+      const here = { ...context, run, pressedBy };
+      const ok = await runIn(here, async () => {
+        let handler = name;
+        if (pressedBy?.selection !== undefined) {
+          if (!name.startsWith(selectionPrefix))
+            throw new Error("Missing audience handler prefix.");
+          handler = name.slice(selectionPrefix.length);
+          const opened = await checkSelection(here, handler);
+          const prefix = handlerName("audience", "");
+          if (handler.startsWith(prefix)) {
+            const full = handler.slice(prefix.length);
+            const selector = registry.audiences.get(full);
+            if (!selector)
+              throw new UnknownHandler(`This version of the site has no audience "${full}".`);
+            return selectRecipients(selector, pressedBy, opened);
+          }
+        }
+        // SAFETY: The Runtime sends an object to every handler.
+        return registry.run(handler, input as JsonObject);
+      });
+      return { ok };
     } catch (error) {
       if (error instanceof UnknownHandler) return { failed: error.message, isUnknown: true };
       tellFailure("A handler failed", context.work, { handler: name }, error);

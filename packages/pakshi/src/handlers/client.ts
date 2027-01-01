@@ -200,11 +200,11 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         where === undefined &&
         to === undefined
       ) {
-        registry.addAudience(name, extension, { kind: "custom", recipients });
+        registry.addAudience(name, extension, { scope, kind: "custom", recipients });
         listed.audiences.push({ ...shared, kind: "custom" });
       } else if (recipients === undefined && typeof where === "function" && collection && to) {
         const { fullName } = collectionOf(scope, collection);
-        registry.addAudience(name, extension, { kind: "collection", where });
+        registry.addAudience(name, extension, { scope, kind: "collection", collection, where });
         listed.audiences.push({ ...shared, kind: "collection", collection: fullName, to });
       } else {
         throw new Error(

@@ -1,6 +1,7 @@
 import type { Change } from "@repo/data/contract";
 import {
   callBody,
+  openAudience,
   type CallAnswer,
   type CallMessage,
   rememberGuestHeader,
@@ -123,6 +124,26 @@ function onSystem(
   return module === "data" && typeof collection === "string"
     ? `${system}.data.${ownName({ extension }, collection)}`
     : `${system}, as in ${system}.${module}`;
+}
+
+/** The Runtime checks this Worker's release before any selector or nested handler runs. */
+export async function checkSelection(context: Context, handler: string) {
+  const answer = await send(
+    context,
+    {
+      call: openAudience,
+      input: handler,
+      actor: "business",
+      visitor: null,
+      extension: null,
+      run: context.run,
+      pressedBy: context.pressedBy,
+    },
+    [],
+  );
+  if ("refused" in answer) throw new RefusalError(answer.refused);
+  if ("failed" in answer) throw new RuntimeFailed(answer.failed);
+  return answer.ok;
 }
 
 async function send(context: Context, message: CallMessage, files: readonly File[]) {
