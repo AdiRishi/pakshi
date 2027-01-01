@@ -2,4 +2,4 @@
 "@pakshi/cli": patch
 ---
 
-Studio now shows how many sets you can sell after you count a component, even if the previous availability check was still loading when you saved.
+After you save a stock count, Studio shows how many items or sets you can sell, even if you go back to the inventory list while the count saves.
