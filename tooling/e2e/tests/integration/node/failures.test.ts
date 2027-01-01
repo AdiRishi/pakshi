@@ -7,9 +7,9 @@ import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import type { HandleMessage } from "@repo/definition/wire";
 import { builtWorker } from "@repo/local";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
-import { expect, it, onTestFinished } from "vitest";
+import { aroundAll, expect, it } from "vitest";
 
-import { copySite, siteEnv } from "./dev-server";
+import { copySite, type OnCleanup, siteEnv } from "./dev-server";
 
 const asha = "asha@home.example";
 const route = (path: string, options: string, more = "") => `
@@ -87,8 +87,8 @@ interface Told {
 }
 
 /** The starter with these files, built as for a deployment, and all that Cloudflare gets to log. */
-async function openBuiltSite() {
-  const site = await copySite("examples/starter", "examples/starter");
+async function openBuiltSite(onCleanup: OnCleanup) {
+  const site = await copySite("examples/starter", "examples/starter", onCleanup);
   await mkdir(join(site, "src/handlers"));
   for (const [path, code] of Object.entries(files)) await writeFile(join(site, path), code);
   await promisify(execFile)(process.execPath, ["node_modules/vite/bin/vite.js", "build"], {
@@ -161,7 +161,7 @@ async function openBuiltSite() {
       },
     ],
   });
-  onTestFinished(() => miniflare.dispose());
+  onCleanup(() => miniflare.dispose());
   /** What the site wrote while it answered somebody, and the text of the answer. */
   return async (
     path: string,
@@ -189,56 +189,80 @@ async function openBuiltSite() {
 const request = "8f2c41";
 const level = "error";
 
-it("writes one line for each error of a site's own code, and nothing that a visitor wrote", async () => {
-  const open = await openBuiltSite();
-  const done = { what: "Request", request };
-  const failure = {
-    level,
-    request,
-    error: "Error",
-    at: expect.arrayContaining([expect.stringMatching(/:\d+:\d+/u)]),
-  };
-  const failuresOf = async (...asked: Parameters<typeof open>) => (await open(...asked)).lines;
+let open: Awaited<ReturnType<typeof openBuiltSite>>;
+aroundAll(async (run) => {
+  await using cleanup = new AsyncDisposableStack();
+  open = await openBuiltSite((dispose) => cleanup.defer(dispose));
+  await run();
+}, 90_000);
 
-  expect(await failuresOf("/function")).toMatchObject([
-    { ...failure, handler: "function:findSeats" },
-    { ...done, status: 500 },
-  ]);
+const done = { what: "Request", request };
+const failure = {
+  level,
+  request,
+  error: "Error",
+  at: expect.arrayContaining([expect.stringMatching(/:\d+:\d+/u)]),
+};
+const failuresOf = async (...asked: Parameters<typeof open>) => (await open(...asked)).lines;
+
+it("logs a function failure once for each visitor", async () => {
+  for (let visit = 0; visit < 2; visit++)
+    expect(await failuresOf("/function")).toMatchObject([
+      { ...failure, handler: "function:findSeats" },
+      { ...done, status: 500 },
+    ]);
+});
+
+it("identifies a failing route loader", async () => {
   expect(await failuresOf("/course")).toMatchObject([
     { ...failure, route: "/course" },
     { ...done, status: 500 },
   ]);
+});
+
+it("logs the page failure for a broken API route", async () => {
   expect(await failuresOf("/api")).toMatchObject([
     { ...failure, what: "A page failed" },
     { ...done, status: 500 },
   ]);
+});
 
-  // The same function fails again for the next visitor, and a promise without `await` counts too.
-  expect(await failuresOf("/function")).toMatchObject([
-    { ...failure, handler: "function:findSeats" },
-    done,
-  ]);
+it("reports a failed promise even when nobody awaits it", async () => {
   const forgotten = await failuresOf("/forgotten");
   expect(forgotten.filter((line) => "error" in line)).toMatchObject([
     { ...failure, what: "Something failed that nobody waited for" },
   ]);
+});
 
+it("redirects to sign-in without logging a failure", async () => {
   // Both calls lead to the sign-in, and nobody waits for the second one.
   const mine = await open("/mine");
   expect(mine.status).toBe(303);
+  expect(mine.lines.length).toBeLessThanOrEqual(1);
   for (const line of mine.lines)
     expect(line).toMatchObject({ ...done, level: "info", status: 303 });
+});
 
+it("hides the text thrown by a request handler", async () => {
   const text = await failuresOf("/api", { method: "PUT", body: asha });
   expect(text).toMatchObject([{ level, request, error: "A text was thrown" }, done]);
+});
+
+it("omits unknown function names from the log", async () => {
   const unknown = await failuresOf(`/_serverFn/${asha}`, {
     method: "POST",
     body: "{}",
     headers: { "Sec-Fetch-Site": "same-origin" },
   });
   expect(unknown).toEqual([expect.objectContaining({ ...done, level: "info", status: 404 })]);
+});
+
+it("hides the search text that broke rendering", async () => {
   const render = await failuresOf(`/render?q=${asha}`);
   expect(render).toMatchObject([{ level, request, error: "SyntaxError" }, done]);
+});
+
+it("distinguishes invalid input from a failed booking without exposing the input", async () => {
   const page = await open("/book");
   const book = /\/_serverFn\/\w+/u.exec(page.text)?.[0] ?? "";
   const send = (day: string) =>
@@ -256,7 +280,9 @@ it("writes one line for each error of a site's own code, and nothing that a visi
     { ...failure, handler: "function:book", error: "TypeError" },
     done,
   ]);
+});
 
+it("identifies a failed job invoked by the Runtime", async () => {
   const job: HandleMessage = { handler: "job:tidy", input: {}, run: "1", pressedBy: null };
   const handled = await failuresOf(
     "/pakshi/handle",
@@ -264,4 +290,4 @@ it("writes one line for each error of a site's own code, and nothing that a visi
     "runtime",
   );
   expect(handled).toMatchObject([{ ...failure, handler: "job:tidy" }, done]);
-}, 90_000);
+});
