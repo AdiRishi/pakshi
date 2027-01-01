@@ -18,7 +18,8 @@ type Approval = Question<"email.send_draft">;
 type Counts = Answer<"email.preview_audience">["counts"];
 type Delivery =
   | { kind: "sending" | "uncertain"; approval: Approval }
-  | { kind: "accepted" | "unavailable"; revision: string }
+  | { kind: "accepted"; revision: string; communication: string }
+  | { kind: "unavailable"; revision: string }
   | { kind: "refused"; revision: string; message: string };
 
 export function useDraftDelivery(revision: string | undefined) {
@@ -38,7 +39,8 @@ export function useDraftDelivery(revision: string | undefined) {
   async function send(approval: Approval) {
     setDelivery({ kind: "sending", approval });
     try {
-      await api.call("email.send_draft", approval);
+      const { communication } = await api.call("email.send_draft", approval);
+      setDelivery({ kind: "accepted", revision: approval.revision, communication });
     } catch (error) {
       if (!(error instanceof StaffRefusal)) setDelivery({ kind: "uncertain", approval });
       else if (delivery?.kind === "uncertain")
@@ -46,13 +48,19 @@ export function useDraftDelivery(revision: string | undefined) {
       else setDelivery({ kind: "refused", revision: approval.revision, message: error.message });
       return;
     }
-    setDelivery({ kind: "accepted", revision: approval.revision });
     await client.invalidateQueries({ queryKey: ["email.history"] });
   }
 
   const history = {
-    label: email.history,
-    link: <Link to="/emails/history" target="_blank" rel="noopener" />,
+    label: result?.kind === "accepted" ? email.viewSend : email.history,
+    link: (
+      <Link
+        to="/emails/history"
+        search={result?.kind === "accepted" ? { communication: result.communication } : {}}
+        target="_blank"
+        rel="noopener"
+      />
+    ),
   };
   function notice() {
     if (delivery?.kind === "uncertain")

@@ -52,6 +52,8 @@ export const fr = translation<typeof en>()({
   "can.publish": "Publier {label}",
   "can.approve": "Approuver {label}",
   "can.read": "Voir {label}",
+  "can.settings.email_copies":
+    "Lire les copies privées des e-mails, y compris les données personnelles et les montants. Nécessite aussi « Modifier les réglages ».",
   "can.settings.edit": "Modifier les réglages",
   "can.stock.edit": "Compter le stock",
   "can.website.edit": "Écrire des brouillons",

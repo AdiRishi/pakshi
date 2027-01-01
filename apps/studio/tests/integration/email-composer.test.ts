@@ -312,6 +312,9 @@ it("reviews exclusions and sends only after staff confirm the saved message and 
   expect(sent).toBeUndefined();
   fireEvent.click(dialog.getByRole("button", { name: "Send to audience" }));
   await screen.findByText("Accepted for sending");
+  expect(screen.getByRole("link", { name: "View this send" }).getAttribute("href")).toContain(
+    "communication=one",
+  );
   expect(sent).toEqual({ ...request, comparison: "reviewed" });
   expect(screen.queryByRole("button", { name: "Send to audience" })).toBeNull();
   expect(disabled("Send a test")).toBe(false);

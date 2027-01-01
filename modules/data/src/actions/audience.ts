@@ -205,7 +205,7 @@ const selectAudience = Effect.fnUntraced(function* (
   const { collection, to } = audience;
   const destination = source?.fields.get(to);
   const account = to === "accountId" || destination?.field.kind === "account";
-  const field = account ? null : destination?.key;
+  const field = to === "accountId" ? to : destination?.key;
   if (field === undefined) return yield* denied();
   const rows: SelectedRow[] = [];
   let cursor: string | null = null;
@@ -237,7 +237,7 @@ const selectAudience = Effect.fnUntraced(function* (
   } while (cursor !== null);
   return {
     kind: "collection",
-    to: field === null ? "accountId" : "email",
+    to: account ? "accountId" : "email",
     rows,
   } satisfies AudienceSelection;
 });

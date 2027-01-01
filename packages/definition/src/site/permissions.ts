@@ -26,6 +26,7 @@ export const partPermissions = [
   "stock.edit",
   "activity.read",
   "settings.edit",
+  "settings.email_copies",
   /** The team and its roles. Only an owner has it, and no role can. */
   "staff.edit",
 ] as const;
@@ -146,6 +147,7 @@ export function permissionsIn({
     ["people.export", ["people.read"]],
     ["activity.read", []],
     ["settings.edit", []],
+    ["settings.email_copies", []],
   ];
   if (website.length)
     all.push(

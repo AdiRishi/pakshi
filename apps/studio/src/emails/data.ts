@@ -1,6 +1,6 @@
-import { useQueries, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, type QueryClient } from "@tanstack/react-query";
 
-import { ask, type Answer } from "../api.ts";
+import { api, ask, type Answer, type Question } from "../api.ts";
 import { useSite } from "../shell/site.ts";
 
 export const emailsQuery = ask("email.list", {});
@@ -19,12 +19,11 @@ export const emailStandingQuery = ask("email.standing", {});
 export const canTryEmail = ({ from, state }: Answer<"email.standing">) =>
   Boolean(from) && state !== "missing" && state !== "pretend";
 
-const isOnItsWay = ({ state }: Delivery) => state === "queued" || state === "retrying";
+const isOnItsWay = ({ state }: Pick<Delivery, "state">) =>
+  state === "queued" || state === "retrying";
 
-/** The last ones, of one email or of all. It asks again while one of them is still on its way. */
-export const historyQuery = (id?: string) => ({
-  ...ask("email.history", id === undefined ? {} : { id }),
-  // Visitors cause most of them, and no change in Studio says so.
+export const testsQuery = (id: string) => ({
+  ...ask("email.history", { id, tests: true }),
   staleTime: 0,
   refetchInterval: ({
     state,
@@ -32,6 +31,40 @@ export const historyQuery = (id?: string) => ({
     readonly state: { readonly data?: readonly Delivery[] | undefined };
   }) => (state.data?.some(isOnItsWay) ? 3000 : false),
 });
+
+type History = Question<"email.history">;
+const start: History["before"] = undefined;
+
+export function useHistory(selection: Question<"email.summary">) {
+  const totals = { ...selection, problems: false };
+  return useInfiniteQuery({
+    queryKey: ["email.history", "pages", selection],
+    initialPageParam: start,
+    queryFn: async ({ pageParam }: { pageParam: History["before"] }) => {
+      const summary = pageParam ? [] : await api.call("email.summary", totals);
+      const rows = await api.call("email.history", {
+        ...selection,
+        ...(pageParam && { before: pageParam }),
+      });
+      return { rows, summary };
+    },
+    getNextPageParam: ({ rows }) => {
+      const last = rows.length === 100 && rows.at(-1);
+      return last ? { queuedAt: last.queuedAt, sequence: last.sequence } : undefined;
+    },
+    staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.data?.pages.some(
+        ({ rows, summary }) => rows.some(isOnItsWay) || summary.some(isOnItsWay),
+      )
+        ? 3000
+        : false,
+    select: ({ pages }) => ({
+      rows: pages.flatMap(({ rows }) => rows),
+      summary: pages[0]?.summary ?? [],
+    }),
+  });
+}
 
 /** The name of a site's own email without its version, because each version has an ID of its own. */
 export const nameOf = (id: string) => id.replace(/@\d+$/u, "");

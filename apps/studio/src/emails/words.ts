@@ -131,9 +131,35 @@ export const words = inLanguages({
     sender: "From",
 
     history: "Delivery history",
-    historyWhy: "The last 100 emails of the past 31 days. Addresses and contents aren't kept here.",
+    historyWhy:
+      "Emails queued in the last 31 days. Acceptance by the email service doesn't confirm arrival.",
+    viewSend: "View this send",
+    summary: "Send summary",
+    summaryWhy:
+      "Outcomes for this send across all pages. Acceptance by the email service doesn't confirm arrival.",
+    total: "Total",
+    preparingSend: "Pakshi is preparing these emails",
+    batchFailed:
+      "Some emails failed before Pakshi could list them. Check Home for jobs that need attention.",
+    more: "Show more",
+    refresh: "Refresh",
+    openRecord: "Open record",
+    viewCopy: "View saved copy",
+    savedCopy: "Saved copy",
+    copyWhy:
+      "Pakshi saved this wording on the latest attempt. Links are inactive. Images and attachments are excluded. Email apps may display it differently.",
+    omissions: "Pakshi removed links or pictures from this copy.",
+    expires: (when: string) => `Copy expires ${when}.`,
+    copies: {
+      unavailable: "This copy is missing, has expired or isn't available to you.",
+      sensitive:
+        "Pakshi didn't keep this message because it could contain a code or a private link.",
+      disabled: "The site had email copies turned off.",
+      writing: "Pakshi is saving the copy.",
+      expired: "This copy has expired.",
+    },
     needsLook: "Needs a look",
-    allWent: "Nothing was refused, and nothing is unclear",
+    allWent: "No delivery problems to review",
     tests: "Tests",
     test: "Test",
     kind: "Sent as",
@@ -146,7 +172,7 @@ export const words = inLanguages({
     attempts: "Attempts",
     language: "Language",
     outcome: "Outcome",
-    openEmail: "Open the email",
+    openEmail: "Open current template",
     nothingSent: "Nothing was sent in the last 31 days",
     nothingSentWhy: "Every email that your website sends shows up here, with what became of it.",
     outcomes: {
@@ -317,9 +343,34 @@ export const words = inLanguages({
 
     history: "Historique des envois",
     historyWhy:
-      "Les 100 derniers e-mails des 31 derniers jours. Ni les adresses ni les contenus ne sont conservés ici.",
+      "E-mails des 31 derniers jours. L'acceptation par le service d'e-mail ne confirme pas la réception.",
+    viewSend: "Voir cet envoi",
+    summary: "Bilan de l'envoi",
+    summaryWhy:
+      "Résultats de cet envoi sur toutes les pages. L'acceptation par le service d'e-mail ne confirme pas la réception.",
+    total: "Total",
+    preparingSend: "Pakshi prépare ces e-mails",
+    batchFailed:
+      "Certains e-mails ont échoué avant d’apparaître dans la liste. Consultez les tâches à vérifier dans Accueil.",
+    more: "Afficher la suite",
+    refresh: "Actualiser",
+    openRecord: "Ouvrir la fiche",
+    viewCopy: "Voir la copie",
+    savedCopy: "Copie enregistrée",
+    copyWhy:
+      "Dernière tentative. Les liens sont désactivés. Les images et pièces jointes sont exclues. L’affichage peut varier selon la messagerie.",
+    omissions: "Pakshi a retiré des liens ou des images de cette copie.",
+    expires: (when: string) => `Expiration de la copie le ${when}.`,
+    copies: {
+      unavailable: "La copie est absente, a expiré ou vous n'y avez pas accès.",
+      sensitive:
+        "Pakshi n'a pas conservé ce message car il pourrait contenir un code ou un lien privé.",
+      disabled: "La conservation des copies était désactivée.",
+      writing: "Pakshi enregistre la copie.",
+      expired: "Cette copie a expiré.",
+    },
     needsLook: "À vérifier",
-    allWent: "Rien n'a été refusé, et rien n'est incertain",
+    allWent: "Aucun problème d'envoi à vérifier",
     tests: "Tests",
     test: "Test",
     kind: "Envoyé comme",
@@ -332,7 +383,7 @@ export const words = inLanguages({
     attempts: "Essais",
     language: "Langue",
     outcome: "Résultat",
-    openEmail: "Ouvrir l'e-mail",
+    openEmail: "Ouvrir le modèle actuel",
     nothingSent: "Rien n'a été envoyé ces 31 derniers jours",
     nothingSentWhy: "Chaque e-mail que votre site envoie s'affiche ici, avec son résultat.",
     outcomes: {

@@ -452,3 +452,48 @@ it.each(["sign out", "replace draft", "change role"] as const)(
     expect(await readEmails()).not.toContainEqual(expect.objectContaining({ to: guest.email }));
   },
 );
+
+it("opens a second email field's booking and copy only while the sender can read it", async () => {
+  const { owner, guests } = await rehearsal({
+    ...site,
+    roles: {
+      ...site.roles,
+      desk: {
+        label: "Desk",
+        can: ["settings.edit", "settings.email_copies", "guests.read", "guests.notify"],
+      },
+      manager: { label: "Manager", can: ["settings.edit", "settings.email_copies"] },
+    },
+    collections: {
+      guests: {
+        made: "records",
+        fields: {
+          backup: { kind: "text", format: "email" },
+          email: { kind: "text", format: "email" },
+        },
+      },
+    },
+  });
+  const source = { collection: "guests", id: "saturday" };
+  await owner.call("records.create", {
+    ...source,
+    values: { ...guest, backup: "backup@home.example" },
+  });
+  const desk = await openAsColleague(owner, "Harper", "desk");
+  const { comparison } = await desk.call("email.preview_audience", guests);
+  const receipt = await desk.call("email.send_draft", { ...guests, comparison });
+  await settle();
+  const [one] = await desk.call("email.history", receipt);
+  if (!one) throw new Error("No delivery for the booking");
+  const delivery = { delivery: one.id };
+  expect(await desk.call("email.source", delivery)).toEqual(source);
+  expect(await desk.call("email.copy", delivery)).toMatchObject({
+    state: "available",
+    message: { subject: "Rehearsal" },
+  });
+  const { id } = await desk.call("staff.me", {});
+  await (await withApp(owner)).call("staff.change_role", { id, role: "manager" });
+  expect(await desk.call("email.summary", receipt)).toEqual([{ state: "captured", count: 1 }]);
+  expect(await desk.call("email.source", delivery)).toBeNull();
+  expect(await desk.call("email.copy", delivery)).toEqual({ state: "unavailable" });
+});

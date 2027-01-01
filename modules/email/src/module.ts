@@ -29,6 +29,7 @@ import type { ReadMedia } from "./changing/pictures.ts";
 import { draftThing, emailThing, logoThing } from "./changing/things.ts";
 import { email } from "./contract/index.ts";
 import { shortenRetention } from "./delivery/archive.ts";
+import { copyFor } from "./delivery/copy.ts";
 import type { Delivery } from "./delivery/delivery.ts";
 import { history, summary } from "./delivery/history.ts";
 import {
@@ -156,6 +157,7 @@ export const emailModule = <Services>(
       history,
       summary,
       source: sourceFor(canReadSource),
+      copy: copyFor(canReadSource),
       standing: () => standing,
       ...changing(emails, readMedia),
       drafts,

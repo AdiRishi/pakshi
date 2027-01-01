@@ -42,6 +42,8 @@ export const en = {
   "can.publish": "Publish {label}",
   "can.approve": "Approve {label}",
   "can.read": "See {label}",
+  "can.settings.email_copies":
+    "Read private email copies, including personal details and amounts. Also requires Change settings.",
   "can.settings.edit": "Change settings",
   "can.stock.edit": "Count stock",
   "can.website.edit": "Write drafts",

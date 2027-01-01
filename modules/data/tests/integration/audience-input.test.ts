@@ -232,7 +232,11 @@ it.each(["buyerId", "accountId"])("projects %s without looking up an address", a
     rows: [
       {
         value: to === "buyerId" ? buyerId : accountId,
-        source: { collection: "bookings", id: "booking", field: null },
+        source: {
+          collection: "bookings",
+          id: "booking",
+          field: to === "buyerId" ? "buyer_id:account" : "accountId",
+        },
       },
     ],
   });

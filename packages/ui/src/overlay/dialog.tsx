@@ -116,7 +116,7 @@ export function SidePanel({ title, description, isWide, children, ...overlay }: 
     <Drawer side="end" {...rootProps(overlay)}>
       <DrawerBackdrop />
       <DrawerContent
-        className={`overflow-y-auto ${isWide ? "w-[min(40rem,100vw)]" : "w-[min(26rem,100vw)]"} max-w-none`}
+        className={`overflow-y-auto after:hidden ${isWide ? "w-[min(40rem,100vw)]" : "w-[min(26rem,100vw)]"} max-w-none`}
       >
         <div className="grid gap-1 pe-8">
           <DrawerTitle className="wrap-anywhere">{title}</DrawerTitle>

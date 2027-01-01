@@ -1,10 +1,9 @@
-import { permissionOn } from "@repo/definition";
+import { isEmailDestination, permissionOn } from "@repo/definition";
 import type { EmailSource } from "@repo/email";
-import { Call, Database, mayDo, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, mayWork, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { RecordName } from "../../contract/records.ts";
-import { addressField } from "../../forms/reply-values.ts";
 import { readSaved } from "../../reading/rows.ts";
 import { staffSelection } from "../../reading/scope.ts";
 import { identifier } from "../../schema/text.ts";
@@ -57,10 +56,15 @@ export const recordAfter = (name: RecordName, written?: string) =>
 export const canReadEmailSource = Effect.fnUntraced(
   function* (source: EmailSource) {
     const { collection, field } = source;
-    if (!mayDo((yield* Call).staff, permissionOn(collection, "read"))) return false;
+    const { seen } = yield* findForRecords(collection);
+    if (!mayWork((yield* Call).staff, permissionOn(collection, "read"), seen.staffScope?.directory))
+      return false;
     if (field !== null) {
-      const { seen } = yield* findForRecords(collection);
-      if (addressField(seen)?.key !== field) return false;
+      const name =
+        field === "accountId"
+          ? field
+          : [...seen.fields.values()].find(({ key }) => key === field)?.name;
+      if (!name || !isEmailDestination(seen.definition, name)) return false;
     }
     const { record } = yield* openRecord(source);
     return record.deletedAt === null;

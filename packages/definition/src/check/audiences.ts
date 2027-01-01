@@ -1,4 +1,5 @@
-import type { CollectionDefinition, Handlers, SiteDefinition } from "../site/site.ts";
+import { isEmailDestination } from "../fields/fields.ts";
+import type { Handlers, SiteDefinition } from "../site/site.ts";
 import { nameWithOwner, ownerOf } from "../wire/wire.ts";
 import { checkFields } from "./fields.ts";
 import { findTwice } from "./find.ts";
@@ -48,18 +49,8 @@ function checkDestination(audience: Audience, collections: SiteDefinition["colle
     return [
       `Audience "${name}" needs its own records or form that staff can see. Check "${collection}".`,
     ];
-  if (isDestination(source, to)) return [];
+  if (isEmailDestination(source, to)) return [];
   return [
     `Audience "${name}" can't use ${collection}.${to}. Choose a non-private email or account field that staff can read, or accountId for an owned collection.`,
   ];
-}
-
-function isDestination(source: CollectionDefinition, to: string) {
-  if (to === "accountId") return source.made === "records" && source.owned;
-  const field = source.fields[to];
-  return (
-    (field?.kind === "account" || (field?.kind === "text" && field.format === "email")) &&
-    field.staff !== "hidden" &&
-    !("private" in field && field.private)
-  );
 }

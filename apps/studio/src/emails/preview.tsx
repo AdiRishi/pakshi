@@ -20,7 +20,7 @@ import { api, ask, type Answer } from "../api.ts";
 import { usePreviewRoom } from "../components/use-width.ts";
 import { useWords } from "../i18n/words.ts";
 import { useMe } from "../shell/me.ts";
-import { emailStandingQuery, historyQuery, type OpenedEmail } from "./data.ts";
+import { emailStandingQuery, testsQuery, type OpenedEmail } from "./data.ts";
 import { toneOf } from "./outcome.ts";
 import { draftOf, type Sentences } from "./sentences.ts";
 import { words } from "./words.ts";
@@ -132,8 +132,8 @@ function SendTest({ email, language, sentences, example, isPretend }: SendTestPr
   const { momentInside } = useFormat();
   const { email: address, isLooking } = useMe();
   const client = useQueryClient();
-  const { data } = useQuery(historyQuery(email.id));
-  const last = data?.find(({ test }) => test);
+  const { data } = useQuery(testsQuery(email.id));
+  const last = data?.[0];
   if (example === latest) return <p className="text-muted-foreground">{text.noRealTest}</p>;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">

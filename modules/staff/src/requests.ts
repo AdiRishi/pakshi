@@ -25,12 +25,14 @@ import {
   onlyRefusals,
   readerFor,
   Refusal,
+  releaseIdentity,
   seesAmounts,
   staffReader,
   staffRefusal,
 } from "@repo/module/runtime";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
@@ -376,6 +378,14 @@ export const answerStaff = <Services, Version>(
       const result = many
         ? yield* Effect.tap(doToMany(call, input, many), () => remember)
         : yield* doOne(call, input);
+      if (call === "email.copy" || call === "email.source") {
+        const current = yield* signedInMember;
+        if (
+          !Equal.equals(current, member) ||
+          (yield* releaseIdentity("live"))?.number !== (yield* Call).release.number
+        )
+          return yield* staffRefusal("condition", forStaff.said("access.changed"));
+      }
       // An action can change access itself. Its acknowledgement does not return the rows it read.
       const records =
         scopedOperations.has(call) && (reading.has(call) || member.accessRevision === undefined);
