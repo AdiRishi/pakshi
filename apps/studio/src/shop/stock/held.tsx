@@ -40,11 +40,11 @@ export function Held({ item, sold }: { item: Item; sold: readonly Stock[] }) {
       <Loaded from={query}>
         {(all) => {
           const held = all.filter(({ status }) => status === "held");
-          const paying = item.held - held.reduce((sum, { units }) => sum + units, 0);
+          const byOrders = item.held - held.reduce((sum, { units }) => sum + units, 0);
           return (
             <>
-              {paying > 0 && <p>{text.payingNow(paying)}</p>}
-              {!held.length && paying <= 0 && (
+              {byOrders > 0 && <p>{text.heldByOrders(byOrders)}</p>}
+              {!held.length && byOrders <= 0 && (
                 <p className="text-muted-foreground">{text.noReservations}</p>
               )}
               <ul aria-label={text.reservations} className="divide-border divide-y empty:hidden">

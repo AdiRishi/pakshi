@@ -1,13 +1,14 @@
 import { momentText } from "@repo/definition/time";
-import { MomentField, SelectField, TextLink, useFormat, type FormField } from "@repo/ui";
+import { Loaded, MomentField, SelectField, TextLink, useFormat, type FormField } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import { fromLocalInput, timeZoneName, toMomentInput } from "../../format/clock.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useMayOpen } from "../../shell/menu.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
-import { useMarketName } from "../markets.ts";
+import { useMarketName, usualMarket } from "../markets.ts";
 import { groupsQuery, marketsQuery } from "./data.ts";
 import { words } from "./words.ts";
 
@@ -117,10 +118,30 @@ export function MarketField({ isNew, ...field }: FormField<string | null> & { is
   );
 }
 
-/** Gives a function for the currency of a market, which is that of the shop until they are there. */
-export function useCurrencyOf() {
+export type CurrencyOf = (market: string | null) => string;
+
+interface WithCurrenciesProps {
+  /** The one that the form opens with. */
+  market: string;
+  children: (currencyOf: CurrencyOf) => ReactNode;
+}
+
+/** Waits for the currency of a market, because an amount typed in another one is stored wrong. */
+export function WithCurrencies({ market, children }: WithCurrenciesProps) {
   const { shop } = useSite();
-  const { data: markets } = useQuery(marketsQuery);
-  return (id: string | null) =>
-    markets?.find((market) => market.id === id)?.currency ?? shop?.currency ?? "";
+  const markets = useQuery({
+    ...marketsQuery,
+    // A colleague may have added this market since the others were read.
+    refetchOnMount: ({ state }) => state.data?.some(({ id }) => id === market) || "always",
+  });
+  const currencies = new Map([
+    [usualMarket, shop?.currency ?? ""],
+    ...(markets.data ?? []).map(({ id, currency }) => [id, currency] as const),
+  ]);
+  const currencyOf: CurrencyOf = (id) => currencies.get(id ?? usualMarket) ?? "";
+  return (
+    <Loaded from={{ ...markets, data: currencies.has(market) ? currencyOf : undefined }}>
+      {children}
+    </Loaded>
+  );
 }

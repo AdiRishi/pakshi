@@ -50,6 +50,16 @@ it("finds the reserved draft when the first save reply gets lost", async () => {
   expect(items).toMatchObject([{ buyer: { name: "Nora Hill" } }]);
 });
 
+it("tells whoever looks up an item that an unsent draft may hold it", async () => {
+  const { medium } = await addJumper("Linen apron", 3);
+  const page = await prepareDraft("Linen apron", "Ivy Cole");
+  await page.getByRole("textbox", { name: "Quantity of Linen apron, M" }).fill("2");
+  await page.getByRole("button", { name: "Save and hold stock" }).click();
+  await expect(page.getByRole("link", { name: "Review payment link" })).toBeVisible();
+  await page.goto(new URL(`/studio/inventory/${medium}`, page.url()).href);
+  await expect(page.getByText("2 are held for checkouts or draft orders.")).toBeVisible();
+});
+
 it("keeps the deposit and shows the revised balance after a price change during review", async () => {
   const { product, medium } = await addJumper("Field coat", 3);
   const page = await prepareDraft("Field coat", "Sophie Bell");
