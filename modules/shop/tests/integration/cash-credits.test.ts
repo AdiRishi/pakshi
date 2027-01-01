@@ -451,6 +451,7 @@ it("splits a payment page refund across different buyers before either invoice h
   await shop.staff("orders.report", { id, parcel: 1, state: "delivered" });
   await shop.staff("orders.change_buyer", {
     id,
+    revision: (await shop.staff("orders.get", { order: id })).revision,
     name: "Asha Varma",
     email: "asha@home.example",
     phone: null,
@@ -594,10 +595,11 @@ async function lateCash(
     await shop.staff("orders.report", { id, parcel: 1, state: "delivered" });
   }
   if (kind === "renamed") {
-    const { address } = await get();
+    const { address, revision } = await get();
     assert.isNotNull(address);
     await shop.staff("orders.change_buyer", {
       id,
+      revision,
       name: "Asha Varma",
       email: "asha@home.example",
       phone: null,
@@ -1863,13 +1865,22 @@ it("keeps a sent gift's recipient and buyer when staff redirect the remaining co
     items: [{ line: line.id, quantity: 1 }],
   });
   const contact = { id, ...employee, phone: null, address: destination };
-  await shop.staff("orders.change_buyer", { ...contact, recipient: "Jane Bell" });
-  expect(await get()).toMatchObject({ buyer: employee, recipient: "Jane Bell" });
+  await shop.staff("orders.change_buyer", {
+    ...contact,
+    revision: (await get()).revision,
+    recipient: "Jane Bell",
+  });
+  const corrected = await get();
+  expect(corrected).toMatchObject({ buyer: employee, recipient: "Jane Bell" });
   expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([{ name: "Jane Bell" }]);
   expect(await shop.staff("orders.slips", { orders: [id], only: { parcel } })).toMatchObject([
     { name: "Sam Green" },
   ]);
-  await shop.staff("orders.change_buyer", { ...contact, name: "Asha Varma" });
+  await shop.staff("orders.change_buyer", {
+    ...contact,
+    revision: corrected.revision,
+    name: "Asha Varma",
+  });
   expect(await get()).toMatchObject({ recipient: "Jane Bell" });
   await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
   await shop.staff("orders.cancel_parcel", { id, parcel: 1, once: "lost" });

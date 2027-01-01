@@ -20,6 +20,38 @@ async function sellOne(shop: Shop) {
   return { asha, jumper, id, payment: payment ?? "", small, medium };
 }
 
+it("pages paid orders including a disputed payment but excludes a deposit with a balance due", async () => {
+  const shop = await openShop();
+  const { asha, jumper, id } = await sellOne(shop);
+  await shop.takeBack(500);
+  await shop.advance(1);
+  await asha.add(jumper.ids["S"] ?? "");
+  const pickup = await asha.buy({ delivery: "collect" });
+  await shop.staff("orders.ready", { id: pickup });
+  await shop.advance(1);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  await asha.add(jumper.ids["S"] ?? "");
+  const deposit = await asha.buy(post);
+
+  const business = { actor: "business", staff: null } as const;
+  const page = { limit: 1, cursor: null, total: true };
+  expect(await shop.staff("orders.one", { id }, business)).toMatchObject({ status: "paid" });
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({
+    isReleased: false,
+    funding: { held: true, due: pounds(0) },
+  });
+  const first = await shop.staff("orders.all", { ...page, status: "paid" }, business);
+  expect(first).toMatchObject({ items: [{ id: pickup, status: "paid" }], total: 2 });
+  assert.isNotNull(first.nextCursor);
+  expect(
+    await shop.staff("orders.all", { ...page, status: "paid", cursor: first.nextCursor }, business),
+  ).toMatchObject({ items: [{ id, status: "paid" }], nextCursor: null });
+  expect(await shop.staff("orders.all", { ...page, status: "unpaid" }, business)).toMatchObject({
+    items: [{ id: deposit, status: "unpaid" }],
+    total: 1,
+  });
+});
+
 it("takes a part of an order back, with the money or without", async () => {
   const shop = await openShop();
   const { asha, jumper, id, small, medium } = await sellOne(shop);
@@ -661,7 +693,12 @@ it("ends the links in old emails once an order has another email address or no b
     country: "GB",
   };
   const buyer = { id, name: "Asha Verma", phone: null, address };
-  await shop.staff("orders.change_buyer", { ...buyer, email: "asha@new.example" });
+  const get = () => shop.staff("orders.get", { order: id });
+  await shop.staff("orders.change_buyer", {
+    ...buyer,
+    revision: (await get()).revision,
+    email: "asha@new.example",
+  });
   expect(await read(first)).toContain(notThere);
   const second = await link();
   expect(await read(second)).toContain("99 Secret Lane");
@@ -676,7 +713,11 @@ it("ends the links in old emails once an order has another email address or no b
   await shop.settle();
   expect(await read(second)).toContain(notThere);
   expect(shop.emails.at(-1)?.text).toContain(await link());
-  await shop.staff("orders.change_buyer", { ...buyer, email: "asha@home.example" });
+  await shop.staff("orders.change_buyer", {
+    ...buyer,
+    revision: (await get()).revision,
+    email: "asha@home.example",
+  });
 
   const third = await link();
   await shop.changeAddress("asha", "asha@home.example", "asha@work.example");

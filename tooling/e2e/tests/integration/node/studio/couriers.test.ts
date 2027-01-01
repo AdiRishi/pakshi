@@ -101,7 +101,7 @@ async function bookSmall(title: string) {
   });
   const first = items.find(({ things }) => things.some((thing) => thing.title === title));
   if (!first) throw new Error("The order isn't in the queue.");
-  const { lines, buyer, phone } = await staff.call("orders.get", { order: first.id });
+  const { lines } = await staff.call("orders.get", { order: first.id });
   const line = lines.find(({ variant }) => variant === small);
   if (!line) throw new Error("There is no small size.");
   const id = crypto.randomUUID();
@@ -118,7 +118,7 @@ async function bookSmall(title: string) {
     offer: offer.id,
     items: [{ line: line.id, quantity: 1 }],
   });
-  return { first, buyer, phone, booking };
+  return { first, booking };
 }
 
 it("uses the booked subset in a batch and leaves the manual scan for the other order", async () => {
@@ -150,14 +150,16 @@ it("uses the booked subset in a batch and leaves the manual scan for the other o
 });
 
 it("shows the booked part and withdraws the print action when a colleague changes the address", async () => {
-  const { first, buyer, phone } = await bookSmall("Fleece");
+  const { first } = await bookSmall("Fleece");
   const page = await openStudio();
   await page.goto(new URL(`/studio/orders/${first.number}`, page.url()).href);
   await expect(page.getByText("1 × Fleece, S", { exact: true })).toBeVisible();
   const print = page.getByRole("button", { name: "Print label", exact: true });
   await expect(print).toBeVisible();
+  const { buyer, phone, revision } = await staff.call("orders.get", { order: first.id });
   await staff.call("orders.change_buyer", {
     id: first.id,
+    revision,
     ...buyer,
     phone,
     address: {

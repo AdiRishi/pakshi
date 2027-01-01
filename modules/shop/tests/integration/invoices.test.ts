@@ -119,6 +119,7 @@ it("issues a cash order before collection with the rounded goods, delivery and f
   await jumper.changePrices({ S: 2000 });
   await shop.staff("orders.change_buyer", {
     id: order,
+    revision: (await shop.staff("orders.get", { order })).revision,
     email: "asha@home.example",
     name: "Asha Verma",
     phone: null,
@@ -252,11 +253,15 @@ it("invoices the employer after a delivery correction between the deposit and ba
   assert.isOk(link);
   expect(link.amount).toEqual(pounds(9000));
   const address = { ...destination, line1: "2 Mill Street" };
-  const correction = { id, ...employee, address, phone: null, recipient: "Jane Bell" };
+  const { revision } = await shop.staff("orders.get", { order: id });
+  const correction = { id, revision, ...employee, address, phone: null, recipient: "Jane Bell" };
   await expect(
     shop.staff("orders.change_buyer", { ...correction, email: "other@home.example" }),
   ).rejects.toMatchObject({ code: "condition" });
   await shop.staff("orders.change_buyer", correction);
+  await expect(
+    shop.staff("orders.change_buyer", { ...correction, recipient: "Sam Green" }),
+  ).rejects.toMatchObject({ code: "condition" });
   expect(await shop.staff("orders.get", { order: id })).toMatchObject({
     buyer: employee,
     recipient: "Jane Bell",

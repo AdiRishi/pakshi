@@ -581,6 +581,7 @@ it("keeps the shirts and coat on their own parcels without reallocating the two 
   };
   await shop.staff("orders.change_buyer", {
     id,
+    revision: second.revision,
     ...customer,
     phone: null,
     address: {

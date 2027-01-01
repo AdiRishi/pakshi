@@ -1,5 +1,6 @@
 import { assert, expect, it } from "vitest";
 
+import type { Order } from "../../src/contract/index.ts";
 import { addDeliveries, addProduct, allowCash, browserOf, stockOf } from "../buyer.ts";
 import { brokenRules } from "../order-rules.ts";
 import { day, minute, mira, openShop, pounds } from "../site.ts";
@@ -30,6 +31,24 @@ async function orderThree() {
   const stock = async () => (await stockOf(shop, jumper.id))(variant);
   return { shop, asha, id, order, send, report, stock, variant, line: line?.id ?? "" };
 }
+
+it("lists cash orders as placed until dispatch, then by parcel progress", async () => {
+  const { shop, id, send, report } = await orderThree();
+  const business = { actor: "business", staff: null } as const;
+  const listed = async (status: Order["status"]) =>
+    (await shop.staff("orders.all", { status, cursor: null, limit: 10 }, business)).items;
+
+  expect(await listed("placed")).toMatchObject([{ id, status: "placed" }]);
+  expect(await listed("unpaid")).toEqual([]);
+  await send(1);
+  expect(await listed("part_sent")).toMatchObject([{ id, status: "part_sent" }]);
+  await send(2);
+  expect(await listed("sent")).toMatchObject([{ id, status: "sent" }]);
+  await report(1, "delivered");
+  await report(2, "delivered");
+  expect(await listed("delivered")).toMatchObject([{ id, status: "delivered" }]);
+  expect(await listed("paid")).toEqual([]);
+});
 
 it.each([false, true])(
   "credits the late cash receipt when refunded on the payment page, issued %s",

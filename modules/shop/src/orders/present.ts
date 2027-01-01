@@ -22,6 +22,7 @@ import {
   type LineRow,
   type OrderRow,
   siteStatusOf,
+  statusOf,
 } from "./rows.ts";
 import { stockForBuyer } from "./stock-notice.ts";
 
@@ -42,7 +43,7 @@ export const presentOrder = Effect.fnUntraced(function* (
     id: order.id,
     number: String(order.number),
     url: (yield* orderUrl(order)).href,
-    status: siteStatusOf(order),
+    status: siteStatusOf(statusOf(order), order.paid_at !== null),
     lines: itemsIn(yield* afterLateDelivery(lines, recoveredParcels(lines, parcels))).map(
       ({
         id,
