@@ -1,16 +1,19 @@
-import type { Location } from "../../shop/stock/items.ts";
+import { readPlace } from "@repo/addresses";
+import { hashKey, type QueryClient } from "@tanstack/react-query";
 
-/** Whether the shop has what somebody saved. It writes a postcode its own way, so that can differ. */
-export const isSaved = (now: Location, wanted: Location) =>
-  now.id === wanted.id &&
-  now.revision === wanted.revision + 1 &&
-  now.name === wanted.name &&
-  now.active === wanted.active &&
-  now.pickup === wanted.pickup &&
-  now.instructions === wanted.instructions &&
-  now.address?.line1 === wanted.address?.line1 &&
-  now.address?.city === wanted.address?.city &&
-  now.address?.country === wanted.address?.country &&
-  squeezed(now.address?.postcode) === squeezed(wanted.address?.postcode);
+import { locationsQuery, type Location } from "../../shop/stock/items.ts";
+import { placeFormQuery } from "../delivery/data.ts";
 
-const squeezed = (text = "") => text.replaceAll(/[\s-]/gu, "").toUpperCase();
+/** A lost reply can only account for the next revision, with the address as the shop writes it. */
+export async function wasSaved(client: QueryClient, wanted: Location) {
+  const all = await client.query({ ...locationsQuery, staleTime: 0 });
+  const stored = all.find((one) => one.id === wanted.id);
+  if (!stored || stored.revision !== wanted.revision + 1) return false;
+
+  let { address } = wanted;
+  if (address) {
+    const form = await client.query(placeFormQuery(address.country));
+    address = { ...address, ...readPlace(form, address).place };
+  }
+  return hashKey([stored]) === hashKey([{ ...wanted, address, revision: stored.revision }]);
+}

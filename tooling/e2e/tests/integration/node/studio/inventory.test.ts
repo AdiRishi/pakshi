@@ -225,25 +225,101 @@ it("shows the new availability after going back while a count saves", async () =
   await expect(page.getByRole("list", { name: "Sold as" })).toContainText("8 can be sold");
 });
 
-it("offers pickup at a warehouse that already sends orders", async () => {
+const warehouse = {
+  id: "kendal",
+  revision: 0,
+  name: "Kendal warehouse",
+  active: true,
+  pickup: true,
+  instructions: null,
+  address: {
+    name: "Warehouse",
+    phone: "",
+    line1: "12 Mill Street",
+    line2: "",
+    city: "Kendal",
+    postcode: "LA9 4AB",
+    country: "GB",
+    region: "",
+  },
+};
+
+async function openWarehouse(size?: typeof phone) {
+  const page = await openStudio(size);
+  await page.goto(new URL("/studio/settings/locations/kendal", page.url()).href);
+  return {
+    page,
+    flat: page.getByRole("textbox", { name: "Flat, floor or building" }),
+    save: page.getByRole("button", { name: "Save", exact: true }),
+  };
+}
+
+it("keeps the draft when a colleague saves a different pickup unit", async () => {
+  const location = await staff.call("stock.save_location", warehouse);
+  const { page, flat, save } = await openWarehouse(phone);
+  await flat.fill("Unit 13");
   await staff.call("stock.save_location", {
-    id: "kendal",
-    revision: 0,
-    name: "Kendal warehouse",
-    active: true,
-    pickup: true,
-    instructions: null,
-    address: {
-      name: "Warehouse",
-      phone: "",
-      line1: "12 Mill Street",
-      line2: "",
-      city: "Kendal",
-      postcode: "LA9 4AB",
-      country: "GB",
-      region: "",
-    },
+    ...location,
+    address: { ...warehouse.address, line2: "Unit 12" },
   });
+  await save.click();
+  await expect(page.getByText(/Someone changed this location/u)).toBeVisible();
+  await expect(flat).toHaveValue("Unit 13");
+  await page.getByRole("button", { name: "Use saved value" }).click();
+  await expect(flat).toHaveValue("Unit 12");
+});
+
+it("keeps the latest pickup contact when staff retry an address edit", async () => {
+  const location = await staff.call("stock.save_location", warehouse);
+  const { page, flat, save } = await openWarehouse();
+  await flat.fill("Unit 13");
+  const contact = { name: "Mira", phone: "07700 900123" };
+  await staff.call("stock.save_location", {
+    ...location,
+    address: { ...warehouse.address, line2: "Unit 13", ...contact },
+  });
+  await save.click();
+  await expect(page.getByText(/Someone changed this location/u)).toBeVisible();
+  await flat.fill("Unit 14");
+  await save.click();
+  await expect(save).toBeHidden();
+  expect(await staff.call("stock.locations", {})).toContainEqual({
+    ...warehouse,
+    revision: 3,
+    address: { ...warehouse.address, line2: "Unit 14", ...contact },
+  });
+});
+
+it("recognises a saved pickup address after a lost reply and postcode formatting", async () => {
+  await staff.call("stock.save_location", warehouse);
+  const { page, flat, save } = await openWarehouse();
+  const postcode = page.getByRole("textbox", { name: "Postcode" });
+  await flat.fill(" Unit 13 ");
+  await postcode.fill("gb-la94ab");
+  let lost = false;
+  await page.route("**/staff/call", async (route) => {
+    if (lost || !route.request().postData()?.includes('"stock.save_location"'))
+      return route.fallback();
+    await route.fetch();
+    lost = true;
+    return route.abort();
+  });
+  await save.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+  await save.click();
+  await expect(messagesOn(page).getByText("Location saved").last()).toBeVisible();
+  await expect(save).toBeHidden();
+  await expect(flat).toHaveValue("Unit 13");
+  await expect(postcode).toHaveValue("LA9 4AB");
+  expect(await staff.call("stock.locations", {})).toContainEqual({
+    ...warehouse,
+    revision: 2,
+    address: { ...warehouse.address, line2: "Unit 13" },
+  });
+});
+
+it("offers pickup at a warehouse that already sends orders", async () => {
+  await staff.call("stock.save_location", warehouse);
   await staff.call("shop.save_delivery", {
     id: "drivers",
     revision: 0,
@@ -257,8 +333,7 @@ it("offers pickup at a warehouse that already sends orders", async () => {
     price: { by: "order", price: { $money: [395, "GBP"] } },
     freeFrom: null,
   });
-  const page = await openStudio();
-  await page.goto(new URL("/studio/settings/locations/kendal", page.url()).href);
+  const { page } = await openWarehouse();
   await page.getByRole("link", { name: "Add it to a way of delivery" }).click();
   await expect(page.getByRole("combobox", { name: "Where they collect it" })).toHaveText(
     "Kendal warehouse",

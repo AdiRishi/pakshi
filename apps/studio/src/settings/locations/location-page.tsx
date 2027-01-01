@@ -1,3 +1,4 @@
+import { placeIn } from "@repo/addresses";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   AddressField,
@@ -26,9 +27,9 @@ import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { useMarketName } from "../../shop/markets.ts";
-import { locationsQuery, useLocations, type Location } from "../../shop/stock/items.ts";
+import { useLocations, type Location } from "../../shop/stock/items.ts";
 import { byMarketQuery } from "../delivery/data.ts";
-import { isSaved } from "./saved.ts";
+import { wasSaved } from "./saved.ts";
 import { words } from "./words.ts";
 
 export function NewLocation() {
@@ -85,8 +86,7 @@ function LocationForm({ location }: { location?: Location }) {
       await api.call("stock.save_location", wanted);
     } catch (error) {
       if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
-      const all = await client.query({ ...locationsQuery, staleTime: 0 });
-      if (!all.some((one) => isSaved(one, wanted))) throw error;
+      if (!(await wasSaved(client, wanted))) throw error;
     }
     await refreshShopAndMoney(client);
   }
@@ -104,7 +104,8 @@ function LocationForm({ location }: { location?: Location }) {
       store({
         id,
         name: name.trim(),
-        address: hasAddress ? address : null,
+        // The address field edits the place, never the contact name or phone.
+        address: hasAddress ? { ...(location?.address ?? nowhere), ...placeIn(address) } : null,
         pickup: hasAddress && pickup,
         instructions: instructions.trim() || null,
         active: location?.active ?? true,
