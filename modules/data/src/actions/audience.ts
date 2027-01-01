@@ -1,5 +1,6 @@
 import type { Handlers, PressedBy } from "@repo/definition";
 import { handlerName, type Json, openAudience } from "@repo/definition/wire";
+import { decodeInput } from "@repo/module/contract";
 import {
   Call,
   checkRights,
@@ -15,7 +16,8 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 
-import type { Row } from "../contract/index.ts";
+import { data, type Row } from "../contract/index.ts";
+import { listForAudience } from "../reading/audience.ts";
 
 interface Selection {
   readonly staff: Staff;
@@ -75,17 +77,28 @@ export const resumeAudience = Effect.gen(function* () {
   };
 }).pipe(onlyRefusals);
 
-/** Selection never dispatches a business operation, even one marked as a read. */
-export const answerSelection = Effect.fnUntraced(function* (operation: string, handler: Json) {
-  const { staff, audience, input } = yield* resumeAudience;
+const readList = decodeInput(data.operations.list.input);
+
+/** A selector's list uses staff access even when an imported helper asks as the business. */
+export const answerSelection = Effect.fnUntraced(function* (operation: string, payload: Json) {
+  const selection = yield* resumeAudience;
+  if (operation === "data.list") {
+    const request = yield* readList(payload);
+    const page = yield* listForAudience(request, selection).pipe(
+      Effect.provideService(Call, selection.call),
+      onlyRefusals,
+    );
+    return { ok: page };
+  }
+  const { staff, audience, input } = selection;
   if (operation !== openAudience)
     return yield* new Refusal({
       code: "not_allowed",
       message: `${operation} isn't available while selecting an email audience.`,
     });
-  if (typeof handler !== "string") return yield* denied();
-  if (!handler.startsWith(handlerName("audience", ""))) return { ok: null };
-  if (handler !== handlerName("audience", audience.name)) return yield* denied();
+  if (typeof payload !== "string") return yield* denied();
+  if (!payload.startsWith(handlerName("audience", ""))) return { ok: null };
+  if (payload !== handlerName("audience", audience.name)) return yield* denied();
   return { ok: { email: staff.email, input } };
 });
 

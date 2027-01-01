@@ -15,7 +15,10 @@ const name = "notices";
 const input = { subject: "Schedule change" };
 const denied = { code: "not_allowed" };
 
-async function school(handle: (message: ReturnType<typeof read>) => Promise<void>) {
+async function school(
+  handle: (message: ReturnType<typeof read>) => Promise<void>,
+  needs: "notices.read" | "any staff" = "notices.read",
+) {
   const session = await openDesk(undefined, undefined, async (request) => {
     await handle(read(await request.json()));
     return Response.json({ ok: { recipients: [{ accountId: "one" }] } });
@@ -30,7 +33,7 @@ async function school(handle: (message: ReturnType<typeof read>) => Promise<void
           name,
           label: "Readers",
           kind: "custom",
-          needs: "notices.read",
+          needs,
           input: { subject: { kind: "text" } },
         },
       ],
@@ -89,14 +92,39 @@ it("discards the entire answer when another release goes live", async () => {
   await expect(select()).rejects.toMatchObject(denied);
 });
 
-it("only opens the active audience and refuses even business reads during selection", async () => {
+it("limits a selector's business list to the initiating member's branches", async () => {
+  const { desk, select } = await school(async ({ pressedBy }) => {
+    const caller = { ...business, pressedBy };
+    const page = {
+      collection: "requests",
+      language: null,
+      where: {},
+      withPrivate: false,
+      orderBy: [],
+      include: [],
+      limit: 250,
+      isAll: true,
+      cursor: null,
+    };
+    const result = await desk.during(answerSelection("data.list", page), caller);
+    expect(result).toMatchObject({
+      ok: { items: [{ id: "music" }, { id: "dance" }, { id: "art" }], nextCursor: null },
+    });
+    await expect(
+      desk.during(answerSelection("data.list", { ...page, withPrivate: true }), caller),
+    ).rejects.toMatchObject({ code: "invalid" });
+  }, "any staff");
+  await select();
+});
+
+it("opens only the active audience and refuses unrelated business calls", async () => {
   const { desk, select } = await school(async ({ pressedBy }) => {
     const ask = (call: string) =>
       desk.during(answerSelection(call, "audience:notices"), { ...business, pressedBy });
     expect(await ask("audience.open")).toEqual({ ok: { email: "ana@example.com", input } });
     for (const operation of [
       "data.write",
-      "data.list",
+      "data.count",
       "email.send",
       "events.emit",
       "kiln-equipment.pending",
