@@ -1,3 +1,4 @@
+import { warnAboutProjects } from "../installation/project-warnings";
 import { warnAboutSearch } from "../installation/search-warnings";
 import { begin } from "../people/beginning";
 import { retryAdministratorNotices, sendAdministratorNotices } from "../people/emails";
@@ -51,3 +52,4 @@ site.job("finish-transfers", { cron: "* * * * *", run: finishTransfers });
 site.job("remote-search-warnings", { cron: "*/5 * * * *", run: warnAboutSearch });
 
 site.job("reconcile-studio-claims", { cron: "*/5 * * * *", run: reconcileClaims });
+site.job("project-limit-warnings", { cron: "*/5 * * * *", run: warnAboutProjects });
