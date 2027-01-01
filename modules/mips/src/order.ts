@@ -5,7 +5,10 @@ import * as Schema from "effect/Schema";
 
 import type { MipsApi } from "./api.ts";
 
-export const OrderCurrency = Currency.check(Schema.makeFilter((code) => decimalsOf(code) === 2));
+const currencies = new Set(Intl.supportedValuesOf("currency"));
+export const OrderCurrency = Currency.check(
+  Schema.makeFilter((code) => currencies.has(code) && decimalsOf(code) === 2),
+);
 
 export const Order = Schema.Struct({
   id_order: Schema.String,
