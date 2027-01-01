@@ -48,11 +48,14 @@ async function silentSince(from: number, { pays = false, has = 1200 } = {}) {
 it("keeps access for 30 days from the paid day, tells staff the day, and opens again if it was paid", async () => {
   const { site, asha, mayWatch, shown } = await silentSince(april + day, { pays: true });
   expect(await shown()).toEqual({ state: "open", until: latest, unlessPaid: true });
-  await site.advanceTo(latest - 1);
+  await site.advance(day);
+  site.sleepUntil(latest - 1);
+  await site.hourly();
   expect(await mayWatch()).toBe(true);
   // Still nothing, and looking again doesn't make it longer.
   await site.advanceTo(latest);
-  await site.advance(5 * day);
+  site.sleepUntil(latest + 5 * day);
+  await site.hourly();
   expect(await mayWatch()).toBe(false);
   expect(await shown()).toEqual({ state: "closed", until: latest, unlessPaid: false });
   await site.bank.feel({ answers: true });
@@ -144,7 +147,9 @@ it("keeps the locker of a guest until the bank has answered, and says so", async
   await guest.agree(url);
   await site.bank.feel({ answers: false });
   await guest.get(`${new URL(url).pathname}/back`);
-  await site.advanceTo(latest + 5 * day);
+  await site.advance(day);
+  site.sleepUntil(latest + 5 * day);
+  await site.hourly();
   expect(await listOf(site, "lockers")).toHaveLength(1);
   const { access } = await site.staff("money.membership", { id: plan?.id ?? "" });
   expect(access).toEqual({ state: "open", until: null, unlessPaid: false });
