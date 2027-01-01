@@ -588,6 +588,8 @@ export function fakeAccount() {
     if (path[0] !== "accounts" || path[1] !== accountId) return notFound();
     const [, , product, kind, ...rest] = path;
     const { method } = request;
+    if (product === undefined)
+      return answer({ id: accountId, name: "Mill Street", type: "standard" });
     if (product === "challenges" && kind === "widgets") return widgetsApi(request, rest[0]);
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
     if (product === "ai-search" && !hasSearchAccess)

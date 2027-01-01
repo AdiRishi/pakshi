@@ -37,6 +37,18 @@ const loginFrom = Effect.fnUntraced(function* (file: string) {
 
 const { PATH, SystemRoot } = process.env;
 
+export const openInBrowser = (address: string) => {
+  const options = { stdin: "ignore", stdout: "ignore", stderr: "ignore" } as const;
+  const open =
+    process.platform === "win32"
+      ? ChildProcess.make("rundll32.exe", ["url.dll,FileProtocolHandler", address], options)
+      : ChildProcess.make(process.platform === "darwin" ? "open" : "xdg-open", [address], options);
+  return open.pipe(
+    Effect.flatMap((child) => child.unref),
+    Effect.ignore,
+  );
+};
+
 // A browser launched by cf would inherit its disposable profile on Linux.
 const openVerification = Effect.fnUntraced(function* ([
   title,
@@ -54,15 +66,7 @@ const openVerification = Effect.fnUntraced(function* ([
   )
     return;
   yield* Console.error(`Enter ${code} in your browser. If it doesn't open, visit ${address}.`);
-  const options = { stdin: "ignore", stdout: "ignore", stderr: "ignore" } as const;
-  const open =
-    process.platform === "win32"
-      ? ChildProcess.make("rundll32.exe", ["url.dll,FileProtocolHandler", address], options)
-      : ChildProcess.make(process.platform === "darwin" ? "open" : "xdg-open", [address], options);
-  yield* open.pipe(
-    Effect.flatMap((child) => child.unref),
-    Effect.ignore,
-  );
+  yield* openInBrowser(address);
 });
 
 /** cf stores a refresh token on login. Discard the whole temporary profile before installation. */

@@ -138,9 +138,46 @@ npx pakshi usage --days 1 --json
 ## Verify the release and give staff access
 
 1. Run `npx pakshi status` with production access. Check the live release, site and Studio addresses. On Pakshi Cloud, match the reviewed build ID under **Releases** or against `live.build` in `npx pakshi status --json`. Two revisions can produce the same build. Match `live.commit` with the reviewed commit. For older releases, check `live.hasSource` before relying on a pull. A switch can take time to reach visitors. Check a visible change in a fresh browser.
-2. For a new standalone Studio, verify the intended owner's address and run `npx pakshi owner owner@example.org` with that address. Studio emails a seven-day invitation. If the site has no email configured, give the one-time link privately to that person. Anyone holding it can become the first owner. Repeating the command shows the pending invitation ID. To withdraw that invitation and issue another, use `npx pakshi owner owner@example.org --replace ID`. After acceptance, setup stays closed even if the last owner leaves. Use **Forgot password** for your own account or ask a Studio owner to invite you. Pakshi has no command to replace a lost standalone owner. Have the first owner invite a second one. Each owner should store their recovery codes. On Pakshi Cloud, [an organization owner invites the first Studio owner](./organizations.mdx#invite-the-first-studio-owner).
+2. For a new standalone Studio, verify the intended owner's address and run `npx pakshi owner owner@example.org` with that address. Studio emails a seven-day invitation. If the site has no email configured, give the one-time link privately to that person. Anyone holding it can become the first owner. Repeating the command shows the pending invitation ID. To withdraw that invitation and issue another, use `npx pakshi owner owner@example.org --replace ID`. After acceptance, setup stays closed even if the last owner leaves. Use **Forgot password** for your own account or ask a Studio owner to invite you. Have the first owner invite a second one. If no owner can act, [replace a lost owner](#replace-a-lost-studio-owner) as a Super Administrator of the Cloudflare account. Each owner should store their recovery codes. On Pakshi Cloud, [an organization owner invites the first Studio owner](./organizations.mdx#invite-the-first-studio-owner).
 3. Confirm that the owner can sign in and that no test orders appear. [Import live content](./import.mdx) with member access or standalone credentials. Start with `--dry-run`. Omit `--local` and `--publish`. Staff publish drafts and approve moderated records in Studio. Ordinary records, prices and stock can change immediately.
 4. Check a published item as a visitor. Confirm delivery settings, real sign-in mail and payment callbacks. [Investigate failures](./faults.mdx) before accepting orders. End a finished review with `npx pakshi preview --end ID` using its preview ID. Cleanup can take time.
+
+## Replace a lost Studio owner
+
+Use this on a standalone site only when no Studio owner can act. If an owner can still sign in, have them invite a colleague under **Team**. If you have lost the Cloudflare account too, recover that with Cloudflare first.
+
+You need to be a [Super Administrator](https://developers.cloudflare.com/fundamentals/manage-members/roles/) of the account that runs the site. Cloudflare asks for your approval at every step, and the site's Runtime checks your role with Cloudflare itself. An API token or a role that can only deploy isn't enough. You also need the usual deployment access and a browser on the computer that runs the commands.
+
+### Create your OAuth client
+
+1. In the site's Cloudflare account, open **Manage Account**, then **OAuth clients** and choose **Create client**. Keep the client private.
+2. Choose the authorization code flow and the token authentication method `none`, which uses PKCE and has no secret.
+3. Enter `http://127.0.0.1:35569/confirm` as the only redirect URL.
+4. Choose **Memberships Read** as the only scope. Save the client ID.
+
+### Ask for a new owner
+
+Replace the example addresses and the client ID. Omit `--replace` if no owner is left.
+
+```sh
+npx pakshi recover request maya@school.example --replace olga@school.example --reason "Olga left the school" --client CLIENT_ID
+```
+
+Check the site, the account and both addresses on the page that opens. Then continue to Cloudflare and approve. Pakshi emails the current owners. Nobody gets access with this step. If the command says that the Runtime doesn't know its account, [upgrade the site](#upgrade-a-standalone-site) first.
+
+Any owner can object under **Team** in Studio. An objection freezes the request, and you can't approve or cancel it after that. Resolve the dispute with the owner, who can still invite people.
+
+### Invite the successor and finish
+
+1. Run `npx pakshi recover status`. It shows the deadline, what became of the notices and the next step. The wait lasts 24 hours.
+2. After the deadline, confirm the successor's identity outside Pakshi. Run `npx pakshi recover invite --client CLIENT_ID`. If no notice went out, tell the owners another way and add `--owners-told`.
+3. Studio emails the invitation. If the site has no email configured, or you add `--link`, your browser shows a private link once. Give it to the successor yourself.
+4. The successor has one hour to accept. A current colleague signs in again. Somebody new sets a password and connects an authenticator app.
+5. Within the same hour, run `npx pakshi recover finish --client CLIENT_ID`. The successor becomes an owner. The replaced owner loses all Studio access, and other owners stay.
+
+If the hour passes, run `invite` again. The same administrator has to take every step. Any Super Administrator of the account can withdraw the request with `npx pakshi recover cancel --client CLIENT_ID`. A request ends a week after its wait. If staff access changes in between, cancel it and start again.
+
+Each command revokes its temporary access to your memberships. If a command stops early, run `npx pakshi recover status` before you repeat it. Delete the OAuth client when you are done.
 
 ## Connect the domain
 

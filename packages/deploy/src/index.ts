@@ -39,6 +39,7 @@ export {
   secretWarnings,
 } from "./plan.ts";
 export { Progress, report } from "./progress.ts";
+export { openRecovery } from "./recovery.ts";
 export { rewindSite } from "./rewind.ts";
 export { rollBack } from "./rollback.ts";
 export { deleteSecret, listSecrets, renewKey, setSecret } from "./secrets.ts";
