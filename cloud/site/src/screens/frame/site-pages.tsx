@@ -2,6 +2,7 @@ import type { Place } from "@repo/ui";
 import { Link, useMatches } from "@tanstack/react-router";
 import {
   Boxes,
+  ChartNoAxesColumn,
   Database,
   Eye,
   Globe,
@@ -75,6 +76,12 @@ export function useSitePages(
       allowed: permissions.includes("data.export") || permissions.includes("data.rewind"),
     },
     {
+      label: text.usage,
+      to: "/sites/$name/usage",
+      icon: <ChartNoAxesColumn aria-hidden />,
+      allowed: true,
+    },
+    {
       label: text.settings,
       to: "/sites/$name/settings",
       icon: <Settings aria-hidden />,
@@ -86,7 +93,7 @@ export function useSitePages(
     .map(({ label, icon, to }) => ({
       label,
       icon,
-      link: <Link to={to} params={params} activeOptions={{ exact: true }} />,
+      link: <Link to={to} params={params} activeOptions={{ exact: true, includeSearch: false }} />,
       isHere: here === `/_app${to}${to === "/sites/$name" ? "/" : ""}`,
     }));
 }

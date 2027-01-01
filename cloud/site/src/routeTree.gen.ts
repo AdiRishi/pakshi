@@ -17,6 +17,7 @@ import { Route as AppActivityRouteImport } from './routes/_app/activity'
 import { Route as AppConnectRouteImport } from './routes/_app/connect'
 import { Route as AppInstallationRouteImport } from './routes/_app/installation'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
+import { Route as AppInstallationUsageRouteImport } from './routes/_app/installation_.usage'
 import { Route as AppOrganizationsIndexRouteImport } from './routes/_app/organizations.index'
 import { Route as AppOrganizationsIdRouteImport } from './routes/_app/organizations.$id'
 import { Route as AppPeopleIndexRouteImport } from './routes/_app/people.index'
@@ -34,6 +35,7 @@ import { Route as AppSitesNameRecordsRouteImport } from './routes/_app/sites.$na
 import { Route as AppSitesNameReleasesRouteImport } from './routes/_app/sites.$name.releases'
 import { Route as AppSitesNameSecretsRouteImport } from './routes/_app/sites.$name.secrets'
 import { Route as AppSitesNameSettingsRouteImport } from './routes/_app/sites.$name.settings'
+import { Route as AppSitesNameUsageRouteImport } from './routes/_app/sites.$name.usage'
 import { Route as AppSitesNameTakeRouteImport } from './routes/_app/sites.$name_.take'
 import { Route as AppOrganizationsIdPermissionsNameRouteImport } from './routes/_app/organizations.$id_.permissions.$name'
 import { Route as AppOrganizationsIdStudioNameRouteImport } from './routes/_app/organizations.$id_.studio.$name'
@@ -77,6 +79,11 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppInstallationUsageRoute = AppInstallationUsageRouteImport.update({
+  id: '/installation_/usage',
+  path: '/installation/usage',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppOrganizationsIndexRoute = AppOrganizationsIndexRouteImport.update({
   id: '/organizations/',
@@ -163,6 +170,11 @@ const AppSitesNameSettingsRoute = AppSitesNameSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppSitesNameRoute,
 } as any)
+const AppSitesNameUsageRoute = AppSitesNameUsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
+  getParentRoute: () => AppSitesNameRoute,
+} as any)
 const AppSitesNameTakeRoute = AppSitesNameTakeRouteImport.update({
   id: '/sites/$name_/take',
   path: '/sites/$name/take',
@@ -195,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/connect': typeof AppConnectRoute
   '/installation': typeof AppInstallationRoute
   '/api/$': typeof ApiSplatRoute
+  '/installation/usage': typeof AppInstallationUsageRoute
   '/organizations/$id': typeof AppOrganizationsIdRoute
   '/people/$id': typeof AppPeopleIdRoute
   '/people/removed': typeof AppPeopleRemovedRoute
@@ -211,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/sites/$name/releases': typeof AppSitesNameReleasesRoute
   '/sites/$name/secrets': typeof AppSitesNameSecretsRoute
   '/sites/$name/settings': typeof AppSitesNameSettingsRoute
+  '/sites/$name/usage': typeof AppSitesNameUsageRoute
   '/sites/$name/take': typeof AppSitesNameTakeRoute
   '/sites/$name/': typeof AppSitesNameIndexRoute
   '/organizations/$id/permissions/$name': typeof AppOrganizationsIdPermissionsNameRoute
@@ -225,6 +239,7 @@ export interface FileRoutesByTo {
   '/connect': typeof AppConnectRoute
   '/installation': typeof AppInstallationRoute
   '/api/$': typeof ApiSplatRoute
+  '/installation/usage': typeof AppInstallationUsageRoute
   '/organizations/$id': typeof AppOrganizationsIdRoute
   '/people/$id': typeof AppPeopleIdRoute
   '/people/removed': typeof AppPeopleRemovedRoute
@@ -240,6 +255,7 @@ export interface FileRoutesByTo {
   '/sites/$name/releases': typeof AppSitesNameReleasesRoute
   '/sites/$name/secrets': typeof AppSitesNameSecretsRoute
   '/sites/$name/settings': typeof AppSitesNameSettingsRoute
+  '/sites/$name/usage': typeof AppSitesNameUsageRoute
   '/sites/$name/take': typeof AppSitesNameTakeRoute
   '/sites/$name': typeof AppSitesNameIndexRoute
   '/organizations/$id/permissions/$name': typeof AppOrganizationsIdPermissionsNameRoute
@@ -256,6 +272,7 @@ export interface FileRoutesById {
   '/_app/connect': typeof AppConnectRoute
   '/_app/installation': typeof AppInstallationRoute
   '/api/$': typeof ApiSplatRoute
+  '/_app/installation_/usage': typeof AppInstallationUsageRoute
   '/_app/organizations/$id': typeof AppOrganizationsIdRoute
   '/_app/people/$id': typeof AppPeopleIdRoute
   '/_app/people/removed': typeof AppPeopleRemovedRoute
@@ -272,6 +289,7 @@ export interface FileRoutesById {
   '/_app/sites/$name/releases': typeof AppSitesNameReleasesRoute
   '/_app/sites/$name/secrets': typeof AppSitesNameSecretsRoute
   '/_app/sites/$name/settings': typeof AppSitesNameSettingsRoute
+  '/_app/sites/$name/usage': typeof AppSitesNameUsageRoute
   '/_app/sites/$name_/take': typeof AppSitesNameTakeRoute
   '/_app/sites/$name/': typeof AppSitesNameIndexRoute
   '/_app/organizations/$id_/permissions/$name': typeof AppOrganizationsIdPermissionsNameRoute
@@ -288,6 +306,7 @@ export interface FileRouteTypes {
     | '/connect'
     | '/installation'
     | '/api/$'
+    | '/installation/usage'
     | '/organizations/$id'
     | '/people/$id'
     | '/people/removed'
@@ -304,6 +323,7 @@ export interface FileRouteTypes {
     | '/sites/$name/releases'
     | '/sites/$name/secrets'
     | '/sites/$name/settings'
+    | '/sites/$name/usage'
     | '/sites/$name/take'
     | '/sites/$name/'
     | '/organizations/$id/permissions/$name'
@@ -318,6 +338,7 @@ export interface FileRouteTypes {
     | '/connect'
     | '/installation'
     | '/api/$'
+    | '/installation/usage'
     | '/organizations/$id'
     | '/people/$id'
     | '/people/removed'
@@ -333,6 +354,7 @@ export interface FileRouteTypes {
     | '/sites/$name/releases'
     | '/sites/$name/secrets'
     | '/sites/$name/settings'
+    | '/sites/$name/usage'
     | '/sites/$name/take'
     | '/sites/$name'
     | '/organizations/$id/permissions/$name'
@@ -348,6 +370,7 @@ export interface FileRouteTypes {
     | '/_app/connect'
     | '/_app/installation'
     | '/api/$'
+    | '/_app/installation_/usage'
     | '/_app/organizations/$id'
     | '/_app/people/$id'
     | '/_app/people/removed'
@@ -364,6 +387,7 @@ export interface FileRouteTypes {
     | '/_app/sites/$name/releases'
     | '/_app/sites/$name/secrets'
     | '/_app/sites/$name/settings'
+    | '/_app/sites/$name/usage'
     | '/_app/sites/$name_/take'
     | '/_app/sites/$name/'
     | '/_app/organizations/$id_/permissions/$name'
@@ -435,6 +459,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/$'
       preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/installation_/usage': {
+      id: '/_app/installation_/usage'
+      path: '/installation/usage'
+      fullPath: '/installation/usage'
+      preLoaderRoute: typeof AppInstallationUsageRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/organizations/': {
       id: '/_app/organizations/'
@@ -555,6 +586,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesNameSettingsRouteImport
       parentRoute: typeof AppSitesNameRoute
     }
+    '/_app/sites/$name/usage': {
+      id: '/_app/sites/$name/usage'
+      path: '/usage'
+      fullPath: '/sites/$name/usage'
+      preLoaderRoute: typeof AppSitesNameUsageRouteImport
+      parentRoute: typeof AppSitesNameRoute
+    }
     '/_app/sites/$name_/take': {
       id: '/_app/sites/$name_/take'
       path: '/sites/$name/take'
@@ -595,6 +633,7 @@ interface AppSitesNameRouteChildren {
   AppSitesNameReleasesRoute: typeof AppSitesNameReleasesRoute
   AppSitesNameSecretsRoute: typeof AppSitesNameSecretsRoute
   AppSitesNameSettingsRoute: typeof AppSitesNameSettingsRoute
+  AppSitesNameUsageRoute: typeof AppSitesNameUsageRoute
   AppSitesNameIndexRoute: typeof AppSitesNameIndexRoute
 }
 
@@ -607,6 +646,7 @@ const AppSitesNameRouteChildren: AppSitesNameRouteChildren = {
   AppSitesNameReleasesRoute: AppSitesNameReleasesRoute,
   AppSitesNameSecretsRoute: AppSitesNameSecretsRoute,
   AppSitesNameSettingsRoute: AppSitesNameSettingsRoute,
+  AppSitesNameUsageRoute: AppSitesNameUsageRoute,
   AppSitesNameIndexRoute: AppSitesNameIndexRoute,
 }
 
@@ -619,6 +659,7 @@ interface AppRouteChildren {
   AppActivityRoute: typeof AppActivityRoute
   AppConnectRoute: typeof AppConnectRoute
   AppInstallationRoute: typeof AppInstallationRoute
+  AppInstallationUsageRoute: typeof AppInstallationUsageRoute
   AppOrganizationsIdRoute: typeof AppOrganizationsIdRoute
   AppPeopleIdRoute: typeof AppPeopleIdRoute
   AppPeopleRemovedRoute: typeof AppPeopleRemovedRoute
@@ -638,6 +679,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppActivityRoute: AppActivityRoute,
   AppConnectRoute: AppConnectRoute,
   AppInstallationRoute: AppInstallationRoute,
+  AppInstallationUsageRoute: AppInstallationUsageRoute,
   AppOrganizationsIdRoute: AppOrganizationsIdRoute,
   AppPeopleIdRoute: AppPeopleIdRoute,
   AppPeopleRemovedRoute: AppPeopleRemovedRoute,

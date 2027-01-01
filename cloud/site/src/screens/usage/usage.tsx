@@ -1,0 +1,374 @@
+import { usageDays } from "@repo/definition/wire";
+import { Notice, Section, SelectField, useUi } from "@repo/ui";
+import { getRouteApi, isNotFound, isRedirect, Link, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
+
+import { openInstallationUsage, type openSiteUsage } from "../../pages/usage";
+import { useWords } from "../../words";
+import { useSiteLink } from "../frame/frame";
+import { Page } from "../frame/page";
+import { Row, Rows } from "../frame/rows";
+import { words as frameWords } from "../frame/words";
+import { words } from "./words";
+
+const installation = getRouteApi("/_app/installation_/usage");
+const site = getRouteApi("/_app/sites/$name/usage");
+type Report = NonNullable<Awaited<ReturnType<typeof openSiteUsage>>>;
+type Meter = Report["meters"][number];
+type Batch = Awaited<ReturnType<typeof openInstallationUsage>>;
+type Site = Batch["items"][number];
+const periods = ["today", "latest", "previous"] as const;
+type Time = (at: number) => string;
+type Order = "today" | "latest" | "change";
+
+export function InstallationUsage() {
+  const text = useWords(words);
+  const frame = useWords(frameWords);
+  const first = installation.useLoaderData();
+  const { days } = installation.useLoaderDeps();
+  const navigate = installation.useNavigate();
+  const router = useRouter();
+  const [loaded, setLoaded] = useState<{ first: Batch; page: Batch; failed: boolean }>();
+  const [order, setOrder] = useState<Order>("latest");
+  const [busy, setBusy] = useState(false);
+  const current = loaded?.first === first ? loaded : undefined;
+  const page = current?.page ?? first;
+  const read = async (cursor: string | null) => {
+    setBusy(true);
+    try {
+      const next = await openInstallationUsage({ days, cursor });
+      const items = cursor ? [...page.items, ...next.items] : next.items;
+      // A request after UTC midnight belongs to a different pair of periods.
+      const open = new Set(items.flatMap(({ report }) => (report ? [report.today] : [])));
+      if (open.size > 1) return router.invalidate();
+      setLoaded({ first, page: { items, nextCursor: next.nextCursor }, failed: false });
+    } catch (error) {
+      if (isNotFound(error) || isRedirect(error)) return router.invalidate();
+      setLoaded({ first, page, failed: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Page
+      title={frame.usage}
+      back={{ label: frame.installation, link: <Link to="/installation" /> }}
+      actions={[{ label: text.refresh, isDisabled: busy, onAction: () => read(null) }]}
+    >
+      <div className="flex flex-wrap gap-3">
+        <Period days={days} change={(days) => navigate({ search: { days } })} />
+        <SelectField<Order>
+          label={text.sort}
+          value={order}
+          choices={[
+            { value: "latest", label: text.first },
+            { value: "change", label: text.increase },
+            { value: "today", label: text.current },
+          ]}
+          onChange={(value) => value && setOrder(value)}
+        />
+      </div>
+      {current?.failed && <Notice tone="waiting">{text.failed}</Notice>}
+      {page.nextCursor && (
+        <Notice
+          tone="waiting"
+          actions={[{ label: text.more, isDisabled: busy, onAction: () => read(page.nextCursor) }]}
+        >
+          {text.limited(page.items.length)}
+        </Notice>
+      )}
+      {page.items.length ? (
+        <Measurements items={page.items} order={order} days={days} />
+      ) : (
+        <p>{text.noSites}</p>
+      )}
+    </Page>
+  );
+}
+
+export function SiteUsage() {
+  const report = site.useLoaderData();
+  const { name } = site.useParams();
+  const { days } = site.useLoaderDeps();
+  const navigate = site.useNavigate();
+  return (
+    <>
+      <Period days={days} change={(days) => navigate({ search: { days } })} />
+      <Measurements items={[{ name, organization: "", report }]} order="latest" />
+    </>
+  );
+}
+
+function Period({ days, change }: { days: number; change: (days: number) => Promise<void> }) {
+  const text = useWords(words);
+  return (
+    <div className="w-56 max-w-full">
+      <SelectField
+        label={text.compare}
+        value={String(days)}
+        choices={Array.from({ length: usageDays.maximum }, (_, i) => ({
+          value: String(i + 1),
+          label: text.days(i + 1),
+        }))}
+        onChange={(value) => {
+          if (value) change(Number(value)).catch(reportError);
+        }}
+      />
+    </div>
+  );
+}
+
+function recordedChange(report: Report, meter: Meter) {
+  const { latest, previous } = meter;
+  if (
+    report.since > report.previous ||
+    latest.stale ||
+    previous.stale ||
+    latest.quantity === null ||
+    previous.quantity === null
+  )
+    return null;
+  return latest.quantity - previous.quantity;
+}
+
+function Measurements({
+  items,
+  order,
+  days,
+}: {
+  items: readonly Site[];
+  order: Order;
+  days?: number;
+}) {
+  const text = useWords(words);
+  const siteLink = useSiteLink();
+  const link = (name: string) =>
+    days ? siteLink(name, "/sites/$name/usage", { days }) : undefined;
+  const single = days === undefined;
+  const { language } = useUi();
+  const dates = new Intl.DateTimeFormat(language, { timeZone: "UTC", dateStyle: "medium" });
+  const stamp = new Intl.DateTimeFormat(language, {
+    timeZone: "UTC",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const time = (at: number) => stamp.format(at) + " UTC";
+  const measured = items.flatMap(({ name, organization, report }) =>
+    report
+      ? report.meters.map((meter) => {
+          const change = recordedChange(report, meter);
+          const rank = order === "change" ? change : meter[order].quantity;
+          return { name, organization, report, meter, change, rank };
+        })
+      : [],
+  );
+  const groups = Map.groupBy(measured, ({ meter }) => meter.meter);
+  const empty = Map.groupBy(
+    items.filter(({ report }) => !report?.meters.length),
+    ({ report }) => (report ? "missing" : "unverified"),
+  );
+  return (
+    <>
+      <div>
+        <h2>{text.live}</h2>
+        <p className="text-muted-foreground">{text.scope}</p>
+        <p className="text-muted-foreground">{text.preview}</p>
+      </div>
+      {Array.from(groups, ([id, rows]) => {
+        const first = rows[0];
+        if (!first) return null;
+        const title = text.labels.get(id) ?? first.meter.label;
+        const unit = text.units.get(first.meter.unit) ?? first.meter.unit;
+        return (
+          <Section
+            key={id}
+            title={title + " (" + unit + ")"}
+            description={!single && first.meter.aggregation === "total" ? text.totals : undefined}
+          >
+            {!single && first.meter.aggregation === "total" && (
+              <Totals meters={rows.map(({ meter }) => meter)} sites={items.length} />
+            )}
+            <Rows label={title}>
+              {rows
+                .toSorted((a, b) => (b.rank ?? -Infinity) - (a.rank ?? -Infinity))
+                .map(({ name, organization, report, meter, change }) => (
+                  <Row
+                    key={name}
+                    title={single ? text.read(time(report.readAt)) : name}
+                    link={link(name)}
+                    detail={
+                      <>
+                        {!single && (
+                          <p>
+                            {organization} · {text.read(time(report.readAt))}
+                          </p>
+                        )}
+                        {report.since > report.previous && <p>{text.starts(time(report.since))}</p>}
+                      </>
+                    }
+                  >
+                    <Comparison
+                      report={report}
+                      meter={meter}
+                      change={change}
+                      dates={dates}
+                      time={time}
+                    />
+                  </Row>
+                ))}
+            </Rows>
+          </Section>
+        );
+      })}
+      {Array.from(empty, ([reason, sites]) => {
+        const title = text[reason];
+        const report = sites[0]?.report;
+        return (
+          <Section key={title} title={title} description={report ? text.empty : text.unavailable}>
+            {report && (
+              <p>
+                {dates.formatRange(report.previous, report.readAt)}
+                {single && " · " + text.read(time(report.readAt))}
+              </p>
+            )}
+            {!single && (
+              <Rows label={title}>
+                {sites.map(({ name, organization }) => (
+                  <Row key={name} title={name} link={link(name)} detail={organization} />
+                ))}
+              </Rows>
+            )}
+          </Section>
+        );
+      })}
+      <Section title={text.how}>
+        <p>{text.attempts}</p>
+        <p>{text.gaps}</p>
+        <p>{text.freshness}</p>
+        <p>{text.prices}</p>
+      </Section>
+    </>
+  );
+}
+
+function Totals({ meters, sites }: { meters: readonly Meter[]; sites: number }) {
+  const text = useWords(words);
+  const { language } = useUi();
+  return (
+    <dl aria-label={text.totals} className="flex flex-wrap gap-x-10 gap-y-2 tabular-nums">
+      {periods.map((key) => {
+        const observations = meters.map((meter) => meter[key]);
+        const quantities = observations.flatMap(({ quantity }) =>
+          quantity === null ? [] : [BigInt(quantity)],
+        );
+        const partial =
+          quantities.length < sites ||
+          observations.some((reading) => reading.coverage === "partial");
+        const total = quantities.reduce((sum, quantity) => sum + quantity, 0n);
+        return (
+          <div key={key}>
+            <dt className="text-muted-foreground">{text[key]}</dt>
+            <dd>
+              {quantities.length ? (
+                <>
+                  <strong className="text-xl">{total.toLocaleString(language)}</strong>{" "}
+                  <Coverage
+                    partial={partial}
+                    stale={observations.some((reading) => reading.stale)}
+                  />
+                </>
+              ) : (
+                text.missing
+              )}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+function Coverage({ partial, stale }: { partial: boolean; stale: boolean }) {
+  const text = useWords(words);
+  return (
+    <span className="text-warning">
+      {[partial && text.partial, stale && text.stale].filter(Boolean).join(", ")}
+    </span>
+  );
+}
+
+function Comparison({
+  report,
+  meter,
+  change,
+  dates,
+  time,
+}: {
+  report: Report;
+  meter: Meter;
+  change: number | null;
+  dates: Intl.DateTimeFormat;
+  time: Time;
+}) {
+  const text = useWords(words);
+  const { language } = useUi();
+  const ranges = {
+    today: dates.format(report.today),
+    latest: dates.formatRange(report.latest, report.today - 1),
+    previous: dates.formatRange(report.previous, report.latest - 1),
+  };
+  return (
+    <dl className="grid gap-3 tabular-nums md:grid-cols-4">
+      {periods.map((key) => (
+        <div key={key} className="grid grid-cols-2 gap-2 md:block">
+          <dt>
+            {text[key]}
+            <span className="text-muted-foreground block text-xs">{ranges[key]}</span>
+          </dt>
+          <dd className="text-end wrap-anywhere md:mt-2 md:text-start">
+            <Reading value={meter[key]} time={time} />
+          </dd>
+        </div>
+      ))}
+      <div className="grid grid-cols-2 gap-2 md:block">
+        <dt>{text.change}</dt>
+        <dd className="text-end wrap-anywhere md:mt-6 md:text-start">
+          {change === null ? (
+            text.noChange
+          ) : (
+            <>
+              <strong className="text-lg">
+                {change.toLocaleString(language, { signDisplay: "exceptZero" })}
+              </strong>
+              {(meter.latest.coverage === "partial" || meter.previous.coverage === "partial") && (
+                <p className="text-warning">{text.partial}</p>
+              )}
+            </>
+          )}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function Reading({ value, time }: { value: Meter["today"]; time: Time }) {
+  const text = useWords(words);
+  const { language } = useUi();
+  const { quantity, peak, coverage, stale, estimate, observedAt } = value;
+  if (quantity === null) return text.missing;
+  return (
+    <>
+      <strong className="text-lg">{quantity.toLocaleString(language)}</strong>
+      {peak !== null && <p>{text.peak(peak.toLocaleString(language))}</p>}
+      <p>
+        <Coverage partial={coverage === "partial"} stale={stale} />
+      </p>
+      <p className="text-muted-foreground">
+        {estimate ? text.estimate(estimate.amount + " " + estimate.currency) : text.noEstimate}
+      </p>
+      {observedAt !== null && (
+        <p className="text-muted-foreground text-xs">{text.oldest(time(observedAt))}</p>
+      )}
+    </>
+  );
+}

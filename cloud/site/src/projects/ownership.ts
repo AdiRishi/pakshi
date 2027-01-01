@@ -56,20 +56,28 @@ export async function projectUsage(stamp: Parameters<typeof hostedUsage>[0]) {
   return hostedUsage(stamp, assignment);
 }
 
-async function findUsageOwner({ id: projectId, organizationId, ownership }: Assignment) {
-  const row = await findOwnership(projectId, { ownership });
-  if (!row || row.until !== null || row.organizationId !== organizationId) return null;
-  return { projectId, organizationId, ownership, since: row.since };
+export async function findUsageOwners(projects: readonly Assignment[]) {
+  const ids = projects.map(({ id, ownership }) => assignmentId(id, ownership));
+  const rows = await site.system.data.projectOwnerships.all({
+    where: { id: { in: ids }, until: null },
+  });
+  const current = new Map(rows.map((row) => [row.projectId, row]));
+  return projects.flatMap(({ id: projectId, organizationId, ownership }) => {
+    const row = current.get(projectId);
+    return row?.organizationId === organizationId && row.ownership === ownership
+      ? [{ projectId, organizationId, ownership, since: row.since }]
+      : [];
+  });
 }
 
 export async function usageOwner(project: Assignment) {
-  const owner = await findUsageOwner(project);
+  const [owner] = await findUsageOwners([project]);
   if (!owner) throw hasChanged();
   return owner;
 }
 
 export async function registerOwner(project: Assignment, kind: "register" | "check") {
-  const owner = await findUsageOwner(project);
+  const [owner] = await findUsageOwners([project]);
   if (owner) {
     await openPlatform().updateUsageOwner(owner, { kind });
     return;
