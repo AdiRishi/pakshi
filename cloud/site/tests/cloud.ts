@@ -48,7 +48,7 @@ import { removePerson } from "../src/people/removal";
 import { foundIn, openPlatform } from "../src/platform";
 import { findOwnership } from "../src/projects/ownership";
 import { addProject } from "../src/projects/projects";
-import { bringBack, takeOffline } from "../src/projects/wanted";
+import { bringBack, start, takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
 import type { Cloud } from "./fake-cloud";
 
@@ -409,12 +409,12 @@ export async function openInstallation() {
     visitor,
     id,
     by,
-    /** A rollout covers every online project, including ones from previous tests. */
+    /** The daily comparison checks the platform even for sites taken offline by earlier tests. */
     resetRollout: async () => {
       const own = await visitor.run(async () => {
         const { projects, runtimes } = site.system.data;
         for (const { id } of await projects.all({ where: { takenOffline: false } }))
-          await projects.update(id, { takenOffline: true, trouble: null });
+          await start(id, { takenOffline: true, trouble: null });
         return runtimes.get({ name: cloud.engine.version });
       });
       expect.assert(own);
