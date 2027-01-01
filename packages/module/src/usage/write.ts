@@ -227,3 +227,38 @@ export const refreshFailed = Effect.fn("refreshFailed")(function* (
     WHERE ${match(sql, source, meter, period.since)}
       AND observed_at < ${at} AND (failed_at IS NULL OR failed_at < ${at})`;
 });
+
+/** Point samples establish an observed peak, never an integral or complete daily coverage. */
+export function recordInventory(
+  sql: SiteStorage["sql"],
+  at: number,
+  readings: Partial<Record<Extract<Reading, { current: number }>["meter"], number>>,
+  owner?: Owner,
+) {
+  const since = Math.max(midnightOf(at), owner?.since ?? 0);
+  const until = at + 1;
+  const source = sourceOf({ scope: owner?.scope ?? "local", producer: "inventory", since, until });
+  if (!source) return;
+  const start = owner
+    ? "?"
+    : "max(?, coalesce((SELECT restored_at FROM pakshi_restores ORDER BY rowid DESC LIMIT 1), 0))";
+  sql.exec(
+    `WITH period AS (SELECT ${start} AS since, ? AS until)
+     INSERT INTO pakshi_usage
+      (installation, project, organization, ownership, preview, producer, meter, since,
+       until, version, observed_at, partial, quantity, peak)
+     SELECT ?, ?, ?, ?, ?, 'inventory', m.key, since, until, 1, until, 1, m.value, m.value
+     FROM period, json_each(?) m WHERE since < until
+     ON CONFLICT DO UPDATE SET version = version + 1, quantity = excluded.quantity,
+       peak = max(peak, excluded.peak), until = excluded.until, observed_at = excluded.observed_at,
+       partial = 1, byte_ms = NULL, failed_at = NULL WHERE excluded.until >= until`,
+    since,
+    until,
+    source.installation,
+    source.project,
+    source.organization,
+    source.ownership,
+    source.preview,
+    JSON.stringify(readings),
+  );
+}
