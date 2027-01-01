@@ -62,3 +62,24 @@ it("does not report a pilot until Edge matches the Engine after an upgrade", asy
   walks.useTraffic("observe");
   expect(await read()).toMatchObject({ deployment: "observe", sites: [{ mode: "observe" }] });
 });
+
+it("offers the default for undo once the previous exception expires", async () => {
+  const { cloud, account } = await openWalks();
+  const expires = account.clock.currentTimeMillisUnsafe() + 60_000;
+  foundBy(await cloud.changeTraffic("walks", { ...review, expires }, allowed));
+  const pause = { ...review, revision: 1, current: "pilot", choice: "paused" } as const;
+  foundBy(await cloud.changeTraffic("walks", pause, allowed));
+  const read = async () => {
+    const [site] = foundBy(await cloud.readTraffic(["walks"])).sites;
+    expect.assert(site);
+    return site;
+  };
+  expect((await read()).policy?.previous).toEqual({ choice: "pilot", expires });
+  await account.wait("1 minute");
+  const undo = (await read()).policy?.previous;
+  expect.assert(undo);
+  expect(undo).toEqual({ choice: "inherit", expires: null });
+  const restore = { ...review, revision: 2, current: "paused", ...undo } as const;
+  foundBy(await cloud.changeTraffic("walks", restore, allowed));
+  expect((await read()).mode).toBe("observe");
+});

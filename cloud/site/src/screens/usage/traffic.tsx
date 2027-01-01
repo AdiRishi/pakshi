@@ -4,6 +4,7 @@ import {
   siteLimits,
   trafficCacheSeconds,
   trafficChoices,
+  trafficRuleAt,
   type TrafficMode,
   type TrafficProfile,
   type TrafficRule,
@@ -19,6 +20,7 @@ import {
   TextField,
   useForm,
   useFormat,
+  useNow,
 } from "@repo/ui";
 import { useAction } from "pakshi/react";
 import { useState, type ReactNode } from "react";
@@ -197,6 +199,7 @@ export function InstallationTraffic({ page }: { page: Installation }) {
   const text = useWords(words);
   const labels = useWords(searchWords);
   const { momentInside } = useFormat();
+  const now = useNow();
   const [name, select] = useState<string | null>(null);
   const [edit, setEdit] = useState<Review>();
   const site = page.items.find((site) => site.name === name) ?? page.items[0];
@@ -205,9 +208,9 @@ export function InstallationTraffic({ page }: { page: Installation }) {
   const { deployment, grant } = page;
   if (!site)
     return <Section title={text.title}>{deployment ? text[deployment] : text.verify}</Section>;
-  const review = (rule: TrafficRule) => {
+  const review = (rule: TrafficRule | null) => {
     if (deployment && traffic?.mode)
-      setEdit({ site, current: traffic.mode, grant, deployment, rule });
+      setEdit({ site, current: traffic.mode, grant, deployment, rule: trafficRuleAt(rule, now) });
   };
   return (
     <SiteTraffic
@@ -241,10 +244,7 @@ export function InstallationTraffic({ page }: { page: Installation }) {
       {deployment && traffic?.mode && (
         <>
           <div className="flex flex-wrap gap-2">
-            <Button
-              label={text.change}
-              onAction={() => review(policy ?? { choice: "inherit", expires: null })}
-            />
+            <Button label={text.change} onAction={() => review(policy ?? null)} />
             {policy && <Button label={labels.undo} onAction={() => review(policy.previous)} />}
           </div>
           {edit && <Edit {...edit} close={() => setEdit(undefined)} />}

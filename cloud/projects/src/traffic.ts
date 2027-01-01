@@ -8,6 +8,7 @@ import {
   trafficChoices,
   trafficKey,
   trafficProfiles,
+  trafficRuleAt,
   trafficCacheSeconds,
 } from "@repo/cloud-contract/traffic";
 import { Account, call } from "@repo/deploy/shared";
@@ -63,8 +64,6 @@ const checkTraffic = Effect.gen(function* () {
   return installed === traffic ? installed : null;
 });
 
-const inherited = { choice: "inherit", expires: null } as const;
-
 /** The installation bucket stays outside both site and console restores. Names are never reused. */
 export const readTraffic = Effect.fnUntraced(function* (names: readonly string[]) {
   const deployment = yield* checkTraffic.pipe(Effect.orElseSucceed(() => null));
@@ -79,10 +78,10 @@ export const readTraffic = Effect.fnUntraced(function* (names: readonly string[]
         name,
         live,
         previews,
-        policy,
+        policy: policy && { ...policy, previous: trafficRuleAt(policy.previous, now) },
         mode: deployment ? effectiveTraffic(deployment, policy, now) : null,
         pending: policy !== null && policy.at + trafficCacheSeconds * 1000 > now,
-        expires: policy?.expires && policy.expires > now ? policy.expires : null,
+        expires: trafficRuleAt(policy, now).expires,
       };
     }),
     { concurrency: 6 },
@@ -115,10 +114,7 @@ export const changeTraffic = Effect.fnUntraced(function* (
   const { choice, expires, accountId, reason } = edit;
   if (expires !== null && (expires <= now || choice === "inherit"))
     return yield* new ProjectRefused({ reason: "Choose a future expiry for this site exception." });
-  const previous =
-    policy && (policy.expires === null || policy.expires > now)
-      ? { choice: policy.choice, expires: policy.expires }
-      : inherited;
+  const previous = trafficRuleAt(policy, now);
   const revision = edit.revision + 1;
   if (
     !(yield* store.replace(

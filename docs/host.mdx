@@ -64,7 +64,7 @@ Start on a private installation with `npx @pakshi/cli host --traffic observe`. T
 5. At a 429 response, wait for `Retry-After` before retrying. If an invocation stops or a payment reply is lost, check the provider and reconcile the payment first. Never replay a charge on the strength of an error.
 6. Review the live and preview burst samples under **Usage**. Edge records at most one sample per pool and location per minute under normal conditions. A missing sample tells you nothing about the count. Check Cloudflare logs for invocation failures. These controls cannot guarantee an invoice ceiling.
 
-To roll back, use **Undo last change** and review the previous setting. Choose **Use deployment default** to remove an exception. To restore the installation default, rerun `npx @pakshi/cli host --traffic observe` with the same installation name. Site exceptions remain in force. Setting changes do not clear counters.
+To roll back, use **Undo last change** and review the previous setting. If the previous exception has expired, undo restores the deployment default. Choose **Use deployment default** to remove an exception. To restore the installation default, rerun `npx @pakshi/cli host --traffic observe` with the same installation name. Site exceptions remain in force. Setting changes do not clear counters.
 
 ## Approve Runtime modules
 

@@ -67,8 +67,13 @@ export interface TrafficRule {
   readonly expires: number | null;
 }
 
+export function trafficRuleAt(rule: TrafficRule | null, now: number): TrafficRule {
+  return rule && (rule.expires === null || rule.expires > now)
+    ? { choice: rule.choice, expires: rule.expires }
+    : { choice: "inherit", expires: null };
+}
+
 export function effectiveTraffic(profile: TrafficProfile, rule: TrafficRule | null, now: number) {
-  return !rule || rule.choice === "inherit" || (rule.expires !== null && rule.expires <= now)
-    ? profile
-    : rule.choice;
+  const { choice } = trafficRuleAt(rule, now);
+  return choice === "inherit" ? profile : choice;
 }
