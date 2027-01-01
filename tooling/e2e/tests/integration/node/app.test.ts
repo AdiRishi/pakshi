@@ -164,7 +164,8 @@ describe("the built app", () => {
   });
 
   it("keeps the app online when the Runtime is down", async () => {
-    const { open } = await openBuiltApp(modules, offline);
+    const { open, openAsRuntime } = await openBuiltApp(modules, offline);
+    expect(await openAsRuntime("/pakshi/definition")).toMatchObject({ name: "Tidewater Studio" });
     expect(await open("/visits")).toMatchObject({ status: 200, text: "1" });
     expect((await open("/about")).text).toContain("<h1>Our studio</h1>");
     expect((await open("/greeting")).text).toBe("The app's own greeting");
