@@ -204,6 +204,14 @@ async function openImport(onTestFinished: OnFinish) {
   }
   const productsIn = (category: string) =>
     ask("shop.products.list", { category, search: null, limit: 25, cursor: null, language: "en" });
+  const readNews = (id: string, language: string) =>
+    ask("data.get", {
+      collection: "news",
+      by: { id },
+      language,
+      include: ["author"],
+      withPrivate: false,
+    });
   const findMoved = (path: string) => ask("data.find_moved", { path });
 
   const listStock = async () =>
@@ -245,6 +253,7 @@ async function openImport(onTestFinished: OnFinish) {
     listNews,
     find,
     findMoved,
+    readNews,
     productsIn,
     listStock,
     writeEntry,
@@ -338,15 +347,10 @@ it("lists every mistake of every file, and imports nothing", async ({ onTestFini
 it("publishes a historical article with its local date and translated redirects without notifying subscribers", async ({
   onTestFinished,
 }) => {
-  const { writeEntry, run, runtime, ask, heard, find, findMoved } =
+  const { writeEntry, run, runtime, readNews, heard, find, findMoved } =
     await openImport(onTestFinished);
   await writeEntry("news/storm", {
-    fields: article("Storm over the harbour", {
-      body: `<div><!-- a comment --><h1>Wind</h1>
-        <p>It <b>blew</b> &amp; <a href="/2019/other.html">rained</a>.<br>All night.</p>
-        <ul><li>One<ol><li>Two</li></ol></li></ul>
-        <figure><img src="pictures/harbour.png" alt="Waves"><figcaption>Waves</figcaption></figure></div>`,
-    }),
+    fields: article("Storm over the harbour"),
     publishedAt: "2019-05-04 09:30",
     oldAddresses: ["/2019/05/storm.html", "https://old.example/index.php?id=7"],
     translations: {
@@ -371,13 +375,34 @@ it("publishes a historical article with its local date and translated redirects 
   expect(await findMoved("/fr/7")).toBe("/fr/news/tempete");
 
   const { id } = await find("Storm over the harbour");
-  const shown = await ask("data.get", {
-    collection: "news",
-    by: { id },
-    language: "en",
-    include: ["author"],
-    withPrivate: false,
+  expect(await readNews(id, "en")).toMatchObject({
+    publishedAt: { $date: "2019-05-04T05:30:00.000Z" },
+    author: { name: "Maria" },
+    photo: { $image: { alt: "The harbour", width: 1 } },
   });
+  expect(await readNews(id, "fr")).toMatchObject({
+    title: "Tempête",
+    body: { $text: { document: { content: [{ content: [{ text: "Pluie." }] }] } } },
+  });
+  await runtime.settle();
+  expect(heard).toEqual([]);
+});
+
+it("preserves links, nested lists and captioned images when importing HTML", async ({
+  onTestFinished,
+}) => {
+  const { writeEntry, run, find, readNews } = await openImport(onTestFinished);
+  await writeEntry("news/wind", {
+    fields: article("Wind", {
+      body: `<div><!-- a comment --><h1>Wind</h1>
+        <p>It <b>blew</b> &amp; <a href="/2019/other.html">rained</a>.<br>All night.</p>
+        <ul><li>One<ol><li>Two</li></ol></li></ul>
+        <figure><img src="pictures/harbour.png" alt="Waves"><figcaption>Waves</figcaption></figure></div>`,
+    }),
+  });
+  await run("authors", "authors", { publish: true });
+  await run("news", "news", { publish: true });
+  const { id } = await find("Wind");
   const words = (text: string) => ({ type: "text", text });
   const line = (...content: Json[]) => ({ type: "paragraph", content });
   const content = [
@@ -405,17 +430,12 @@ it("publishes a historical article with its local date and translated redirects 
         },
       ],
     },
-    { type: "image", attrs: { image: { $image: { alt: "Waves" } } } },
+    { type: "image", attrs: { image: { $image: { alt: "Waves", width: 1 } } } },
     line(words("Waves")),
   ];
-  expect(shown).toMatchObject({
-    publishedAt: { $date: "2019-05-04T05:30:00.000Z" },
-    author: { name: "Maria" },
-    photo: { $image: { alt: "The harbour", width: 1 } },
+  expect(await readNews(id, "en")).toMatchObject({
     body: { $text: { document: { content } } },
   });
-  await runtime.settle();
-  expect(heard).toEqual([]);
 });
 
 it("leaves the old addresses alone that staff have added, changed or deleted", async ({
@@ -805,17 +825,18 @@ it("reports invalid owners, helpers and duplicate loans without creating account
     "A@home.example,Fork,",
     ",Rake,",
   );
-  const { stderr } = await folder.pakshi("import", "loans", "sheets", "--local");
-  for (const mistake of [
-    "loans.csv line 2: account needs the email address",
-    "loans.csv line 3: account needs the email address",
-    "loans.csv line 4: helperId needs the email address",
-    "loans.csv line 6: has the same account and tool as line 5",
-  ])
-    expect(stderr).toContain(mistake);
-  expect(stderr).toMatch(/loans\.csv line 7.*line 3.*empty.*"id"/u);
-  expect(stderr).not.toContain("@home.example");
+  const { code, stdout, stderr } = await folder.pakshi("import", "loans", "sheets", "--local");
+  expect(code).toBe(1);
+  expect(stderr).toMatch(/loans\.csv line 2\b.*account.*email/u);
+  expect(stderr).toMatch(/loans\.csv line 3\b.*account.*email/u);
+  expect(stderr).toMatch(/loans\.csv line 4\b.*helperId.*email/u);
+  expect(stderr).toMatch(/loans\.csv line 6\b.*account.*tool.*line 5\b/u);
+  expect(stderr).toMatch(/loans\.csv line 7\b.*line 3\b.*empty.*"id"/u);
+  expect(stdout + stderr).not.toContain("@home.example");
   expect((await staff.call("accounts.list", listing)).items).toEqual([]);
+  expect(
+    (await staff.call("records.list", { collection: "loans", show: "all", ...listing })).items,
+  ).toEqual([]);
 });
 
 it("links opinions to the same product by slug and filename", async ({ onTestFinished }) => {
@@ -1007,11 +1028,15 @@ it("summarizes twelve missing shelf references with the first three row numbers"
 }) => {
   const { folder } = await openImport(onTestFinished);
   const rows = Array.from({ length: 12 }, (_, place) => `Tin ${place},1,yes,nowhere`);
-  rows[11] = "Tin 11,1,yes,asha@home.example Shelf";
+  rows[1] = "Tin 1,1,yes,asha@home.example Shelf";
   await folder.write("many/supplies.csv", ["name,left,fresh,shelfId", ...rows].join("\n"));
-  const { stderr } = await folder.pakshi("import", "supplies", "many", "--local");
-  expect(stderr).toMatch(/shelfId.*shelves.*nowhere.*12.*saved record ID/u);
-  expect(stderr).not.toContain("@");
+  const { code, stdout, stderr } = await folder.pakshi("import", "supplies", "many", "--local");
+  expect(code).toBe(1);
+  expect(stderr).toMatch(/shelfId.*shelves.*nowhere.*private ID/u);
+  expect(stderr).toMatch(/\b12 times\b/u);
+  expect(stderr).toContain("Import shelves first");
+  expect(stderr).toContain("saved record ID");
+  expect(stdout + stderr).not.toContain("@");
   expect(stderr.match(/supplies.csv line \d+/gu)).toEqual([
     "supplies.csv line 2",
     "supplies.csv line 3",
@@ -1111,48 +1136,67 @@ it("asks the rule of the site about whom a row names, before it adds anybody", a
   ).toMatchObject([{ account: { email: "uma@home.example" } }]);
 });
 
-it("names the line of every mistake in a spreadsheet, and saves nothing", async ({
+it("reports every spreadsheet error without saving even the valid rows", async ({
   onTestFinished,
 }) => {
   const { folder, listStock } = await openImport(onTestFinished);
   await folder.write(
     "wrong/supplies.csv",
     [
-      "name,left,colour,writerId,abroad,price",
-      "Plums,many,,,",
-      "Pears,-1,,,",
-      "Figs,2,,nobody,",
-      "Plums,3,,,",
-      // A cell is a price only if all of it is one, or a part of it would be lost.
-      'Dates,1,,,"-50 EUR, 90 MUR"',
-      "Limes,1,,,EUR 50 MUR 90",
-      'Kiwis,1,,,"50 EUR, 60 EUR, 90 MUR"',
-      'Leeks,1,,,"50 EUR, 90 MUR, free"',
-      'Beets,1,,,"1,250 EUR, 90 MUR"',
-      // Three decimals are thousands, and not a price that is a thousand times smaller.
-      'Onions,1,,,"1.250 EUR, 90 MUR"',
-      "Swedes,1,,,,1.250",
-      "",
+      "name,left,colour,writerId,fresh",
+      "Plums,many,,,yes",
+      "Pears,-1,,,no",
+      "Figs,2,,nobody,yes",
+      "Plums,3,,,no",
+      "Dates,4,,,yes",
     ].join("\n"),
   );
-  const { stderr } = await folder.pakshi("import", "supplies", "wrong", "--local");
-  for (const mistake of [
-    'supplies.csv: has a column "colour"',
-    "supplies.csv line 2: left needs a number",
-    "supplies.csv line 3: left can't be below 0",
-    'supplies.csv line 4: writerId names "nobody", which isn\'t in authors',
-    'supplies.csv line 5: has the same name as line 2: "Plums"',
-    ...[6, 7, 8, 9, 10, 11].map(
-      (line) => `supplies.csv line ${line}: abroad needs an amount for each of EUR and MUR`,
-    ),
-    "supplies.csv line 12: price needs an amount in EUR",
-  ])
-    expect(stderr).toContain(mistake);
+  const { code, stderr } = await folder.pakshi("import", "supplies", "wrong", "--local");
+  expect(code).toBe(1);
+  expect(stderr).toMatch(/supplies\.csv: .*column "colour"/u);
+  expect(stderr).toMatch(/supplies\.csv line 2: left.*number/u);
+  expect(stderr).toMatch(/supplies\.csv line 3: left.*below 0/u);
+  expect(stderr).toMatch(/supplies\.csv line 4: writerId.*nobody.*authors/u);
+  expect(stderr).toMatch(/supplies\.csv line 5: .*name.*line 2.*Plums/u);
   expect(await listStock()).toEqual([]);
+});
 
+it("refuses ambiguous or incomplete spreadsheet prices without dropping part of a cell", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, listStock } = await openImport(onTestFinished);
+  await folder.write(
+    "wrong/supplies.csv",
+    [
+      "name,left,fresh,abroad,price",
+      'Dates,1,yes,"-50 EUR, 90 MUR",',
+      "Limes,1,yes,EUR 50 MUR 90,",
+      'Kiwis,1,yes,"50 EUR, 60 EUR, 90 MUR",',
+      'Leeks,1,yes,"50 EUR, 90 MUR, free",',
+      'Beets,1,yes,"1,250 EUR, 90 MUR",',
+      'Onions,1,yes,"1.250 EUR, 90 MUR",',
+      "Swedes,1,yes,,1.250",
+    ].join("\n"),
+  );
+  await expect(run("supplies", "wrong")).rejects.toMatchObject({
+    _tag: "MistakesFound",
+    mistakes: expect.arrayContaining([
+      ...[2, 3, 4, 5, 6, 7].map((line) =>
+        expect.stringContaining(
+          `supplies.csv line ${line}: abroad needs an amount for each of EUR and MUR`,
+        ),
+      ),
+      expect.stringContaining("supplies.csv line 8: price needs an amount in EUR"),
+    ]),
+  });
+  expect(await listStock()).toEqual([]);
+});
+
+it("asks for an ID when no spreadsheet column identifies a visit", async ({ onTestFinished }) => {
+  const { folder } = await openImport(onTestFinished);
   await folder.write("wrong/visits.csv", "day\n2027-01-01\n");
-  const { stderr: why } = await folder.pakshi("import", "visits", "wrong", "--local");
-  expect(why).toContain('Add a column "id"');
+  const { stderr } = await folder.pakshi("import", "visits", "wrong", "--local");
+  expect(stderr).toContain('Add a column "id"');
 });
 
 it("checks publication before applying a stock sheet with an unpriced product", async ({
