@@ -9,8 +9,14 @@
         "!$TURBO_ROOT$/examples/newspaper/archive/import/**",
         "$TURBO_ROOT$/examples/*/{package.json,pakshi.blocks.json,tsconfig.json,vite.config.ts}",
         "$TURBO_ROOT$/tooling/examples/{seed,copy}.ts",
+        // Compile keys leave out the tests of a package, and these run here too.
+        "$TURBO_ROOT$/cloud/{engine,projects}/tests/*.ts",
+        "$TURBO_ROOT$/apps/cli/tests/snapshot.ts",
         "$TURBO_ROOT$/pnpm-lock.yaml"
       ]
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/cloud/{engine,projects}/tests/*.ts"]
     }
   }
 }

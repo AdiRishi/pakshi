@@ -164,3 +164,23 @@ it("rejects an import that stops accepting null descriptions but allows new help
   await keep(product(description.annotate({ description: "Short product summary" })));
   await expect(keep(product(Schema.String))).rejects.toThrow("import, input description");
 });
+
+it("reports a field that changes to another kind of a union elsewhere in the same call", async (context) => {
+  const { keep, write } = await openContract(context);
+  const Photo = Schema.Struct({ kind: Schema.Literal("photo"), file: Schema.String }).annotate({
+    identifier: "Photo",
+  });
+  const Video = Schema.Struct({ kind: Schema.Literal("video"), file: Schema.String }).annotate({
+    identifier: "Video",
+  });
+  const page = (cover: Schema.Top) => ({
+    ...before,
+    page: {
+      input: Schema.Struct({ body: Schema.Array(Schema.Union([Video, Photo])), cover }),
+    },
+  });
+  await write(page(Photo));
+  await expect(keep(page(Video))).rejects.toThrow(
+    /breaks a site from before it:\n- page, input cover\.kind:.*"photo"/u,
+  );
+});

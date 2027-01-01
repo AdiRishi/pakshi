@@ -1,0 +1,12 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    // Compile keys leave out the tests of a package, and these run here too.
+    "test": {
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/cloud/{engine,projects}/tests/*.ts"]
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/cloud/{engine,projects}/tests/*.ts"]
+    }
+  }
+}

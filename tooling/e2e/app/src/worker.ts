@@ -37,7 +37,7 @@ export default withPakshi({
     if (pathname === "/last-night") return new Response(await env.NOTES.get("last-night"));
     if (pathname === "/greeting") return new Response(await greet());
     if (pathname === "/order") {
-      const link = searchParams.get("link") ?? "";
+      const link = searchParams.get("order") ?? "";
       const order = await site.shop.orders.get({ link }).catch(() => null);
       return new Response(order ? "Your order" : "There is no such order");
     }

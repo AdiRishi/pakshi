@@ -107,4 +107,6 @@ By default, `pnpm test` prints console logs only for failing tests and skips cac
 
 These commands include filters in the test cache key. Changing the filter reuses compiled packages. Pass test arguments through `pnpm test`. Passing them directly to `turbo run test --` also changes every compile key. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
 
+Compile keys leave out `tests/`. If a test uses files from another package's `tests/` folder, list them under `inputs` for `test` and `typecheck` in its own `turbo.json`, as [tooling/e2e](tooling/e2e/turbo.json) does. Otherwise Turbo replays the old result after they change.
+
 Under Turbo, the simulated Runtime tests use the local Worker bundle. The preview, deployed and following tests use the production bundle. For source locations in stack traces, run `pnpm compile --filter=@repo/runtime` and then run Vitest directly, for example `pnpm --filter=@repo/runtime exec vitest run tests/integration/database.test.ts`.
