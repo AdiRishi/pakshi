@@ -130,5 +130,19 @@ export const asPaidByAnother = ({
   amount,
   status,
   refunded,
+  confirmed,
+  goingBack,
+  disputed,
   paidAt,
-}: Contract.Payment) => ({ id, title, amount, status, refunded, paidAt, buyer: null });
+}: Contract.Payment) => ({
+  id,
+  title,
+  amount,
+  status,
+  refunded,
+  confirmed,
+  goingBack,
+  disputed,
+  paidAt,
+  buyer: null,
+});

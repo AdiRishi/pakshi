@@ -130,7 +130,15 @@ type PaidFor<S extends SiteDefinition> = (PaymentOf<S> | PaidByAnother<CurrencyO
 };
 type PaidByAnother<C extends Currency = Currency> = Pick<
   Payment<unknown, unknown, C>,
-  "id" | "title" | "amount" | "status" | "refunded" | "paidAt"
+  | "id"
+  | "title"
+  | "amount"
+  | "status"
+  | "refunded"
+  | "confirmed"
+  | "goingBack"
+  | "disputed"
+  | "paidAt"
 > & { readonly buyer: null };
 export type ArrivedPayment<S extends SiteDefinition> = PaymentOf<S> & {
   readonly status: "paid" | "refunded";

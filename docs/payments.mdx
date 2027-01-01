@@ -148,7 +148,7 @@ One approval can cover a £30 purchase and a £6 upgrade. Both payment notices c
 
 A refund made directly in the provider dashboard has no Pakshi approval ID. The decision notice has `approval: null`. A late or duplicate charge can go back without paying for a booking. Check the event's `amount` for that charge.
 
-For a buyer's payment history, show `payment.goingBack` as pending and `payment.confirmed` as returned. Show `payment.disputed` separately. The `refunded` total includes pending amounts, even when the payment status is `"refunded"`. If a bank returns a transfer, its replacement has a new reference. Use the current payment totals to avoid counting both transfers.
+For a buyer's payment history, show `payment.goingBack` as pending and `payment.confirmed` as returned. Show `payment.disputed` separately. When someone pays another person's bill, the payer sees those amounts without the recipient's details or subscription controls. The `refunded` total includes pending amounts, even when the payment status is `"refunded"`. If a bank returns a transfer, its replacement has a new reference. Use the current payment totals to avoid counting both transfers.
 
 ## Try the last place
 

@@ -336,7 +336,12 @@ is<
 >();
 await lessons.data.lessons.upsert({}, { teacherId: "a", starts: new Date(), ends: new Date() });
 let sum = money(0, "GBP");
-for (const { amount, refunded } of await lessons.payments.list({ lessons: "id" })) {
+for (const { amount, refunded, confirmed, goingBack, disputed } of await lessons.payments.list({
+  lessons: "id",
+})) {
+  look(confirmed.text);
+  look(goingBack.text);
+  look(disputed.text);
   if (amount.currency === "GBP") sum = money.add(sum, amount);
   if (refunded?.currency === "GBP") sum = money.subtract(sum, refunded);
 }

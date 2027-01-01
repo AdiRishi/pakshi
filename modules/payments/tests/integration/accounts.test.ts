@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import { assert, expect, it } from "vitest";
 
 import { browserOf, business, createRecord, listOf, startAs } from "../people.ts";
-import { day, openSite, type TestSite } from "../site.ts";
+import { day, money, openSite, type TestSite } from "../site.ts";
 
 const move = (guest: string, account: string) =>
   tell(accounts, "moved", { guest, account, email: `${account}@home.example` });
@@ -127,7 +127,7 @@ it("lets a visitor see and give back only what is theirs", async () => {
   // Nobody else can name her horse in a page, so the business makes the bill that Anna pays.
   await expect(eve.start(shoes)).rejects.toMatchObject(theirs);
   await expect(anna.start(shoes)).rejects.toMatchObject({ code: "signed_out" });
-  const { url } = await business(site).start({ ...shoes, email: "anna@home.example" });
+  const { id, url } = await business(site).start({ ...shoes, email: "anna@home.example" });
   const bills = (who: typeof asha) =>
     site.call("payments.bills", { record: { horses: horse } }, as(who));
   expect(await bills(asha)).toMatchObject([{ title: "New shoes" }]);
@@ -135,7 +135,29 @@ it("lets a visitor see and give back only what is theirs", async () => {
   await anna.payAt(url);
   const forHorse = { record: { horses: horse } };
   // The owner sees that it is paid, and not who did it.
-  expect(await site.call("payments.list", forHorse, as(asha))).toMatchObject([{ buyer: null }]);
+  await site.bank.feel({ refunds: "refused" });
+  await site.call("payments.refund", {
+    payment: id,
+    record: null,
+    amount: money(200),
+    keep: true,
+    once: "shoes",
+  });
+  await site.settleDown();
+  expect(await site.call("payments.list", forHorse, as(asha))).toEqual([
+    {
+      id,
+      title: "New shoes",
+      amount: money(1000),
+      status: "paid",
+      refunded: money(200),
+      confirmed: money(0),
+      goingBack: money(200),
+      disputed: money(0),
+      paidAt: expect.anything(),
+      buyer: null,
+    },
+  ]);
   expect(await site.call("payments.list", forHorse, as(eve))).toEqual([]);
 
   // She signs in, and what she bought before is hers there too.

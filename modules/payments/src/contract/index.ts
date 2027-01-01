@@ -45,13 +45,13 @@ const paid = {
   amount: WireMoney,
   status: Schema.Literals(["unpaid", "processing", "paid", "failed", "refunded"]),
   refunded: Schema.NullOr(WireMoney),
+  confirmed: WireMoney,
+  goingBack: WireMoney,
+  disputed: WireMoney,
   paidAt: Schema.NullOr(WireDate),
 };
 export const Payment = Schema.Struct({
   ...paid,
-  confirmed: WireMoney,
-  goingBack: WireMoney,
-  disputed: WireMoney,
   orderId: Text,
   source: Schema.Union([
     Schema.Literals(["site", "shop", "staff"]),
