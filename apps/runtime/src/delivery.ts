@@ -1,5 +1,4 @@
 import { cloudflareDelivery, Delivery, siteDelivery } from "@repo/email/runtime";
-import { writeLine } from "@repo/module/log";
 import { Call, type SiteStorage } from "@repo/module/runtime";
 import { recordRequest } from "@repo/module/usage";
 import * as Clock from "effect/Clock";
@@ -7,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { type Bound, isStandalone } from "./bindings.ts";
+import { recordOrLog } from "./failures.ts";
 
 const notConnected = Layer.succeed(Delivery, {
   state: Effect.succeed("missing" as const),
@@ -21,13 +21,8 @@ export const delivery = (bound: Bound, sql: SiteStorage["sql"]) =>
     Effect.gen(function* () {
       const { EMAIL } = bound;
       const standalone = isStandalone(bound);
-      const observe = (meter: "email.attempted" | "email.accepted", at: number) => {
-        try {
-          recordRequest(meter, sql, at);
-        } catch {
-          writeLine("warn", { what: "Could not record email usage", request: null });
-        }
-      };
+      const observe = (meter: "email.attempted" | "email.accepted", at: number) =>
+        recordOrLog("Couldn't record email usage", () => recordRequest(meter, sql, at));
       const site = yield* Effect.provide(Delivery, siteDelivery);
       const cloudflare = yield* Effect.provide(
         Delivery,

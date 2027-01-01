@@ -34,6 +34,7 @@ import * as Data from "effect/Data";
 
 import { sendBackup } from "./backup/workflow.ts";
 import { againHeader, doorHeader, type Door } from "./door.ts";
+import { logFailure } from "./failures.ts";
 import { type SearchBindings, withSearchUsage } from "./search-usage.ts";
 import { staffScopeNeeded, staffScopeRequired } from "./staff-scope.ts";
 import { studioFile } from "./studio-files.ts";
@@ -392,12 +393,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
         await this.#comeToLife();
         this.#hasNote = true;
       } catch (error) {
-        const problem = error instanceof Error ? problemOf(error) : {};
-        writeLine("error", {
-          what: "The site's object can't read its note",
-          request: null,
-          ...problem,
-        });
+        logFailure("error", "The site's object can't read its note", error);
       }
     }
 
@@ -480,12 +476,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
         if (this.#wakesAt === Infinity) await storage.deleteAlarm();
         else await storage.setAlarm((this.#wakesAt = soonest(this.#wakesAt)));
       } catch (error) {
-        const problem = error instanceof Error ? problemOf(error) : {};
-        writeLine("error", {
-          what: "The site's work for later stopped",
-          request: null,
-          ...problem,
-        });
+        logFailure("error", "The site's work for later stopped", error);
       }
     }
 
