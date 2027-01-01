@@ -32,12 +32,36 @@ export const usageArguments = [
   UsageDays,
 ] as const;
 
+export type SearchWarning = "near" | "spent" | "paused" | null;
+type Scope = "site" | "organization" | "installation";
+
+/** Only the effective remaining capacity crosses the site boundary. */
+export interface SiteSearch {
+  readonly remaining: number | null;
+  readonly limit: number | null;
+  readonly until: number;
+  readonly exception: { readonly expires: number | null; readonly inherited: number | null } | null;
+  readonly limiting: readonly Scope[];
+  readonly warnings: Readonly<Record<Scope, SearchWarning>>;
+}
+
 export type UsageControl = {
+  readonly searchWarnings: () => Promise<{
+    readonly until: number;
+    readonly installation: SearchWarning;
+    readonly sites: readonly {
+      readonly owner: UsageOwner;
+      readonly site: SearchWarning;
+      readonly organization: SearchWarning;
+    }[];
+  }>;
   /** Only current, verified assignments are returned. An empty report means no observations. */
   readonly readSiteUsage: (
     owners: readonly UsageOwner[],
     days: number,
-  ) => Promise<readonly { projectId: string; report: typeof UsageReport.Type }[]>;
+  ) => Promise<
+    readonly { projectId: string; report: typeof UsageReport.Type; search: SiteSearch }[]
+  >;
   /** The earliest safe end of this ownership period, or null on a conflict. */
   readonly updateUsageOwner: (owner: UsageOwner, change: UsageChange) => Promise<number | null>;
   readonly suspendUnassigned: (projectId: string) => Promise<void>;

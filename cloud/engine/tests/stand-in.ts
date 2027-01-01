@@ -8,7 +8,7 @@ import type * as Clock from "effect/Clock";
 
 import { guard } from "../src/door.ts";
 import { activeOwner, type Assignment, changeOwner } from "../src/ownership.ts";
-import { manageSearch, searchMonth } from "../src/search-allowances.ts";
+import { manageSearch, searchMonth, searchStatus } from "../src/search-allowances.ts";
 
 type Settings = Awaited<ReturnType<typeof serveFakeCloud>>["engine"] & {
   readonly clock?: Clock.Clock;
@@ -69,12 +69,18 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
       if (current?.state === "active")
         owners.set(projectId, { state: "disputed", owner: current.owner });
     },
+    async searchWarnings() {
+      return searchStatus(searchMonth(store, now())).warnings(owners);
+    },
     async readSiteUsage(requested, days) {
-      const { today, latestCompleted, previousCompleted } = usageWindows(now(), days);
+      const at = now();
+      const search = searchStatus(searchMonth(store, at));
+      const { today, latestCompleted, previousCompleted } = usageWindows(at, days);
       return requested
         .filter((owner) => activeOwner(owners.get(owner.projectId), owner))
-        .map(({ projectId }) => ({
-          projectId,
+        .map((owner) => ({
+          projectId: owner.projectId,
+          search: search.forSite(owner),
           report: {
             currency: "USD",
             restoredAt: null,

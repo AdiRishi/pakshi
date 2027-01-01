@@ -15,7 +15,7 @@ import * as Effect from "effect/Effect";
 
 import type { Bindings } from "./bindings.ts";
 import { activeOwner, type Assignment, changeOwner } from "./ownership.ts";
-import { admitSearch, manageSearch, openSearchMonth } from "./search-allowances.ts";
+import { admitSearch, manageSearch, openSearchMonth, searchStatus } from "./search-allowances.ts";
 
 interface SearchProps {
   readonly projectId: string;
@@ -38,6 +38,10 @@ const scopeOf = (installation: string, { projectId, organizationId, ownership }:
   ownership,
   previewId: null,
 });
+
+// Assignments use bare UUIDs. The pending: and search: keys include unrelated history.
+const assignmentsIn = (storage: DurableObjectStorage) =>
+  storage.kv.list<Assignment>({ start: "0", end: "g" });
 
 export class InstallationUsage extends DurableObject<Bindings> {
   constructor(ctx: DurableObjectState, env: Bindings) {
@@ -109,8 +113,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
     const at = Date.now();
     return storage.transactionSync(() => {
       const month = openSearchMonth(storage, this.env.INSTALLATION.prefix, at);
-      // Assignments use bare UUIDs. The pending: and search: keys include unrelated history.
-      const assignments = storage.kv.list<Assignment>({ start: "0", end: "g" });
+      const assignments = assignmentsIn(storage);
       return manageSearch(month, assignments, administrator, sites, request);
     });
   }
@@ -141,6 +144,15 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return instance ? instance.search(input) : null;
   }
 
+  searchWarnings() {
+    const { storage } = this.ctx;
+    const at = Date.now();
+    return storage.transactionSync(() => {
+      const month = openSearchMonth(storage, this.env.INSTALLATION.prefix, at);
+      return searchStatus(month).warnings(assignmentsIn(storage));
+    });
+  }
+
   async readSiteUsage(owners: readonly UsageOwner[], days: number) {
     const { storage } = this.ctx;
     const installation = this.env.INSTALLATION.prefix;
@@ -152,6 +164,9 @@ export class InstallationUsage extends DurableObject<Bindings> {
         currency: "USD",
         freshSince: now - Duration.toMillis(Duration.hours(1)),
       };
+      const search = storage.transactionSync(() =>
+        searchStatus(openSearchMonth(storage, installation, now)),
+      );
       const results = [];
       for (const owner of owners) {
         const { projectId } = owner;
@@ -160,7 +175,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
           scope: scopeOf(installation, owner),
           since: owner.since.getTime(),
         });
-        results.push({ projectId, report });
+        results.push({ projectId, report, search: search.forSite(owner) });
       }
       return results;
     });

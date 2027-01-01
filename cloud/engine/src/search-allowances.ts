@@ -6,6 +6,8 @@ import type {
   SearchPolicy,
   SearchReport,
   SearchResult,
+  SiteSearch,
+  SearchWarning,
 } from "@repo/cloud-projects";
 import { dayOf, firstOfMonth, minute, startOfDay } from "@repo/definition/time";
 
@@ -97,6 +99,8 @@ function counters({ read, write, month, total }: SearchMonth, policy: SearchPoli
     return { projectId, site, organization, remaining: limits.length ? Math.min(...limits) : null };
   }
   return {
+    installation,
+    forSite,
     start(owner: Site) {
       const { site, organization, remaining } = forSite(owner);
       const add = ({ used, refused }: Count) =>
@@ -118,6 +122,56 @@ function counters({ read, write, month, total }: SearchMonth, policy: SearchPoli
 }
 
 const policyOf = (kv: Store) => kv.get<SearchPolicy>(current) ?? observe;
+
+function warning({ limit, used }: SearchReport["installation"]): SearchWarning {
+  if (limit === null) return null;
+  if (limit === 0) return "paused";
+  if (used >= limit) return "spent";
+  return used >= limit - Math.floor(limit / 5) ? "near" : null;
+}
+
+export function searchStatus(book: SearchMonth) {
+  const policy = active(policyOf(book.kv), book.at);
+  const { installation, forSite } = counters(book, policy);
+  const until = startOfDay(firstOfMonth(book.month, 1), "UTC");
+  const host = warning(installation);
+  return {
+    forSite(owner: Site): SiteSearch {
+      const { site, organization, remaining } = forSite(owner);
+      const own = policy.exceptions.find((one) => one.projectId === owner.projectId);
+      const scopes = { site, organization, installation };
+      const order = ["site", "organization", "installation"] as const;
+      return {
+        remaining,
+        limit: site.limit,
+        until,
+        exception: own ? { expires: own.expires, inherited: policy.site } : null,
+        limiting: order.filter((key) => remaining !== null && scopes[key].remaining === remaining),
+        warnings: { site: warning(site), organization: warning(organization), installation: host },
+      };
+    },
+    warnings(
+      assignments: Iterable<[string, Assignment]>,
+    ): Awaited<ReturnType<Engine["searchWarnings"]>> {
+      const sites = [];
+      if (
+        policy.installation === null &&
+        policy.organization === null &&
+        policy.site === null &&
+        !policy.exceptions.length
+      )
+        return { until, installation: host, sites: [] };
+      for (const [, { state, owner }] of assignments) {
+        if (state !== "active" || owner.since.getTime() > book.at) continue;
+        const counts = forSite(owner);
+        const site = warning(counts.site);
+        const organization = warning(counts.organization);
+        if (site || organization || host) sites.push({ owner, site, organization });
+      }
+      return { until, installation: host, sites };
+    },
+  };
+}
 
 export function admitSearch(book: SearchMonth, owner: Site) {
   return counters(book, active(policyOf(book.kv), book.at)).start(owner);

@@ -567,3 +567,48 @@ it("rechecks every active project after authorization without losing a committed
     policy: { site: 1 },
   });
 });
+
+it("gives a site its effective allowance without the host's totals, including an expiring exception", async () => {
+  bind(async () => page);
+  await register(owner);
+  await register(other);
+  await setLimits({ kind: "defaults", installation: 5, organization: 6, site: 2 });
+  await setLimits({
+    kind: "exception",
+    projectId: owner.projectId,
+    limit: null,
+    expires: midnight + 1,
+  });
+  for (let i = 0; i < 4; i++) await search();
+  const read = async () => (await update.readSiteUsage([owner], 1))[0]?.search;
+  const until = Date.UTC(2040, 1, 1);
+  expect(await read()).toEqual({
+    remaining: 1,
+    limit: null,
+    until,
+    exception: { expires: midnight + 1, inherited: 2 },
+    limiting: ["installation"],
+    warnings: { installation: "near", organization: null, site: null },
+  });
+  expect(await update.searchWarnings()).toMatchObject({ installation: "near", until });
+  await search();
+  vi.mocked(Date.now).mockReturnValue(midnight + 1);
+  expect(await read()).toEqual({
+    remaining: 0,
+    limit: 2,
+    until,
+    exception: null,
+    limiting: ["site", "installation"],
+    warnings: { installation: "spent", organization: "near", site: "spent" },
+  });
+  await update.updateUsageOwner(owner, move);
+  expect(await read()).toBeUndefined();
+  const warnings = await update.searchWarnings();
+  expect(warnings.sites.map(({ owner }) => owner.projectId)).toEqual([other.projectId]);
+  vi.mocked(Date.now).mockReturnValue(until);
+  expect(await update.searchWarnings()).toEqual({
+    until: Date.UTC(2040, 2, 1),
+    installation: null,
+    sites: [],
+  });
+});

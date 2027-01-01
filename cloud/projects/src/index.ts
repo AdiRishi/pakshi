@@ -70,7 +70,14 @@ export {
   type SearchPolicy,
   type SearchReport,
 } from "./search-allowances.ts";
-export { UsageOwner, UsageChange, usageArguments, usagePageSize } from "./usage.ts";
+export {
+  type SiteSearch,
+  type SearchWarning,
+  UsageOwner,
+  UsageChange,
+  usageArguments,
+  usagePageSize,
+} from "./usage.ts";
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export { Wanted, type Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";

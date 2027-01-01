@@ -72,6 +72,7 @@ const door = {
   suspendUnassigned: [Id],
   pausedTransfers: [],
   readSiteUsage: usageArguments,
+  searchWarnings: [],
   searchAllowances: [SearchAdministrator, SearchSites, SearchRequest, Callback],
   planDeployment: [Project, BuildManifest, Version],
   findLeftBehind: [Project, BuildId],
