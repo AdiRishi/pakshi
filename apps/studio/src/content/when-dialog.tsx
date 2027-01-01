@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import { FormDialog, MomentField, useForm, useFormat } from "@repo/ui";
 
 import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";

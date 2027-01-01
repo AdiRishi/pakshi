@@ -1,4 +1,4 @@
-import type { Clock } from "@repo/definition/values";
+import type { Clock } from "@repo/definition/time";
 
 /** What a clock there shows, as "2026-12-24T09:30:00". */
 function wallTime(time: number, timeZone: string) {

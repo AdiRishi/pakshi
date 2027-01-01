@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Facts,

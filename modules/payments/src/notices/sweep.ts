@@ -1,5 +1,5 @@
 import { records } from "@repo/data/contract";
-import { day } from "@repo/definition/values";
+import { day } from "@repo/definition/time";
 import { ask, Call, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

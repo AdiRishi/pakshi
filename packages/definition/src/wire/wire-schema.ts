@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { parseInstant } from "../time.ts";
 import type { HiddenMoney, Transcript, WireMoney as Money, WireText as Text } from "./wire.ts";
 
 /** An amount in the currency's smallest unit, as it crosses between the two Workers. */
@@ -16,7 +17,9 @@ export const StaffMoney: Schema.Codec<Money | HiddenMoney> = Schema.Union([
   Schema.Struct({ $money: Schema.Null }),
 ]);
 
-export const WireDate = Schema.Struct({ $date: Schema.String });
+export const WireDate = Schema.Struct({
+  $date: Schema.String.check(Schema.makeFilter((text) => parseInstant(text) !== undefined)),
+});
 
 export const WireImage = Schema.Struct({
   $image: Schema.Struct({

@@ -1,4 +1,4 @@
-import { hour, minute } from "@repo/definition/values";
+import { hour, minute } from "@repo/definition/time";
 import type { TaxSale } from "@repo/definition/wire";
 import { type Document, DocumentLine } from "@repo/invoices/contract";
 import { call } from "@repo/module/contract";

@@ -1,5 +1,5 @@
 import { type Fields, fieldsIn, isTranslated } from "@repo/definition";
-import { localeFor } from "@repo/definition/values";
+import { localeFor } from "@repo/definition/time";
 import { wireDate } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles, textOf, keyOf } from "@repo/fields";
 import { Call } from "@repo/module/runtime";

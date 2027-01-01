@@ -1,6 +1,6 @@
 import { AddressSchema } from "@repo/addresses/schema";
 import { WireImage } from "@repo/definition/schema";
-import { isDay } from "@repo/definition/values";
+import { isDay } from "@repo/definition/time";
 import { contract, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 

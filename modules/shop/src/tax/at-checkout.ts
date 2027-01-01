@@ -1,6 +1,6 @@
 import type { Place } from "@repo/addresses";
 import { readAnywhere } from "@repo/addresses/world";
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import type { TaxRequest } from "@repo/definition/wire";
 import { taxTotal } from "@repo/invoices/rules";
 import { Database, isOneOf, rowsOf } from "@repo/module/runtime";

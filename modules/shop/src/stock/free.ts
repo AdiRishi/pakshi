@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

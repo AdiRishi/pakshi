@@ -1,4 +1,5 @@
-import { dayOf, decimalsOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
+import { decimalsOf } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { partOf } from "@repo/invoices/rules";
 import {

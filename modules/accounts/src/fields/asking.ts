@@ -1,16 +1,9 @@
 import { labelOf, isOptional } from "@repo/definition";
 import { type Reader, write } from "@repo/definition/texts";
+import { clockTimeOf } from "@repo/definition/time";
 import { decimalsOf } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
-import {
-  clockTimeOf,
-  fromText,
-  keyOf,
-  storedOr,
-  sayTo,
-  type Reason,
-  type Stored,
-} from "@repo/fields";
+import { fromText, keyOf, storedOr, sayTo, type Reason, type Stored } from "@repo/fields";
 import { html, type formParts, type Part } from "@repo/pages";
 import * as Predicate from "effect/Predicate";
 

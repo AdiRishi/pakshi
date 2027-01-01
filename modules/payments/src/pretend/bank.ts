@@ -1,4 +1,4 @@
-import { day } from "@repo/definition/values";
+import { day } from "@repo/definition/time";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

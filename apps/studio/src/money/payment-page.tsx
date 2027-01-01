@@ -1,5 +1,5 @@
 import { labelOf } from "@repo/definition";
-import { dayOf, dayText } from "@repo/definition/values";
+import { dayOf, dayText } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 import {

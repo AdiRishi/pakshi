@@ -1,5 +1,6 @@
 import type { FieldDefinition } from "@repo/definition";
-import { dayText, moneyText, timeOfDayText } from "@repo/definition/values";
+import { dayText, timeOfDayText } from "@repo/definition/time";
+import { moneyText } from "@repo/definition/values";
 import { linkedPage, type Json } from "@repo/definition/wire";
 
 import type { Answer } from "../api.ts";

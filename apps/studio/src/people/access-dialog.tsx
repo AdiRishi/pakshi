@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import { wireDate } from "@repo/definition/wire";
 import {
   DateField,

@@ -1,6 +1,6 @@
 import { placeForm, placeInWords } from "@repo/addresses/world";
 import { readerOf, write } from "@repo/definition/texts";
-import { dayOf, isDay } from "@repo/definition/values";
+import { dayOf, isDay } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import {

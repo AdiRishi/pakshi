@@ -1,4 +1,5 @@
 import { readerOf } from "@repo/definition/texts";
+import { isDay, parseInstant } from "@repo/definition/time";
 import { type ComponentProps, useSyncExternalStore } from "react";
 
 import { usePlace } from "./use-place.ts";
@@ -27,11 +28,13 @@ const styles = {
 /** A day and a time of day are the same everywhere, so they are read and written in one time zone. */
 function momentOf(value: Date | string) {
   if (value instanceof Date) return { moment: value, only: undefined };
-  if (/^\d{4}-\d{2}-\d{2}$/u.test(value))
-    return { moment: new Date(`${value}T00:00Z`), only: "date" } as const;
-  if (/^\d{2}:\d{2}/u.test(value))
-    return { moment: new Date(`1970-01-01T${value}Z`), only: "time" } as const;
-  return { moment: new Date(value), only: undefined };
+  if (isDay(value)) return { moment: new Date(`${value}T00:00Z`), only: "date" } as const;
+  const time = parseInstant(`1970-01-01T${value}Z`);
+  if (time !== undefined) return { moment: new Date(time), only: "time" } as const;
+  const instant = parseInstant(value);
+  if (instant === undefined)
+    throw new RangeError(`Expected a day, time or instant with an offset, got "${value}".`);
+  return { moment: new Date(instant), only: undefined };
 }
 
 const never = () => () => {};

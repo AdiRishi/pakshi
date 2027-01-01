@@ -1,4 +1,5 @@
-import { dayOf, nameOfThing } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
+import { nameOfThing } from "@repo/definition/values";
 import { download, Empty, Loaded, Section, SelectField, TextLink, useFormat } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useLocation, useNavigate } from "@tanstack/react-router";

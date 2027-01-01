@@ -1,4 +1,4 @@
-import { dayOf, type Clock } from "@repo/definition/values";
+import { dayOf, type Clock } from "@repo/definition/time";
 import * as z from "zod/mini";
 
 import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";

@@ -2,7 +2,7 @@ import { chooseLanguage } from "@repo/data";
 import { published, type Row } from "@repo/data/contract";
 import { categoriesCollection } from "@repo/definition";
 import { WireImage } from "@repo/definition/schema";
-import { day } from "@repo/definition/values";
+import { day } from "@repo/definition/time";
 import { textOf } from "@repo/fields";
 import { ask, Call } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

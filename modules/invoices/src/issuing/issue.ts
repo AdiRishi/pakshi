@@ -1,4 +1,5 @@
-import { dayOf, newSecret } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
+import { newSecret } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
 import { Database, Jobs, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

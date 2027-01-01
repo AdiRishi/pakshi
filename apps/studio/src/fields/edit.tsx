@@ -5,7 +5,8 @@ import {
   type Fields,
   isLeftEmpty,
 } from "@repo/definition";
-import { dayText, moneyText } from "@repo/definition/values";
+import { dayText } from "@repo/definition/time";
+import { moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
   AddressField,

@@ -1,4 +1,4 @@
-import { hour, minute } from "@repo/definition/values";
+import { hour, minute } from "@repo/definition/time";
 import type { BookingAnswer, Refused } from "@repo/definition/wire";
 import { call, type InputOf } from "@repo/module/contract";
 import { Database, Jobs, log, staffRefusal, transaction } from "@repo/module/runtime";

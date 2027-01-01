@@ -1,4 +1,4 @@
-import { dayOf, dayText } from "@repo/definition/values";
+import { dayOf, dayText } from "@repo/definition/time";
 import { wireDate } from "@repo/definition/wire";
 import { Calendar, calendarDays, Failed, Notice, useUi, type CalendarEvent } from "@repo/ui";
 import { keepPreviousData, queryOptions, useQueries } from "@tanstack/react-query";

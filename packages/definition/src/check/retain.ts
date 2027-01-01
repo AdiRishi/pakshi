@@ -1,5 +1,5 @@
 import type { CollectionDefinition } from "../site/site.ts";
-import { firstDayKept } from "../values/retain.ts";
+import { firstDayKept } from "../time.ts";
 
 export function checkRetain(name: string, { retain, made }: CollectionDefinition) {
   if (retain === undefined) return [];

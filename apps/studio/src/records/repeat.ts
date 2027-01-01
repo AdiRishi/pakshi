@@ -1,5 +1,5 @@
 import type { Fields } from "@repo/definition";
-import type { Clock } from "@repo/definition/values";
+import type { Clock } from "@repo/definition/time";
 import { wireDate, type Json } from "@repo/definition/wire";
 import type { StaffRefusal } from "@repo/staff-client";
 

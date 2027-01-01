@@ -1,5 +1,5 @@
 import type { FieldDefinition } from "@repo/definition";
-import { dayOf, type Clock } from "@repo/definition/values";
+import { dayOf, type Clock } from "@repo/definition/time";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import type { Column, FilterValue, ListView, OpenDays } from "@repo/ui";
 import * as z from "zod/mini";

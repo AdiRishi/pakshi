@@ -1,5 +1,5 @@
 import { permissionOn, type Fields } from "@repo/definition";
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import { decode, keyOf, type StoredValue } from "@repo/fields";
 import { Call, checkRights, mayDo, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as DateTime from "effect/DateTime";

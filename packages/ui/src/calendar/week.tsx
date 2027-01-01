@@ -1,4 +1,4 @@
-import { dayOf, timeOfDayText, timeText } from "@repo/definition/values";
+import { dayOf, timeOfDayText, timeText } from "@repo/definition/time";
 import { renderElement, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import clsx from "clsx";
 import { useLayoutEffect, useRef, type ReactNode } from "react";

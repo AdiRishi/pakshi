@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import { Button, NextStep, Section, toast, useFormat, useUi } from "@repo/ui";
 import { Copy, HandHelping, PackageCheck } from "lucide-react";
 import { useState } from "react";

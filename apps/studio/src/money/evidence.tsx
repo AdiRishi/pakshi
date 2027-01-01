@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import { CopyButton, Facts, Mark, Section, TextLink, useFormat, type Tone } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";

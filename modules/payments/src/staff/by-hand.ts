@@ -1,7 +1,8 @@
 import { placeForm } from "@repo/addresses/world";
 import { records } from "@repo/data/contract";
 import type { Said } from "@repo/definition/texts";
-import { dayOf, isDay, isEmailAddress } from "@repo/definition/values";
+import { dayOf, isDay } from "@repo/definition/time";
+import { isEmailAddress } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
 import { ask, Call, rowsOf, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

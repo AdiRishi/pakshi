@@ -1,4 +1,4 @@
-import { day, hour } from "@repo/definition/values";
+import { day, hour } from "@repo/definition/time";
 
 import { endOf, next, type Calendar, type Every } from "./periods.ts";
 

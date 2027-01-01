@@ -1,4 +1,4 @@
-import { day } from "@repo/definition/values";
+import { day } from "@repo/definition/time";
 import { ProviderUnclear, type Payouts, type Settled } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

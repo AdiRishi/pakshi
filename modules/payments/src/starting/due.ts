@@ -1,4 +1,4 @@
-import { dayOf, hour, isDay } from "@repo/definition/values";
+import { dayOf, hour, isDay } from "@repo/definition/time";
 import { staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

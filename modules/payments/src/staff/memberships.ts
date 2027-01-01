@@ -1,4 +1,4 @@
-import { day, dayOf, isDay } from "@repo/definition/values";
+import { day, dayOf, isDay } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import { chooseIn, inOrderOf, pageOfIds } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";

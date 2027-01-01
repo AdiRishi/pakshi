@@ -1,4 +1,4 @@
-import { dayOf, dayText, timeText, type Clock } from "@repo/definition/values";
+import { dayOf, dayText, timeText, type Clock } from "@repo/definition/time";
 import { useUi } from "@repo/ui";
 
 const upper = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);

@@ -1,5 +1,5 @@
 import { type RecordName, records } from "@repo/data/contract";
-import { dayOf, hour } from "@repo/definition/values";
+import { dayOf, hour } from "@repo/definition/time";
 import { nameWithOwner, wireMoney } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import {

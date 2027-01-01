@@ -55,7 +55,6 @@ export { findFiles } from "./stored/find-files.ts";
 export { plainText } from "./text/rich-text.ts";
 export { withoutUnfinished } from "./checking/unfinished.ts";
 export { Stored, storedInside, type StoredValue, type Values } from "./stored/values.ts";
-export { clockTimeOf, momentOf } from "./text/clock-time.ts";
 export { fromText } from "./text/from-text.ts";
 export {
   ScopeBinding,

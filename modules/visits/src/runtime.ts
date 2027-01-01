@@ -1,4 +1,4 @@
-import { minute } from "@repo/definition/values";
+import { minute } from "@repo/definition/time";
 import { job } from "@repo/module/contract";
 import { Call, defineModule, doing, log, nightly } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

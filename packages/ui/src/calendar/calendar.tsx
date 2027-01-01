@@ -1,4 +1,4 @@
-import { dayOf, dayText, timeOfDayText } from "@repo/definition/values";
+import { dayOf, dayText, timeOfDayText } from "@repo/definition/time";
 import { addDays, addMonths, firstDayOfWeek } from "@ui-sdk/core/date";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { ReactElement } from "react";

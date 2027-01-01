@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 

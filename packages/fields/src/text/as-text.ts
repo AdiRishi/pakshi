@@ -1,14 +1,9 @@
 import { addressLines } from "@repo/addresses/world";
 import { type FieldDefinition, labelOf } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
-import {
-  dayText,
-  decimalsOf,
-  moneyText,
-  momentText,
-  timeOfDayText,
-  type Clock,
-} from "@repo/definition/values";
+import { dayText, momentText, timeOfDayText, type Clock } from "@repo/definition/time";
+import { clockTimeOf } from "@repo/definition/time";
+import { decimalsOf, moneyText } from "@repo/definition/values";
 import { linkedPage, type Json, type WireMoney } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -21,7 +16,6 @@ import { keyOf } from "../stored/keys.ts";
 import { textOf } from "../stored/scalars.ts";
 import { Stored, type StoredValue } from "../stored/values.ts";
 import { forVisitors } from "../texts/index.ts";
-import { clockTimeOf } from "./clock-time.ts";
 import { linkedFile } from "./rich-text.ts";
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Stored));

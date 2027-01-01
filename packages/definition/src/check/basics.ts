@@ -1,5 +1,6 @@
 import { domainsIn } from "../site/join.ts";
 import type { SiteDefinition } from "../site/site.ts";
+import { isTimeZone } from "../time.ts";
 import { isEmailDomain } from "../values/written.ts";
 import { findTwice } from "./find.ts";
 
@@ -13,7 +14,7 @@ const works = (use: () => void) => {
 };
 
 export const checkTimeZone = ({ timeZone }: Pick<SiteDefinition, "timeZone">) =>
-  works(() => new Intl.DateTimeFormat("en", { timeZone }))
+  isTimeZone(timeZone)
     ? []
     : [`"${timeZone}" isn't a time zone. Use a name such as "Asia/Kolkata".`];
 

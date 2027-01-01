@@ -1,4 +1,4 @@
-import type { Clock } from "@repo/definition/values";
+import type { Clock } from "@repo/definition/time";
 import { Preferences } from "@ui-sdk/react/preferences";
 import {
   Toast,

@@ -11,6 +11,7 @@
     "./hosting": "./dist/hosting.js",
     "./schema": "./dist/schema.js",
     "./texts": "./dist/texts.js",
+    "./time": "./dist/time.js",
     "./values": "./dist/values.js",
     "./wire": "./dist/wire.js"
   },

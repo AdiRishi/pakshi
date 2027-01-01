@@ -1,5 +1,5 @@
 import { viewKind } from "@repo/definition";
-import { isDay } from "@repo/definition/values";
+import { isDay } from "@repo/definition/time";
 import * as z from "zod/mini";
 
 import { readAddress, type ListAddress } from "../lists/address.ts";

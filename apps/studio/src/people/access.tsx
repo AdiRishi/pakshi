@@ -1,4 +1,4 @@
-import { dayOf, dayText } from "@repo/definition/values";
+import { dayOf, dayText } from "@repo/definition/time";
 import { Button, Loaded, Section, TextLink, toast, useFormat, type Action } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";

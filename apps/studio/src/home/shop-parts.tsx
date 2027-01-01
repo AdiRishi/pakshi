@@ -1,5 +1,6 @@
 import { productsCollection } from "@repo/definition";
-import { dayOf, nameOfThing } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
+import { nameOfThing } from "@repo/definition/values";
 import {
   Failed,
   Figure,

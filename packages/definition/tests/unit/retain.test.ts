@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { firstDayKept } from "../../src/values.ts";
+import { firstDayKept } from "../../src/time.ts";
 
 it.each([
   ["90 days", "2027-03-01", "2026-12-01"],

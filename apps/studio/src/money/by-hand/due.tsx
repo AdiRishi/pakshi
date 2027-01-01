@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import { DateField } from "@repo/ui";
 import type { ComponentProps } from "react";
 

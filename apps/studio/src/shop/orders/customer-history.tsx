@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import type { WireMoney } from "@repo/definition/wire";
 import { LinkList, Loaded, Section, TextLink, useFormat, type LinkRow } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";

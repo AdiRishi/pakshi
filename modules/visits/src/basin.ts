@@ -1,5 +1,5 @@
 import { strictly } from "@repo/definition/schema";
-import { isDay } from "@repo/definition/values";
+import { isDay } from "@repo/definition/time";
 import type { Pipeline } from "cloudflare:pipelines";
 import * as Schema from "effect/Schema";
 

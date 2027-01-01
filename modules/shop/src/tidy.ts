@@ -1,4 +1,4 @@
-import { day } from "@repo/definition/values";
+import { day } from "@repo/definition/time";
 import { call } from "@repo/module/contract";
 import { Database, letOthersIn, rowsOf } from "@repo/module/runtime";
 import { forgetUnpaid } from "@repo/payments";
