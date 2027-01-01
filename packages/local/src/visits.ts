@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const swallowed = `Cloudflare answers a visit to a page below /pakshi/ with the app's own index.html, because of not_found_handling. So nobody could sign in or pay there. Let the Worker answer first, in the "assets" of its configuration, and name every address there that your Worker answers today:
   "run_worker_first": ["/pakshi/*", "/api/*"]
-Without the others, they would get index.html too.`;
+In cloudflare.config.ts, this is runWorkerFirst. Without the others, they would get index.html too.`;
 
 /** `fetch` can't say that it opens a page. The server may still be starting. */
 async function open(address: URL, headers: Readonly<Record<string, string>>) {
