@@ -66,9 +66,11 @@ function openStudio(
   {
     promotion = summer,
     variants = [],
+    codes = () => ({ items: [], nextCursor: null }),
   }: {
     promotion?: Promotion;
     variants?: readonly PricedVariant[];
+    codes?: (asked: Question<"pricing.promotions">) => Answer<"pricing.promotions">;
   },
 ) {
   const promotions: Question<"pricing.save_promotion">[] = [];
@@ -89,7 +91,7 @@ function openStudio(
       case "pricing.readiness":
         return [market];
       case "pricing.promotions":
-        return { items: [], nextCursor: null };
+        return codes(input);
       case "pricing.promotion":
         return promotion;
       case "pricing.variants": {
@@ -241,3 +243,33 @@ it("keeps the second 01:30 when staff change only the discount", async () => {
   await waitFor(() => expect(promotions[0]?.takes).toMatchObject({ percent: 15 }));
   expect(promotions[0]?.from).toBe(from);
 });
+
+it(
+  "names the older code that meets a sale behind 50 newer ones, once every page has loaded",
+  { timeout: 10_000 },
+  async () => {
+    const today = Date.now();
+    const works = { ...summer, used: 0, standing: "works" } as const;
+    const newer = Array.from({ length: 50 }, (_, at) => ({
+      ...works,
+      id: `flash-${at}`,
+      code: `FLASH${at}`,
+      until: today - 1,
+    }));
+    const older = { ...works, id: "loyal", code: "LOYAL", combineWithLists: true };
+    let isOffline = true;
+    openStudio("shop/price-lists/new", {
+      codes: ({ standing, cursor }) => {
+        if (standing !== "works") return { items: [], nextCursor: null };
+        if (cursor === null) return { items: newer, nextCursor: "page two" };
+        if (isOffline) throw new TypeError("The connection was lost");
+        return { items: [older], nextCursor: null };
+      },
+    });
+    const again = await screen.findByRole("button", { name: "Try again" }, { timeout: 8000 });
+    expect(screen.queryByText("No code runs at the same time.")).toBeNull();
+    isOffline = false;
+    fireEvent.click(again);
+    await screen.findByText("LOYAL comes off these prices as well.");
+  },
+);

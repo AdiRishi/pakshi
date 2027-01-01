@@ -36,7 +36,14 @@ import { fieldOf, listed, type ListValues } from "./list-fields.ts";
 import { PricesOfList } from "./list-prices.tsx";
 import { words } from "./list-words.ts";
 import { ListMark } from "./lists-page.tsx";
-import { isTogether, listsBeside, priceAt, stateOfList, type PriceList } from "./rules.ts";
+import {
+  isTogether,
+  listsBeside,
+  priceAt,
+  stateOfList,
+  type PriceList,
+  type Promotion,
+} from "./rules.ts";
 import {
   MarketField,
   useCurrencyOf,
@@ -243,23 +250,46 @@ interface BesideProps {
 }
 
 /** What the list comes to for a buyer, with everything else that counts in its market. */
-function Beside({ draft, rows }: BesideProps) {
+function Beside(props: BesideProps) {
   const text = useWords(words);
   const terms = useWords(termWords);
+  const lists = useQuery(listsQuery);
+  const codes = useQuery(codesQuery(props.draft.market));
+  return (
+    <>
+      <Loaded from={lists}>{(all) => <WithLists {...props} lists={all} />}</Loaded>
+      <Section title={text.codes}>
+        <Loaded from={codes}>{(all) => <WithCodes draft={props.draft} codes={all} />}</Loaded>
+      </Section>
+      <p className="text-muted-foreground px-1 text-pretty">{terms.pastOrders}</p>
+    </>
+  );
+}
+
+function WithCodes({ draft, codes }: Pick<BesideProps, "draft"> & { codes: readonly Promotion[] }) {
+  const text = useWords(words);
+  const meeting = codes.filter((code) => isTogether(code, draft));
+  const stopped = meeting.filter(({ combineWithLists }) => !combineWithLists);
+  const combined = meeting.filter(({ combineWithLists }) => combineWithLists);
+  return (
+    <>
+      {meeting.length === 0 && <p>{text.noCodes}</p>}
+      {stopped.length > 0 && (
+        <p className="text-pretty">{text.codesStop(stopped.map(({ code }) => code))}</p>
+      )}
+      {combined.length > 0 && (
+        <p className="text-pretty">{text.codesToo(combined.map(({ code }) => code))}</p>
+      )}
+    </>
+  );
+}
+
+function WithLists({ draft, rows, lists }: BesideProps & { lists: readonly PriceList[] }) {
+  const text = useWords(words);
   const { money, number, momentInside } = useFormat();
   const now = useNow();
   const { nameOfGroup } = useTerms();
-  const { data: lists = [] } = useQuery(listsQuery);
-  const { data: working } = useQuery(codesQuery(draft.market, "works"));
-  const { data: later } = useQuery(codesQuery(draft.market, "not_yet"));
-
   const others = listsBeside(draft, lists, now);
-  const codes = [...(working?.items ?? []), ...(later?.items ?? [])].filter((code) =>
-    isTogether(code, draft),
-  );
-  const stopped = codes.filter(({ combineWithLists }) => !combineWithLists);
-  const combined = codes.filter(({ combineWithLists }) => combineWithLists);
-
   const [first] = rows.filter(({ variant }) => draft.prices.some((one) => one.variant === variant));
   const at = Math.max(now, draft.from ?? 0);
   const all = [
@@ -311,16 +341,6 @@ function Beside({ draft, rows }: BesideProps) {
           </ul>
         )}
       </Section>
-      <Section title={text.codes}>
-        {codes.length === 0 && <p>{text.noCodes}</p>}
-        {stopped.length > 0 && (
-          <p className="text-pretty">{text.codesStop(stopped.map(({ code }) => code))}</p>
-        )}
-        {combined.length > 0 && (
-          <p className="text-pretty">{text.codesToo(combined.map(({ code }) => code))}</p>
-        )}
-      </Section>
-      <p className="text-muted-foreground px-1 text-pretty">{terms.pastOrders}</p>
     </>
   );
 }

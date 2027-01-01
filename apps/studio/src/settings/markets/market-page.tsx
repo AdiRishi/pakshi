@@ -259,8 +259,8 @@ function ByCountry({ market, note }: { market: Market; note?: string }) {
 function Beside({ market }: { market: Market }) {
   const text = useWords(words);
   const { number } = useFormat();
-  const { data: lists = [] } = useQuery(listsQuery);
-  const here = lists.filter((list) => list.market === market.id);
+  const { data: lists } = useQuery(listsQuery);
+  const here = lists?.filter((list) => list.market === market.id);
   return (
     <>
       <Section title={text.offers}>
@@ -270,7 +270,7 @@ function Beside({ market }: { market: Market }) {
             {
               id: "lists",
               label: text.openLists,
-              end: number(here.length),
+              end: here && number(here.length),
               link: <Link to="/shop/price-lists" />,
             },
             {
