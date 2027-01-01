@@ -84,6 +84,7 @@ function group({ method, url, headers }: Request, studio: boolean): TrafficClass
   if (method !== "GET" && method !== "POST") return "visitor";
   if (method === "GET" && (pathname === "/pakshi/turnstile.js" || pathname === "/pakshi/turnstile"))
     return "turnstile";
+  if (method === "GET" && pathname === "/pakshi/auth/callback/google") return "recovery";
   if (/^\/pakshi\/sign-in(?:\/(?:code|google|passkey|link|details))?$/u.test(pathname))
     return "recovery";
   if (

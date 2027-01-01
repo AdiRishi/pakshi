@@ -126,6 +126,19 @@ it("keeps bounded, unprivileged capacity for built-in routes without accepting i
   }
 });
 
+it("reserves the Google return for recovery after the visitor pool fills", async () => {
+  const ask = open({ LIVE_BURST: pool(2) });
+  const callback = site + "/pakshi/auth/callback/google?state=trial&code=example";
+  await ask(site);
+  await ask(site);
+  expect((await ask(callback, { method: "POST" })).status).toBe(429);
+  expect((await ask(site + "/pakshi/sign-in/google", { method: "POST" })).status).toBe(200);
+  const returned = await ask(callback);
+  expect(returned.status).toBe(200);
+  expect(await returned.json()).toMatchObject({ privileged: false });
+  expect((await ask(callback)).status).toBe(429);
+});
+
 it("keeps Turnstile available for email sign-in during a visitor burst", async () => {
   const ask = open({ LIVE_BURST: pool(2) });
   await ask(site);
@@ -173,6 +186,7 @@ it("pauses only ordinary visits until the exception expires", async () => {
   const url = "https://coffee.sites.example/";
   expect((await ask(url)).status).toBe(503);
   expect((await ask(url + "pakshi/webhooks/stripe", { method: "POST" })).status).toBe(200);
+  expect((await ask(url + "pakshi/auth/callback/google?error=access_denied")).status).toBe(200);
   now.mockReturnValue(at + 1000);
   expect((await ask(url)).status).toBe(200);
 });
