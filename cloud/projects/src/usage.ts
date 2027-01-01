@@ -1,4 +1,4 @@
-import type { EmailMeter, Limits } from "@repo/cloud-contract/limits";
+import type { EmailMeter, Limits, WorkflowMeter } from "@repo/cloud-contract/limits";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { UsageDays, type UsageReport } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
@@ -67,10 +67,23 @@ export type SiteAudio = SiteSearch & {
   readonly refused: number | null;
 };
 
+export type SiteWorkflow = SiteSearch & {
+  readonly meter: WorkflowMeter;
+  readonly used: number | null;
+  readonly refused: number | null;
+};
+
 export type UsageControl = {
   readonly audioAllowances: SearchControl["searchAllowances"];
   readonly audioWarnings: () => Promise<
     readonly Awaited<ReturnType<UsageControl["searchWarnings"]>>[]
+  >;
+  readonly workflowAllowances: (
+    meter: WorkflowMeter,
+    ...args: Parameters<SearchControl["searchAllowances"]>
+  ) => ReturnType<SearchControl["searchAllowances"]>;
+  readonly workflowWarnings: () => Promise<
+    readonly (Awaited<ReturnType<UsageControl["searchWarnings"]>> & { meter: WorkflowMeter })[]
   >;
   readonly initializeMail: (limits: Limits) => Promise<void>;
   readonly mailAllowances: (
@@ -105,6 +118,7 @@ export type UsageControl = {
       search: SiteSearch;
       audio: SiteAudio;
       mail: readonly SiteMail[];
+      workflows: readonly SiteWorkflow[];
       previewChecks: readonly { previewId: string; meter: string; label: string; total: number }[];
     }[]
   >;

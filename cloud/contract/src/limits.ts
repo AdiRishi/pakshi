@@ -27,3 +27,23 @@ export interface MailService {
     { kind: "sent" } | { kind: "unavailable" } | { kind: "wait"; roomAt: number | null }
   >;
 }
+
+export const workflowMeters = ["starts", "open", "previewStarts", "previewOpen"] as const;
+export type WorkflowMeter = (typeof workflowMeters)[number];
+export const countsOpen = (meter: WorkflowMeter) => meter === "open" || meter === "previewOpen";
+export const isWorkflowMeter = (meter: string): meter is WorkflowMeter =>
+  workflowMeters.some((choice) => choice === meter);
+
+export interface WorkflowAdmission {
+  readonly project: string;
+  readonly previewId: string | null;
+  readonly token: string;
+  readonly restart: boolean;
+  readonly previous?: { amount: number; until: number };
+  readonly existing: number;
+}
+
+export interface WorkflowService {
+  start(request: WorkflowAdmission): Promise<"start" | "wait" | "full" | "unavailable">;
+  end(token: string): Promise<void>;
+}

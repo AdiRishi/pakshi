@@ -1,21 +1,19 @@
-import { runDurableObjectAlarm } from "cloudflare:test";
-import { env } from "cloudflare:workers";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-it("accepts new workflows after the daily alarm clears expired usage", async () => {
+it("reclaims forgotten pre-upgrade runs before admitting a deferred workflow", async () => {
   const usage = env.USAGE.getByName("walks");
-  await usage.take("workflows", 1, { most: 2, seconds: 0 });
-  expect(await runDurableObjectAlarm(usage)).toBe(true);
-  // Nothing is left to look at, so there is no other alarm.
-  expect(await runDurableObjectAlarm(usage)).toBe(false);
-  expect(await usage.openRuns(["walks_1"])).toBe(true);
-});
-
-it("reclaims forgotten workflow slots before enforcing the 2,000 run limit", async () => {
-  const usage = env.USAGE.getByName("walks");
-  const runs = Array.from({ length: 2_000 }, (_, id) => `walks_${id}`);
-  expect(await usage.openRuns([...runs, "walks_one-more"])).toBe(false);
-  // Cloudflare knows none of these any more, so they have ended without a word.
-  expect(await usage.openRuns(["walks_a", "walks_b"])).toBe(true);
-  expect(await usage.openRuns(runs)).toBe(true);
+  await runInDurableObject(usage, (_, state) => {
+    const { sql } = state.storage;
+    sql.exec("CREATE TABLE runs (id TEXT PRIMARY KEY)");
+    sql.exec(
+      "WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 2000) INSERT INTO runs SELECT 'walks_' || i FROM ids",
+    );
+  });
+  const workflows = exports.Workflows({ props: { project: "walks" } });
+  await workflows.createBatch({ instances: [{ id: "late", params: {} }] });
+  expect((await env.BUILDS.list({ prefix: "slots/" })).objects).toHaveLength(0);
+  await runDurableObjectAlarm(usage);
+  expect((await env.BUILDS.list({ prefix: "slots/" })).objects).toHaveLength(1);
 });

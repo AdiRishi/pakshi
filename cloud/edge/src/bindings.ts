@@ -1,4 +1,4 @@
-import type { MailService } from "@repo/cloud-contract/limits";
+import type { MailService, WorkflowService } from "@repo/cloud-contract/limits";
 import type { TrafficProfile } from "@repo/cloud-contract/traffic";
 import type { Json } from "@repo/definition/wire";
 import type { WorkflowStep } from "cloudflare:workers";
@@ -29,6 +29,7 @@ export interface Bindings {
   readonly WORKFLOWS: Workflow<ProjectRun>;
   readonly EMAIL: SendEmail;
   readonly MAIL: MailService;
+  readonly WORKFLOW_USAGE: WorkflowService;
   readonly USAGE: DurableObjectNamespace<Usage>;
   /** Projects are at `<name>.<domain>` and Studio at `<name>--studio.<domain>`. */
   readonly SITES_DOMAIN: string;

@@ -9,7 +9,6 @@ import {
 import { NonRetryableError } from "cloudflare:workflows";
 
 import type { Bindings, SiteWorker } from "./bindings.ts";
-import { openWorkflows, workflowsAMinute } from "./limits.ts";
 import { directory, isPreviewName, offlineAnswer, type ProjectProps } from "./names.ts";
 import { previewIsOpen, siteOf } from "./project-workers.ts";
 import { usageOf } from "./usage.ts";
@@ -31,26 +30,17 @@ const idOf = (project: string, id: string) => `${project}_${id}`;
 const allowance = ({ project, previewOf }: WorkflowProps) =>
   previewOf ? `previews:${previewOf}` : project;
 
-async function countStarts(env: Bindings, props: WorkflowProps, ids: readonly string[]) {
-  const { project } = props;
-  if (isPreviewName(project) && !(await previewIsOpen(env, project)))
-    throw new Error("This preview has ended.");
-  const usage = usageOf(env, allowance(props));
-  const limit = { most: workflowsAMinute, seconds: 60 };
-  if ((await usage.take("workflows", ids.length, limit)) !== null)
-    throw new Error(`${project} has started its ${workflowsAMinute} runs for this minute.`);
-  if (!(await usage.openRuns(ids)))
-    throw new Error(`${project} has ${openWorkflows} runs of workflows that haven't ended.`);
-}
-
 class Run extends RpcTarget {
   readonly #run: WorkflowInstance;
-  readonly #count: () => Promise<void>;
+  readonly #restart: (options: WorkflowInstanceRestartOptions) => Promise<void>;
 
-  constructor(run: WorkflowInstance, count: () => Promise<void>) {
+  constructor(
+    run: WorkflowInstance,
+    restart: (options: WorkflowInstanceRestartOptions) => Promise<void>,
+  ) {
     super();
     this.#run = run;
-    this.#count = count;
+    this.#restart = restart;
   }
 
   async status() {
@@ -59,8 +49,7 @@ class Run extends RpcTarget {
   }
 
   async restart(options: WorkflowInstanceRestartOptions) {
-    await this.#count();
-    await this.#run.restart(options);
+    await this.#restart(options);
   }
 }
 
@@ -71,25 +60,20 @@ export class Workflows extends WorkerEntrypoint<Bindings, WorkflowProps> {
   }: {
     readonly instances: readonly { readonly id: string; readonly params: Json }[];
   }) {
-    const { project } = this.ctx.props;
-    await countStarts(
-      this.env,
-      this.ctx.props,
-      instances.map(({ id }) => idOf(project, id)),
-    );
-    const { errors } = await this.env.WORKFLOWS.createBatch({
-      instances: instances.map(({ id, params }) => ({
-        id: idOf(project, id),
-        params: { ...this.ctx.props, id, payload: params },
-      })),
-    });
-    return { errors: errors.map(({ code, message }) => ({ code, message })) };
+    const usage = usageOf(this.env, allowance(this.ctx.props));
+    const errors = [];
+    for (const { id, params } of instances)
+      errors.push(...(await usage.submit({ ...this.ctx.props, id, payload: params })));
+    return { errors };
   }
 
   async get(id: string) {
     const { project } = this.ctx.props;
     const run = await this.env.WORKFLOWS.get(idOf(project, id));
-    return new Run(run, () => countStarts(this.env, this.ctx.props, [run.id]));
+    return new Run(run, async (restart) => {
+      const usage = usageOf(this.env, allowance(this.ctx.props));
+      await usage.submit({ ...this.ctx.props, id, restart });
+    });
   }
 }
 
@@ -119,22 +103,24 @@ export async function runForProject(
   work: (site: SiteWorker) => ReturnType<SiteWorker["runWorkflow"]>,
 ) {
   const { project } = payload;
-  const usage = usageOf(env, allowance(payload));
+  // A cleanup outage must not turn completed work into a failed workflow. Usage also checks status by ID.
+  const finish = () =>
+    usageOf(env, allowance(payload))
+      .endRun(instanceId)
+      .catch(() => undefined);
   for (;;) {
     const state = await stateOf(env, project);
     if (state === "deleted") {
-      await usage.endRun(instanceId);
+      await finish();
       return;
     }
     if (state !== "offline") {
-      await usage.keepRun(instanceId);
-      try {
-        // SAFETY: The build gives this method to every site's Worker, and so does the placeholder.
-        const answer = await work((await siteOf(env, state, project)) as Fetcher & SiteWorker);
-        // The directory can be a minute behind.
-        if (answer !== offlineAnswer) return;
-      } finally {
-        await usage.endRun(instanceId);
+      // SAFETY: The build gives this method to every site's Worker, and so does the placeholder.
+      const answer = await work((await siteOf(env, state, project)) as Fetcher & SiteWorker);
+      // The directory can be a minute behind.
+      if (answer !== offlineAnswer) {
+        await finish();
+        return;
       }
     }
     const now = Date.now();

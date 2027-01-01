@@ -1,4 +1,9 @@
-import type { Limits, MailService } from "@repo/cloud-contract/limits";
+import type {
+  Limits,
+  MailService,
+  WorkflowAdmission,
+  WorkflowService,
+} from "@repo/cloud-contract/limits";
 import type { Engine, UsageChange, UsageOwner } from "@repo/cloud-projects";
 import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
@@ -40,6 +45,24 @@ import {
 } from "./mail-allowances.ts";
 import { activeOwner, type Assignment, changeOwner } from "./ownership.ts";
 import { manageAllowances, openSearchMonth, allowanceStatus } from "./search-allowances.ts";
+import {
+  admitWorkflow,
+  endWorkflow,
+  recentWarnings,
+  siteWorkflows,
+  workflowBook,
+  workflowWarnings,
+} from "./workflow-allowances.ts";
+
+export class HostedWorkflows extends WorkerEntrypoint<Bindings> implements WorkflowService {
+  async start(request: WorkflowAdmission) {
+    return usageOf(this.env).startWorkflow(request);
+  }
+
+  async end(token: string) {
+    await usageOf(this.env).endWorkflow(token);
+  }
+}
 
 interface SearchProps {
   readonly projectId: string;
@@ -71,9 +94,17 @@ export class HostedAudio
   }
 }
 
-export class HostedReporting extends WorkerEntrypoint<Bindings, Pick<SearchProps, "projectId">> {
+export class HostedReporting extends WorkerEntrypoint<
+  Bindings,
+  { projectId: string; previewId?: string }
+> {
   async record(observations: readonly ReportingObservation[]) {
-    await usageOf(this.env).reporting(this.ctx.props.projectId, observations);
+    const { projectId, previewId } = this.ctx.props;
+    await usageOf(this.env).reporting(
+      projectId,
+      previewId ? observations.filter((row) => row.kind === "jobs") : observations,
+      previewId ?? null,
+    );
   }
 }
 
@@ -165,6 +196,56 @@ export class InstallationUsage extends DurableObject<Bindings> {
       prefix: "pending:",
     });
     return Array.from(moves, ([, move]) => move).filter(({ at }) => at <= before);
+  }
+
+  async workflowAllowances(
+    ...[meter, administrator, sites, request, authorize]: Parameters<Engine["workflowAllowances"]>
+  ) {
+    if (!(await authorize())) return { kind: "stale" } as const;
+    const { storage } = this.ctx;
+    const book = workflowBook(storage.kv, Date.now(), meter);
+    return storage.transactionSync(() =>
+      manageAllowances(book, assignmentsIn(storage), administrator, sites, request),
+    );
+  }
+
+  workflowWarnings() {
+    const { storage } = this.ctx;
+    const at = Date.now();
+    return workflowWarnings(
+      storage.kv,
+      at,
+      new Map(assignmentsIn(storage)),
+      recentWarnings(storage.kv, at),
+    );
+  }
+
+  startWorkflow(request: WorkflowAdmission): Awaited<ReturnType<WorkflowService["start"]>> {
+    const { storage } = this.ctx;
+    const { kv, sql } = storage;
+    const at = Date.now();
+    return storage.transactionSync(() => {
+      const id =
+        request.previewId === null
+          ? kv.get<string>("mail:name:" + request.project)
+          : request.project;
+      const assignment = id && kv.get<Assignment>(id);
+      if (!assignment || assignment.state !== "active" || at < assignment.owner.since.getTime())
+        return "unavailable";
+      const { owner } = assignment;
+      const decision = admitWorkflow(kv, at, owner, request);
+      if (decision === "start")
+        recordRequest(request.restart ? "workflow.restarted" : "workflow.started", sql, at, {
+          scope: { ...scopeOf(this.env.INSTALLATION.prefix, owner), previewId: request.previewId },
+          since: owner.since.getTime(),
+        });
+      return decision;
+    });
+  }
+
+  endWorkflow(token: string) {
+    const { storage } = this.ctx;
+    storage.transactionSync(() => endWorkflow(storage.kv, Date.now(), token));
   }
 
   initializeMail(limits: Limits) {
@@ -354,7 +435,11 @@ export class InstallationUsage extends DurableObject<Bindings> {
     );
   }
 
-  reporting(projectId: string, observations: readonly ReportingObservation[]) {
+  reporting(
+    projectId: string,
+    observations: readonly ReportingObservation[],
+    previewId: string | null = null,
+  ) {
     const { kv, sql } = this.ctx.storage;
     const assignment = kv.get<Assignment>(projectId);
     if (assignment?.state !== "active") return;
@@ -363,7 +448,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
     const later = observations.filter(({ at }) => at >= start);
     const record = (who: UsageOwner, rows: readonly ReportingObservation[]) =>
       recordReporting(sql, rows, {
-        scope: scopeOf(this.env.INSTALLATION.prefix, who),
+        scope: { ...scopeOf(this.env.INSTALLATION.prefix, who), previewId },
         since: who.since.getTime(),
       });
     this.ctx.storage.transactionSync(() => {
@@ -399,10 +484,11 @@ export class InstallationUsage extends DurableObject<Bindings> {
             search: status.forSite(owner),
             audio: siteAudio(storage.kv, now, owner),
             mail: siteMail(storage.kv, now, owner),
+            workflows: siteWorkflows(storage.kv, now, owner),
           }));
       });
       const results = [];
-      for (const { owner, search, mail, audio } of readings) {
+      for (const { owner, search, mail, audio, workflows } of readings) {
         const report = yield* readHostedUsageReport(options, {
           scope: scopeOf(installation, owner),
           since: owner.since.getTime(),
@@ -411,7 +497,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
           .exec<{ previewId: string; meter: Meter; total: number }>(
             `SELECT preview AS previewId, meter, sum(quantity) AS total FROM pakshi_usage
              WHERE installation = ? AND project = ? AND organization = ? AND ownership = ?
-               AND preview != '' AND producer = 'turnstile' AND since >= ? AND since < ?
+               AND preview != '' AND producer IN ('turnstile', 'workflows', 'runtime') AND since >= ? AND since < ?
              GROUP BY preview, meter ORDER BY preview, meter`,
             installation,
             owner.projectId,
@@ -422,7 +508,15 @@ export class InstallationUsage extends DurableObject<Bindings> {
           )
           .toArray()
           .map((row) => ({ ...row, label: measurements[row.meter].label }));
-        results.push({ projectId: owner.projectId, report, search, mail, audio, previewChecks });
+        results.push({
+          projectId: owner.projectId,
+          report,
+          search,
+          mail,
+          audio,
+          workflows,
+          previewChecks,
+        });
       }
       return results;
     });

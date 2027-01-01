@@ -12,6 +12,7 @@ import { guard } from "../src/door.ts";
 import { initializeMail, mailReview, mailWarnings, siteMail } from "../src/mail-allowances.ts";
 import { activeOwner, type Assignment, changeOwner } from "../src/ownership.ts";
 import { manageAllowances, searchMonth, allowanceStatus } from "../src/search-allowances.ts";
+import { siteWorkflows, workflowBook, workflowWarnings } from "../src/workflow-allowances.ts";
 
 type Settings = Awaited<ReturnType<typeof serveFakeCloud>>["engine"] & {
   readonly clock?: Clock.Clock;
@@ -58,6 +59,19 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
   const methods: Engine = {
     async initializeMail(limits) {
       initializeMail(store, limits, now());
+    },
+    async workflowWarnings() {
+      return workflowWarnings(store, now(), owners, []);
+    },
+    async workflowAllowances(meter, administrator, sites, request, authorize) {
+      if (!(await authorize())) return { kind: "stale" };
+      return manageAllowances(
+        workflowBook(store, now(), meter),
+        owners,
+        administrator,
+        sites,
+        request,
+      );
     },
     async mailWarnings() {
       return mailWarnings(store, now(), owners);
@@ -112,6 +126,7 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
           search: search.forSite(owner),
           audio: siteAudio(store, at, owner),
           mail: siteMail(store, at, owner),
+          workflows: siteWorkflows(store, at, owner),
           previewChecks: [],
           report: {
             currency: "USD",

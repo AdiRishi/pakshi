@@ -52,7 +52,9 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
           type: "service",
           service: `${prefix}-engine`,
           entrypoint: "HostedReporting",
-          props: { projectId: project.id },
+          props: config.previewOf
+            ? { projectId: config.previewOf, previewId: project.id }
+            : { projectId: project.id },
         },
       }),
       ...(config.turnstile && {
@@ -107,10 +109,11 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   // Failed replacements must restore the exact binding layout of the previous upload.
   const current: Layout = {
     search: search && !preview ? "hosted" : "none",
-    reporting: !!visitsWorker && !preview,
+    reporting: !preview || !!config.previewOf,
     audio: !preview,
   };
   const older: Layout[] = [
+    { ...current, reporting: false },
     { ...current, audio: false },
     { search: "none", reporting: false },
   ];

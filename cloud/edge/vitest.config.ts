@@ -31,8 +31,20 @@ export default workerTests({
         },
       ],
     },
-    serviceBindings: { RUNTIMES: "runtimes", PREVIEWS: "previews" },
+    serviceBindings: {
+      WORKFLOW_USAGE: "workflow-usage",
+      RUNTIMES: "runtimes",
+      PREVIEWS: "previews",
+    },
     workers: [
+      {
+        name: "workflow-usage",
+        ...workerCompatibility,
+        modules: [
+          { type: "ESModule", path: "index.js", contents: read("./tests/workflow-usage.js") },
+        ],
+        r2Buckets: ["BUILDS"],
+      },
       {
         name: "previews",
         ...workerCompatibility,

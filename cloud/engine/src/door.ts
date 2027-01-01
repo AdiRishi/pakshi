@@ -1,5 +1,5 @@
 import { Commit } from "@repo/cloud-contract";
-import { emailMeters, mostEmailsADay } from "@repo/cloud-contract/limits";
+import { emailMeters, mostEmailsADay, workflowMeters } from "@repo/cloud-contract/limits";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import {
   type Engine,
@@ -84,6 +84,14 @@ const door = {
     Callback,
   ],
   mailWarnings: [],
+  workflowWarnings: [],
+  workflowAllowances: [
+    Schema.Literals(workflowMeters),
+    SearchAdministrator,
+    SearchSites,
+    SearchRequest,
+    Callback,
+  ],
   updateUsageOwner: [UsageOwner, UsageChange],
   suspendUnassigned: [Id],
   pausedTransfers: [],
