@@ -155,3 +155,56 @@ it("asks for a missing rate only while Pakshi works out the tax", async () => {
   await press("Save");
   await screen.findByText("No rate yet");
 });
+
+it("works out the tax on each side of a limit as an order would", async () => {
+  const place = { country: "IN", region: "", name: "India", taxName: "GST", sources: [] };
+  const kind = {
+    kind: null,
+    title: "Most goods",
+    now: null,
+    later: [],
+    earlier: [],
+    pakshis: null,
+  };
+  renderStudio<"staff.me" | "studio.open" | "taxes.places" | "pricing.markets">(
+    "settings/tax/IN/rate",
+    ({ call }) => {
+      switch (call) {
+        case "staff.me":
+          return Response.json({
+            ok: { ...member, permissions: ["settings.edit", "payments.read"] },
+          });
+        case "studio.open":
+          return Response.json({
+            ok: { ...site, shop: { currency: "INR", deliverTo: ["IN"], hasCouriers: false } },
+          });
+        case "taxes.places":
+          return Response.json({
+            ok: {
+              issuer: "loom",
+              withoutTax: [],
+              places: [{ ...place, kinds: [{ ...kind, products: 1 }] }],
+            } satisfies Answer<"taxes.places">,
+          });
+        case "pricing.markets":
+          return Response.json({ ok: [{ id: "default", currency: "INR", countries: [] }] });
+        default:
+          return Response.json({ ok: [] });
+      }
+    },
+  );
+  const type = (label: RegExp | string, value: string) => {
+    const field = screen.getByRole("textbox", { name: label });
+    fireEvent.input(field, { target: { value } });
+    fireEvent.blur(field);
+  };
+  await screen.findByRole("textbox", { name: "Rate" }, { timeout: 4000 });
+  type("Rate", "18");
+  await screen.findByText("Of a price of ₹100, ₹15.25 is tax. The buyer still pays ₹100.");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Cheap pieces have a lower rate" }));
+  expect(screen.queryByText(/^Of a price of/u)).toBeNull();
+  type("Lower rate", "5");
+  type("Up to this price a piece", "2500");
+  await screen.findByText(/^Of a price of ₹1,000, ₹47.62 is tax/u);
+  screen.getByText(/^Of a price of ₹10,000, ₹1,525.42 is tax/u);
+});

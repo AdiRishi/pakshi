@@ -25,6 +25,7 @@ import { useSite, useSiteLanguageName } from "../../shell/site.ts";
 import { providersQuery, refreshShopAndMoney } from "../data.ts";
 import { useMoney } from "../names.ts";
 import { words as paymentWords } from "../payment-words.ts";
+import { sameNumberIn } from "../same-number.ts";
 import { DueField, useUsualDue } from "./due.tsx";
 import { words } from "./words.ts";
 
@@ -169,6 +170,11 @@ export function Bill({ currencies, buyer, onClose, onAsked }: BillProps) {
             label={text.currency}
             choices={currencies.map((one) => ({ value: one, label: one }))}
             {...form.field("currency")}
+            onChange={(next) => {
+              if (amount !== null && next !== null && currency !== null)
+                form.change("amount", sameNumberIn(next, amount, currency));
+              form.change("currency", next);
+            }}
           />
         )}
       </FieldRow>
