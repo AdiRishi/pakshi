@@ -99,22 +99,32 @@ export class Usage extends DurableObject<Services> {
       JSON.stringify(request),
     );
     await this.#wake(minute);
-    const errors = await this.#start(id, request);
+    // New arrivals give the oldest waiting request in this pool first use of reopened capacity.
+    const first = this.#next();
+    const errors = first ? await this.#start(first) : [];
     // Studio clears the failed job only when the provider confirms the restart.
     if ("restart" in request && !this.restarted(id))
       throw new Error(
         "The workflow restart has not been confirmed. Check its status before retrying.",
       );
-    return errors;
+    return first === id ? errors : [];
   }
 
-  async #start(id: string, request: Start) {
+  #next() {
+    const waiting = this.#sql.exec<{ id: string }>(
+      "SELECT id FROM runs WHERE state = 'waiting' ORDER BY rowid",
+    );
+    for (const { id } of waiting) if (!this.#busy.has(id)) return id;
+  }
+
+  async #start(id: string) {
     if (this.#busy.has(id)) return [];
     this.#busy.add(id);
-    const { project, previewOf } = request;
     try {
       const run = this.#run(id);
-      if (run?.state !== "waiting") return [];
+      if (run?.state !== "waiting" || !run.request) return [];
+      const request: Start = JSON.parse(run.request);
+      const { project, previewOf } = request;
       if (run.token) await this.env.WORKFLOW_USAGE.end(run.token);
       const gone = previewOf
         ? !(await previewIsOpen(this.env, project))
@@ -240,7 +250,7 @@ export class Usage extends DurableObject<Services> {
       if (this.#busy.has(run.id)) continue;
       if (run.state === "ending") await this.#release(run).catch(() => this.#wake(minute));
       else if (run.state !== "waiting") await this.#check(run).catch(() => this.#wake(minute));
-      else if (run.request) await this.#start(run.id, JSON.parse(run.request));
+      else await this.#start(run.id);
     }
     if (
       this.#sql

@@ -132,6 +132,39 @@ it("keeps a rejected restart visible to Studio until another attempt succeeds", 
   });
 });
 
+it("gives older starts the next available place even when new work arrives before every alarm", async () => {
+  const usage = env.USAGE.getByName("walks");
+  await runInDurableObject(usage, async (_, state) => {
+    let left = 0;
+    const meter: WorkflowService = {
+      async start() {
+        if (left === 0) return "wait";
+        left--;
+        return "start";
+      },
+      async end() {},
+    };
+    const started: string[] = [];
+    const provider = {
+      async createBatch(batch: WorkflowBatchCreateOptions<ProjectRun>) {
+        const result = await env.WORKFLOWS.createBatch(batch);
+        started.push(...result.created.map(({ id }) => id));
+        return result;
+      },
+      get: (id: string) => env.WORKFLOWS.get(id),
+    };
+    const object = new Usage(state, { ...env, WORKFLOW_USAGE: meter, WORKFLOWS: provider });
+    const submit = (id: string) => object.submit({ project: "walks", id, payload: {} });
+    await submit("oldest");
+    for (const id of ["one", "two", "three", "four"]) {
+      left = 1;
+      await submit(id);
+      await object.alarm();
+    }
+    expect(started).toEqual(["walks_oldest", "walks_one", "walks_two", "walks_three"]);
+  });
+});
+
 it("holds the place after a lost restart reply until the original ID confirms the run resumed", async () => {
   const usage = env.USAGE.getByName("walks");
   await runInDurableObject(usage, async (_, state) => {
@@ -162,5 +195,14 @@ it("holds the place after a lost restart reply until the original ID confirms th
     await object.alarm();
     expect(object.restarted("walks_lost")).toBe(true);
     expect((await slots()).map(({ key }) => key)).toEqual(held.map(({ key }) => key));
+  });
+});
+
+it("uses both available places when two runs arrive together", async () => {
+  await runInDurableObject(env.USAGE.getByName("walks"), async (usage) => {
+    await Promise.all(
+      ["north", "south"].map((id) => usage.submit({ project: "walks", id, payload: {} })),
+    );
+    expect(await slots()).toHaveLength(2);
   });
 });
