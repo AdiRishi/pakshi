@@ -153,6 +153,7 @@ const workerDomains = async () =>
         id: Schema.String,
         hostname: Schema.String,
         service: Schema.String,
+        certId: Schema.optional(Schema.NullOr(Schema.String)),
       }),
     )
   ).filter(({ hostname }) => isTrial(hostname));
@@ -261,11 +262,36 @@ async function findExisting() {
 const existing = await findExisting();
 assert(!existing.length, `Nothing was changed. The account already has ${existing.join(", ")}.`);
 
+/** The certificate that Cloudflare names for each Worker domain. Kept for a repeated cleanup. */
+const issued = new Map<string, string>();
+
+/**
+ * Cloudflare keeps the pack of a Worker domain after the domain is gone. The pack usually names the
+ * zone's apex too, and then somebody has to decide about it.
+ */
+async function cleanCertificates() {
+  const packs = await certificatePacks();
+  for (const { id, hosts, status } of packs) {
+    if (!hosts.some(isTrial) || ["deleted", "pending_deletion", "pending_cleanup"].includes(status))
+      continue;
+    if (hosts.every(isTrial))
+      await remove(deleteCertificatePack({ zoneId, certificatePackId: id }));
+    else
+      console.warn(
+        `Left certificate pack ${id} in place, because it also covers names outside the trial: ${hosts.join(", ")}.`,
+      );
+  }
+  for (const [hostname, id] of issued)
+    if (!packs.some((pack) => pack.id === id))
+      console.warn(`No certificate pack has the ID ${id}, which ${hostname} had. Check for it.`);
+}
+
 async function clean() {
   console.info("Removing", prefix);
   for (const { id } of await routes()) await remove(Workers.deleteRoute({ zoneId, routeId: id }));
-  for (const { id, service } of await workerDomains())
+  for (const { id, hostname, service, certId } of await workerDomains())
     if (service === web || service === edge) {
+      if (certId) issued.set(hostname, certId);
       await remove(Workers.deleteDomain({ accountId, domainId: id }));
     }
   for (const { tag } of await mail())
@@ -302,13 +328,7 @@ async function clean() {
   }
   await remove(Workers.deleteWorker({ accountId, workerId: stateWorker, force: true }));
   for (const { secret } of await stateSecrets()) await remove(Secrets.deleteSecret(secret));
-  for (const { id, hosts, status } of await certificatePacks())
-    if (
-      hosts.length > 0 &&
-      hosts.every(isTrial) &&
-      !["deleted", "pending_deletion", "pending_cleanup"].includes(status)
-    )
-      await remove(deleteCertificatePack({ zoneId, certificatePackId: id }));
+  await cleanCertificates();
   assert.equal(await runtime.runPromise(findWorker(outbound)), null);
   assert.deepEqual(await bucketNames(), []);
   assert.deepEqual(await widgets(), []);
