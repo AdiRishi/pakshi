@@ -11,7 +11,7 @@ import type {
   WorkerVersionMetadata,
 } from "@cloudflare/workers-types";
 import type { VersionBinding } from "@repo/definition/hosting";
-import type { Verifier } from "@repo/module/runtime";
+import type { AudioService, Verifier } from "@repo/module/runtime";
 import type { ReportingObservation } from "@repo/module/usage";
 import type { VisitsBinding } from "@repo/visits/runtime";
 import * as Context from "effect/Context";
@@ -54,8 +54,7 @@ export interface Bound {
   };
   /** How many jobs a site on Pakshi Cloud may start in a minute. */
   readonly JOBS_A_MINUTE?: string;
-  /** How long a site on Pakshi Cloud may let the AI listen to recordings. */
-  readonly HOURS_HEARD_A_DAY?: string;
+  readonly HOSTED_AUDIO?: AudioService;
   /** How many codes for signing in Pakshi Cloud sends for a site in a day. */
   readonly CODES_A_DAY?: string;
   /** Cloudflare Email Service. */

@@ -75,6 +75,7 @@ export const runtimeBindings = ({
   readonly JOBS_A_MINUTE: HostBinding | null;
   readonly PAKSHI_TURNSTILE?: HostBinding;
   readonly HOSTED_SEARCH?: HostBinding;
+  readonly HOSTED_AUDIO?: HostBinding;
   readonly HOSTED_REPORTING?: HostBinding;
   readonly BACKUPS: HostBinding | null;
   readonly EMAIL: HostBinding | null;

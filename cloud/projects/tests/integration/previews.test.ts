@@ -193,6 +193,7 @@ it("gives the preview no live secrets or delivery services and never switches pr
     "AI",
     "AI_SEARCH",
     "HOSTED_SEARCH",
+    "HOSTED_AUDIO",
     "HOSTED_REPORTING",
     "BROWSER",
     "VISITS",

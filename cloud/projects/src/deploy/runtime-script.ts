@@ -19,7 +19,7 @@ import { namesOf, Platform, type Project, siteAddress, studioAddress } from "../
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
 import { edgeOf } from "./to-edge.ts";
 
-/** The platform pays for Workers AI: about $0.03 for an hour of a recording. */
+/** Kept for older Runtime versions during rollout and rollback. */
 const hoursHeardADay = 10;
 /** How many jobs one project may start. Its site's object does them, beside the visits. */
 const jobsAMinute = 300;
@@ -38,7 +38,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
   const studio = yield* studioAddress(project);
   type Search = "none" | "identity" | "hosted";
-  type Layout = { search: Search; reporting: boolean };
+  type Layout = { search: Search; reporting: boolean; audio?: boolean };
   const bindingsOf = (id: string, layout: Layout) =>
     runtimeBindings({
       place,
@@ -75,6 +75,14 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       CANDIDATE: preview ? null : toEdge(entrypoints.toCandidate),
       DEPLOYERS: toEdge(entrypoints.deployers, { folder: folderOf(project) }),
       HOURS_HEARD_A_DAY: preview ? null : { type: "plain_text", text: String(hoursHeardADay) },
+      ...(layout.audio && {
+        HOSTED_AUDIO: {
+          type: "service",
+          service: prefix + "-engine",
+          entrypoint: "HostedAudio",
+          props: { projectId: project.id },
+        },
+      }),
       CODES_A_DAY: { type: "plain_text", text: String(codesADay) },
       ...(layout.search === "hosted" && {
         HOSTED_SEARCH: {
@@ -100,8 +108,12 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   const current: Layout = {
     search: search && !preview ? "hosted" : "none",
     reporting: !!visitsWorker && !preview,
+    audio: !preview,
   };
-  const older: Layout[] = [{ search: "none", reporting: false }];
+  const older: Layout[] = [
+    { ...current, audio: false },
+    { search: "none", reporting: false },
+  ];
   if (search && !preview)
     older.push({ search: "identity", reporting: false }, { search: "hosted", reporting: false });
   const layout =

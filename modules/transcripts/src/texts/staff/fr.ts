@@ -4,10 +4,12 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   "did.transcripts.write": "A fait transcrire {thing}",
-  pieceTooLong:
-    "Une partie de cet enregistrement dépasse la limite quotidienne du site. Découpez-le en fichiers plus courts.",
+  paused:
+    "La suite dépasse le quota quotidien de transcription. Demandez à l’administrateur de le relever. Pakshi vérifiera à nouveau le quota.",
   enoughToday:
-    "La suite dépasserait la limite de {hours} heures sur 24 heures pour ce site. La transcription reprendra automatiquement.",
+    "Le temps de transcription restant ne suffit pas pour la suite. Pakshi reprendra automatiquement.",
+  unavailable:
+    "Pakshi n’a pas pu vérifier le quota de transcription. Il réessaiera automatiquement.",
   "job.write": "La transcription de « {name} » n'est pas encore écrite",
   notHeard: "Cloudflare n'a pas pu l'écouter.",
   notHere:

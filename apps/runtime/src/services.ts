@@ -34,6 +34,7 @@ import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
 import added from "./added-modules.js";
+import { audioUsage } from "./audio-usage.ts";
 import { modeOf, Bindings, type Bound, settingValues } from "./bindings.ts";
 import { delivery } from "./delivery.ts";
 import { jobVersions, modulesFor } from "./modules.ts";
@@ -101,8 +102,7 @@ const kernelOf = ({ bound, storage, key, begin, waitUntil }: Options) => {
       mode !== "preview" && bound.AI
         ? {
             ai: bound.AI,
-            hoursHeardADay:
-              bound.HOURS_HEARD_A_DAY === undefined ? null : Number(bound.HOURS_HEARD_A_DAY),
+            audio: audioUsage(bound, storage),
           }
         : null,
     ),

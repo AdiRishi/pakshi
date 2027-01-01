@@ -2,12 +2,13 @@ import { PermissionSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import { Files } from "@repo/files";
 import { job } from "@repo/module/contract";
-import { Database, Jobs, rowsOf, staffRefusal, transaction } from "@repo/module/runtime";
+import { type AudioService, Database, Jobs, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import type { SqlError } from "effect/sql/SqlError";
 
 import { listening } from "../listening/cloudflare.ts";
 import { ListeningFailed, UsedUp } from "../listening/listening.ts";
@@ -45,31 +46,49 @@ const longestRetry = 3 * anHour;
 /** Each piece can have 8 MB, and all that a Worker does at the same time shares 128 MB. */
 const transcriptionSlots = Semaphore.makeUnsafe(4);
 
-const day = 24 * anHour;
-const readExpiry = rowsOf(Schema.Struct({ oldest: Schema.Int }));
+const unavailable = () => new UsedUp({ says: forStaff.said("unavailable") });
 
-// A failed request can still cost inference time. Charge the submitted duration, including overlap.
-const reserve = Effect.fnUntraced(function* (seconds: number, hoursADay: number) {
-  const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
-  const allowance = hoursADay * 3600;
-  if (seconds > allowance) return yield* staffRefusal("condition", forStaff.said("pieceTooLong"));
-  yield* sql`DELETE FROM transcripts_heard WHERE heard_at <= ${now - day}`;
-  const [blocked] = yield* readExpiry(sql`SELECT min(heard_at) AS oldest FROM transcripts_heard
-    HAVING total(seconds) + ${seconds} > ${allowance}`);
-  if (blocked)
-    return yield* new UsedUp({
-      says: forStaff.said("enoughToday", { hours: hoursADay }),
-      retryAt: blocked.oldest + day,
-    });
-  yield* sql`INSERT INTO transcripts_heard (heard_at, seconds) VALUES (${now}, ${seconds})`;
-}, transaction);
+// Only the first callback resumes this job, even if the host loses the acknowledgement.
+const admit = (audio: AudioService, seconds: number, deadline: number) =>
+  Effect.callback<void, UsedUp>((resume) => {
+    void audio
+      .submit(Math.ceil(seconds), deadline, async () => resume(Effect.void))
+      .then(
+        (decision) => {
+          if (decision.kind === "wait")
+            resume(
+              Effect.fail(
+                new UsedUp({
+                  says: forStaff.said(decision.roomAt === null ? "paused" : "enoughToday"),
+                  ...(decision.roomAt !== null && { retryAt: decision.roomAt }),
+                }),
+              ),
+            );
+          else if (decision.kind === "unavailable") resume(Effect.fail(unavailable()));
+        },
+        () => resume(Effect.fail(unavailable())),
+      );
+  });
 
-const listen = Effect.fnUntraced(function* (piece: Piece, milliseconds: number) {
+const listen = Effect.fnUntraced(function* (
+  piece: Piece,
+  until: number,
+  current: Effect.Effect<boolean, SqlError>,
+) {
   const ear = yield* listening;
   if (!ear) return yield* Effect.die(new Error("This Runtime has no Workers AI."));
   if (piece.seconds === 0) return [];
-  if (ear.hoursADay !== null) yield* reserve(piece.seconds, ear.hoursADay);
+  const now = yield* Clock.currentTimeMillis;
+  if (now >= until) return yield* unavailable();
+  yield* admit(ear.audio, piece.seconds, until).pipe(
+    Effect.timeoutOrElse({
+      duration: until - now,
+      orElse: () => Effect.fail(unavailable()),
+    }),
+  );
+  if (!(yield* current)) return null;
+  const milliseconds = until - (yield* Clock.currentTimeMillis);
+  if (milliseconds <= 0) return yield* unavailable();
   return yield* ear.listen(piece).pipe(
     Effect.catchTag("NotSound", cantRead),
     Effect.timeoutOrElse({
@@ -128,8 +147,13 @@ const writeNext = Effect.fnUntraced(function* ({ work, until }: Claim, progress:
     }),
   );
   // The recording may have been replaced while the bucket was streaming the piece.
-  if (!(yield* sql`SELECT 1 FROM transcripts WHERE ${current}`).length) return;
-  const heard = yield* listen(piece, until - (yield* Clock.currentTimeMillis));
+  const valid = Effect.map(
+    sql`SELECT 1 FROM transcripts WHERE ${current}`,
+    (rows) => rows.length > 0,
+  );
+  if (!(yield* valid)) return;
+  const heard = yield* listen(piece, until, valid);
+  if (!heard) return;
   const { end, isLast, next: length = progress.piece_seconds } = readUntil(piece, heard);
   // What the model left out of a file that can't be cut would be lost.
   if (!isLast && piece.uncut) return yield* tooLargeAtOnce(piece.uncut);

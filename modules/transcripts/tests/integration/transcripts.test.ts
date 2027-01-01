@@ -157,27 +157,37 @@ it("submits the sound once when two workers pick up the same piece", async () =>
   expect(model.submittedSeconds).toBe(20);
 });
 
-it("waits for the whole piece to fit in the rolling allowance and resumes at expiry", async () => {
-  const start = Date.parse("2027-05-01T10:00:00Z");
-  const model = pretendModel({ hoursADay: 0.01 });
-  const clock = { now: start };
-  const site = await openSite(model.layer, clock);
-  const transcribe = async (seconds: number) => {
-    const id = await site.upload(tape(seconds));
-    await site.write(id);
-    await site.settle();
-    return id;
-  };
-  await transcribe(20);
-  clock.now += 15 * 60_000;
-  const waiting = await transcribe(17);
-  expect(await site.look(waiting)).toMatchObject({ state: "writing", share: 0 });
-  expect(await site.look(await transcribe(16))).toMatchObject({ state: "done" });
-  await site.advanceTo(start + 86_400_000 - 1);
-  expect(model.submittedSeconds).toBe(36);
-  await site.advanceTo(start + 86_400_000);
-  expect(await site.look(waiting)).toMatchObject({ state: "done" });
-  expect(model.submittedSeconds).toBe(53);
+it("resumes at the saved cue after an allowance reset and counts overlap in the next piece", async () => {
+  const midnight = Date.UTC(2027, 4, 2);
+  const starts: number[] = [];
+  let open = true;
+  const model = pretendModel({
+    async submit(seconds, _deadline, start) {
+      if (!open) return { kind: "wait", roomAt: midnight };
+      open = false;
+      starts.push(seconds);
+      await start();
+      return { kind: "started" };
+    },
+  });
+  const site = await openSite(model.layer);
+  const id = await site.upload(tape(100));
+  await site.write(id);
+  await site.settle();
+  expect(await site.look(id)).toMatchObject({
+    state: "writing",
+    share: 0.8,
+    why: expect.stringContaining("resume"),
+  });
+  open = true;
+  await site.advanceTo(midnight - 1);
+  expect(model.submittedSeconds).toBe(90);
+  await site.advanceTo(midnight);
+  expect(starts).toEqual([90, 20]);
+  expect(model.submittedSeconds).toBe(110);
+  const result = await site.look(id);
+  expect(result.state).toBe("done");
+  expect(wordsIn(result.lines)).toBe(Array(40).fill("row").join(" "));
 });
 
 it("resumes automatically when the provider's allowance returns", async () => {
@@ -215,56 +225,83 @@ it("discards a queued recording after replacement without paying to transcribe i
   expect(model.submittedSeconds).toBe(5);
 });
 
-it("keeps a deleted recording's usage until its reservation expires", async () => {
-  const start = Date.parse("2027-05-01T10:00:00Z");
-  const model = pretendModel({ hoursADay: 0.01 });
-  const site = await openSite(model.layer, { now: start });
-  const first = await site.upload(tape(30));
+it("keeps completed transcripts readable while a new piece waits for the host", async () => {
+  let online = true;
+  const model = pretendModel({
+    async submit(_seconds, _deadline, start) {
+      if (!online) throw new Error("Host unavailable");
+      await start();
+      throw new Error("Lost host acknowledgement");
+    },
+  });
+  const site = await openSite(model.layer);
+  const first = await site.upload(tape(5, "Morning lesson"));
   await site.write(first);
   await site.settle();
-  await site.deleteForever(first);
-  await expect(site.look(first)).rejects.toMatchObject({ code: "not_found" });
-  const second = await site.upload(tape(10, "See you next week"));
+  online = false;
+  const second = await site.upload(tape(20));
   await site.write(second);
   await site.settle();
-  expect(await site.look(second)).toMatchObject({ state: "writing", share: 0 });
-  expect(model.submittedSeconds).toBe(30);
-  await site.advanceTo(start + 86_400_000);
+  expect(wordsIn((await site.look(first)).lines)).toBe("Morning lesson");
   expect(await site.look(second)).toMatchObject({
-    state: "done",
-    lines: [{ text: "See you next week" }],
+    state: "writing",
+    share: 0,
+    why: expect.stringContaining("limit"),
   });
-  expect(model.submittedSeconds).toBe(40);
+  expect(model.submittedSeconds).toBe(5);
+  online = true;
+  await site.write(second);
+  await site.settle();
+  await site.advanceTo(Date.UTC(2027, 4, 1, 12));
+  expect(await site.look(second)).toMatchObject({ state: "done" });
+  expect(model.submittedSeconds).toBe(25);
 });
 
-it("charges submitted audio even when the model reply is lost", async () => {
-  const start = Date.parse("2027-05-01T10:00:00Z");
-  const model = pretendModel({ hoursADay: 0.01 });
-  const site = await openSite(model.layer, { now: start });
-  const recording = await site.upload(tape(20));
+it("requires a fresh admission to retry a piece whose provider reply was lost", async () => {
+  let open = true;
+  const model = pretendModel({
+    async submit(_seconds, _deadline, start) {
+      if (!open) return { kind: "wait", roomAt: null };
+      open = false;
+      await start();
+      return { kind: "started" };
+    },
+  });
+  const site = await openSite(model.layer);
+  const id = await site.upload(tape(20));
   model.loseNextReply();
-  await site.write(recording);
+  await site.write(id);
   await site.settle();
   await site.tryAgain();
-  expect(await site.look(recording)).toMatchObject({ state: "writing", share: 0 });
+  expect(await site.look(id)).toMatchObject({
+    state: "writing",
+    why: expect.stringContaining("administrator"),
+  });
   expect(model.submittedSeconds).toBe(20);
-  await site.advanceTo(start + 86_400_000);
-  expect(await site.look(recording)).toMatchObject({ state: "done" });
+  open = true;
+  await site.advanceTo(Date.UTC(2027, 4, 1, 11));
+  expect(await site.look(id)).toMatchObject({ state: "done" });
   expect(model.submittedSeconds).toBe(40);
 });
 
-it("fails a piece that cannot fit even in a fresh daily allowance", async () => {
-  const model = pretendModel({ hoursADay: 0.01 });
-  const site = await openSite(model.layer);
-  const recording = await site.upload(tape(37));
-  await site.write(recording);
-  await site.settle();
-  expect(await site.look(recording)).toMatchObject({
-    state: "failed",
-    share: 0,
-    why: expect.stringMatching(/\S/u),
+it("drops a stale piece if the recording changes during admission", async () => {
+  let replace: (() => Promise<void>) | undefined;
+  const model = pretendModel({
+    async submit(_seconds, _deadline, start) {
+      const change = replace;
+      replace = undefined;
+      await change?.();
+      await start();
+      return { kind: "started" };
+    },
   });
-  expect(model.submittedSeconds).toBe(0);
+  const site = await openSite(model.layer);
+  const id = await site.upload(tape(20));
+  replace = () => site.replace(id, tape(5, "New lesson"));
+  await site.write(id);
+  await site.settle();
+  expect(wordsIn((await site.look(id)).lines)).toBe("New lesson");
+  expect(model.submittedSeconds).toBe(5);
 });
 
 it("takes down the finished transcript while a replacement is transcribed", async () => {

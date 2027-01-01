@@ -17,7 +17,6 @@ export class WorkersAi extends Context.Service<
   WorkersAi,
   {
     readonly ai: Ai;
-    /** How long a site may let them listen each day, where its host pays. `null` where the owner does. */
-    readonly hoursHeardADay: number | null;
+    readonly audio: AudioService;
   } | null
 >()("@repo/module/WorkersAi") {}
