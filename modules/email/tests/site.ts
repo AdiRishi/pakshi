@@ -73,6 +73,8 @@ interface Options extends Pick<Parameters<typeof openModules>[0], "inObject"> {
   readonly bucket?: R2Bucket;
   /** Stands for Cloudflare. Without it, and without `answer`, nothing leaves the site. */
   readonly binding?: Parameters<typeof cloudflareDelivery>[0];
+  /** Stands for a host that sends from an address of its own. */
+  readonly askSender?: Parameters<typeof cloudflareDelivery>[1];
   /** Stands for the site, with a provider that it brings. */
   readonly answer?: (request: Request) => Promise<Response>;
   readonly canReadSource?: (source: EmailSource) => boolean;
@@ -146,6 +148,7 @@ export const takeDue = takeJobs({
 /** Starts the module, and the list of problems that staff see. */
 export async function openSite({
   binding,
+  askSender,
   answer,
   staff = [],
   allowed = () => true,
@@ -173,7 +176,7 @@ export async function openSite({
         Layer.provide(Site.layer({ send: answer, address: "https://site.example" })),
       )
     : binding
-      ? cloudflareDelivery(binding)
+      ? cloudflareDelivery(binding, askSender)
       : simulatedDelivery;
   const site = await openModules({
     definition,

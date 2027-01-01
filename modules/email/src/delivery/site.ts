@@ -23,6 +23,7 @@ export const siteDelivery = Layer.effect(
     const site = yield* Site;
     return Delivery.of({
       state: Effect.succeed("ready" as const),
+      sender: Effect.succeed,
       deliver: Effect.fnUntraced(function* ({ from, attachments, ...email }, isSecret) {
         const files = attachments.map((file) => ({ ...file }));
         const answer = yield* site

@@ -10,7 +10,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { Delivery, DeliveryFailed, DeliveryRefused, DeliveryUncertain } from "./delivery.ts";
 
 /** Cloudflare may not send from this address. */
-const notOurs = (_: string, from: string) => forStaff.said("refused.sender", { from });
+const notOurs = (from: string) => forStaff.said("refused.sender", { from });
 const notAccepted = forStaff.said("refused.any");
 
 /**
@@ -27,11 +27,11 @@ const refusals = new Map<string, readonly [About, (to: string, from: string) => 
   // Cloudflare has already tried again by itself when the other server was only busy.
   ["E_DELIVERY_FAILED", ["reader", (to) => forStaff.said("refused.theirServer", { to })]],
   ["E_RECIPIENT_SUPPRESSED", ["reader", (to) => forStaff.said("refused.stopped", { to })]],
-  ["E_RECIPIENT_NOT_ALLOWED", ["sender", notOurs]],
+  ["E_RECIPIENT_NOT_ALLOWED", ["sender", (_, from) => notOurs(from)]],
   ["E_RECIPIENT_PLAN_RESTRICTED", ["service", () => forStaff.said("refused.plan")]],
-  ["E_SENDER_NOT_VERIFIED", ["sender", notOurs]],
-  ["E_SENDER_DOMAIN_NOT_AVAILABLE", ["sender", notOurs]],
-  ["E_SENDER_DOMAIN_NOT_CONFIGURED", ["sender", notOurs]],
+  ["E_SENDER_NOT_VERIFIED", ["sender", (_, from) => notOurs(from)]],
+  ["E_SENDER_DOMAIN_NOT_AVAILABLE", ["sender", (_, from) => notOurs(from)]],
+  ["E_SENDER_DOMAIN_NOT_CONFIGURED", ["sender", (_, from) => notOurs(from)]],
   ["E_ACCOUNT_SUSPENDED", ["service", () => forStaff.said("refused.account")]],
 ]);
 
@@ -54,10 +54,14 @@ interface Binding {
   ) => Promise<EmailSendResult | void>;
 }
 
-/** Cloudflare Email Service, through the `send_email` binding. */
-export const cloudflareDelivery = (binding: Binding) =>
+/**
+ * Cloudflare Email Service, through the `send_email` binding. `askSender` asks a host that sends from an
+ * address of its own.
+ */
+export const cloudflareDelivery = (binding: Binding, askSender?: () => Promise<string>) =>
   Layer.succeed(Delivery, {
     state: Effect.succeed("ready" as const),
+    sender: (address) => (askSender ? Effect.promise(() => askSender()) : Effect.succeed(address)),
     deliver: ({ purpose, from, to, replyTo, unsubscribe, subject, text, html, attachments }) =>
       Effect.flatMap(Clock.currentTimeMillis, (now) =>
         Effect.tryPromise({
@@ -132,5 +136,16 @@ export const cloudflareDelivery = (binding: Binding) =>
             });
           },
         }),
-      ).pipe(Effect.map((result) => result?.messageId)),
+      ).pipe(
+        Effect.map((result) => result?.messageId),
+        Effect.catchTag("DeliveryRefused", (refusal) => {
+          const { message, about } = refusal;
+          if (!askSender || about !== "sender") return Effect.fail(refusal);
+          // It asks only now, so an email that goes out costs no second call to the host.
+          return Effect.tryPromise(() => askSender()).pipe(
+            Effect.match({ onSuccess: notOurs, onFailure: () => notAccepted }),
+            Effect.flatMap((says) => Effect.fail(new DeliveryRefused({ message, says, about }))),
+          );
+        }),
+      ),
   });

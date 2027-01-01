@@ -66,3 +66,8 @@ it("preserves an accepted send after a lost accounting reply", async () => {
   });
   await expect(send()).resolves.toMatchObject({ messageId: expect.any(String) });
 });
+
+it("tells the Runtime the address that a project's emails come from", async () => {
+  const sender = await exports.Email({ props: { project: "songs" } }).sender();
+  expect(sender).toBe("songs@mail.sites.example");
+});

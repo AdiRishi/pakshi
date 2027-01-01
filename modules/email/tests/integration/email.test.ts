@@ -1183,3 +1183,39 @@ it("rechecks staff access after a host delay and does not queue a fresh attempt 
     ]),
   );
 });
+
+it("names the host's address in the status and in a refusal, and asks for it only then", async () => {
+  let asked = 0;
+  let isVerified = true;
+  const site = await openSite({
+    binding: {
+      send: async () => {
+        if (!isVerified)
+          throw Object.assign(new Error("refused"), { code: "E_SENDER_DOMAIN_NOT_CONFIGURED" });
+        return { messageId: "1" };
+      },
+    },
+    askSender: async () => {
+      asked += 1;
+      return "school@mail.sites.example";
+    },
+  });
+  await site.changeSender("Mill Street <hello@school.example>");
+  const standing = () => site.asStaff("email.standing", {}, asEditor);
+  await site.send({ to: "asha@home.example" });
+  await site.deliverAll();
+  expect(asked).toBe(0);
+  const from = "Mill Street <school@mail.sites.example>";
+  expect(await standing()).toMatchObject({ state: "ready", from });
+
+  isVerified = false;
+  await site.send({ to: "ben@home.example" });
+  await site.deliverAll();
+  const refused = await standing();
+  expect(refused).toMatchObject({
+    state: "unverified",
+    from,
+    why: expect.stringContaining("send from school@mail.sites.example"),
+  });
+  expect(JSON.stringify([refused, await site.problems()])).not.toContain("hello@school.example");
+});

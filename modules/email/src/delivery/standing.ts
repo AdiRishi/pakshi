@@ -35,18 +35,20 @@ function stateAfter(
 export const standing = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { email } = (yield* Call).release.definition;
-  const address = email && senderOf(email.from, "").address;
+  const own = email && senderOf(email.from, "");
   const deadline = (yield* Clock.currentTimeMillis) - providerTimeout;
   const [last] = yield* readLast(sql`SELECT state IN ('uncertain', 'sending') AS uncertain,
-    (SELECT max(updated_at) FROM email_attempts WHERE sender = ${address ?? null}
+    (SELECT max(updated_at) FROM email_attempts WHERE sender = ${own?.address ?? null}
       AND state IN ('accepted', 'captured')) AS sentAt, trouble, says
-    FROM email_attempts WHERE sender = ${address ?? null} AND (state <> 'sending' OR updated_at <= ${deadline})
+    FROM email_attempts WHERE sender = ${own?.address ?? null} AND (state <> 'sending' OR updated_at <= ${deadline})
     ORDER BY updated_at DESC, number DESC LIMIT 1`);
   const { sentAt = null, trouble = null, says = null, uncertain = false } = last ?? {};
-  const connected = yield* (yield* Delivery).state;
+  const delivery = yield* Delivery;
+  const connected = yield* delivery.state;
+  const from = own ? yield* delivery.sender(own.address) : null;
   return {
     state: connected === "ready" ? stateAfter(uncertain, trouble, sentAt) : connected,
-    from: email?.from ?? null,
+    from: own?.name ? `${own.name} <${from}>` : from,
     lastSentAt: sentAt,
     why: uncertain
       ? write(forStaff.said("uncertain"), yield* staffReader)

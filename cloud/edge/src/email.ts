@@ -31,9 +31,14 @@ class DailyLimitExceeded extends Error {
 
 /** `send_email` as a project's Runtime knows it. */
 export class Email extends WorkerEntrypoint<Bindings, ProjectProps> {
+  /** Where the emails of this project come from, whatever address its site has. */
+  sender() {
+    return `${this.ctx.props.project}@${this.env.EMAIL_DOMAIN}`;
+  }
+
   async send({ from, ...email }: ProjectEmail, { purpose }: { readonly purpose: EmailPurpose }) {
     const { project } = this.ctx.props;
-    const { EMAIL, EMAIL_DOMAIN, MAIL } = this.env;
+    const { EMAIL, MAIL } = this.env;
     const unavailable = new MailUnavailable(
       "The host could not authorize delivery. No email was sent.",
     );
@@ -41,7 +46,7 @@ export class Email extends WorkerEntrypoint<Bindings, ProjectProps> {
       EMAIL.send({
         replyTo: from.email,
         ...email,
-        from: { name: from.name, email: `${project}@${EMAIL_DOMAIN}` },
+        from: { name: from.name, email: this.sender() },
       });
     let delivery: Promise<EmailSendResult> | undefined;
     let open = true;

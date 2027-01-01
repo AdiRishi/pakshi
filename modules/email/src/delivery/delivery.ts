@@ -47,6 +47,8 @@ export class Delivery extends Context.Service<
   Delivery,
   {
     readonly state: Effect.Effect<"ready" | "missing" | "pretend", never, Call>;
+    /** The address that readers see for this one. Pakshi Cloud sends from its own domain. */
+    readonly sender: (address: string) => Effect.Effect<string, never, Call>;
     readonly deliver: (
       email: OutgoingEmail,
       isSecret: boolean,
