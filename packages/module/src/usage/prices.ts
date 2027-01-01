@@ -65,7 +65,15 @@ export const estimateUsage = Effect.fn("estimateUsage")(function* (
   currency: string,
   freshSince: number = 0,
 ) {
-  const { usage, rows } = yield* usageRows(meter, periods, freshSince);
+  const readings = yield* usageRows(meter, periods, freshSince);
+  return yield* estimateRows(readings, currency);
+}, transaction);
+
+export const estimateRows = Effect.fnUntraced(function* (
+  { usage, rows }: Effect.Success<ReturnType<typeof usageRows>>,
+  currency: string,
+) {
+  const { meter } = usage;
   const unknown = { usage, estimate: null };
   if (usage.coverage === "unavailable" || usage.coverage === "partial") return unknown;
   const { sql } = yield* Database;
@@ -113,4 +121,4 @@ export const estimateUsage = Effect.fn("estimateUsage")(function* (
       lines,
     },
   };
-}, transaction);
+});

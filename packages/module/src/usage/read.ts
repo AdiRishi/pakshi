@@ -39,6 +39,7 @@ export const usageRows = Effect.fnUntraced(function* (
   meter: Meter,
   periods: readonly UsagePeriod[],
   freshSince: number = 0,
+  local?: { readonly restore: Effect.Success<typeof lastRestore> },
 ) {
   if (periods.length > maxIntervals) return yield* new UsageRangeInvalid({ reason: "tooManyDays" });
   const definition = measurements[meter];
@@ -79,7 +80,11 @@ export const usageRows = Effect.fnUntraced(function* (
     rows.push(...found);
   }
   rows.sort((a, b) => a.since - b.since);
-  const restore = periods.some(({ scope }) => scope === "local") ? yield* lastRestore : undefined;
+  const restore = local
+    ? local.restore
+    : periods.some(({ scope }) => scope === "local")
+      ? yield* lastRestore
+      : undefined;
   const reported = new Set(rows.map((row) => row.since));
   const gap =
     restore &&

@@ -45,7 +45,7 @@ export function hostedUsage(
   };
 }
 
-const day = 86_400_000;
+export const day = 86_400_000;
 export const midnightOf = (time: number) => time - (time % day);
 export const midnightAfter = (time: number) => midnightOf(time) + day;
 
