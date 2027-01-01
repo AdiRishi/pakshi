@@ -1,5 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import type { Installation } from "@repo/cloud-contract/installation";
+import { burstBindings } from "@repo/cloud-contract/traffic";
 import { workerCompatibility } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
@@ -52,6 +53,13 @@ export const buildEdge = Effect.fnUntraced(function* (input: typeof HostedInput.
     main: input.edge,
     env: {
       ...bindings(input.installation),
+      TRAFFIC: input.installation.traffic ?? "observe",
+      ...Object.fromEntries(
+        burstBindings(input.installation.directory).map(({ name, ...options }) => [
+          name,
+          Cloudflare.RateLimit(name, options),
+        ]),
+      ),
       PREVIEWS: Get(DispatchNamespace.lookup({ name: previews }), {
         outbound: Cloudflare.Worker.lookup({ name: outboundName(prefix) }),
       }),

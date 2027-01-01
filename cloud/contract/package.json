@@ -13,6 +13,7 @@
     "./runtime": "./dist/runtime.js",
     "./preview": "./dist/preview.js",
     "./project-name": "./dist/project-name.js",
+    "./traffic": "./dist/traffic.js",
     "./site-permissions": "./dist/site-permissions.js"
   },
   "scripts": {

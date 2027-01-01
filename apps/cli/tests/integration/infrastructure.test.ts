@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 
 import { expect, it } from "vitest";
 
+import { namesFor } from "../../src/hosted-workers.ts";
 import type { Request } from "../../src/infra/contract.ts";
 import { openFolder, type OnFinish } from "../run-command.ts";
 
@@ -188,3 +189,55 @@ it.for(["pipeline", "sink", "stream"] as const)(
     expect(JSON.parse(await folder.read("cloud.json"))).toEqual(world);
   },
 );
+
+it("uploads independent per-minute counters and the selected traffic default to Edge", async ({
+  onTestFinished,
+}) => {
+  const folder = await openFolder(onTestFinished);
+  await folder.write("edge.js", 'export default { fetch() { return new Response("Ready"); } };');
+  const input = {
+    account,
+    installation: {
+      ...namesFor("club"),
+      prefix: "club",
+      directory: "d".repeat(32),
+      sitesDomain: "club.example",
+      domainsZone: null,
+      traffic: "pilot",
+    },
+    installationSettings: {
+      name: "Lake House",
+      domains: ["example.org"],
+      email: "pakshi@mail.club.example",
+      look: { accent: "#14569b", background: "#fefdfb", text: "#201f1d" },
+    },
+    engine: "",
+    edge: folder.path + "/edge.js",
+    assets: "",
+  } as const;
+  await runInstaller(folder, { ...host, stack: "edge", updating: false, input }, "edge");
+  const upload = JSON.parse(await folder.read("upload"));
+  expect(upload.bindings).toEqual(
+    expect.arrayContaining([
+      { type: "plain_text", name: "TRAFFIC", text: "pilot" },
+      {
+        type: "ratelimit",
+        name: "LIVE_BURST",
+        namespace_id: "930576245",
+        simple: { limit: 600, period: 60 },
+      },
+      {
+        type: "ratelimit",
+        name: "PREVIEW_BURST",
+        namespace_id: "930576246",
+        simple: { limit: 120, period: 60 },
+      },
+      {
+        type: "ratelimit",
+        name: "BURST_REPORTS",
+        namespace_id: "930576247",
+        simple: { limit: 1, period: 60 },
+      },
+    ]),
+  );
+});

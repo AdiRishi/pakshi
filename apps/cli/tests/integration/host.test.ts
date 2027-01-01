@@ -119,9 +119,11 @@ const zone = "2".repeat(32);
 function hostingAccount({
   saved = null,
   occupied = false,
+  traffic,
 }: {
   saved?: readonly string[] | "anyone" | null;
   occupied?: boolean;
+  traffic?: "pilot" | "observe";
 }): typeof globalThis.fetch {
   const cloud = fakeAccount();
   const ok = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
@@ -131,7 +133,7 @@ function hostingAccount({
     if (pathname.endsWith("/zones"))
       return ok([{ id: zone, name: "club.example", account: { id: accountId } }]);
     if (saved && pathname.endsWith("/workers/scripts/club-engine/settings"))
-      return ok(savedHost("club.example", null, saved));
+      return ok(savedHost("club.example", null, saved, undefined, traffic));
     if (saved && pathname.endsWith("/storage/kv/namespaces"))
       return ok([{ id: "d".repeat(32), title: "club-directory" }]);
     if (occupied && pathname.endsWith("/workers/routes"))
@@ -221,8 +223,10 @@ function savedHost(
   domainsZone: string | null,
   domains: readonly string[] | "anyone",
   directory = "d".repeat(32),
+  traffic?: "pilot" | "observe",
 ) {
   const installation = {
+    ...(traffic && { traffic }),
     prefix: "club",
     edge: "club-edge",
     sites: "club-sites",
@@ -433,7 +437,7 @@ it.each([
     await expect(
       run(
         fetch,
-        `${answers}ada@example.org\ncancel\n`,
+        `${answers}ada@example.org\n${saved ? "" : "observe\n"}cancel\n`,
         {
           name: "club",
           withoutCustomerDomains: true,
@@ -443,6 +447,7 @@ it.each([
       ),
     ).rejects.toThrow("Nothing was changed");
     expect(messages.join("\n")).toContain(policy);
+    expect(messages.join("\n")).toContain("Observe bursts");
   },
 );
 
@@ -613,4 +618,31 @@ it("keeps both credentials recoverable and hides the secret when Cloudflare appl
   await expect(attempt).rejects.toThrow("Keep both");
   await expect(attempt).rejects.not.toThrow("cfat_replacement");
   expect(cloud.secret()).toMatchObject({ text: "cfat_replacement" });
+});
+
+it("reviews pilot limits without opening registration", async () => {
+  const messages: string[] = [];
+  await expect(
+    run(
+      hostingAccount({}),
+      "club.example\nLake House\nexample.org\nada@example.org\ncancel\n",
+      { name: "club", withoutCustomerDomains: true, traffic: "pilot" },
+      messages,
+    ),
+  ).rejects.toThrow("Nothing was changed");
+  expect(messages.join("\n")).toContain("Private registration");
+  expect(messages.join("\n")).toContain("100 ms CPU and 50 subrequests");
+});
+
+it("retains an installed pilot when the operator omits the traffic flag", async () => {
+  const messages: string[] = [];
+  await expect(
+    run(
+      hostingAccount({ saved: ["example.org"], traffic: "pilot" }),
+      "ada@example.org\ncancel\n",
+      { name: "club" },
+      messages,
+    ),
+  ).rejects.toThrow("Nothing was changed");
+  expect(messages.join("\n")).toContain("Pilot. Refuse bursts.");
 });

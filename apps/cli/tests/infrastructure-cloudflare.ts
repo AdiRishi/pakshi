@@ -73,6 +73,49 @@ globalThis.fetch = async (input, init) => {
         { success: false, errors: [{ code: 10097, message: "The Worker is still referenced" }] },
         { status: 400 },
       );
+    if (scenario === "edge") {
+      if (path === "/workers/durable_objects/namespaces") return success([]);
+      if (path.startsWith("/storage/kv/namespaces/"))
+        return success({ id: "d".repeat(32), title: "club-directory" });
+      if (path === "/r2/buckets/club-builds")
+        return success({ name: "club-builds", storageClass: "Standard" });
+      if (path === "/r2/buckets/club-builds/domains/custom") return success({ domains: [] });
+      if (path === "/r2/buckets/club-builds/domains/managed") return success({ enabled: false });
+      if (path.startsWith("/r2/buckets/club-builds/")) return success({ rules: [] });
+      if (path.endsWith("/subdomain") && path.startsWith("/workers/scripts"))
+        return success({ enabled: false });
+      if (path.startsWith("/workflows/"))
+        return Response.json(
+          { success: false, errors: [{ code: 10200, message: "Workflow not found" }] },
+          { status: 404 },
+        );
+      if (path === "/workers/scripts/club-outbound/settings") return success({ bindings: [] });
+      if (path === "/workers/scripts")
+        return success([
+          {
+            id: "club-outbound",
+            tag: "test-immutable-id",
+            created_on: "2026-01-01T00:00:00Z",
+            modified_on: "2026-01-01T00:00:00Z",
+            etag: "ok",
+          },
+        ]);
+      if (path === "/workers/scripts/club-edge/settings")
+        return Response.json(
+          { success: false, errors: [{ code: 10007, message: "Worker not found" }] },
+          { status: 404 },
+        );
+      if (path === "/workers/scripts/club-edge" && request.method === "PUT") {
+        if (!(init?.body instanceof FormData)) throw new Error("Missing Worker upload");
+        const metadata = init.body.get("metadata");
+        if (!metadata) throw new Error("Missing Worker metadata");
+        appendFileSync("upload", typeof metadata === "string" ? metadata : await metadata.text());
+        return Response.json(
+          { success: false, errors: [{ code: 10000, message: "Stop after receiving upload" }] },
+          { status: 403 },
+        );
+      }
+    }
     if (request.method === "POST" && path === `/workers/scripts/${worker}/edge-preview`)
       return success({ preview_token: "preview" });
     if (request.method === "GET") {
@@ -101,7 +144,7 @@ globalThis.fetch = async (input, init) => {
       if (path === "/workers/subdomain/edge-preview") return success({ token: "session" });
       if (path === "/secrets_store/stores")
         return success([{ id: "store", name: "default_secrets_store" }]);
-      if (scenario === "existing") {
+      if (scenario === "existing" || scenario === "edge") {
         for (const name of [
           "club-sites",
           "club-runtimes",
@@ -122,12 +165,16 @@ globalThis.fetch = async (input, init) => {
       const response = await lifecycle?.(request, pathname);
       if (response) return response;
     }
-    if (scenario === "existing" && request.headers.get("authorization") === "Bearer synthetic") {
-      const resources = "/state/stacks/PakshiHost/stages/main/resources";
-      if (pathname === "/state/stacks") return Response.json(["PakshiHost"]);
+    if (
+      (scenario === "existing" || scenario === "edge") &&
+      request.headers.get("authorization") === "Bearer synthetic"
+    ) {
+      const stack = scenario === "edge" ? "PakshiEdge" : "PakshiHost";
+      const resources = `/state/stacks/${stack}/stages/main/resources`;
+      if (pathname === "/state/stacks") return Response.json([stack]);
       if (
         pathname === resources ||
-        pathname === "/state/stacks/PakshiHost/stages/main/replaced-resources"
+        pathname === `/state/stacks/${stack}/stages/main/replaced-resources`
       )
         return Response.json([]);
       if (pathname.startsWith(resources + "/")) {

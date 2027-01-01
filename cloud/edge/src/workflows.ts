@@ -95,7 +95,7 @@ export class Workflows extends WorkerEntrypoint<Bindings, WorkflowProps> {
 
 type Running = Pick<
   Bindings,
-  "INSTALLATION" | "SITES" | "PREVIEWS" | "BUILDS" | "DIRECTORY" | "USAGE"
+  "INSTALLATION" | "SITES" | "PREVIEWS" | "BUILDS" | "DIRECTORY" | "USAGE" | "TRAFFIC"
 >;
 
 /** What the edge itself does with a run. */
@@ -130,7 +130,7 @@ export async function runForProject(
       await usage.keepRun(instanceId);
       try {
         // SAFETY: The build gives this method to every site's Worker, and so does the placeholder.
-        const answer = await work(siteOf(env, state, project) as Fetcher & SiteWorker);
+        const answer = await work((await siteOf(env, state, project)) as Fetcher & SiteWorker);
         // The directory can be a minute behind.
         if (answer !== offlineAnswer) return;
       } finally {

@@ -3,7 +3,7 @@ import { listNamespaces as listArtifactNamespaces } from "@distilled.cloud/cloud
 import { getLegacyScriptAndVersionSettings } from "@distilled.cloud/cloudflare/workers";
 import { listDispatchNamespaces } from "@distilled.cloud/cloudflare/workers-for-platforms";
 import { listZones } from "@distilled.cloud/cloudflare/zones";
-import { Installation } from "@repo/cloud-contract/installation";
+import { Installation, TrafficBinding } from "@repo/cloud-contract/installation";
 import {
   Account,
   AccountId,
@@ -75,9 +75,7 @@ export const occupied = (name: string) =>
   });
 
 const Binding = Schema.Struct({
-  name: Schema.String,
-  type: Schema.optionalKey(Schema.String),
-  text: Schema.optionalKey(Schema.String),
+  ...TrafficBinding.fields,
   json: Schema.optionalKey(Schema.Unknown),
   outbound: Schema.optionalKey(
     Schema.NullOr(Schema.Struct({ worker: Schema.Struct({ service: Schema.String }) })),

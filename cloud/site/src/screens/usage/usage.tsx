@@ -13,6 +13,7 @@ import { words as frameWords } from "../frame/words";
 import { searchWords } from "../installation/search-words";
 import { Billing } from "./billing";
 import { ProjectLimits, SiteCapacity } from "./project-limits";
+import { InstallationTraffic, SiteTraffic } from "./traffic";
 import { words } from "./words";
 
 const installation = getRouteApi("/_app/installation_/usage");
@@ -20,7 +21,7 @@ const site = getRouteApi("/_app/sites/$name/usage");
 type Report = NonNullable<Site["report"]>;
 type Meter = Report["meters"][number];
 type Batch = Awaited<ReturnType<typeof openInstallationUsage>>;
-type Site = Batch["items"][number];
+type Site = Pick<Batch["items"][number], "name" | "organization" | "report">;
 const periods = ["today", "latest", "previous"] as const;
 type Time = (at: number) => string;
 type Order = "today" | "latest" | "change";
@@ -53,7 +54,8 @@ export function InstallationUsage() {
       const items = cursor ? [...page.items, ...next.items] : next.items;
       // A request after UTC midnight belongs to a different pair of periods.
       const open = new Set(items.flatMap(({ report }) => (report ? [report.today] : [])));
-      if (open.size > 1) return router.invalidate();
+      if (open.size > 1 || next.grant !== page.grant || next.deployment !== page.deployment)
+        return router.invalidate();
       setLoaded({
         first,
         page: { ...(cursor ? page : next), items, nextCursor: next.nextCursor },
@@ -88,6 +90,7 @@ export function InstallationUsage() {
       </div>
       {current?.failed && <Notice tone="waiting">{text.failed}</Notice>}
       <ProjectLimits current={limits} refresh={() => read(null)} />
+      <InstallationTraffic page={page} />
       {page.billing && <Billing billing={page.billing} days={days} />}
       {page.nextCursor && (
         <Notice
@@ -121,6 +124,7 @@ export function SiteUsage() {
         </p>
       )}
       <SiteCapacity capacity={capacity} />
+      {report && <SiteTraffic traffic={report.traffic} />}
       <Measurements items={[{ name, organization: "", report }]} order="latest" />
     </>
   );

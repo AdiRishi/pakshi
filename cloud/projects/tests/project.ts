@@ -133,6 +133,10 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       settings = { ...settings, edge };
       cloud = cloudWith(account.fetch);
     },
+    useTraffic(traffic: NonNullable<typeof installation.traffic>) {
+      settings = { ...settings, traffic };
+      cloud = cloudWith(account.fetch);
+    },
     useVisits(worker: string | null) {
       settings = { ...settings, visitsWorker: worker };
       cloud = cloudWith(account.fetch);

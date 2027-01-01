@@ -16,19 +16,20 @@ export class ToRuntime extends WorkerEntrypoint<Bindings, ProjectProps & { relea
 }
 
 export class ToSite extends WorkerEntrypoint<Bindings, ProjectProps> {
-  override fetch(request: Request) {
+  override async fetch(request: Request) {
     const { project } = this.ctx.props;
-    return siteOf(
-      this.env,
-      isPreviewName(project) ? "PREVIEWS" : "SITES",
-      project,
-      fromPakshi,
-    ).fetch(request);
+    const site = await siteOf(this.env, isPreviewName(project) ? "PREVIEWS" : "SITES", project, {
+      props: fromPakshi,
+    });
+    return site.fetch(request);
   }
 }
 
 export class ToCandidate extends WorkerEntrypoint<Bindings, ProjectProps> {
-  override fetch(request: Request) {
-    return siteOf(this.env, "SITE_CANDIDATES", this.ctx.props.project, fromPakshi).fetch(request);
+  override async fetch(request: Request) {
+    const site = await siteOf(this.env, "SITE_CANDIDATES", this.ctx.props.project, {
+      props: fromPakshi,
+    });
+    return site.fetch(request);
   }
 }

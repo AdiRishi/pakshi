@@ -1,11 +1,15 @@
+import { Refused } from "@repo/cloud-contract";
+import { trafficChoices, trafficProfiles } from "@repo/cloud-contract/traffic";
 import { usagePageSize } from "@repo/cloud-projects";
 import type { UsageReport } from "@repo/definition/schema";
+import { startOfDay } from "@repo/definition/time";
 import { usageDays } from "@repo/definition/wire";
 import { action, field, query } from "pakshi";
 
 import { orNotFound, orRefuse, readProject, refusals } from "../command/answers";
-import { openAsAdministrator } from "../people/people";
-import { limitTo, openPlatform } from "../platform";
+import { openAsAdministrator, openForMaintenance } from "../people/people";
+import { authorize, hasChanged, save } from "../people/save";
+import { foundIn, limitTo, openPlatform } from "../platform";
 import { findUsageOwners } from "../projects/ownership";
 import { site } from "../site";
 
@@ -59,19 +63,44 @@ async function reportsFor(projects: Parameters<typeof findUsageOwners>[0], days:
   );
 }
 
+async function trafficFor(names: readonly string[]) {
+  const result = await openPlatform()
+    .readTraffic(names)
+    .catch(() => null);
+  const reading = result?.status === "done" ? result : null;
+  return {
+    deployment: reading?.deployment ?? null,
+    sites: new Map(reading?.sites.map((site) => [site.name, site])),
+  };
+}
+
 export const openSiteUsage = query({
   signedIn: true,
   input: { name: field.text(), days },
   run: ({ account, input }) =>
     readProject(account, input.name, "site.read", async (project) => {
-      const reports = await reportsFor([project], input.days);
+      const [reports, limits] = await Promise.all([
+        reportsFor([project], input.days),
+        trafficFor([project.name]),
+      ]);
       const report = reports.get(project.id);
       if (!report) return null;
       const build =
         project.liveBuildId && (await site.system.data.builds.get({ id: project.liveBuildId }));
+      const traffic = limits.sites.get(project.name);
+      const since = report.since;
       return {
         ...report,
         turnstile: build ? (build.turnstile?.map(({ operation }) => operation) ?? []) : [],
+        traffic: traffic
+          ? {
+              mode: traffic.mode,
+              expires: traffic.expires,
+              pending: traffic.pending,
+              live: traffic.live && traffic.live.at >= since ? traffic.live : null,
+              previews: traffic.previews && traffic.previews.at >= since ? traffic.previews : null,
+            }
+          : null,
       };
     }),
 });
@@ -100,20 +129,40 @@ export const openInstallationUsage = query({
       limit: usagePageSize,
       ...(cursor !== null && { cursor }),
     });
-    const [reports, billing] = await Promise.all([
+    const [reports, { deployment, sites }, billing] = await Promise.all([
       reportsFor(items, days),
+      trafficFor(items.map(({ name }) => name)),
       cursor === null
         ? billingFor(actor.email, days).catch(() => "unavailable" as const)
         : Promise.resolve(null),
     ]);
+    const editors = new Set(
+      [...sites.values()].flatMap(({ policy }) => (policy ? [policy.accountId] : [])),
+    );
+    const names = new Map(
+      await Promise.all(
+        Array.from(
+          editors,
+          async (id) => [id, (await site.system.accounts.get({ id }))?.email ?? id] as const,
+        ),
+      ),
+    );
     const current = await orNotFound(openAsAdministrator(account));
     return {
+      deployment,
+      grant: current.right.id,
       billing: current.actor.email === actor.email ? billing : null,
-      items: items.map(({ id, name, organization }) => ({
-        name,
-        organization: organization?.name ?? "",
-        report: reports.get(id) ?? null,
-      })),
+      items: items.map(({ id, name, organization, ownership }) => {
+        const traffic = sites.get(name) ?? null;
+        return {
+          ownership,
+          traffic,
+          editor: traffic?.policy ? (names.get(traffic.policy.accountId) ?? null) : null,
+          name,
+          organization: organization?.name ?? "",
+          report: reports.get(id) ?? null,
+        };
+      }),
       nextCursor,
     };
   },
@@ -131,5 +180,46 @@ export const refreshBilling = action({
       await openAsAdministrator(account);
       if (!report)
         return refuse("refused", "The account owner hasn't enabled billing access for you.");
+    }),
+});
+
+export const setTraffic = action({
+  signedIn: true,
+  input: {
+    name: field.text(),
+    grant: field.text(),
+    ownership: field.number({ min: 0 }),
+    revision: field.number({ min: 0 }),
+    deployment: field.select({ options: trafficProfiles }),
+    current: field.select({ options: [...trafficProfiles, "paused"] }),
+    choice: field.select({ options: trafficChoices }),
+    expires: field.date({ optional: true }),
+    reason: field.text({ maxLength: 500 }),
+  },
+  refusals,
+  run: ({ account, input, refuse }) =>
+    orRefuse(refuse, async () => {
+      const { name, ownership, grant, revision, deployment, current, choice } = input;
+      const project = await openForMaintenance(account, name);
+      if (project.right.id !== grant || project.ownership !== ownership || project.dataGoesAt)
+        throw hasChanged();
+      const reason = input.reason.trim();
+      if (!reason) throw new Refused({ reason: "Give a reason for the change." });
+      const expires = input.expires === null ? null : startOfDay(input.expires, "UTC");
+      return foundIn(
+        await openPlatform().changeTraffic(
+          name,
+          {
+            revision,
+            deployment,
+            current,
+            choice,
+            expires,
+            reason,
+            accountId: account.id,
+          },
+          authorize(() => save(project, () => {})),
+        ),
+      );
     }),
 });

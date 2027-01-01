@@ -1,3 +1,4 @@
+import type { TrafficProfile } from "@repo/cloud-contract/traffic";
 import type { Json } from "@repo/definition/wire";
 import type { WorkflowStep } from "cloudflare:workers";
 
@@ -6,6 +7,10 @@ import type { Usage } from "./usage.ts";
 import type { PreviewSteps, ProjectRun } from "./workflows.ts";
 
 export interface Bindings {
+  readonly TRAFFIC: TrafficProfile;
+  readonly LIVE_BURST: RateLimit;
+  readonly PREVIEW_BURST: RateLimit;
+  readonly BURST_REPORTS: RateLimit;
   /** The name of the installation, which starts the names of all scripts. */
   readonly INSTALLATION: string;
   /** `scriptNames` says what a project's script is called in each of these three. */

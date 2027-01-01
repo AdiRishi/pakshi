@@ -1,5 +1,9 @@
 declare namespace Cloudflare {
   interface Env {
+    readonly TRAFFIC: import("@repo/cloud-contract/traffic").TrafficProfile;
+    readonly LIVE_BURST: RateLimit;
+    readonly PREVIEW_BURST: RateLimit;
+    readonly BURST_REPORTS: RateLimit;
     readonly INSTALLATION: string;
     readonly DIRECTORY: KVNamespace;
     readonly USAGE: DurableObjectNamespace<import("../src/usage.ts").Usage>;

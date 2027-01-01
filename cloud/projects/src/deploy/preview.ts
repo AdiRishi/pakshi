@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { previewExpiry } from "@repo/cloud-edge/names";
+import { previewExpiry, previewParent } from "@repo/cloud-edge/names";
 import { SimulationApi } from "@repo/definition/deployment-api";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import {
@@ -19,7 +19,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 
-import { deleteObject, jsonObject, listObjects } from "../account/bucket.ts";
+import { deleteObject, jsonObject, listObjects, writeObject } from "../account/bucket.ts";
 import { deleteScript, uploadScript } from "../account/scripts.ts";
 import { claimKey, claimOf, environment, mostPreviews, previewIds } from "../builds/previews.ts";
 import { runtimeForBuild } from "../builds/runtimes.ts";
@@ -151,6 +151,7 @@ const place = Effect.fnUntraced(function* (
   // The project may have changed hands before this preview got its own lease.
   if (!(yield* claimOf(project, id).read))
     return yield* new ProjectRefused({ reason: "This preview has ended." });
+  yield* writeObject(previewParent(preview.name), new TextEncoder().encode(project.name));
   yield* createBucket(bucket);
   const upload = yield* readyToUpload(
     target.runtime,

@@ -16,7 +16,12 @@ export default workerTests({
       WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" },
     },
     r2Buckets: ["FILES", "BUILDS"],
-    bindings: { INSTALLATION: "try", EMAIL_DOMAIN: "mail.sites.example" },
+    ratelimits: {
+      LIVE_BURST: { namespace_id: "10", simple: { limit: 600, period: 60 } },
+      PREVIEW_BURST: { namespace_id: "11", simple: { limit: 120, period: 60 } },
+      BURST_REPORTS: { namespace_id: "12", simple: { limit: 1, period: 60 } },
+    },
+    bindings: { TRAFFIC: "observe", INSTALLATION: "try", EMAIL_DOMAIN: "mail.sites.example" },
     // The binding refuses any other sender, so a test sees that a project sends under its own name.
     email: {
       send_email: [
@@ -54,6 +59,9 @@ export default workerTests({
         r2Buckets: ["FILES"],
         images: { binding: "IMAGES" },
         bindings: {
+          STRIPE_ACCOUNT: "acct_fixture",
+          STRIPE_SECRET_KEY: "sk_test_fixture",
+          STRIPE_WEBHOOK_SECRET: "fixture",
           SITE_ADDRESS: "https://walks.sites.example",
           STUDIO_ADDRESS: "https://walks--studio.sites.example",
         },

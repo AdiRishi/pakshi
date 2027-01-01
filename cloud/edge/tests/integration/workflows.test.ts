@@ -126,9 +126,12 @@ it("shares the workflow allowance across a school's previews and keeps productio
   expect(await live.createBatch({ instances })).toEqual({ errors: [] });
 });
 
-it("includes a visitor's booking in the completed nightly backup", async () => {
-  const walks = await openWalks();
+it("includes a visitor's booking in the nightly backup even after a burst", async () => {
+  let full = false;
+  const walks = await openWalks({ limit: async () => ({ success: !full }) });
   const booking = await walks.book(new FormData());
+  full = true;
+  expect((await walks.ask("/me")).status).toBe(429);
   await using backups = await introspectWorkflow(env.BACKUPS);
   await exports.Backups({ props: { project: "walks" } }).create();
   const [backup] = await backups.get();

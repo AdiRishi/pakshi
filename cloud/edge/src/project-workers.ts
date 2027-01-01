@@ -1,8 +1,9 @@
+import { runtimeLimits, siteLimits, type TrafficProfile } from "@repo/cloud-contract/traffic";
 import type { SiteCaller } from "@repo/definition/hosting";
 
 import type { Bindings } from "./bindings.ts";
-import { runtimeLimits, siteLimits } from "./limits.ts";
 import { previewExpiry, scriptNames } from "./names.ts";
+import { trafficFor } from "./traffic.ts";
 
 /** Who asks: `Door` in `apps/runtime`. Without one it is the Runtime's public address. */
 interface Door {
@@ -14,15 +15,17 @@ interface Door {
 type Sites = "SITES" | "SITE_CANDIDATES" | "PREVIEWS";
 
 /** Without `props` it is a visitor, whom the site gives its pages only. */
-export const siteOf = <Where extends Sites>(
-  env: Pick<Bindings, "INSTALLATION" | Where>,
+export const siteOf = async <Where extends Sites>(
+  env: Pick<Bindings, "INSTALLATION" | "BUILDS" | "TRAFFIC" | Where>,
   where: Where,
   name: string,
-  props?: SiteCaller,
+  { props, admitted }: { props?: SiteCaller; admitted?: TrafficProfile } = {},
 ) => {
+  const mode = admitted ?? (await trafficFor(env, name).catch(() => null))?.mode;
+  const limits = mode === "observe" ? siteLimits.observe : siteLimits.pilot;
   const namespace: DispatchNamespace = env[where];
   const script = scriptNames.site(env.INSTALLATION, name);
-  return namespace.get(script, { ...(props && { props }) }, { limits: siteLimits });
+  return namespace.get(script, { ...(props && { props }) }, { limits });
 };
 
 export const runtimeOf = (

@@ -62,6 +62,13 @@ const host = Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Install without customer domains or Cloudflare for SaaS"),
     ),
+    traffic: Flag.String("traffic").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription(
+        "Set the traffic default to observe or pilot. Omit on upgrade to keep it.",
+      ),
+    ),
     visitsWorker: Flag.String("visits-worker").pipe(
       Flag.optional,
       Flag.map(Option.getOrNull),
