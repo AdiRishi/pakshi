@@ -149,7 +149,7 @@ async function sendDigest(to: string, operator: boolean, alerts: readonly Alert[
       to,
       once,
       subject: `Remote search on ${consoleTitle}`,
-      text: `${lines.join("\n")}\n\nAt the limit, visitors still get local word matches. Monthly counts reset on ${say(new Date(until))}. A pause stays in place until the limit changes.\n\n${help}\n\n${site.url(operator ? "/installation/usage" : "/sites")}`,
+      text: `${lines.join("\n")}\n\nAt the limit, hybrid search can still return local word matches. Semantic search needs a remote request for new results. Monthly counts reset on ${say(new Date(until))}. A pause stays in place until the limit changes.\n\n${help}\n\n${site.url(operator ? "/installation/usage" : "/sites")}`,
     });
   } catch {
     return;

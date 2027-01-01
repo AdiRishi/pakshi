@@ -194,7 +194,7 @@ function SearchAllowance({
           {warnings.map((line) => (
             <p key={line}>{line}</p>
           ))}
-          {remaining === 0 && <p>{text.local}</p>}
+          {remaining === 0 && <p>{labels.fallback}</p>}
           <p>{text.remedy}</p>
         </Notice>
       )}

@@ -43,7 +43,8 @@ it("shows a shared pause to a site reader without sharing the operator's totals 
   expect(JSON.stringify(report)).not.toMatch(/765432|Supplier negotiation/u);
   const page = await draw(shop.visitor, "/sites/store-site/usage");
   expect(page.text).toContain("Organization limit");
-  expect(page.text).toContain("Visitors now get local word matches only.");
+  expect(page.text).toContain("Hybrid search can still return local word matches.");
+  expect(page.text).toContain("Semantic search needs a remote request for new results.");
   expect(page.text).toContain("Ask the installation administrator");
   expect(page.text).toContain("Monthly reset");
   expect((await draw(admin, "/installation/usage")).text).toContain("Remote search warnings");

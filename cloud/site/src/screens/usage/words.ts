@@ -10,10 +10,8 @@ export const words = inLanguages({
     near: "At least 80% used",
     spent: "Exhausted",
     paused: "Paused by the administrator",
-    local: "Visitors now get local word matches only.",
     remedy: "Ask the installation administrator to review the limits if you need more requests.",
-    review:
-      "Review the limits under Installation. Sites with no requests left still offer local word matches.",
+    review: "Review the limits under Installation.",
     after: (time: string, limit: string) => `Site default from ${time} · ${limit}`,
     ongoing: "No expiry",
     live: "Live usage",
@@ -71,11 +69,9 @@ export const words = inLanguages({
     near: "Au moins 80 % utilisés",
     spent: "Quota épuisé",
     paused: "Suspension par l’administrateur",
-    local: "Les visiteurs ont uniquement accès à la recherche locale par mots.",
     remedy:
       "Pour obtenir plus de requêtes, demandez à l’administrateur de l’installation de revoir les limites.",
-    review:
-      "Vérifiez les limites dans Installation. La recherche locale par mots reste disponible pour les sites sans requêtes restantes.",
+    review: "Vérifiez les limites dans Installation.",
     after: (time, limit) => `Limite par défaut du site à partir du ${time} · ${limit}`,
     ongoing: "Sans expiration",
     live: "Utilisation en production",

@@ -3,8 +3,7 @@ import { inLanguages } from "../../words";
 export const searchWords = inLanguages({
   en: {
     title: "Remote search limits",
-    description:
-      "Each remote results page uses one request, even if the reply is lost. At the limit, visitors still get local word matches.",
+    description: "Each remote results page uses one request, even if the reply is lost.",
     load: "View limits",
     refresh: "Refresh limits",
     failed: "Couldn't read the current limits. Refresh to try again.",
@@ -47,7 +46,8 @@ export const searchWords = inLanguages({
     used: "This site",
     pool: "Organization pool",
     limiting: "Limited by",
-    fallback: "Only local word matches will be available on these sites.",
+    fallback:
+      "Hybrid search can still return local word matches. Semantic search needs a remote request for new results.",
     defaultSite: "Site default",
     organizationLimit: "Organization limit",
     installationLimit: "Installation limit",
@@ -58,7 +58,7 @@ export const searchWords = inLanguages({
   fr: {
     title: "Limites de recherche à distance",
     description:
-      "Chaque page de résultats à distance compte pour une requête, même si la réponse se perd. Une fois la limite atteinte, la recherche locale par mots reste disponible.",
+      "Chaque page de résultats à distance compte pour une requête, même si la réponse se perd.",
     load: "Voir les limites",
     refresh: "Actualiser les limites",
     failed: "Impossible de lire les limites en vigueur. Actualisez pour réessayer.",
@@ -104,7 +104,8 @@ export const searchWords = inLanguages({
     used: "Ce site",
     pool: "Organisation",
     limiting: "Limite applicable",
-    fallback: "Seule la recherche locale par mots sera disponible sur ces sites.",
+    fallback:
+      "La recherche hybride peut encore trouver des mots localement. La recherche sémantique nécessite une requête à distance pour obtenir de nouveaux résultats.",
     defaultSite: "Limite par défaut",
     organizationLimit: "Limite par organisation",
     installationLimit: "Limite de l’installation",
