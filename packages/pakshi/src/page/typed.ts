@@ -1,4 +1,4 @@
-import { type Fields, inputsOf } from "@repo/definition";
+import { type Fields, inputsOf, isPrivate } from "@repo/definition";
 
 import type { Sent } from "./action.ts";
 
@@ -22,7 +22,7 @@ export interface PostedForm {
 const openFields = (fields: Fields): Fields =>
   Object.fromEntries(
     Object.entries(fields).flatMap(([name, field]) => {
-      if ("private" in field && field.private) return [];
+      if (isPrivate(field)) return [];
       return [
         [name, field.kind === "group" ? { ...field, fields: openFields(field.fields) } : field],
       ];

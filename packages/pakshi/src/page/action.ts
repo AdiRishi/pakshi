@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { Fields } from "@repo/definition";
+import { type Fields, isPrivate } from "@repo/definition";
 import { chooseLanguage, offline } from "@repo/definition/texts";
 import {
   challengeToken,
@@ -105,7 +105,7 @@ const hasPrivate = (fields: Fields, values: ValueObject): boolean =>
   Object.entries(fields).some(([name, field]) => {
     const value = values[name];
     if (value === null || value === undefined) return false;
-    if ("private" in field && field.private) return true;
+    if (isPrivate(field)) return true;
     if (field.kind !== "group" && field.kind !== "list") return false;
     const items: readonly Value[] = Array.isArray(value) ? value : [value];
     return items.some((item) => isObject(item) && hasPrivate(field.fields, item));
