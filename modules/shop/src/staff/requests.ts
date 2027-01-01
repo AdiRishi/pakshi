@@ -65,6 +65,7 @@ export const recordRequest = Effect.fnUntraced(function* (
     shipping,
     deduction,
   }: Omit<InputOf<typeof orders, "request_return">, "id">,
+  now: number,
 ) {
   if (new Set(things.map((item) => item.line)).size !== things.length) return yield* changed;
   const key = yield* hash(once);
@@ -98,6 +99,7 @@ export const recordRequest = Effect.fnUntraced(function* (
     receivedByParcel(yield* buyerReturns(order.id)),
     rows,
     source,
+    now,
   );
   const offer = offers.find((choice) => choice.parcel === parcel);
   if (
@@ -127,7 +129,7 @@ export const recordRequest = Effect.fnUntraced(function* (
     deduction,
     state: policy.automatic ? "approved" : "pending",
     message: option.instructions,
-    at: yield* Clock.currentTimeMillis,
+    at: now,
   })}`;
   if (policy.automatic) yield* yield* notify(order.id, id);
   return { id };
@@ -143,6 +145,7 @@ export const requestReturn = Effect.fn("orders.requestReturn")(function* ({
     (yield* parcelsOf([id])).get(id) ?? [],
     "staff",
     input,
+    yield* Clock.currentTimeMillis,
   );
 }, transaction);
 

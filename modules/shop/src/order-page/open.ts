@@ -154,6 +154,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
           receivedByParcel(yield* buyerReturns(order.id)),
           requests,
           "buyer",
+          now,
         ),
       }),
     ...shown,
@@ -215,8 +216,9 @@ export const buyerRequest = Effect.fn("shop.orders.requestReturn")(function* ({
   const missing = new Refusal({ code: "not_found", message: "This order link is unavailable." });
   if (!order || order.person_id === null) return yield* missing;
   const parcels = (yield* parcelsOf([order.id])).get(order.id) ?? [];
-  if ((yield* isLongOver(order, parcels)) && !(yield* isOwner(order))) return yield* missing;
-  return yield* recordRequest(order, parcels, "buyer", input);
+  const now = yield* Clock.currentTimeMillis;
+  if (isLongOver(order, parcels, now) && !(yield* isOwner(order))) return yield* missing;
+  return yield* recordRequest(order, parcels, "buyer", input, now);
 }, transaction);
 
 export const getOrder = Effect.fn("shop.orders.get")(function* ({

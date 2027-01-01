@@ -1,6 +1,6 @@
+import { zoned } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import { Call, Database, rowsOf } from "@repo/module/runtime";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -86,9 +86,10 @@ export const returnsFor = Effect.fnUntraced(function* (
   returned: ReturnType<typeof receivedByParcel>,
   rows: Requests,
   audience: "buyer" | "staff",
+  now: number,
 ) {
-  const policy = (yield* Call).release.definition.shop?.returns;
-  const now = yield* Clock.currentTimeMillis;
+  const { shop, timeZone } = (yield* Call).release.definition;
+  const policy = shop?.returns;
   const offers =
     policy &&
     order.status === "placed" &&
@@ -98,7 +99,11 @@ export const returnsFor = Effect.fnUntraced(function* (
           if (parcel.state !== "delivered" && (policy.deliveredOnly || parcel.state !== "sent"))
             return [];
           const at = (parcel.state === "delivered" ? parcel.reported_at : null) ?? parcel.sent_at;
-          if (at === null || at + policy.days * 86_400_000 <= now) return [];
+          if (
+            at === null ||
+            zoned(at, timeZone).add({ days: policy.days }).epochMilliseconds <= now
+          )
+            return [];
           const things = parcel.things.flatMap(({ line, quantity }) => {
             const sku = lines.find((item) => item.id === line)?.sku;
             if (sku && policy.excludedSkus?.includes(sku)) return [];

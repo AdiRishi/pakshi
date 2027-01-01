@@ -1,9 +1,10 @@
+import { epochMillis } from "@repo/definition/time";
 import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
 import { day, mira, openShop, pounds } from "../site.ts";
 
-async function cups(automatic = false, deduction = 400, days = 14) {
+async function cups(automatic = false, deduction = 400, days = 14, dispatch?: string) {
   const shop = await openShop({
     returns: {
       reasons: ["Damaged", "Wrong size"],
@@ -23,6 +24,7 @@ async function cups(automatic = false, deduction = 400, days = 14) {
   const id = await buyer.buy({ delivery: "post" });
   const show = () => shop.staff("orders.get", { order: id });
   const line = (await show()).lines[0]!.id;
+  if (dispatch) shop.elapse(epochMillis(dispatch) - shop.now());
   await shop.staff("orders.send", { id, tracking: "CUPTEST001" });
   const order = await buyer.order(id);
   assert.isNotNull(order);
@@ -259,6 +261,28 @@ it("reserves only requested quantities, releases declines, and keeps direct insp
   await shop.advance(15 * day);
   await expect(request({})).rejects.toMatchObject({ code: "condition" });
 });
+
+it.each([
+  ["2027-03-27T10:00:00Z", "2027-03-28T08:55:00Z", "2027-03-28T09:05:00Z"],
+  ["2027-10-30T09:00:00Z", "2027-10-31T09:55:00Z", "2027-10-31T10:05:00Z"],
+] as const)(
+  "ends a one-day return window at 10 am in London after dispatch at %s",
+  async (dispatch, before, after) => {
+    const { shop, buyer, id, line, show, link } = await cups(false, 400, 1, dispatch);
+    shop.elapse(epochMillis(before) - shop.now());
+    expect((await buyer.order(id))?.returnRequests?.offers).toHaveLength(1);
+    expect((await show()).returnRequests?.offers).toHaveLength(1);
+    shop.elapse(epochMillis(after) - shop.now());
+    expect((await buyer.order(id))?.returnRequests?.offers).toEqual([]);
+    expect((await show()).returnRequests).toBeUndefined();
+    await expect(
+      shop.staff("orders.request_return", { id, ...choice(line) }),
+    ).rejects.toMatchObject({ code: "condition" });
+    await expect(
+      shop.call("shop.orders.requestReturn", { link, ...choice(line) }, { visitor: buyer.visitor }),
+    ).rejects.toMatchObject({ code: "condition" });
+  },
+);
 
 it("keeps a 45-day return policy available to staff after the guest link loses private details", async () => {
   const { shop, buyer, link, id, line, show } = await cups(false, 400, 45);

@@ -32,7 +32,7 @@ If you approve both refunds and the agreed return shipping costs £4, the first 
 
 ## Offer returns on the private order page
 
-Set `shop.returns` in `defineSite`. Omit it to keep direct inspections only. This example accepts requests for 14 days after dispatch or, once confirmed, delivery. Set `deliveredOnly: true` to wait for delivery. Use `excludedSkus` for final-sale items.
+Set `shop.returns` in `defineSite`. Omit it to keep direct inspections only. This example accepts requests for 14 calendar days after dispatch or, once confirmed, delivery. If a parcel arrives at 10 am, the window closes at 10 am in the site's time zone 14 days later, even if the clocks change. Set `deliveredOnly: true` to wait for delivery. Use `excludedSkus` for final-sale items.
 
 ```ts title="src/site.ts"
 import { defineSite, field, single } from "pakshi";

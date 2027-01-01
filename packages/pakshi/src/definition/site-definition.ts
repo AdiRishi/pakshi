@@ -163,7 +163,7 @@ export interface SiteDefinition {
     /** Enable order-linked return requests on the private order page and through shop.orders. */
     returns?: {
       reasons: readonly string[];
-      /** Days after delivery, or dispatch while delivery is unconfirmed. */
+      /** Calendar days in the site's time zone after delivery, or dispatch while delivery is unconfirmed. */
       days: number;
       /** Send the instructions immediately. Otherwise staff review each request. */
       automatic?: boolean;

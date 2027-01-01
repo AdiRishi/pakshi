@@ -4,6 +4,7 @@ import type { InputOf } from "@repo/module/contract";
 import { ask, Database, isOneOf, staffReader } from "@repo/module/runtime";
 import { refundsOf } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { offeredBy } from "../catalogue/product.ts";
@@ -87,7 +88,15 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const current = yield* afterLateDelivery(lines, late, received);
   const access = yield* orderAccess;
   const choice = access.edits
-    ? yield* returnsFor(order, lines, parcels, returned, requests, "staff")
+    ? yield* returnsFor(
+        order,
+        lines,
+        parcels,
+        returned,
+        requests,
+        "staff",
+        yield* Clock.currentTimeMillis,
+      )
     : null;
   const { locale } = yield* staffReader;
   const money = (minorUnits: number) => access.money(minorUnits, order.currency);
