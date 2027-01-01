@@ -82,6 +82,7 @@ export const correct = Effect.fn("invoices.correct")(function* ({
         lines: left.map((line) => creditLine(line, document)),
       },
     },
+    now,
     { replacedBy: next.number, suppliedOn },
   );
   const { country, region } =
@@ -118,6 +119,7 @@ export const correct = Effect.fn("invoices.correct")(function* ({
       lines: [first, ...others],
     },
     { issuer },
+    now,
     {
       seller,
       suppliedOn,

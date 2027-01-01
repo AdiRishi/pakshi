@@ -29,9 +29,10 @@ const taxNumberAt = ({ collects, taxNumber }: Issuer, { country, region }: Docum
     .find((one) => one !== undefined)?.taxNumber ?? taxNumber;
 
 const yearsLater = (day: string, years: number) => {
-  const date = new Date(`${day}T00:00:00Z`);
-  date.setUTCFullYear(date.getUTCFullYear() + years);
-  return dayOf(date.getTime(), "UTC");
+  const date = Temporal.PlainDate.from(day);
+  const anniversary = date.add({ years });
+  // Keep 29 February through 28 February in a common year.
+  return (anniversary.day === date.day ? anniversary : anniversary.add({ days: 1 })).toString();
 };
 
 const usualPlace = ({ buyer, customerRegion }: Asked, issuer: Issuer) => {
@@ -61,10 +62,10 @@ const partiesOf = (asked: Asked, issuer: Issuer) => {
 export const write = Effect.fn("invoices.write")(function* (
   asked: Asked,
   { issuer, credit }: { issuer: Issuer; credit?: Effect.Success<ReturnType<typeof creditFor>> },
+  issuedAt: number,
   others: Partial<Pick<Document, "corrects" | "replacedBy" | "seller" | "suppliedOn">> = {},
 ) {
   const { kind, currency, language, buyer, suppliedAt, once, source, sourceId } = asked;
-  const issuedAt = yield* Clock.currentTimeMillis;
   const issuedOn = dayOf(issuedAt, issuer.timeZone);
   const original = credit?.original.document;
   // A credit note must retain the original seller and tax jurisdiction.
@@ -194,7 +195,7 @@ export const issue = Effect.fn("invoices.issue")(function* (asked: Asked) {
     yield* putOff(asked);
     return null;
   }
-  return yield* write(asked, ready);
+  return yield* write(asked, ready, yield* Clock.currentTimeMillis);
 });
 
 export const findIssuerFor = Effect.fnUntraced(function* (asked: Asked) {

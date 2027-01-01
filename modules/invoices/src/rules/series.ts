@@ -13,9 +13,8 @@ function taxYear(day: string, startsIn: number): string {
 /** The first and the last day of the tax year that a day is in. */
 export function daysOfTaxYear(day: string, startsIn: number): readonly [string, string] {
   const year = Number(day.slice(0, 4)) - (Number(day.slice(5, 7)) < startsIn ? 1 : 0);
-  const first = new Date(Date.UTC(year, startsIn - 1, 1));
-  const last = new Date(Date.UTC(year + 1, startsIn - 1, 0));
-  return [first.toISOString().slice(0, 10), last.toISOString().slice(0, 10)];
+  const first = Temporal.PlainDate.from({ year, month: startsIn, day: 1 });
+  return [first.toString(), first.add({ years: 1 }).subtract({ days: 1 }).toString()];
 }
 
 /** What stands before the number: "RJ/26-27/I" for "RJ/{year}/I". */

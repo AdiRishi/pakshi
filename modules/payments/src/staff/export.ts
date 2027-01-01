@@ -1,3 +1,4 @@
+import { dayOf } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { type Cell, checkDownload, rowsOf, staffReader, toCsv } from "@repo/module/runtime";
@@ -170,7 +171,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
 }: InputOf<typeof money, "export">) {
   const timeZone = yield* siteTimeZone;
   const say = forStaff.in(yield* staffReader);
-  const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
+  const day = (time: number) => dayOf(time, timeZone);
   const isIn = (time: number) => time >= from && time < until;
   const { lines, others } = yield* compareWithBank(from, until);
   const sentBack = yield* sentBackIn(from, until);
@@ -186,12 +187,12 @@ export const exportPayments = Effect.fnUntraced(function* ({
           received: wireMoney(item.amount - item.fee, item.currency),
           receivedCurrency: item.currency,
           payout: item.payout,
-          paidOut: day.format(item.paid_out_at),
+          paidOut: day(item.paid_out_at),
         }
       : { fee: "", received: "", receivedCurrency: "", payout: "", paidOut: "" };
   const ofBooks = ({ line, item }: Compared["lines"][number]) =>
     row({
-      date: day.format(line.at),
+      date: day(line.at),
       kind: say(`kind.${line.kind}`),
       amount: wireMoney(line.amount, line.currency),
       currency: line.currency,
@@ -205,7 +206,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
     });
   const ofBank = (item: Settled) =>
     row({
-      date: day.format(item.paid_out_at),
+      date: day(item.paid_out_at),
       kind: say("kind.other"),
       amount: wireMoney(item.amount, item.currency),
       currency: item.currency,
@@ -221,7 +222,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
     });
   const ofSentBack = (payout: (typeof sentBack)[number]) =>
     row({
-      date: day.format(payout.failed_at),
+      date: day(payout.failed_at),
       kind: say("kind.payoutBack"),
       amount: "",
       currency: "",
@@ -235,7 +236,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
       received: wireMoney(-payout.received, payout.currency),
       receivedCurrency: payout.currency,
       payout: payout.payout,
-      paidOut: day.format(payout.paid_out_at),
+      paidOut: day(payout.paid_out_at),
     });
   const unknown = others.filter((item) => isIn(item.paid_out_at));
 
@@ -256,7 +257,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
       return [
         ...parts.map(({ cells }) => cells),
         row({
-          date: day.format(at),
+          date: day(at),
           kind: say("kind.payout"),
           amount: "",
           currency: "",
@@ -279,7 +280,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
   ];
   yield* checkDownload(rows.length);
   return {
-    name: `${by === "payout" ? "payouts" : "payments"}-${day.format(from)}-to-${day.format(until - 1)}.csv`,
+    name: `${by === "payout" ? "payouts" : "payments"}-${day(from)}-to-${day(until - 1)}.csv`,
     csv: toCsv([columns.map((column) => say(`export.${column}`)), ...rows]),
   };
 });

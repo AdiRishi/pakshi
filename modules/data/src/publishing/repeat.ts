@@ -1,8 +1,7 @@
 import { permissionOn, type Fields } from "@repo/definition";
-import { dayOf } from "@repo/definition/time";
+import { dayOf, addDays, daysBetween, zoned, startOfDay } from "@repo/definition/time";
 import { decode, keyOf, type StoredValue } from "@repo/fields";
 import { Call, checkRights, mayDo, Refusal, staffRefusal } from "@repo/module/runtime";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -28,8 +27,6 @@ import { inTheWay } from "./in-the-way.ts";
 import { readOnline } from "./online.ts";
 import { mostNew, publishReady, type Ready } from "./publish.ts";
 import { valuesIn } from "./values-in.ts";
-
-const day = 86_400_000;
 
 /**
  * What the copies of an entry say, and the languages in which they go online. Somebody who may not
@@ -77,12 +74,8 @@ export const describeRepeat = Effect.fnUntraced(function* (entry: EntryName) {
 
 /** Some days later on the clock of the site. A class at six stays at six when the clocks change. */
 function moved(value: StoredValue, days: number, timeZone: string): StoredValue {
-  if (Predicate.isNumber(value))
-    return DateTime.toEpochMillis(
-      DateTime.add(DateTime.makeZonedUnsafe(value, { timeZone }), { days }),
-    );
-  if (!Predicate.isString(value)) return value;
-  return DateTime.formatIsoDateUtc(DateTime.add(DateTime.makeUnsafe(value), { days }));
+  if (Predicate.isNumber(value)) return zoned(value, timeZone).add({ days }).epochMilliseconds;
+  return Predicate.isString(value) ? addDays(value, days) : value;
 }
 
 /**
@@ -123,7 +116,7 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
   const moving = new Set(keys.values());
 
   const copies = missing.map((copy) => {
-    const days = Math.round((Date.parse(copy.day) - Date.parse(from)) / day);
+    const days = daysBetween(from, copy.day);
     const idOf = newIds();
     const { shared, ...others } = copyDraft(collection, copied, idOf);
     const dated = Object.entries(shared).map(([key, value]): [string, StoredValue] => [
@@ -185,7 +178,7 @@ const whichIsFull = Effect.fnUntraced(function* (
       code,
       [
         forStaff.said("repeat.stopped", {
-          day: { day: Date.parse(copy.day), timeZone: "UTC" },
+          day: { day: startOfDay(copy.day, "UTC"), timeZone: "UTC" },
         }),
         says,
       ],

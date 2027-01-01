@@ -11,6 +11,7 @@ import { isStaffWork, staffSelection } from "../reading/scope.ts";
 import { Collections, findCollection, type SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { invalidCapacity } from "../writing/rules.ts";
 import { remaining } from "./remaining.ts";
 import { capacitiesOf, type Capacity } from "./rules.ts";
 
@@ -79,6 +80,14 @@ const readPlace = Effect.fnUntraced(function* (
         field,
       );
     place.set(field, value);
+  }
+  for (const capacity of rules) {
+    const { during } = capacity.rule;
+    if (!during) continue;
+    const start = place.get(during[0]);
+    const end = place.get(during[1]);
+    if (start != null && end != null && start >= end)
+      return yield* invalidCapacity(capacity, "period");
   }
   return place;
 });

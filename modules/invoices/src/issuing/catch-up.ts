@@ -1,5 +1,6 @@
 import { job } from "@repo/module/contract";
 import { Database, Jobs, letOthersIn, transaction } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -33,7 +34,7 @@ const issueNext = Effect.gen(function* () {
     // Its copy can have come back from the bucket.
     if (yield* findKnown(asked)) return true;
     const issuer = yield* findIssuerFor(asked);
-    if (issuer) yield* write(asked, issuer);
+    if (issuer) yield* write(asked, issuer, yield* Clock.currentTimeMillis);
     return issuer !== undefined;
   });
   const isDone = yield* transaction(work).pipe(

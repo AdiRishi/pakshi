@@ -682,3 +682,24 @@ it("checks a late payment against the fields required since its hold expired", a
     paymentId: "payment",
   });
 });
+
+it.each(["2027-01-09", "2027-01-10"])(
+  "refuses a stay starting %s that has no nights on both reads and writes",
+  async (from) => {
+    const fields = {
+      from: { kind: "date" },
+      until: { kind: "date" },
+      people: { kind: "number" },
+    } as const;
+    const stays = collection("records", fields, {
+      capacity: [{ max: 6, counts: "people", during: ["from", "until"] }],
+    });
+    const site = await openSite(siteOf({ stays }));
+    await site.create("stays", { from: "2027-01-08", until: "2027-01-11", people: 4 });
+    const dates = { from, until: "2027-01-09" };
+    await expect(site.create("stays", { ...dates, people: 1 })).rejects.toMatchObject({
+      code: "invalid",
+    });
+    await expect(site.left("stays", dates)).rejects.toMatchObject({ code: "invalid" });
+  },
+);

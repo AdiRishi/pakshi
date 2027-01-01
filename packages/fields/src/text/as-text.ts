@@ -1,6 +1,7 @@
 import { addressLines } from "@repo/addresses/world";
 import { type FieldDefinition, labelOf } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
+import { momentOf } from "@repo/definition/time";
 import { dayText, momentText, timeOfDayText, type Clock } from "@repo/definition/time";
 import { clockTimeOf } from "@repo/definition/time";
 import { decimalsOf, moneyText } from "@repo/definition/values";
@@ -49,9 +50,14 @@ export function asText(field: FieldDefinition, value: StoredValue, reading: Read
     case "amount":
     case "price":
       return amountsOf(field, value).map(plainAmount).join(", ");
-    case "datetime":
-      // Every spreadsheet reads this as a time.
-      return clockTimeOf(Number(value), timeZone).replace("T", " ");
+    case "datetime": {
+      const time = Number(value);
+      const local = clockTimeOf(time, timeZone);
+      // A repeated minute or a more precise instant needs an offset to survive reimport.
+      return momentOf(local, timeZone) === time
+        ? local.replace("T", " ")
+        : new Date(time).toISOString();
+    }
     case "select":
       return list.map(textOf).join(", ");
     case "reference":

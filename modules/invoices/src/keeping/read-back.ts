@@ -1,13 +1,14 @@
 import { job } from "@repo/module/contract";
 import { Database, Jobs, letOthersIn, transaction, log, rowsOf } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { type Kept, saveKept } from "../issuing/kept.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { today } from "../today.ts";
+import { todayOf } from "../today.ts";
 import { inBucket } from "./bucket.ts";
 import { copyOf, fileOf, folder, filesInSql } from "./files.ts";
 import { resumeRegistrations } from "./fiscal.ts";
@@ -74,7 +75,7 @@ const saveCopy = Effect.fnUntraced(function* (
     document,
   } = kept;
   const { kind, number } = document;
-  if (kept.keepUntil <= (yield* today)) return true;
+  if (kept.keepUntil <= (yield* todayOf(kept.issuer))) return true;
   const [clash] = yield* findClash(kept);
   const restored = {
     fiscal: fiscal && JSON.stringify(fiscal),
@@ -139,9 +140,9 @@ export const readBack = Effect.gen(function* () {
     isWhole = (yield* bringBack(key, sizes)) && isWhole;
     yield* letOthersIn;
   }
-  const day = yield* today;
+  const now = yield* Clock.currentTimeMillis;
   for (const key of sizes.keys())
-    if (key.startsWith(register)) isWhole = (yield* restoreSeries(key, day)) && isWhole;
+    if (key.startsWith(register)) isWhole = (yield* restoreSeries(key, now)) && isWhole;
   // Also one that has never issued anything here, because it may have since the backup.
   const [issuer] =
     yield* sql`SELECT 1 FROM invoices_issuers WHERE until IS NULL OR EXISTS (SELECT 1 FROM invoices_series WHERE issuer_id = invoices_issuers.id) LIMIT 1`;

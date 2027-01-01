@@ -1,28 +1,19 @@
-import { dayOf } from "@repo/definition/time";
+import { dayOf, firstOfMonth, addDays } from "@repo/definition/time";
 import * as Data from "effect/Data";
-import * as DateTime from "effect/DateTime";
 
 import type { Period, Report, View } from "./contract.ts";
 
 export function keepFrom(today: string) {
-  const month = DateTime.startOf(DateTime.makeUnsafe(today), "month");
-  return DateTime.formatIsoDateUtc(DateTime.subtract(month, { months: 25 }));
+  return firstOfMonth(today, -25);
 }
 
 export function windowOf(period: Period, timeZone: string, now: number) {
   const today = dayOf(now, timeZone);
-  const day = DateTime.makeUnsafe(today);
   const length = { today: 1, week: 7, month: 30, year: 12 }[period];
   const boundary =
-    period === "year"
-      ? DateTime.startOf(day, "month")
-      : period === "today"
-        ? DateTime.add(day, { days: 1 })
-        : day;
+    period === "year" ? firstOfMonth(today) : period === "today" ? addDays(today, 1) : today;
   const step = (index: number) =>
-    DateTime.formatIsoDateUtc(
-      DateTime.add(boundary, period === "year" ? { months: index } : { days: index }),
-    );
+    period === "year" ? firstOfMonth(boundary, index) : addDays(boundary, index);
   const previous = step(-2 * length);
   return {
     period,
@@ -32,11 +23,11 @@ export function windowOf(period: Period, timeZone: string, now: number) {
     step,
     previous,
     first: step(-length),
-    last: DateTime.formatIsoDateUtc(DateTime.subtract(boundary, { days: 1 })),
+    last: addDays(boundary, -1),
     until: step(0),
     // A collection check on either side distinguishes a whole quiet day from a gap.
-    start: DateTime.formatIsoDateUtc(DateTime.subtract(DateTime.makeUnsafe(previous), { days: 1 })),
-    end: DateTime.formatIsoDateUtc(DateTime.add(day, { days: 1 })),
+    start: addDays(previous, -1),
+    end: addDays(today, 1),
   };
 }
 
@@ -122,9 +113,8 @@ export function reportOf(
       referred = 0,
       located = 0;
     let complete = covered(end);
-    let cursor = DateTime.makeUnsafe(start);
-    complete &&= covered(DateTime.formatIsoDateUtc(DateTime.subtract(cursor, { days: 1 })));
-    for (let day = start; day < end; day = DateTime.formatIsoDateUtc(cursor)) {
+    complete &&= covered(addDays(start, -1));
+    for (let day = start; day < end; day = addDays(day, 1)) {
       const row = byDay.get(day);
       if (row) {
         views += row.views;
@@ -133,7 +123,6 @@ export function reportOf(
         located += row.located;
       }
       complete &&= row !== undefined && sameZone(row);
-      cursor = DateTime.add(cursor, { days: 1 });
     }
     return { complete, counts: complete || views ? { views, visits } : null, referred, located };
   }

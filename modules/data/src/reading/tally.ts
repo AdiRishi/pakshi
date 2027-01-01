@@ -221,5 +221,12 @@ const localTimeOf = Effect.fnUntraced(function* (
   );
   const { first = null, last = null } = range ?? {};
   if (first === null || last === null) return value;
-  return offsetIn(value, { first, last, timeZone });
+  const local = offsetIn(value, { first, last, timeZone });
+  if (local === undefined)
+    return yield* refuse(
+      collection,
+      [],
+      "This range has too many clock changes. Choose a shorter period.",
+    );
+  return local;
 });

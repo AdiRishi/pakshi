@@ -39,9 +39,6 @@ import { forStaff } from "../texts/staff/index.ts";
 import { paymentLines, staffName } from "./lines.ts";
 import { paymentOf } from "./payments.ts";
 
-/** An older day than this is a slip of the finger. */
-const oldest = 366 * 86_400_000;
-
 const { said } = forStaff;
 const refuse = (says: Said) => staffRefusal("condition", says);
 
@@ -172,7 +169,10 @@ const momentOf = Effect.fnUntraced(function* (day: string) {
   if (!isDay(day) || day > today)
     return yield* staffRefusal("invalid", said("record.later"), { fields: ["day"] });
   const noon = Temporal.PlainDate.from(day).toZonedDateTime({ timeZone, plainTime: "12:00" });
-  if (noon.epochMilliseconds < now - oldest)
+  if (
+    day < Temporal.PlainDate.from(today).subtract({ years: 1 }).toString() ||
+    noon.toPlainDate().toString() !== day
+  )
     return yield* staffRefusal("invalid", said("record.day"), { fields: ["day"] });
   return noon.epochMilliseconds;
 });

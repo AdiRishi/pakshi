@@ -1,4 +1,5 @@
 import { addressLines } from "@repo/addresses/world";
+import { dayOf } from "@repo/definition/time";
 import { describeThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { issuedAmounts } from "@repo/invoices/runtime";
@@ -276,10 +277,7 @@ const download = Effect.fnUntraced(function* (from: number, until: number) {
   const { staff, release } = yield* Call;
   const language = staff?.language ?? "en";
   const say = forStaff.in(yield* readerFor(language));
-  const day = new Intl.DateTimeFormat("en-CA", {
-    dateStyle: "short",
-    timeZone: release.definition.timeZone,
-  });
+  const day = (time: number) => dayOf(time, release.definition.timeZone);
   return {
     language,
     say,
@@ -289,7 +287,7 @@ const download = Effect.fnUntraced(function* (from: number, until: number) {
       columns: readonly ((typeof orderColumns)[number] | (typeof salesColumns)[number])[],
       rows: readonly Cell[][],
     ) => ({
-      name: `${name}-${day.format(from)}-to-${day.format(until - 1)}.csv`,
+      name: `${name}-${day(from)}-to-${day(until - 1)}.csv`,
       csv: toCsv([columns.map((column) => say(`export.${column}`)), ...rows]),
     }),
   };
@@ -310,7 +308,7 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
     const { subtotal, discount, delivery, total } = costOf(lines);
     const cells: Record<(typeof orderColumns)[number], Cell> = {
       ...activity,
-      paidOn: order.paid_at === null ? "" : day.format(order.paid_at),
+      paidOn: order.paid_at === null ? "" : day(order.paid_at),
       status: say(`state.${statusOf(order)}`),
       name: contacts ? (order.name ?? "") : "",
       email: contacts ? (order.email ?? "") : "",
@@ -338,7 +336,11 @@ export const exportSales = Effect.fn("shop.exportSales")(function* (
   const { day, file } = yield* download(steps[0] ?? until, until);
   const periods = yield* showSalesOverTime(input);
   const rows = periods.map((period, index) => {
-    const cells = { ...period, start: day.format(steps[index]), currency: period.total.$money[1] };
+    const cells = {
+      ...period,
+      start: day(steps[index] ?? until),
+      currency: period.total.$money[1],
+    };
     return salesColumns.map((column) => cells[column]);
   });
   return file("sales", salesColumns, rows);

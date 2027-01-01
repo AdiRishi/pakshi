@@ -2,7 +2,6 @@ import { Call, isOneOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { totalOf } from "../rules/money.ts";
-import { next, endOf } from "../rules/periods.ts";
 import { hasBegun, isPaidUp, withoutPause } from "../rules/renewals.ts";
 import {
   isSameBuyer,
@@ -68,7 +67,7 @@ export const runningPlansOf = Effect.fnUntraced(function* (
       "id",
       [...all.values()].flatMap(({ nextPayment }) => nextPayment ?? []),
     )}`);
-  const onItsWay = new Set(paying.map(({ subscriptionId }) => subscriptionId));
+  const onItsWay = new Map(paying.map(({ id, deal }) => [id, deal?.until]));
   const lasts = [...all.values()].flatMap(({ lastPayment }) => lastPayment ?? []);
   const held = yield* holdings.of(lasts);
   const paid = new Map(
@@ -88,9 +87,10 @@ export const runningPlansOf = Effect.fnUntraced(function* (
     // It runs out beside a plan that has started already, and nobody pays for it again.
     const terms = renewal?.state === "waiting" || renewal === one ? renewal : null;
     if (!terms) return [];
-    const coming = onItsWay.has(one.id) && hasBegun(one, at);
+    const pendingUntil = one.nextPayment === null ? undefined : onItsWay.get(one.nextPayment);
+    const coming = pendingUntil !== undefined && hasBegun(one, at);
     const calendar = { from: one.countedFrom, periods: one.periods };
-    const paidUntil = coming ? endOf(next(calendar), one.every, timeZone) : one.paidUntil;
+    const paidUntil = coming ? pendingUntil : one.paidUntil;
     return [
       {
         ...termsOf(terms),

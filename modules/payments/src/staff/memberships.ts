@@ -1,4 +1,4 @@
-import { day, dayOf, isDay } from "@repo/definition/time";
+import { startOfDay, dayOf, isDay } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import { chooseIn, inOrderOf, pageOfIds } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
@@ -129,9 +129,14 @@ export const pauseMembership = Effect.fnUntraced(function* ({
 }: InputOf<typeof money, "pause">) {
   const timeZone = yield* siteTimeZone;
   const now = yield* Clock.currentTimeMillis;
-  if (!isDay(until) || until <= dayOf(now, timeZone) || until > dayOf(now + 366 * day, timeZone))
+  const today = dayOf(now, timeZone);
+  if (
+    !isDay(until) ||
+    until <= today ||
+    until > Temporal.PlainDate.from(today).add({ years: 1 }).toString()
+  )
     return yield* staffRefusal("invalid", forStaff.said("pause.day"), { fields: ["until"] });
-  const morning = Temporal.PlainDate.from(until).toZonedDateTime(timeZone).epochMilliseconds;
+  const morning = startOfDay(until, timeZone);
   if (!(yield* pausePlan(membership, morning, yield* staffName)))
     return yield* staffRefusal("condition", forStaff.said("pause.cannot"));
 });
