@@ -91,12 +91,20 @@ it("shows no payment for a phone booking and refuses attendance after a call-off
   expect(await register(meeting.classId)).toMatchObject([
     { student: "Dev", payment: null, paidMinorUnits: null, currency: null },
   ]);
+  const visits = async () => (await singer.run(() => openRoom({}))).visits;
+  expect(await visits()).toMatchObject([{ id: place.id }]);
   await local.publish("classes", { weekday: "Thursday" }, { id: meeting.classId });
   await local.press("classes", "call-off", meeting.classId, {
     day,
     why: "Asha has lost her voice.",
   });
-  expect(await register(meeting.classId)).toMatchObject([{ calledOff: true }]);
+  expect(await visits()).toEqual([]);
+  const notice = (await local.emails()).find(({ text }) =>
+    text.includes("Asha has lost her voice."),
+  );
+  expect(notice?.text).toContain("No payment is linked");
+  await singer.run(() => cancelVisit({ kind: "class", id: place.id }));
+  expect(await register(meeting.classId)).toMatchObject([{ calledOff: true, student: "Dev" }]);
   await expect(
     local.press("bookings", "attendance", place.id, { present: true }),
   ).rejects.toMatchObject({ code: "condition" });

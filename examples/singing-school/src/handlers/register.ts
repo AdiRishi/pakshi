@@ -1,8 +1,8 @@
-import { attendance, markAttendance, today } from "@example/booking";
+import { attendance, markAttendance } from "@example/booking";
 import { field } from "pakshi";
 
 import { site } from "../site";
-import { meetingOn } from "../timetable";
+import { calledOff, meetingOn } from "../timetable";
 import type { arrived } from "./concerts";
 import type { answer } from "./homework";
 import type { months, quietStudents } from "./reports";
@@ -47,7 +47,7 @@ const register = site.report("today", {
   },
   async rows({ staff }) {
     const day = site.today();
-    const where = { starts: today(site) };
+    const where = { starts: site.dayRange(day) };
     const [timetable, off, places] = await Promise.all([
       classes.all(),
       daysOff.all({ where }),
@@ -63,7 +63,7 @@ const register = site.report("today", {
         starts,
         minutes,
         places: weekly.places,
-        calledOff: off.some((dayOff) => dayOff.classId === id && +dayOff.starts === +starts),
+        calledOff: calledOff(off, id, starts),
       });
       const students = byClass.get(id) ?? [];
       const meeting = meetingOn(weekly, day);

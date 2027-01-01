@@ -1,6 +1,7 @@
 import { field, type Person, type RecordOf } from "pakshi";
 
 import { site } from "../site";
+import { noPayment } from "../timetable";
 import { CHENNAI, hoursAfter, momentIn, timeIn, weekdayOf } from "../when";
 
 /** The visit and its link, or `null` if it was cancelled. */
@@ -65,7 +66,8 @@ export function sendCancellation(
 site.action("classes", "call-off", {
   label: "Call off one day",
   needs: "payments.refund",
-  confirm: "Everybody who booked gets an email, and the money or the free place back.",
+  confirm:
+    "Notify families and return linked payments or free places. Check separate payments yourself.",
   input: {
     day: field.date({ label: "Which day?" }),
     why: field.text({ multiline: true, label: "What should I tell them?" }),
@@ -76,9 +78,8 @@ site.action("classes", "call-off", {
     const scheduled = weekdayOf(day) === weekly.weekday ? site.at(day, weekly.time) : null;
     if (scheduled) await close(scheduled);
 
-    const nextDay = Temporal.PlainDate.from(day).add({ days: 1 }).toString();
     const bookings = await site.system.data.bookings.all({
-      where: { classId, starts: { gte: site.at(day, "00:00"), lt: site.at(nextDay, "00:00") } },
+      where: { classId, starts: site.dayRange(day) },
       include: { account: true },
     });
     if (!scheduled && !bookings.length)
@@ -94,11 +95,8 @@ site.action("classes", "call-off", {
     for (const booking of bookings) {
       const { account, paymentId } = booking;
       if (account?.email) {
-        await sendCancellation(
-          booking,
-          account.email,
-          `${why}\n\nYou get back what you paid with.`,
-        );
+        const outcome = paymentId ? "You get back what you paid with." : noPayment;
+        await sendCancellation(booking, account.email, `${why}\n\n${outcome}`);
         told += 1;
       } else toCall.push(howToReach(account));
       if (paymentId) await site.system.payments.refund(paymentId);
@@ -109,20 +107,23 @@ site.action("classes", "call-off", {
 });
 
 export const cancel = site.action("lessons", "cancel", {
-  label: "Cancel and give the money back",
+  label: "Cancel lesson",
+  confirm: "Refund the linked payment. Check separate payments yourself.",
   needs: "payments.refund",
   input: { why: field.text({ multiline: true, label: "What should I tell them?" }) },
-  async run({ record: { id, starts, timeZone, paymentId }, input: { why } }) {
+  async run({ record: { id, starts, timeZone, paymentId, version }, input: { why } }) {
     const lesson = await site.system.data.lessons.get({ id }, { include: { account: true } });
     const account = lesson?.account;
+    const outcome = paymentId ? "Your money is on its way back." : noPayment;
     if (account?.email)
       await site.system.email.send({
         to: account.email,
         subject: `No lesson on ${momentIn(timeZone, starts)}`,
-        text: `${why}\n\nYour money is on its way back. Choose another time here: ${site.url("/lessons")}`,
+        text: `${why}\n\n${outcome} Choose another time here: ${site.url("/lessons")}`,
         once: `off:${id}`,
       });
     if (paymentId) await site.system.payments.refund(paymentId);
+    else await site.system.data.lessons.delete(id, { if: { version } });
     return account?.email
       ? "Cancelled. The time is free again."
       : `Cancelled. The time is free again. Tell them yourself: ${howToReach(account)}.`;

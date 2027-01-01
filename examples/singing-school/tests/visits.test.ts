@@ -1,7 +1,7 @@
 import { money } from "pakshi";
 import { expect, it } from "vitest";
 
-import { book, bookAlone } from "../src/actions";
+import { book, bookAlone, cancelVisit } from "../src/actions";
 import { openRoom } from "../src/pages";
 import { site } from "../src/site";
 import { listFreeTimes } from "../src/timetable";
@@ -110,4 +110,23 @@ it("refunds both families in their original currencies and keeps the cancelled c
   expect(await uma.run(() => book({ ...off, who: "Uma", timeZone }))).toMatchObject({
     code: "closed",
   });
+});
+
+it("explains an early cancellation when a phone booking has no linked payment", async () => {
+  const meeting = await publishClass("Phone booking", "2026-12-03");
+  const family = await student("asha");
+  const { id } = await family.run(() =>
+    site.data.bookings.create({ ...meeting, who: "Mina", timeZone }),
+  );
+  const room = () => family.run(() => openRoom({}));
+  const { visits } = await room();
+  const answer = await family.run(() => cancelVisit({ kind: "class", id }));
+  expect(answer).toMatchObject({
+    ok: true,
+    value: expect.stringContaining("No payment is linked"),
+  });
+  expect(visits).toMatchObject([
+    { id, cancellation: expect.stringContaining("No payment is linked") },
+  ]);
+  expect((await room()).visits).toEqual([]);
 });

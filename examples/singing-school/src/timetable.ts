@@ -30,6 +30,11 @@ export function meetingOn(weekly: RecordOf<typeof site.data.classes>, day: strin
   return { weekly, starts, ends: hoursAfter(starts, weekly.minutes / 60) };
 }
 
+type DayOff = RecordOf<typeof site.system.data.daysOff>;
+
+export const calledOff = (daysOff: readonly DayOff[], classId: string, starts: Date) =>
+  daysOff.some((off) => off.classId === classId && +off.starts === +starts);
+
 /** Every meeting of the weekly classes in the next four weeks, soonest first. */
 async function listMeetings(currency: Pays = "INR") {
   const [classes, daysOff] = await Promise.all([
@@ -40,11 +45,7 @@ async function listMeetings(currency: Pays = "INR") {
   return classes
     .flatMap((weekly) => days.map((day) => meetingOn(weekly, day)))
     .filter((meeting) => meeting !== undefined)
-    .filter(
-      ({ weekly, starts }) =>
-        starts > soonest() &&
-        !daysOff.some((off) => off.classId === weekly.id && +off.starts === +starts),
-    )
+    .filter(({ weekly, starts }) => starts > soonest() && !calledOff(daysOff, weekly.id, starts))
     .toSorted((one, two) => +one.starts - +two.starts);
 }
 
@@ -146,27 +147,39 @@ export async function bookLesson(buyer: Buyer, visit: Visit) {
   });
 }
 
-export const canStillCancel = (starts: Date) => hoursAfter(site.now(), HOURS_TO_CANCEL) <= starts;
+export const noPayment =
+  "No payment is linked to this booking. If you paid separately, please contact Asha.";
 
-/**
- * At least 24 hours before, the money or the free place comes back, because the payment made both.
- * After that only the booking goes, so that somebody else can come.
- */
-async function cancel(
-  visit: { starts: Date; paymentId: string | null } | null,
-  onlyRemove: () => Promise<void>,
-) {
-  if (!visit || visit.starts <= site.now()) return "This one has started or is cancelled already.";
-  if (!canStillCancel(visit.starts) || !visit.paymentId) {
-    await onlyRemove();
-    return "Cancelled. It was less than 24 hours before, so nothing comes back.";
-  }
-  await site.payments.refund(visit.paymentId);
-  return "Cancelled. What you paid with is on its way back to you.";
+type BookedVisit = Pick<RecordOf<typeof site.data.bookings>, "starts" | "paymentId">;
+
+export function cancellationFor({ starts, paymentId }: BookedVisit, now: Date) {
+  if (!paymentId) return { message: noPayment };
+  if (hoursAfter(now, HOURS_TO_CANCEL) > starts)
+    return { message: "It is less than 24 hours before, so nothing comes back." };
+  return {
+    refund: paymentId,
+    message: "You get back what you paid with, the money or your free class.",
+  };
 }
 
-export const cancelPlace = async (id: string) =>
-  cancel(await site.data.bookings.get({ id }), () => site.data.bookings.delete(id));
+async function cancel(visit: BookedVisit | null, onlyRemove: () => Promise<void>) {
+  const now = site.now();
+  if (!visit || visit.starts <= now) return "This one has started or is cancelled already.";
+  const { refund, message } = cancellationFor(visit, now);
+  if (refund) await site.payments.refund(refund);
+  else await onlyRemove();
+  return `Cancelled. ${message}`;
+}
+
+export async function cancelPlace(id: string) {
+  const place = await site.data.bookings.get({ id });
+  if (
+    place &&
+    (await site.system.data.daysOff.get({ classId: place.classId, starts: place.starts }))
+  )
+    return "This class has already been called off.";
+  return cancel(place, () => site.data.bookings.delete(id));
+}
 
 export const cancelLesson = async (id: string) =>
   cancel(await site.data.lessons.get({ id }), () => site.data.lessons.delete(id));
