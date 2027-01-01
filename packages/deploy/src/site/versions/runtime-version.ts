@@ -13,7 +13,7 @@ import { widgetBindings, type Widget } from "../../cloudflare/turnstile.ts";
 import type { Module, NewBinding, NewVersion, Version } from "../../cloudflare/workers.ts";
 import type { Names } from "../finding/names.ts";
 import { writeAssetsRecord } from "./assets-record.ts";
-import { runtimeBindings, siteObjectClass } from "./bindings.ts";
+import { accountBinding, runtimeBindings, siteObjectClass } from "./bindings.ts";
 import { secretNames } from "./copy-version.ts";
 import { type Label, writeLabel } from "./label.ts";
 
@@ -29,6 +29,7 @@ export function runtimeVersion(
   names: Names,
   build: RuntimeBuild,
   {
+    account,
     live,
     widget,
     kept,
@@ -40,6 +41,7 @@ export function runtimeVersion(
     label,
     studio,
   }: {
+    readonly account: string;
     readonly live: Version;
     readonly widget: Widget | null;
     /**
@@ -92,6 +94,7 @@ export function runtimeVersion(
         HOURS_HEARD_A_DAY: null,
         CODES_A_DAY: null,
         VERSION: { type: "version_metadata" },
+        [accountBinding]: { type: "plain_text", text: account },
       }),
       ...(widget ? widgetBindings(widget) : []),
       ...secretNames(live)

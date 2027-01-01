@@ -40,8 +40,8 @@ const invitations = rowsOf(
 const contacts = rowsOf(Schema.Struct({ email: Schema.String }));
 const receipts = rowsOf(Schema.Struct({ member: Schema.String, at: Schema.Int }));
 
-const refused = (message: string) => new Refusal({ code: "condition", message });
-const stale = () => refused("This request has changed. Review Studio ownership again.");
+export const refused = (message: string) => new Refusal({ code: "condition", message });
+export const stale = () => refused("This request has changed. Review Studio ownership again.");
 
 const currentClaim = Effect.gen(function* () {
   const { sql } = yield* Database;
@@ -67,10 +67,9 @@ export const objectToSuccession = Effect.fnUntraced(function* ({ id }: { readonl
 type Request = typeof Succession.Type;
 type Claim = NonNullable<Effect.Success<typeof currentClaim>>;
 
-const begin = Effect.fnUntraced(function* (
-  id: string,
-  ownership: number,
-  request: Extract<Request["decision"], { kind: "request" }>,
+/** Who would take over from whom, if nobody on the staff stands in the way. */
+export const readCandidate = Effect.fnUntraced(function* (
+  request: Pick<Extract<Request["decision"], { kind: "request" }>, "email" | "displaced">,
 ) {
   const { sql } = yield* Database;
   const email = yield* cleanAddress(request.email);
@@ -87,6 +86,16 @@ const begin = Effect.fnUntraced(function* (
     UNION ALL SELECT 1 FROM staff_invitations WHERE email = ${email} AND expires_at > ${yield* Clock.currentTimeMillis}`;
   if (conflict)
     return yield* refused("Choose someone who is not an owner and has no pending invitation.");
+  return { email, member, owner };
+});
+
+const begin = Effect.fnUntraced(function* (
+  id: string,
+  ownership: number,
+  request: Extract<Request["decision"], { kind: "request" }>,
+) {
+  const { sql } = yield* Database;
+  const { email, member, owner } = yield* readCandidate(request);
   yield* sql`INSERT INTO staff_succession (id,ownership,revision,email,member,existing,displaced)
     SELECT ${id}, ${ownership}, access_revision, ${email}, ${member?.id ?? crypto.randomUUID()},
       ${Number(!!member)}, ${owner?.id ?? null} FROM staff_setup`;

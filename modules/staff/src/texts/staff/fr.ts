@@ -77,8 +77,13 @@ export const fr = translation<typeof en>()({
   "did.staff.delete_view": "A supprimé la liste {thing}",
   "did.staff.disconnect_authenticator": "A déconnecté son application d'authentification",
   "did.staff.invite": "A invité {thing} dans l'équipe",
-  "did.staff.succession":
-    "A nommé {thing} propriétaire de Studio après vérification par l’hébergeur",
+  "did.staff.succession": "A nommé {thing} propriétaire de Studio après vérification de la demande",
+  "did.staff.request_recovery":
+    "A demandé, avec une connexion d’administrateur Cloudflare, de nommer {thing} propriétaire de Studio. {note}",
+  "did.staff.approve_recovery":
+    "A invité {thing} à devenir propriétaire de Studio, avec une connexion d’administrateur Cloudflare. {note}",
+  "did.staff.cancel_recovery":
+    "A retiré, avec une connexion d’administrateur Cloudflare, la demande de nommer {thing} propriétaire de Studio. {note}",
   "did.staff.invite_first_owner": "A invité {thing} à devenir le premier propriétaire de Studio",
   "did.staff.make_password_link": "A créé un lien pour un nouveau mot de passe pour {thing}",
   "did.staff.remove": "A retiré {thing} de l'équipe",
@@ -126,11 +131,37 @@ export const fr = translation<typeof en>()({
   "email.passwordWhen": "Quand un collègue demande un nouveau mot de passe.",
   "email.passwordReset": "Confirmation de réinitialisation du mot de passe",
   "email.passwordResetWhen": "Quand un collègue réinitialise son mot de passe.",
+  "email.recovery": "Demande de changement de propriétaire de Studio",
+  "email.recoveryWhen":
+    "Quand un administrateur Cloudflare demande de remplacer un propriétaire qui ne peut plus agir.",
+  "email.recovered": "Changement de propriétaire de Studio",
+  "email.recoveredWhen": "Quand un administrateur Cloudflare a remplacé un propriétaire.",
+  "email.successor": "Invitation à reprendre Studio",
+  "email.successorWhen":
+    "Quand un administrateur Cloudflare invite un nouveau propriétaire après le délai.",
+  "value.successor": "Adresse e-mail du nouveau propriétaire",
   "value.site": "Nom du site",
   "value.minutes": "Minutes",
   "value.name": "Qui a invité",
   "mail.invited": "{name} vous invite chez {site}",
   "mail.owner": "Configurer Studio pour {site}",
+  "mail.recovery": "Demande de changement de propriétaire de Studio pour {site}",
+  "mail.recoveryHeading": "Une demande de changement de propriétaire de Studio",
+  "mail.recoveryText":
+    "Un administrateur du compte Cloudflare qui fait tourner {site} a demandé de nommer {email} propriétaire de Studio.",
+  "mail.recoveryDo":
+    "Rien ne change pendant au moins 24 heures. Si vous pouvez encore gérer Studio ou si vous ne reconnaissez pas cette demande, ouvrez Équipe dans Studio et faites opposition. Cela arrête le changement.\n\nSi vous ne pouvez pas vous connecter à Studio, contactez l’administrateur du compte Cloudflare.",
+  "mail.recoveryOpen": "Ouvrir Équipe",
+  "mail.recovered": "Changement de propriétaire de Studio pour {site}",
+  "mail.recoveredHeading": "Studio a un nouveau propriétaire",
+  "mail.recoveredText":
+    "{email} est maintenant propriétaire de Studio pour {site}. Si vous ne vous y attendiez pas, contactez tout de suite l’administrateur du compte Cloudflare du site.",
+  "mail.successor": "Devenir propriétaire de Studio pour {site}",
+  "mail.successorText":
+    "Comme propriétaire, vous pourrez gérer l’équipe, les réglages et toutes les données du site. Connectez-vous, ou créez votre compte avec une application d’authentification. L’administrateur qui vous a invité confirme ensuite le changement.",
+  "mail.successorOpen": "Accepter la propriété",
+  "mail.successorCare":
+    "Cela marche une seule fois, pendant une heure. Si vous n'attendiez pas cet e-mail, vous pouvez l'ignorer.",
   "looking.changesNothing":
     "Vous voyez Studio comme {role}, et rien ne peut être modifié. Revenez d'abord au vôtre.",
   "looking.notAllowed": "Seul un propriétaire peut voir Studio comme quelqu'un d'autre.",

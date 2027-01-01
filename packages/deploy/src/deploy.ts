@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import { checkRestoreLaunch } from "./backup/progress.ts";
 import type { AssetWithBytes } from "./build/files.ts";
 import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
+import { Account } from "./cloudflare/account.ts";
 import { uploadAssets } from "./cloudflare/assets.ts";
 import { createSearchInstance } from "./cloudflare/search.ts";
 import { createBucket } from "./cloudflare/storage.ts";
@@ -170,6 +171,7 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
       uploadVersion(
         runtime.name,
         runtimeVersion(found.names, code, {
+          account: (yield* Account).id,
           live: runtime.live,
           widget,
           kept,

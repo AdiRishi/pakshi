@@ -8,6 +8,7 @@ import type { LeftBehind } from "../site/left-behind.ts";
 import { strictly } from "../strictly.ts";
 import { AlsoFor, OnlyDeployer } from "./access.ts";
 import { deployPath, staffCallPath, staffUploadPath } from "./paths.ts";
+import { RecoveryOutcome, RecoveryProof, RecoveryStart, RecoveryStatus } from "./recovery.ts";
 import { Succession, SuccessionResult } from "./succession.ts";
 
 /** A webhook that Pakshi made at a payment provider and couldn't delete there. */
@@ -145,6 +146,17 @@ const deployment = HttpApiGroup.make("deployment")
     HttpApiEndpoint.post("succession", "/studio-succession", {
       payload: Schema.Struct({ studio: Schema.String, request: Succession }),
       success: SuccessionResult,
+    }),
+    /** Only for a standalone site, whose Runtime checks the administrator with Cloudflare itself. */
+    HttpApiEndpoint.get("recovery", "/studio-recovery", { success: RecoveryStatus }),
+    /** Changes nothing yet. The address asks Cloudflare to confirm this decision once. */
+    HttpApiEndpoint.post("startRecovery", "/studio-recovery/start", {
+      payload: RecoveryStart,
+      success: Schema.Struct({ authorize: Schema.String, expiresAt: Schema.Int }),
+    }),
+    HttpApiEndpoint.post("confirmRecovery", "/studio-recovery/confirm", {
+      payload: RecoveryProof,
+      success: RecoveryOutcome,
     }),
     HttpApiEndpoint.post("inviteFirstOwner", "/first-owner", {
       payload: FirstOwner,

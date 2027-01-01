@@ -121,4 +121,13 @@ export const migrations: Migrations = [
   ],
   // The Runtime before this one reads `names`, which can hold only permissions.
   [`ALTER TABLE staff_views ADD COLUMN needs TEXT`],
+  [
+    `CREATE TABLE staff_recovery (
+      claim TEXT PRIMARY KEY REFERENCES staff_succession (id) ON DELETE CASCADE,
+      requester TEXT NOT NULL, reason TEXT NOT NULL, requested_at INTEGER NOT NULL,
+      notice TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE staff_recovery_proofs (
+      state TEXT PRIMARY KEY, verifier TEXT NOT NULL, client TEXT NOT NULL, account_name TEXT NOT NULL,
+      decision TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
+  ],
 ];

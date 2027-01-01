@@ -108,3 +108,71 @@ export const ownerEmail = defineEmail({
   }),
   example: Effect.all({ site: nameOfSite, link: somePage }),
 });
+
+interface Recovery {
+  readonly site: string;
+  /** The address of whoever is to become an owner. */
+  readonly email: string;
+}
+const recovery = { ...site, email: forStaff.said("value.successor") };
+const someRecovery = Effect.map(nameOfSite, (site) => ({ site, email: "maya@example.com" }));
+
+export const recoveryEmail = defineEmail({
+  id: "staff.recovery",
+  to: "staff",
+  title: forStaff.said("email.recovery"),
+  when: forStaff.said("email.recoveryWhen"),
+  says: forStaff,
+  texts: {
+    subject: "mail.recovery",
+    heading: "mail.recoveryHeading",
+    opening: "mail.recoveryText",
+    button: "mail.recoveryOpen",
+  },
+  labels: recovery,
+  write: ({ site, email, link }: Recovery & { readonly link: string }, reader) => ({
+    values: { site, email },
+    url: link,
+    parts: [{ text: forStaff.in(reader)("mail.recoveryDo") }],
+  }),
+  example: Effect.all({ recovery: someRecovery, link: somePage }).pipe(
+    Effect.map(({ recovery, link }) => ({ ...recovery, link })),
+  ),
+});
+
+export const recoveredEmail = defineEmail({
+  id: "staff.recovered",
+  to: "staff",
+  title: forStaff.said("email.recovered"),
+  when: forStaff.said("email.recoveredWhen"),
+  says: forStaff,
+  texts: {
+    subject: "mail.recovered",
+    heading: "mail.recoveredHeading",
+    opening: "mail.recoveredText",
+  },
+  labels: recovery,
+  write: ({ site, email }: Recovery) => ({ values: { site, email }, parts: [] }),
+  example: someRecovery,
+});
+
+export const successorEmail = defineEmail({
+  id: "staff.successor",
+  to: "staff",
+  title: forStaff.said("email.successor"),
+  when: forStaff.said("email.successorWhen"),
+  says: forStaff,
+  texts: {
+    subject: "mail.successor",
+    heading: "mail.successor",
+    opening: "mail.successorText",
+    button: "mail.successorOpen",
+  },
+  labels: site,
+  write: ({ site, link }: { readonly site: string; readonly link: string }, reader) => ({
+    values: { site },
+    url: link,
+    parts: [{ small: forStaff.in(reader)("mail.successorCare") }],
+  }),
+  example: Effect.all({ site: nameOfSite, link: somePage }),
+});

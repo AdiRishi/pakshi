@@ -418,6 +418,75 @@ const owner = Command.make(
   answerWith(() => import("./commands/owner.ts").then(({ owner }) => owner)),
 ).pipe(Command.withDescription("Invite the first Studio owner on a standalone site"));
 
+const client = Flag.String("client").pipe(
+  Flag.withDescription(
+    "Client ID of your own private Cloudflare OAuth client with only Memberships Read",
+  ),
+);
+const recover = Command.make("recover").pipe(
+  Command.withDescription(
+    "Replace a Studio owner who can't act on a standalone site, as Super Administrator of its Cloudflare account",
+  ),
+  Command.withSubcommands([
+    Command.make(
+      "status",
+      {},
+      answerWith(() =>
+        import("./commands/recover.ts").then(
+          ({ status }) =>
+            () =>
+              status,
+        ),
+      ),
+    ).pipe(Command.withDescription("Show the request, its deadline and what comes next")),
+    Command.make(
+      "request",
+      {
+        email: Argument.String("email").pipe(
+          Argument.withDescription("Email address of the new owner"),
+        ),
+        replace: Flag.String("replace").pipe(
+          Flag.optional,
+          Flag.map(Option.getOrNull),
+          Flag.withDescription("Email address of the owner who loses access. Omit if none is left"),
+        ),
+        reason: Flag.String("reason").pipe(
+          Flag.withDescription("Why no Studio owner can make this change"),
+        ),
+        client,
+      },
+      answerWith(() => import("./commands/recover.ts").then(({ request }) => request)),
+    ).pipe(Command.withDescription("Ask for a new owner. Owners then have 24 hours to object")),
+    Command.make(
+      "invite",
+      {
+        client,
+        link: Flag.Boolean("link").pipe(
+          Flag.withDefault(false),
+          Flag.withDescription("Show a private link in your browser instead of emailing it"),
+        ),
+        withoutNotice: Flag.Boolean("without-notice").pipe(
+          Flag.withDefault(false),
+          Flag.withDescription(
+            "Go on although no notice to the owners is confirmed. Studio records this",
+          ),
+        ),
+      },
+      answerWith(() => import("./commands/recover.ts").then(({ invite }) => invite)),
+    ).pipe(Command.withDescription("After the wait, invite the new owner for one hour")),
+    Command.make(
+      "finish",
+      { client },
+      answerWith(() => import("./commands/recover.ts").then(({ finish }) => finish)),
+    ).pipe(Command.withDescription("Make the change, after the new owner has accepted")),
+    Command.make(
+      "cancel",
+      { client },
+      answerWith(() => import("./commands/recover.ts").then(({ cancel }) => cancel)),
+    ).pipe(Command.withDescription("Withdraw the request and its invitation")),
+  ]),
+);
+
 const signIn = Command.make(
   "sign-in",
   {
@@ -659,6 +728,7 @@ Command.make("pakshi").pipe(
     usage,
     failures,
     owner,
+    recover,
     signIn,
     runJob,
     secret,
