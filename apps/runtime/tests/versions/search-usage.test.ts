@@ -1,5 +1,5 @@
 import type { WorkerVersionMetadata } from "@cloudflare/workers-types";
-import { publicReadSeconds } from "@repo/definition/wire";
+import { type Json, publicReadSeconds } from "@repo/definition/wire";
 import { readUsage } from "@repo/module/usage";
 import type { SearchBinding } from "@repo/search/runtime";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
@@ -109,18 +109,26 @@ it("adds starts from both releases in the same millisecond and opens a new UTC d
 
 const english = { ...question, languages: ["en"] };
 
-async function publish(title: string) {
+async function publish(
+  values: Record<string, Json>,
+  article = { collection: "articles", id: "weather" },
+) {
   vi.setSystemTime(Date.now() + publicReadSeconds * 1000);
   const owner = await openAsOwner();
-  const article = { collection: "articles", id: "weather" };
   const draft = await owner.call("content.save_draft", {
     ...article,
     language: "en",
-    values: { title },
+    values,
     seo: null,
     revision: null,
   });
   await owner.call("content.publish", { ...article, languages: ["en"], revision: draft.revision });
+}
+
+async function runIndex() {
+  using waitUntil = await runInDurableObject(site(), (_, state) => vi.spyOn(state, "waitUntil"));
+  await runDurableObjectAlarm(site());
+  for (const [work] of waitUntil.mock.calls) await work;
 }
 
 it("keeps earlier matches on timeout and counts both the lost page and the failed retry", async () => {
@@ -135,10 +143,8 @@ it("keeps earlier matches on timeout and counts both the lost page and the faile
     return Promise.resolve({ search_query: "Rain", chunks: Array.from({ length: 50 }, () => hit) });
   });
   await openSite(news);
-  await publish("Cloudburst");
-  using waitUntil = await runInDurableObject(site(), (_, state) => vi.spyOn(state, "waitUntil"));
-  await runDurableObjectAlarm(site());
-  for (const [work] of waitUntil.mock.calls) await work;
+  await publish({ title: "Cloudburst" });
+  await runIndex();
   expect(await report()).toMatchObject({ total: null });
   const match = { ok: [{ entry: { title: "Cloudburst" } }] };
   expect(await find(english)).toMatchObject(match);
@@ -153,7 +159,7 @@ it("keeps earlier matches on timeout and counts both the lost page and the faile
 it("keeps word matches and never repeats a search when usage storage is unavailable", async () => {
   const { queries } = bind();
   await openSite(news);
-  await publish("Rain");
+  await publish({ title: "Rain" });
   await rows("ALTER TABLE pakshi_usage RENAME TO unavailable");
   const match = { ok: [{ entry: { title: "Rain" } }] };
   expect(await find({ ...english, mode: "exact" })).toMatchObject(match);
@@ -170,20 +176,13 @@ it("keeps word matches and never repeats a search when usage storage is unavaila
 it("keeps the restore gap separate from related searches made after the restore", async () => {
   bind();
   await openSite(news);
-  await publish("Rain");
+  await publish({ title: "Rain" });
   const restored = Date.now() + 1000;
   await rows("INSERT INTO pakshi_restores VALUES ('rewind', ?, ?)", midnight, restored);
   expect(await find(english)).toMatchObject({ ok: [{ entry: { title: "Rain" } }] });
   expect(await report(restored)).toMatchObject({ total: null });
   vi.setSystemTime(restored);
-  const related = {
-    mode: "hybrid",
-    entry: { articles: "weather" },
-    language: "en",
-    in: ["articles"],
-    limit: 1,
-  };
-  expect(await (await askAsSite("search.like", related, null, visitor)).json()).toEqual({ ok: [] });
+  expect(await related(1)).toEqual({ ok: [] });
   expect(await report(midnight, restored)).toMatchObject({ total: null, gap: "rewind" });
   expect(await report(restored)).toMatchObject({ total: 1, coverage: "partial" });
 });
@@ -221,7 +220,7 @@ it("sends each hosted page through the host and keeps word matches when it refus
   };
   Object.assign(env, { VERSION: hosted, HOSTED_SEARCH: service });
   const { first, second } = await openReleases();
-  await publish("Rain");
+  await publish({ title: "Rain" });
   const match = { ok: [{ entry: { title: "Rain" } }] };
   expect(await find({ ...english, mode: "exact" })).toMatchObject(match);
   expect(await find(question, first)).toMatchObject(match);
@@ -243,7 +242,7 @@ it("reports an unavailable semantic search and admits a fresh attempt after reco
   };
   Object.assign(env, { VERSION: hosted, HOSTED_SEARCH: service });
   await openSite(news);
-  await publish("Rain");
+  await publish({ title: "Rain" });
   const semantic = { ...english, mode: "semantic" };
   expect(await find(semantic)).toMatchObject({ refused: { code: "condition" } });
   online = true;
@@ -312,4 +311,75 @@ it("meters semantic and hybrid pages separately and reuses identical requests un
   expect(await find(meaning)).toEqual({ ok: [] });
   expect(await report()).toMatchObject({ total: 3 });
   expect(modes).toEqual(["vector", "hybrid", "vector"]);
+});
+
+const related = async (
+  release: number,
+  entry: Record<string, string> = { articles: "weather" },
+  mode: "semantic" | "hybrid" = "hybrid",
+) => {
+  const input = { mode, entry, language: "en", in: ["articles"], limit: 3 };
+  return (await askAsSite("search.like", input, null, visitor, release)).json();
+};
+
+it("uses only text that both the previous and live release allow for related searches", async () => {
+  const { queries, uploads } = bind();
+  const text = { kind: "text", translated: true } as const;
+  const collections = {
+    articles: { made: "content", fields: { title: text, summary: text, code: text } },
+  } as const;
+  const previous = await openSite({
+    ...news,
+    collections,
+    search: { articles: { title: "both", summary: "both", code: "fullText" } },
+  });
+  await openSite({
+    ...news,
+    collections,
+    search: { articles: { title: "both", summary: "fullText", code: "both" } },
+  });
+  await publish({ title: "Rain", summary: "Local address", code: "A-12" });
+  await runIndex();
+  expect([...uploads.keys()].toSorted()).toEqual(["A-12", "Rain"]);
+  expect(await related(previous)).toEqual({ ok: [] });
+  expect(queries).toEqual(["Rain"]);
+});
+
+it("does not start remote searches from an old page once all fields are local", async () => {
+  const { queries } = bind();
+  const previous = await openSite(news);
+  await openSite({ ...news, search: { articles: { title: "fullText" } } });
+  await publish({ title: "Rain" });
+  expect(await related(previous)).toEqual({ ok: [] });
+  expect(await find(english, previous)).toMatchObject({ ok: [{ entry: { title: "Rain" } }] });
+  expect(queries).toEqual([]);
+  expect(await report()).toMatchObject({ total: null });
+});
+
+it("keeps newly private list text out of related queries from a previous release", async () => {
+  const { queries } = bind();
+  const library = (isPrivate: boolean) =>
+    siteOf({
+      ...news,
+      languages: ["en"],
+      collections: {
+        ...news.collections,
+        books: {
+          made: "content",
+          fields: {
+            title: { kind: "text" },
+            chapters: { kind: "list", fields: { note: { kind: "text", private: isPrivate } } },
+          },
+        },
+      },
+      search: { ...news.search, books: { title: "both", chapters: "both" } },
+    });
+  const previous = await openSite(library(false));
+  await openSite(library(true));
+  await publish(
+    { title: "Cities", chapters: [{ note: "Secret" }] },
+    { collection: "books", id: "atlas" },
+  );
+  expect(await related(previous, { books: "atlas" }, "semantic")).toEqual({ ok: [] });
+  expect(queries).toEqual(["Cities"]);
 });

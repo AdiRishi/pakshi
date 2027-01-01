@@ -1,5 +1,5 @@
 import { published } from "@repo/data/contract";
-import { searchFields } from "@repo/definition";
+import { searchFields, type SearchFields } from "@repo/definition";
 import { embedding } from "@repo/definition/hosting";
 import { ask, Call, Database, hash, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -15,10 +15,11 @@ export const currentPassages = Effect.fnUntraced(function* (
   collection: string,
   ids: readonly string[],
   only?: string,
+  selectedFields?: SearchFields,
 ) {
   const { definition } = (yield* Call).release;
   const { languages, collections } = definition;
-  const fields = searchFields(definition, collection);
+  const fields = selectedFields ?? searchFields(definition, collection);
   const names = Object.keys(fields);
   if (!names.length) return new Map<string, NewPassage>();
   const texts = yield* ask(published, "texts", {

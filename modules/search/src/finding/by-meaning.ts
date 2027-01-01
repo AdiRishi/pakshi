@@ -1,5 +1,5 @@
 import { published } from "@repo/data/contract";
-import { ask, log, Refusal, transaction } from "@repo/module/runtime";
+import { ask, log, Refusal, releaseIdentity, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -35,12 +35,14 @@ const enough = Effect.fnUntraced(function* (
   asked: Asked,
   language: string,
   matches: readonly MeaningMatch[],
+  scope: Among,
 ) {
   const { hybrid } = yield* filterMatches(asked, language, matches);
   if (hybrid.length < asked.limit) return false;
   const visible = yield* show(
     hybrid.map(({ passage }) => passage),
     asked,
+    scope,
   );
   return visible.length >= asked.limit;
 }, transaction);
@@ -49,9 +51,10 @@ const enough = Effect.fnUntraced(function* (
 export const matchMeaning = Effect.fn("search.meaning")(function* (
   query: string,
   language: string,
-  { remote: collections, besides, mode }: Among,
+  scope: Among,
   asked: Asked,
 ) {
+  const { remote: collections, besides, mode } = scope;
   const index = yield* SearchIndex;
   const matches: MeaningMatch[] = [];
   const unavailable = new Refusal({
@@ -67,6 +70,7 @@ export const matchMeaning = Effect.fn("search.meaning")(function* (
     const deadline = (yield* Clock.currentTimeMillis) + searchTimeout;
     const seen = new Set(besides);
     for (let page = 1; page <= maxPages; page++) {
+      if ((yield* releaseIdentity("live"))?.number !== scope.live.number) return;
       const { hits, count } = yield* index.pages.get(
         {
           query,
@@ -97,11 +101,13 @@ export const matchMeaning = Effect.fn("search.meaning")(function* (
           seen.has(passage.entry)
         )
           continue;
+        const choice = scope.fields[passage.collection]?.[passage.field];
+        if (!choice || choice === "fullText") continue;
         matches.push({ passage, closeness: score });
         seen.add(passage.entry);
       }
       if (count < pageSize || seen.size === before || page === maxPages) break;
-      if (matches.length >= asked.limit && (yield* enough(asked, language, matches))) break;
+      if (matches.length >= asked.limit && (yield* enough(asked, language, matches, scope))) break;
     }
   });
   yield* pages.pipe(

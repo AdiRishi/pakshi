@@ -840,3 +840,53 @@ it("checks cached passage IDs against current filters and publication for each r
   await site.unpublish("courses", id);
   expect(await query("Autumn")).toEqual([]);
 });
+
+it("stops sending a backlog when the live release makes the text local", async () => {
+  const instance = instanceInMemory();
+  const late: string[] = [];
+  let switched = false;
+  let switching: Promise<void> | undefined;
+  const site = await openSite(courses, {
+    ...instance,
+    items: {
+      ...instance.items,
+      async upload(key, content, options) {
+        if (switched && typeof content === "string") late.push(content);
+        switching ??= site.release({ ...courses, search: { courses: { summary: "fullText" } } });
+        await switching;
+        switched = true;
+        return instance.items.upload(key, content, options);
+      },
+    },
+  });
+  await site.settle();
+  for (const code of ["A", "B", "C", "D"]) {
+    await site.publish("courses", {
+      code,
+      title: "Weather",
+      summary: "Forecast " + code,
+      notes: "None",
+    });
+  }
+  await site.settle();
+  expect(switched).toBe(true);
+  expect(late).toEqual([]);
+  expect(instance.texts()).toEqual([]);
+});
+
+it("indexes publication from an older release under the live field settings", async () => {
+  const instance = instanceInMemory();
+  const site = await openSite(courses, instance);
+  const draft = await site.draft("courses", {
+    code: "A",
+    title: "Weather",
+    summary: "Forecast",
+    notes: "None",
+  });
+  await site.release({ ...courses, search: { courses: { summary: "fullText" } } });
+  await site.settle();
+  await site.publishDraft(draft, 1);
+  await site.settle();
+  expect(instance.ingested).toEqual([]);
+  expect(titles(await site.find("forecast", { mode: "fullText" }))).toEqual(["Weather"]);
+});

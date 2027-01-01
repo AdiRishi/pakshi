@@ -173,6 +173,8 @@ export async function openSite(
       await follow(definition);
     },
     draft,
+    publishDraft: (entry: Awaited<ReturnType<typeof draft>>, release: number) =>
+      during(publish(entry), { release }),
     async publish(...args: Parameters<typeof draft>) {
       const entry = await draft(...args);
       await during(publish(entry));

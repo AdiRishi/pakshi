@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import type { search } from "../contract/index.ts";
 import type { NewPassage } from "../indexing/passages.ts";
 import { currentPassages } from "../indexing/update.ts";
-import { among, type Asked } from "./among.ts";
+import { among, type Asked, type Among } from "./among.ts";
 import { discover } from "./find.ts";
 
 /** Sample across a long recording without sending private text as a query. */
@@ -17,8 +17,18 @@ function sampleText(visible: readonly NewPassage[]) {
   return sample.map((passage) => passage.text.slice(0, characters)).join("\n");
 }
 
-const sourceText = Effect.fnUntraced(function* (collection: string, id: string, language: string) {
-  const passages = yield* currentPassages(collection, [id], language);
+const sourceText = Effect.fnUntraced(function* (
+  collection: string,
+  id: string,
+  language: string,
+  scope: Among,
+) {
+  const passages = yield* currentPassages(
+    collection,
+    [id],
+    language,
+    scope.fields[collection] ?? {},
+  );
   const visible = [...passages.values()].filter((passage) => !passage.private);
   return {
     local: sampleText(visible.filter((p) => p.indexing !== "semantic")),
@@ -40,7 +50,7 @@ export const like = Effect.fnUntraced(function* (asked: InputOf<typeof search, "
       message: 'like needs one entry, as in like({ articles: article.id }, { mode: "fullText" }).',
     });
   const [collection, id] = named;
-  const source = sourceText(collection, id, language);
+  const source = sourceText(collection, id, language, all);
   const text = yield* source;
   const related = yield* discover(query, { ...all, besides: [id] }, text);
   const now = yield* source;

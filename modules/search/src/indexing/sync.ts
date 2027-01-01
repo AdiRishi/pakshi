@@ -1,5 +1,5 @@
 import { job } from "@repo/module/contract";
-import { Database, Jobs, rowsOf, transaction } from "@repo/module/runtime";
+import { Call, Database, Jobs, releaseIdentity, rowsOf, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -51,6 +51,7 @@ const remove = Effect.fn("search.remove")(function* (
 
 const syncBatch = Effect.fnUntraced(function* (instance: SearchBinding) {
   const { sql } = yield* Database;
+  const { release } = yield* Call;
   const changes =
     yield* readChanges(sql`SELECT c.number, c.id, i.item, p.collection, p.entry, p.language, p.text
     FROM search_changes c LEFT JOIN search_items i USING (id)
@@ -60,6 +61,9 @@ const syncBatch = Effect.fnUntraced(function* (instance: SearchBinding) {
     changes,
     Effect.fnUntraced(function* (change) {
       const { id, number } = change;
+      // Earlier uploads in this batch may have waited across a release switch.
+      if (change.text !== null && (yield* releaseIdentity("live"))?.number !== release.number)
+        return;
       const item =
         change.text === null
           ? yield* remove(instance, change)
