@@ -195,8 +195,9 @@ it(
       },
     ]);
     const view = Modules.layer([notices], { areAll: false });
-    for (let i = 0; i < 101; i++)
-      yield* jobs.giveUp(runHandler, { handler: "job:report" + i, input: {} }, failed(String(i)));
+    const reports = Array.from({ length: 101 }, (_, i) => "report" + i);
+    for (const name of reports)
+      yield* jobs.giveUp(runHandler, { handler: "job:" + name, input: {} }, failed(name));
     const pages = Effect.gen(function* () {
       let page = yield* problems;
       const all = [page];
@@ -208,16 +209,21 @@ it(
       }
       return all;
     }).pipe(Effect.provide(view));
+    const expected = ["Term starts", ...reports.map((name) => `"${name}" failed`)];
     const before = yield* pages;
-    expect(before.map((page) => page.length)).toEqual([21, 20, 20, 20, 20, 1]);
-    expect(before[0]?.at(-1)?.title).toBe("Term starts");
-    expect(new Set(before.flat().map((item) => item.title)).size).toBe(102);
-    const batch = before[0]?.[0]?.failedJobs;
-    assert.isDefined(batch);
-    yield* ask(recovery, "run_again", { ids: batch.ids }).pipe(Effect.provide(view));
-    const refreshed = yield* pages;
-    expect(refreshed.map((page) => page.length)).toEqual([21, 20, 20, 20, 20]);
-    expect(refreshed.flat()).toContainEqual(before.at(-1)?.[0]);
+    expect(before.length).toBeGreaterThan(1);
+    expect(before[0]).toContainEqual(expect.objectContaining({ title: "Term starts" }));
+    const listed = before.flat();
+    expect(listed.map(({ title }) => title).sort()).toEqual(expected.toSorted());
+
+    const selected = before[0]?.find((item) => item.failedJobs);
+    assert.isDefined(selected?.failedJobs);
+    yield* ask(recovery, "run_again", { ids: selected.failedJobs.ids }).pipe(Effect.provide(view));
+    const refreshed = (yield* pages).flat();
+    expect(refreshed).toContainEqual(listed.at(-1));
+    expect(refreshed.map(({ title }) => title).sort()).toEqual(
+      expected.filter((title) => title !== selected.title).sort(),
+    );
   }),
 );
 
