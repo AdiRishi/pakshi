@@ -15,9 +15,9 @@ import {
   useForm,
   useFormat,
 } from "@repo/ui";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { api, ask, type Question } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
@@ -28,8 +28,8 @@ import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { useMarketName } from "../../shop/markets.ts";
 import { useLocations, type Location } from "../../shop/stock/items.ts";
-import { byMarketQuery } from "../delivery/data.ts";
-import { wasSaved } from "./saved.ts";
+import { byMarketQuery, placeFormQuery } from "../delivery/data.ts";
+import { isStored, wasSaved } from "./saved.ts";
 import { words } from "./words.ts";
 
 export function NewLocation() {
@@ -91,6 +91,14 @@ function LocationForm({ location }: { location?: Location }) {
     await refreshShopAndMoney(client);
   }
 
+  /** The last save without a reply, which the shop may have stored. */
+  const [unanswered, setUnanswered] = useState<{
+    readonly values: Values;
+    readonly wanted: Saving;
+  }>();
+  const sentTo = unanswered?.wanted.address?.country ?? "";
+  const { data: placeForm } = useQuery({ ...placeFormQuery(sentTo), enabled: sentTo !== "" });
+
   const form = useForm<Values>({
     saved: {
       name: location?.name ?? "",
@@ -100,8 +108,9 @@ function LocationForm({ location }: { location?: Location }) {
       instructions: location?.instructions ?? "",
     },
     required: ["name"],
-    save: ({ name, hasAddress, address, pickup, instructions }) =>
-      store({
+    save: async (values) => {
+      const { name, hasAddress, address, pickup, instructions } = values;
+      const wanted: Saving = {
         id,
         name: name.trim(),
         // The address field edits the place, never the contact name or phone.
@@ -110,8 +119,25 @@ function LocationForm({ location }: { location?: Location }) {
         instructions: instructions.trim() || null,
         active: location?.active ?? true,
         revision: location?.revision ?? 0,
-      }),
+      };
+      try {
+        await store(wanted);
+      } catch (error) {
+        if (!(error instanceof StaffRefusal)) setUnanswered({ values, wanted });
+        throw error;
+      }
+    },
   });
+  // The shop tidies what somebody typed, so the form alone would take their own save for a colleague's.
+  const isOwnSave =
+    location !== undefined &&
+    unanswered !== undefined &&
+    isStored(unanswered.wanted, location, placeForm) &&
+    hashKey([form.values]) === hashKey([unanswered.values]);
+  useLayoutEffect(() => {
+    if (isOwnSave && form.hasChanges && !form.isSaving) form.discard();
+  }, [isOwnSave, form]);
+
   const { hasAddress, pickup } = form.values;
   const goBack = () => navigate({ to: "/settings/locations", ignoreBlocker: true });
 
