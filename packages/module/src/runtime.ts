@@ -1,7 +1,14 @@
 export { lastRestore } from "./usage/tables.ts";
 export { measure, Measurements, type BusinessEvent } from "./analytics.ts";
 export { ActivityRecords } from "./activity/records.ts";
-export type { LoggedField, LoggedValue, ReadThing, Thing } from "./activity/thing.ts";
+export { savedReading } from "./activity/reading.ts";
+export {
+  type LoggedField,
+  type LoggedValue,
+  Named,
+  type ReadThing,
+  type Thing,
+} from "./activity/thing.ts";
 export { savedWith, writeLineNow } from "./activity/alongside.ts";
 export { findNoted } from "./activity/noted.ts";
 export {

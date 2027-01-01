@@ -16,7 +16,7 @@ import { forgetFailures } from "../jobs/forget.ts";
 import { log as failures } from "../log/work.ts";
 import { alongside, Pending } from "./alongside.ts";
 import { forHistory } from "./records.ts";
-import { KeptValue, type Logging, type ReadThing, type Thing } from "./thing.ts";
+import { KeptValue, type Logging, Named, type ReadThing, type Thing } from "./thing.ts";
 
 /** One field that somebody changed. A `null` was empty. */
 export const LoggedChange = Schema.Struct({
@@ -33,6 +33,7 @@ export const LoggedChange = Schema.Struct({
 type LoggedChange = typeof LoggedChange.Type;
 const Changes = Schema.fromJsonString(Schema.Array(LoggedChange));
 const writeChanges = Schema.encodeSync(Changes);
+const writeNames = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Named)));
 const writeLabel = Schema.encodeSync(Schema.fromJsonString(SaidSchema));
 
 const isSame = (one: KeptValue, other: KeptValue) => JSON.stringify(one) === JSON.stringify(other);
@@ -108,8 +109,12 @@ interface Deed {
 
 /** Whoever reads what was there before and after needs what both of them need. */
 const writeNeeds = (...things: readonly (Thing | null)[]) => {
-  const all = new Set(things.flatMap((thing) => (thing ? permissionsOf(thing.needs) : [])));
-  return all.size ? JSON.stringify([...all]) : null;
+  const all = things.flatMap((thing) =>
+    thing ? [...permissionsOf(thing.needs), ...(thing.names ?? [])] : [],
+  );
+  return all.length
+    ? writeNames([...new Map(all.map((one) => [JSON.stringify(one), one])).values()])
+    : null;
 };
 
 /** The statement that writes one line, if it isn't there yet, and the ID of that line. */
