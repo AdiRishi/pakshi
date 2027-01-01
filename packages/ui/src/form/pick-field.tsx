@@ -86,7 +86,7 @@ function useFound(
             <ComboboxItemIndicator />
           </ComboboxItem>
         ))}
-        {create && (
+        {create && found.status === "idle" && (
           <ComboboxCreate onCreate={create}>
             {({ query }) => (
               <>
