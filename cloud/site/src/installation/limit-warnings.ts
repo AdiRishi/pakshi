@@ -27,6 +27,7 @@ const status = {
 interface Digest {
   topic: "search" | "projects" | "mail";
   period: string;
+  ended?: boolean;
   until: number;
   alerts: Map<string, Alert>;
   organizations: Set<string>;
@@ -140,7 +141,9 @@ async function sendDigest(
     return (
       alert.label +
       " · " +
-      levels.map(({ level }) => description(level, alert.window?.ended)).join(", ")
+      levels
+        .map(({ level }) => description(level, alert.window?.ended ?? snapshot.ended))
+        .join(", ")
     );
   });
 

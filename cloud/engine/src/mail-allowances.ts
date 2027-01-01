@@ -5,13 +5,20 @@ import {
   type EmailWindows,
   type Limits,
 } from "@repo/cloud-contract/limits";
-import type { Engine, SearchPolicy, SiteMail, UsageOwner } from "@repo/cloud-projects";
+import type {
+  Engine,
+  SearchPolicy,
+  SearchWarning,
+  SiteMail,
+  UsageOwner,
+} from "@repo/cloud-projects";
 import { addDays, day, dayOf, startOfDay } from "@repo/definition/time";
 
 import type { Assignment } from "./ownership.ts";
 import {
   allowanceStatus,
   tighter,
+  warning,
   type Book,
   type Count,
   type Store,
@@ -99,6 +106,41 @@ export function importWindows(kv: Store, at: number, id: string, windows: EmailW
   kv.put(pendingWindows(id), 0);
 }
 
+type Crossing = {
+  at: number;
+  until: number;
+  level: NonNullable<SearchWarning>;
+  ownership?: number;
+};
+
+const crossingsKey = (book: Book, scope: string) => book.resource + ":warnings:" + scope;
+
+// Keep the last threshold of each window until the warning job has had a day to retry.
+function recordCrossing(
+  book: Book,
+  scope: string,
+  { used, limit }: { used: number; limit: number | null },
+  until: number,
+  ownership?: number,
+) {
+  const level = warning({ used: used + 1, limit });
+  if (!level || level === "paused" || level === warning({ used, limit })) return;
+  const key = crossingsKey(book, scope);
+  const saved = book.kv.get<Crossing[]>(key) ?? [];
+  const recent = saved.filter((entry) => entry.until !== until && entry.until + day > book.at);
+  book.kv.put(key, [...recent, { at: book.at, until, level, ownership }]);
+}
+
+function warningsFor(book: Book, scope: string, current: SearchWarning, until: number) {
+  const saved = book.kv.get<Crossing[]>(crossingsKey(book, scope)) ?? [];
+  const recent = saved.filter((entry) => entry.until <= book.at && book.at < entry.until + day);
+  if (current) {
+    const crossing = saved.find((entry) => entry.until === until && entry.level === current);
+    recent.push(crossing ?? { at: book.at, until, level: current });
+  }
+  return recent;
+}
+
 function pool(kv: Store, at: number, meter: EmailMeter, owner: UsageOwner, preview: boolean) {
   const book = mailDay(kv, at, meter, preview);
   const status = allowanceStatus(book);
@@ -116,7 +158,19 @@ function pool(kv: Store, at: number, meter: EmailMeter, owner: UsageOwner, previ
       refused: previousOwner || site.pending ? null : site.refused,
       until,
     },
-    start: (blocked: boolean) => status.start(owner, blocked, counts),
+    start(blocked: boolean) {
+      if (!status.start(owner, blocked, counts)) return;
+      if (!preview)
+        recordCrossing(
+          book,
+          "site:" + owner.projectId,
+          site,
+          meter !== "recipients" && !site.used ? at + day : until,
+          owner.ownership,
+        );
+      recordCrossing(book, "organization:" + owner.organizationId, counts.organization, book.until);
+      recordCrossing(book, "installation", status.installation, book.until);
+    },
     changes: [until, book.until, view.exception?.expires],
   };
 }
@@ -185,21 +239,56 @@ export function mailWarnings(
   return emailMeters.flatMap((meter) => {
     const book = mailDay(kv, at, meter);
     const status = allowanceStatus(book);
-    const snapshot = status.warnings(owners);
-    const groups = new Map<number, (typeof snapshot.sites)[number][]>();
-    const daily = [];
-    for (const reading of snapshot.sites) {
-      const until = reading.site && status.counts(reading.owner).site.until;
-      if (until && until !== snapshot.until) {
-        const group = groups.get(until) ?? [];
-        group.push({ ...reading, organization: null });
-        groups.set(until, group);
-        if (reading.organization || snapshot.installation) daily.push({ ...reading, site: null });
-      } else daily.push(reading);
+    type Reading = { owner: UsageOwner; site: SearchWarning; organization: SearchWarning };
+    type Group = { installation: SearchWarning; sites: Map<string, Reading> };
+    const groups = new Map<number, Group>();
+    function group(until: number) {
+      const found = groups.get(until);
+      if (found) return found;
+      const created: Group = { installation: null, sites: new Map() };
+      groups.set(until, created);
+      return created;
     }
-    return [
-      { ...snapshot, meter, sites: daily },
-      ...Array.from(groups, ([until, sites]) => ({ until, sites, installation: null, meter })),
-    ];
+
+    const host = warningsFor(book, "installation", warning(status.installation), book.until);
+    for (const entry of host) group(entry.until).installation = entry.level;
+    for (const [, { state, owner }] of owners) {
+      const since = owner.since.getTime();
+      if (state !== "active" || since > at) continue;
+      const { projectId, organizationId } = owner;
+      function include(entry: Crossing, scope?: "site" | "organization") {
+        if (
+          entry.at < since ||
+          (entry.ownership !== undefined && entry.ownership !== owner.ownership)
+        )
+          return;
+        const { sites } = group(entry.until);
+        const reading = sites.get(projectId) ?? { owner, site: null, organization: null };
+        if (scope) reading[scope] = entry.level;
+        sites.set(projectId, reading);
+      }
+      const { site, organization } = status.counts(owner);
+      for (const entry of host) include(entry);
+      for (const entry of warningsFor(
+        book,
+        "site:" + projectId,
+        warning(site),
+        site.until ?? book.until,
+      ))
+        include(entry, "site");
+      for (const entry of warningsFor(
+        book,
+        "organization:" + organizationId,
+        warning(organization),
+        book.until,
+      ))
+        include(entry, "organization");
+    }
+    return Array.from(groups, ([until, { installation, sites }]) => ({
+      meter,
+      until,
+      installation,
+      sites: [...sites.values()],
+    }));
   });
 }

@@ -47,11 +47,11 @@ const send = async (
 
 beforeEach(async () => {
   vi.spyOn(Date, "now").mockReturnValue(now);
+  await engine.updateUsageOwner(owner, { kind: "register" });
   await engine.initializeMail({
     forAll: 2,
     sites: [{ projectId: owner.projectId, name: "walks", emailsADay: 1 }],
   });
-  await engine.updateUsageOwner(owner, { kind: "register", name: "walks" });
   await engine.updateUsageOwner(other, { kind: "register", name: "songs" });
 });
 afterEach(() => {
@@ -220,4 +220,74 @@ it("keeps the last recipient available when recording the start fails and holds 
   );
   expect(await send("letter", "songs")).toEqual({ kind: "wait", roomAt: midnight + day });
   expect(deliveries).toEqual(["notice"]);
+});
+
+it("keeps a last-minute warning through the next window and drops the former site's alert on transfer", async () => {
+  await change("recipients", { kind: "defaults", site: 1, organization: 1, installation: 1 });
+  const until = midnight + day;
+  vi.mocked(Date.now).mockReturnValue(until - 1);
+  expect(await send("notice")).toEqual({ kind: "sent" });
+  vi.mocked(Date.now).mockReturnValue(until + minute);
+  expect(await send("letter", "songs")).toEqual({ kind: "sent" });
+  const previous = async () =>
+    (await engine.mailWarnings()).find(
+      (warning) => warning.meter === "recipients" && warning.until === until,
+    );
+  expect(await previous()).toMatchObject({
+    installation: "spent",
+    sites: expect.arrayContaining([{ owner, site: "spent", organization: "spent" }]),
+  });
+  const buyer = {
+    ...owner,
+    organizationId: crypto.randomUUID(),
+    ownership: 1,
+    since: new Date(until + minute),
+  };
+  const version = crypto.randomUUID();
+  await engine.updateUsageOwner(owner, {
+    kind: "pause",
+    version,
+    organizationId: buyer.organizationId,
+    ownership: 1,
+  });
+  expect(await engine.updateUsageOwner(buyer, { kind: "finish", version })).not.toBeNull();
+  expect((await previous())?.sites).toEqual([{ owner: other, site: null, organization: "spent" }]);
+  vi.mocked(Date.now).mockReturnValue(until + day);
+  expect(await previous()).toBeUndefined();
+});
+
+it("requires a matching assignment after restore and keeps the first-use window through redeploy", async () => {
+  expect(await send("notice")).toEqual({ kind: "sent" });
+  await engine.suspendUnassigned(owner.projectId);
+  await engine.initializeMail({ forAll: 1000, sites: [] });
+  expect(await send("letter")).toEqual({ kind: "unavailable" });
+  await engine.updateUsageOwner(
+    { ...owner, organizationId: crypto.randomUUID() },
+    { kind: "check", name: "walks" },
+  );
+  expect(await send("letter")).toEqual({ kind: "unavailable" });
+  await engine.updateUsageOwner(owner, { kind: "check", name: "walks" });
+  await engine.updateUsageOwner(owner, { kind: "register", name: "walks" });
+  expect(await send("letter")).toEqual({ kind: "sent" });
+  expect(await send("notice")).toEqual({ kind: "wait", roomAt: now + day });
+});
+
+it("retains a site's 80% warning across its first-use reset, even after another attempt starts", async () => {
+  await change("notice", {
+    kind: "exception",
+    projectId: owner.projectId,
+    limit: 5,
+    expires: null,
+  });
+  await send("notice");
+  vi.mocked(Date.now).mockReturnValue(now + day - 1);
+  for (let i = 0; i < 3; i++) await send("notice");
+  vi.mocked(Date.now).mockReturnValue(now + day);
+  expect(await send("notice")).toEqual({ kind: "sent" });
+  expect(await engine.mailWarnings()).toContainEqual({
+    until: now + day,
+    meter: "notice",
+    installation: null,
+    sites: [{ owner, site: "near", organization: null }],
+  });
 });

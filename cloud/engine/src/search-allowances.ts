@@ -152,7 +152,10 @@ function counters({ read, write, until, total, combined }: Book, policy: SearchP
 
 const policyOf = ({ kv, resource }: Book) => kv.get<SearchPolicy>(resource + ":current") ?? observe;
 
-function warning({ limit, used }: SearchReport["installation"]): SearchWarning {
+export function warning({
+  limit,
+  used,
+}: Pick<SearchReport["installation"], "limit" | "used">): SearchWarning {
   if (limit === null) return null;
   if (limit === 0) return "paused";
   if (used >= limit) return "spent";
@@ -166,6 +169,7 @@ export function allowanceStatus(book: Book) {
   const host = warning(installation);
   return {
     start,
+    installation,
     counts: forSite,
     forSite(owner: Site, counts = forSite(owner)): SiteSearch {
       const { site, organization, remaining } = counts;

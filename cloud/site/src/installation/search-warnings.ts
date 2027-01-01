@@ -1,5 +1,6 @@
 import type { EmailMeter } from "@repo/cloud-contract/limits";
 import type { Engine } from "@repo/cloud-projects";
+import { day } from "@repo/definition/time";
 
 import { ignore } from "../data/refusals";
 import { openPlatform } from "../platform";
@@ -84,13 +85,16 @@ export async function warnAboutMail() {
 async function notify(snapshot: Snapshot, now: Date) {
   const { meter, until } = snapshot;
   const { alerts, organizations } = await activeAlerts(snapshot);
-  if (!alerts.size || snapshot.until <= now.getTime()) return;
+  const expires = meter ? until + day : until;
+  if (!alerts.size || expires <= now.getTime()) return;
+  const ended = until <= now.getTime();
 
   if (meter) for (const alert of alerts.values()) alert.resource = names[meter];
   await notifyLimits({
     topic: meter ? "mail" : "search",
     period: (meter ? "email." + meter : "search.remote") + ":" + until,
-    until,
+    until: expires,
+    ended,
     alerts,
     organizations,
     async current(owned, batch) {
@@ -104,6 +108,8 @@ async function notify(snapshot: Snapshot, now: Date) {
         const next = operator
           ? "Review email limits under Installation."
           : "Ask the installation administrator to review email limits.";
+        if (ended)
+          return `This count reset on ${say(new Date(until))}. Check Usage for current limits.\n\n${next}`;
         return `Notices and letters wait for capacity. Request a new sign-in code if yours could not be sent. This count resets on ${say(new Date(until))}. Other limits can still apply. A pause stays in place until the limit changes.\n\n${next}`;
       }
       return `At the limit, hybrid search can still return local word matches. Semantic search needs a remote request for new results. Monthly counts reset on ${say(new Date(until))}. A pause stays in place until the limit changes.
