@@ -150,3 +150,27 @@ it("bounds the comparison before reading on both paths", async () => {
     expect((await deployer.post("/deploy/usage", JSON.stringify({ days }))).status).toBe(422);
   }
 });
+
+it("refuses usage before the first deployment creates its tables", async () => {
+  Object.assign(env, { VERSION: version });
+  const { post } = await openDeployer();
+  const response = await post("/deploy/usage", JSON.stringify({ days: 1 }));
+  expect(response.status).toBe(422);
+  expect(await response.text()).toContain("Deploy");
+});
+
+it.each([
+  { command: "restore", marker: "pakshi_restoring" },
+  { command: "rewind", marker: "pakshi_rewinding" },
+])("withholds incomplete usage until $command finishes", async ({ command, marker }) => {
+  Object.assign(env, { VERSION: version });
+  await openSite(school);
+  const { post } = await openDeployer();
+  const report = () => post("/deploy/usage", JSON.stringify({ days: 1 }));
+  await rows(`CREATE TABLE ${marker} (at INTEGER)`);
+  const response = await report();
+  expect(response.status).toBe(422);
+  expect(await response.text()).toContain(`npx pakshi ${command}`);
+  await rows(`DROP TABLE ${marker}`);
+  expect((await report()).status).toBe(200);
+});

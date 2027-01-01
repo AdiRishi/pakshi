@@ -25,7 +25,7 @@ import { checkPendingWork } from "./pending-work.ts";
 import { checkRuntime, selectRelease, type Selection } from "./release-access.ts";
 
 /** Half of a site's data looks like all of it, so nothing goes online with that. */
-const refuseHalfRestored = Effect.gen(function* () {
+export const refuseHalfRestored = Effect.gen(function* () {
   if (yield* hasTable(restoringTable))
     return yield* new Refusal({
       code: "invalid",
