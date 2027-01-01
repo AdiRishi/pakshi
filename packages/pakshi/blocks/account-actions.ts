@@ -28,6 +28,7 @@ export const openAccount = query({
 
 export const saveDetails = action({
   signedIn: true,
+  // Leave out `optional` for what `accounts.required` names in your definition.
   input: {
     name: field.text({ optional: true, maxLength: 200 }),
     phone: field.text({ optional: true, format: "phone" }),

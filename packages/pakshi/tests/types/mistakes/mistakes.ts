@@ -1667,3 +1667,17 @@ await readers.search.find("x");
 await readers.search.like({ books: "a" });
 // @ts-expect-error Exact lookup needs a word or an ID.
 await readers.search.like({ books: "a" }, { mode: "exact" });
+
+// @ts-expect-error The browser cannot send a file with a query.
+query({ input: { photo: field.image() }, run: () => null });
+// @ts-expect-error An optional file is still a file.
+query({ input: { notes: field.file({ optional: true }) }, run: () => null });
+declare const uploadsEnabled: boolean;
+const source = uploadsEnabled ? field.image() : field.text();
+// @ts-expect-error The query must work with either field.
+query({ input: { source }, run: () => null });
+action({ input: { photo: field.image(), notes: field.file({ optional: true }) }, run: () => {} });
+
+// @ts-expect-error Everybody here has a name, so a visitor cannot clear theirs.
+await orchestra.accounts.save({ name: null });
+await orchestra.accounts.save({ name: "Ada", phone: null });

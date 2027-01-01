@@ -34,6 +34,12 @@ export type InputProblems<I> = {
       : I[K]
     : Problem<'Describe the input with field, as in { email: field.text({ format: "email" }) }. The same fields describe collections.'>;
 };
+/** The browser sends the input of a query in its address, which has no place for a file. */
+export type FileProblems<I> = {
+  readonly [K in keyof I]: Extract<I[K], { readonly kind: "file" | "image" }> extends never
+    ? unknown
+    : Problem<"A query takes no file. Use an action.">;
+};
 export type FieldsOf<I> = I extends Fields ? I : {};
 
 /** A file is still on its way: a collection saves it, and then it has an address. */

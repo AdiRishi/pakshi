@@ -99,6 +99,17 @@ export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definitio
     leave(cookies);
     return leadTo({ url: to });
   };
+  /** Without an address, it goes to the one that got the last code from this browser. */
+  const sendCode = async (name: string, email: string | null) => {
+    const context = inAction(name);
+    const { cookies } = await ask("accounts.send_code", {
+      browser: browserOf(context),
+      signingIn: context.signingIn,
+      ...(definition.turnstile && { token: emailProof() ?? "" }),
+      email,
+    });
+    leave(cookies);
+  };
   return {
     async open({ returnTo: given } = {}) {
       const context = currentContext();
@@ -118,36 +129,8 @@ export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definitio
       leave(cookies);
       return opened;
     },
-    async send(email) {
-      const context = inAction("signIn.send");
-      const { signingIn } = context;
-      const browser = browserOf(context);
-      leave(
-        (
-          await ask("accounts.send_code", {
-            browser,
-            signingIn,
-            ...(definition.turnstile && { token: emailProof() ?? "" }),
-            email,
-          })
-        ).cookies,
-      );
-    },
-    async sendAgain() {
-      const context = inAction("signIn.sendAgain");
-      const { signingIn } = context;
-      const browser = browserOf(context);
-      leave(
-        (
-          await ask("accounts.send_code", {
-            browser,
-            signingIn,
-            ...(definition.turnstile && { token: emailProof() ?? "" }),
-            email: null,
-          })
-        ).cookies,
-      );
-    },
+    send: (email) => sendCode("signIn.send", email),
+    sendAgain: () => sendCode("signIn.sendAgain", null),
     async check({ code, returnTo = null }) {
       const context = inAction("signIn.check");
       const { signingIn } = context;

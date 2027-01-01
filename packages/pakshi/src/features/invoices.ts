@@ -1,5 +1,4 @@
-import { wireMoney } from "@repo/definition/wire";
-
+import { encodeMoney } from "../data/encode.ts";
 import type { Scope } from "../scope.ts";
 import type { Calls, Method } from "./commerce-calls.ts";
 
@@ -26,7 +25,7 @@ const wireIssuer = ({ collects, ...issuer }: Calls["invoices.save_issuer"]["inpu
   ...issuer,
   collects: collects.map(({ goodsUpTo, ...place }) => ({
     ...place,
-    goodsUpTo: goodsUpTo && wireMoney(goodsUpTo.minorUnits, goodsUpTo.currency),
+    goodsUpTo: goodsUpTo && encodeMoney(goodsUpTo),
   })),
 });
 

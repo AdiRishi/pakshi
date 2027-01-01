@@ -1,9 +1,6 @@
 // For `@pakshi/module` only. A site finds everything that it needs in `pakshi`.
-export type { Collections } from "@repo/module/site";
+export type { Collections, Currency, EventFields, Fields, New } from "@repo/module/site";
 export { decode } from "./data/decode.ts";
-export type { New, EventFields } from "@repo/module/site";
-export type { Fields } from "@repo/module/site";
-export type { Currency } from "@repo/module/site";
 export {
   type AddedModule,
   type AddedModuleParts,

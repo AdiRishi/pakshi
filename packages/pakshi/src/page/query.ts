@@ -8,7 +8,7 @@ import { isRefusal } from "../refusal.ts";
 import { about, pageInput, type PageArgument, type Returned, type Served } from "./call.ts";
 import { checkAnswer } from "./check-answer.ts";
 import { hideFailure } from "./hide-failure.ts";
-import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
+import type { FieldsOf, FileProblems, Passed, WrittenInput } from "./input.ts";
 import { sendFile } from "./send-file.ts";
 import type { Answered, Awaitable, Query, QueryOptions } from "./types.ts";
 import { whoIsHere } from "./who-is-here.ts";
@@ -26,7 +26,8 @@ type Written<I, R> = QueryOptions<I, R, boolean>;
  * a loader. It runs on the server. What it returns goes to the browser, so return what the page shows.
  * Pakshi checks the input before `run`. `return notFound()`, from the router, shows the page for what
  * isn't there. A `File` that it returns is saved by the browser: a CSV, a PDF. Anybody can call it with
- * any input, also without your page, so for `src/handlers` write a plain function.
+ * any input, also without your page, so for `src/handlers` write a plain function. It can run again at
+ * any time, such as on a reload or after an action. So book, email and charge in an action.
  *
  * ```ts
  * export const oneClass = query({
@@ -41,7 +42,9 @@ export function query<
   const G extends boolean = false,
   Keys extends string = string,
 >(
-  options: (() => Awaitable<R | NotFoundError>) | QueryOptions<I, R, G, Keys>,
+  options:
+    | (() => Awaitable<R | NotFoundError>)
+    | (QueryOptions<I, R, G, Keys> & { input?: FileProblems<NoInfer<I>> }),
 ): Query<Passed<FieldsOf<I>>, Answered<Awaited<R>>>;
 export function query<I extends WrittenInput, R extends Returned>(
   written: Written<I, R> | Written<I, R>["run"],

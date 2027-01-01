@@ -1,6 +1,6 @@
-import { wireMoney } from "@repo/definition/wire";
 import type { Money } from "@repo/module/site";
 
+import { encodeMoney } from "../data/encode.ts";
 import type { Scope } from "../scope.ts";
 import type { Calls, Method } from "./commerce-calls.ts";
 
@@ -37,10 +37,9 @@ export interface Pricing {
   readonly setPrices: Method<"pricing.set_prices">;
 }
 
-const amount = (money: Money | null) => money && wireMoney(money.minorUnits, money.currency);
 const change = ({ from, to }: { readonly from: Money | null; readonly to: Money | null }) => ({
-  from: amount(from),
-  to: amount(to),
+  from: from && encodeMoney(from),
+  to: to && encodeMoney(to),
 });
 
 export const pricingClient = ({ ask }: Scope): Pricing => ({
@@ -53,10 +52,7 @@ export const pricingClient = ({ ask }: Scope): Pricing => ({
   saveList: ({ prices, ...settings }) =>
     ask("pricing.save_list", {
       ...settings,
-      prices: prices.map(({ variant, price }) => ({
-        variant,
-        price: wireMoney(price.minorUnits, price.currency),
-      })),
+      prices: prices.map(({ variant, price }) => ({ variant, price: encodeMoney(price) })),
     }),
   archiveList: ({ id, revision }) => ask("pricing.archive_list", { id, revision }),
   promotion: (id) => ask("pricing.promotion", { id }),
@@ -64,11 +60,8 @@ export const pricingClient = ({ ask }: Scope): Pricing => ({
   savePromotion: ({ takes, least, ...settings }) =>
     ask("pricing.save_promotion", {
       ...settings,
-      least: amount(least),
-      takes:
-        "amount" in takes
-          ? { amount: wireMoney(takes.amount.minorUnits, takes.amount.currency) }
-          : takes,
+      least: least && encodeMoney(least),
+      takes: "amount" in takes ? { amount: encodeMoney(takes.amount) } : takes,
     }),
   archivePromotion: ({ id, revision }) => ask("pricing.archive_promotion", { id, revision }),
   quote: (order: string) => ask("pricing.quote", { order }),

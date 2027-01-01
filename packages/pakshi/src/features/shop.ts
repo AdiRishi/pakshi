@@ -1,4 +1,3 @@
-import { wireMoney } from "@repo/definition/wire";
 import type {
   Address,
   OnPage,
@@ -17,7 +16,7 @@ import type {
 import type { CallResult } from "../calling/calls.ts";
 import { type Context, currentContext, noteHeadOf } from "../calling/context.ts";
 import { leadOn } from "../calling/redirect.ts";
-import { encodeFilter } from "../data/encode.ts";
+import { encodeFilter, encodeMoney } from "../data/encode.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
 import type { Everything, Flag, InLanguage, ListOptions, Page, Paged } from "../data/reads.ts";
 import type { SiteDefinition, Language } from "../definition/site-definition.ts";
@@ -737,9 +736,7 @@ export interface ProductQuery extends Among {
 }
 
 const refundFor = (target: Calls["orders.review_refund"]["input"]["for"]) =>
-  target.kind === "return"
-    ? target
-    : { ...target, amount: wireMoney(target.amount.minorUnits, target.amount.currency) };
+  target.kind === "return" ? target : { ...target, amount: encodeMoney(target.amount) };
 
 /** The checkout that the address of the page names. */
 const checkoutOf = ({ page }: Context) =>
@@ -979,10 +976,7 @@ export function shopClient(scope: Scope) {
       takeBack: ({ id }: { readonly id: string }, { once, from, things, refund }: TakeBack) => {
         const taken = { id, once, from, things };
         return refund
-          ? ask("orders.take_back_and_refund", {
-              ...taken,
-              amount: wireMoney(refund.minorUnits, refund.currency),
-            })
+          ? ask("orders.take_back_and_refund", { ...taken, amount: encodeMoney(refund) })
           : ask("orders.take_back", taken);
       },
       sendAgain: ({ id }: { readonly id: string }, { parcel }: { readonly parcel: number }) =>
@@ -990,10 +984,7 @@ export function shopClient(scope: Scope) {
       cancelParcel: ({ id }: { readonly id: string }, { once, parcel, refund }: CancelParcel) => {
         const taken = { id, once, parcel };
         return refund
-          ? ask("orders.cancel_parcel_and_refund", {
-              ...taken,
-              amount: wireMoney(refund.minorUnits, refund.currency),
-            })
+          ? ask("orders.cancel_parcel_and_refund", { ...taken, amount: encodeMoney(refund) })
           : ask("orders.cancel_parcel", taken);
       },
       cancel: async ({ id }: { readonly id: string }) => ask("orders.cancel", { id }),

@@ -1,6 +1,4 @@
-import { wireMoney } from "@repo/definition/wire";
-import type { Money } from "@repo/module/site";
-
+import { encodeMoney } from "../data/encode.ts";
 import type { Scope } from "../scope.ts";
 import type { Calls, Method } from "./commerce-calls.ts";
 
@@ -41,25 +39,23 @@ export interface Delivery {
   readonly deleteZone: Method<"shop.delete_zone">;
 }
 
-const amount = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency);
-
 function tariff(price: Calls["shop.save_delivery"]["input"]["price"]) {
   const { by } = price;
   switch (by) {
     case "order":
-      return { by, price: amount(price.price) };
+      return { by, price: encodeMoney(price.price) };
     case "weight":
       return {
         by,
         gramsWithout: price.gramsWithout,
-        steps: price.steps.map(({ upTo, price }) => ({ upTo, price: amount(price) })),
+        steps: price.steps.map(({ upTo, price }) => ({ upTo, price: encodeMoney(price) })),
       };
     case "value":
       return {
         by,
         steps: price.steps.map(({ upTo, price }) => ({
-          upTo: upTo && amount(upTo),
-          price: amount(price),
+          upTo: upTo && encodeMoney(upTo),
+          price: encodeMoney(price),
         })),
       };
   }
@@ -80,10 +76,10 @@ export const deliveryClient = ({ ask }: Scope): Delivery => ({
     ask("shop.save_delivery", {
       ...method,
       price: tariff(price),
-      freeFrom: freeFrom && amount(freeFrom),
+      freeFrom: freeFrom && encodeMoney(freeFrom),
     }),
   tryAddress: ({ worth, ...parcel }) =>
-    ask("shop.try_delivery", { ...parcel, worth: amount(worth) }),
+    ask("shop.try_delivery", { ...parcel, worth: encodeMoney(worth) }),
   deleteMethod: (seen) => ask("shop.delete_delivery", seen),
   countTagged: (tags) => ask("shop.count_tagged", { tags }),
   zones: () => ask("shop.zones", {}),

@@ -121,9 +121,10 @@ function onSystem(
   if (changes.length > 1) return `${system}.batch`;
   const [change]: readonly Change[] = changes;
   const collection = "collection" in input ? input.collection : change?.collection;
-  return module === "data" && typeof collection === "string"
-    ? `${system}.data.${ownName({ extension }, collection)}`
-    : `${system}, as in ${system}.${module}`;
+  if (module === "data" && typeof collection === "string")
+    return `${system}.data.${ownName({ extension }, collection)}`;
+  // The Runtime keeps the shop's markets in a module of their own.
+  return `${system}, as in ${system}.${module === "pricing" ? "shop" : module}`;
 }
 
 /** The Runtime checks this Worker's release before any selector or nested handler runs. */

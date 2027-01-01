@@ -1,5 +1,4 @@
-import { wireMoney } from "@repo/definition/wire";
-
+import { encodeMoney } from "../data/encode.ts";
 import type { Scope } from "../scope.ts";
 import type { Calls, Method } from "./commerce-calls.ts";
 
@@ -30,7 +29,7 @@ export const taxClient = ({ ask }: Scope): Taxes => ({
       ...rate,
       cheaper: cheaper && {
         parts: cheaper.parts,
-        upTo: wireMoney(cheaper.upTo.minorUnits, cheaper.upTo.currency),
+        upTo: encodeMoney(cheaper.upTo),
       },
     }),
   deleteRate: (id) => ask("taxes.delete_rate", { id }),
