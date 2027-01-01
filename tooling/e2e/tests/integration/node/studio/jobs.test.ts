@@ -1380,18 +1380,19 @@ it("does the same when a card moves as when somebody edits the field", async () 
   expect(await emails()).toEqual([]);
 });
 
+const addLesson = (id: string, child: string, day: string) =>
+  staff.call("records.create", {
+    collection: "lessons",
+    id,
+    values: {
+      child,
+      teacher: "Mira",
+      startsAt: { $date: `${day}T10:05:00.000Z` },
+      endsAt: { $date: `${day}T10:50:00.000Z` },
+    },
+  });
+
 it("moves a lesson once it is put down, and back where its teacher has no time", async () => {
-  const addLesson = (id: string, child: string, day: string) =>
-    staff.call("records.create", {
-      collection: "lessons",
-      id,
-      values: {
-        child,
-        teacher: "Mira",
-        startsAt: { $date: `${day}T10:05:00.000Z` },
-        endsAt: { $date: `${day}T10:50:00.000Z` },
-      },
-    });
   await addLesson("drums", "Tomi", "2021-03-02");
   await addLesson("flute", "Noor", "2021-03-03");
   const page = await openStudio();
@@ -1426,4 +1427,41 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
   await expect(moved).toBeFocused();
   const { record } = await staff.call("records.open", { collection: "lessons", id: "drums" });
   expect(record.values["startsAt"]).toEqual({ $date: "2021-03-02T10:35:00.000Z" });
+});
+
+it("says when the lesson calendar may lack bookings, and shows them on retry", async () => {
+  const page = await openStudio();
+  await page.clock.install();
+  await page.goto(new URL("/studio/records/lessons?day=2021-04-07", page.url()).href);
+  const main = page.getByRole("main");
+  const week = main.getByRole("region", { name: "Lessons" });
+  const alert = main.getByRole("alert");
+  const retry = main.getByRole("button", { name: "Try again" });
+  await expect(week).toBeVisible();
+
+  /** The connection drops, and staff come back to the tab. */
+  const refreshOffline = async () => {
+    await page.route("**/staff/call", (route) =>
+      route.request().postData()?.includes('"records.list"') ? route.abort() : route.continue(),
+    );
+    await page.clock.fastForward(15_000);
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+    );
+    await expect(alert).toContainText("Check your connection", { timeout: 10_000 });
+    await page.unroute("**/staff/call");
+  };
+  await addLesson("harp", "Ines", "2021-04-07");
+  await refreshOffline();
+  await expect(week).toHaveCount(0);
+  await retry.click();
+  await expect(week.getByLabel(/^Ines, /u)).toBeVisible();
+  await expect(alert).toHaveCount(0);
+
+  await addLesson("viola", "Omar", "2021-04-08");
+  await refreshOffline();
+  await expect(week.getByLabel(/^Ines, /u)).toBeVisible();
+  await retry.click();
+  await expect(week.getByLabel(/^Omar, /u)).toBeVisible();
+  await expect(alert).toHaveCount(0);
 });

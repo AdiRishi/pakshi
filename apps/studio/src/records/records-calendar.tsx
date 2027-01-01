@@ -67,7 +67,7 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
   const navigate = useNavigate();
   const { name, label, fields, can } = collection;
   const carry = useCarry(collection);
-  const { language } = useUi();
+  const { language, texts, explain } = useUi();
   const detailsOf = useDetails(collection, times);
   const [start = "", end] = times;
   const isByDay = fields[start]?.kind === "date";
@@ -182,18 +182,20 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
     };
   };
 
-  const error = found.find((query) => query.error && !query.data)?.error;
-  if (error)
-    return (
-      <Failed
-        error={error}
-        onRetry={async () => {
-          await Promise.all(found.map((query) => query.refetch()));
-        }}
-      />
-    );
+  const error = found.find((query) => query.error)?.error;
+  const retry = async () => {
+    await Promise.all(found.map((query) => query.refetch()));
+  };
+  // Days without events would look free, although nobody knows whether they are.
+  if (error && (!rows.length || found.some(({ data }) => !data)))
+    return <Failed error={error} onRetry={retry} />;
   return (
     <div className="grid gap-3">
+      {error && (
+        <Notice tone="bad" actions={[{ label: texts.tryAgain, onAction: retry }]}>
+          {explain(error)}
+        </Notice>
+      )}
       {cutDay !== undefined && (
         <Notice
           tone="waiting"
