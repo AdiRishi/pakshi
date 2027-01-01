@@ -35,6 +35,7 @@ import { useWords } from "../../words";
 import { refusedForm } from "../use-do";
 import { ConfirmLimits } from "./confirm-limits";
 import { audioWords, mailWords, searchWords } from "./search-words";
+import { storageWords } from "./storage-words";
 import { workflowWords } from "./workflow-words";
 
 type Current = Awaited<ReturnType<typeof readAllowances>> & { meter: Meter };
@@ -50,6 +51,8 @@ function useLabels(meter: Meter) {
   const mail = useWords(mailWords);
   const audio = useWords(audioWords);
   const workflows = useWords(workflowWords);
+  const storage = useWords(storageWords);
+  if (meter === "storage") return { ...search, ...storage };
   if (meter === "audio") return { ...search, ...audio };
   if (isWorkflowMeter(meter))
     return {
@@ -67,26 +70,40 @@ function useLabels(meter: Meter) {
 function useLimits({ names, meter }: Pick<Current, "names" | "meter">) {
   const text = useLabels(meter);
   const { number } = useFormat();
+  const storage = useWords(storageWords);
   const nameOf = (id: string) => names.find((one) => one.id === id)?.name ?? id;
   const limit = (value: number | null) => (value === null ? text.observe : text.cap(number(value)));
-  const count = ({ used, refused, limit: allowed }: SearchReport["installation"]) =>
-    text.count(number(used), limit(allowed), number(refused));
+  const count = ({ used, reserved, refused, limit: allowed }: SearchReport["installation"]) =>
+    [
+      text.count(number(used), limit(allowed), number(refused)),
+      reserved !== undefined && storage.reserved(number(reserved)),
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const defaults = ({
     site,
     organization,
     installation,
-  }: Pick<SearchReport["policy"], "site" | "organization" | "installation">) =>
+    previews,
+  }: Pick<SearchReport["policy"], "site" | "organization" | "installation" | "previews">) =>
     [
       [text.site, limit(site)],
+      ...(meter === "storage" ? [[storage.previews, limit(previews ?? null)] as const] : []),
       [text.organization, limit(organization)],
       [text.installation, limit(installation)],
     ] as const;
   const exception = ({
     projectId,
     limit: allowed,
+    previews,
     expires,
   }: SearchReport["policy"]["exceptions"][number]) =>
-    [nameOf(projectId), limit(allowed), expires !== null && text.until(dayOf(expires, "UTC"))]
+    [
+      nameOf(projectId),
+      limit(allowed),
+      previews !== undefined && storage.previews + " · " + limit(previews),
+      expires !== null && text.until(dayOf(expires, "UTC")),
+    ]
       .filter(Boolean)
       .join(" · ");
   function describe(edit: SearchEdit) {
@@ -103,7 +120,7 @@ function useLimits({ names, meter }: Pick<Current, "names" | "meter">) {
         return text.undo;
     }
   }
-  return { text, limit, count, defaults, exception, nameOf, describe };
+  return { text, storage, limit, count, defaults, exception, nameOf, describe };
 }
 
 function Pools<Meter extends EmailMeter | WorkflowMeter>({
@@ -153,7 +170,11 @@ export function AllowanceSettings({ meter = "search" }: { meter?: Meter }) {
   return (
     <Section
       title={text.title}
-      description={meter === "search" || meter === "audio" ? text.description : text.help}
+      description={
+        meter === "search" || meter === "audio" || meter === "storage"
+          ? text.description
+          : text.help
+      }
       action={{ label: current || failed ? text.refresh : text.load, onAction: refresh }}
     >
       {failed && <Notice tone="bad">{text.failed}</Notice>}
@@ -163,7 +184,7 @@ export function AllowanceSettings({ meter = "search" }: { meter?: Meter }) {
 }
 
 function Limits({ current, refresh }: { current: Current; refresh: () => Promise<void> }) {
-  const { text, limit, count, describe } = useLimits(current);
+  const { text, storage, limit, count, describe } = useLimits(current);
   const mail = useWords(mailWords);
   const { number, momentInside } = useFormat();
   const workflows = useWords(workflowWords);
@@ -192,17 +213,22 @@ function Limits({ current, refresh }: { current: Current; refresh: () => Promise
           [text.installation, count(installation)],
           [text.organization, limit(policy.organization)],
           [text.defaultSite, limit(policy.site)],
+          [storage.previews, current.meter === "storage" && limit(policy.previews ?? null)],
           [
             text.reset,
-            isWorkflowMeter(current.meter)
-              ? current.until
-                ? momentInside(current.until)
-                : false
-              : utc(current.until),
+            current.meter !== "storage" &&
+              (isWorkflowMeter(current.meter)
+                ? current.until
+                  ? momentInside(current.until)
+                  : false
+                : utc(current.until)),
           ],
         ]}
       />
       {isWorkflowMeter(current.meter) && countsOpen(current.meter) && <p>{workflows.noReset}</p>}
+      {current.meter === "storage" && sites.some(({ site }) => site.pending) && (
+        <Notice tone="waiting">{storage.partial}</Notice>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button label={text.defaults} onAction={() => edit({ kind: "defaults" })} />
         {revision > 0 && <Button label={text.undo} onAction={() => edit({ kind: "undo" })} />}
@@ -220,13 +246,22 @@ function Limits({ current, refresh }: { current: Current; refresh: () => Promise
           />
           <Facts
             items={[
-              [text.used, entry.site.pending ? mail.pending : count(entry.site)],
+              [
+                text.used,
+                entry.site.pending
+                  ? current.meter === "storage"
+                    ? storage.pending
+                    : mail.pending
+                  : count(entry.site),
+              ],
+              [storage.previews, entry.previews && count(entry.previews)],
               [text.pool, count(entry.organization)],
               [
                 mail.siteReset,
                 current.meter !== "search" &&
                   current.meter !== "audio" &&
                   !isWorkflowMeter(current.meter) &&
+                  current.meter !== "storage" &&
                   !entry.site.pending &&
                   (current.meter === "recipients"
                     ? utc(current.until)
@@ -298,7 +333,7 @@ function EditLimits({
   close: () => void;
   refresh: () => Promise<void>;
 }) {
-  const { text, nameOf } = useLimits(current);
+  const { text, storage, nameOf } = useLimits(current);
   const review = useAction(reviewAllowances);
   const [proposal, setProposal] = useState<Review>();
   const { policy, revision } = current;
@@ -309,6 +344,7 @@ function EditLimits({
       installation: policy.installation,
       organization: policy.organization,
       site: own ? own.limit : policy.site,
+      previews: (own ? own.previews : policy.previews) ?? null,
       expires: own?.expires ? dayOf(own.expires, "UTC") : null,
       reason: "",
     },
@@ -350,6 +386,10 @@ function EditLimits({
           <DateField label={text.expires} hint={text.permanent} {...form.field("expires")} />
         </>
       )}
+      {current.meter === "storage" &&
+        (target.kind === "defaults" || target.kind === "exception") && (
+          <NumberField label={storage.previews} min={0} {...form.field("previews")} />
+        )}
       <TextField label={text.reason} maxLength={500} {...form.field("reason")} />
     </FormDialog>
   );
@@ -364,10 +404,13 @@ function ApplyLimits({
   close: () => void;
   refresh: () => Promise<void>;
 }) {
-  const { text, defaults, exception, nameOf } = useLimits(proposal);
+  const { text, storage, defaults, exception, nameOf } = useLimits(proposal);
   const workflows = useWords(workflowWords);
   const mail = useWords(mailWords);
   const { run } = useAction(applyAllowances);
+  const full = proposal.sites
+    .filter((site) => site.previews?.remaining === 0)
+    .map((site) => nameOf(site.projectId));
   const stopped = proposal.sites
     .filter((site) => site.remaining === 0)
     .map((site) => nameOf(site.projectId));
@@ -386,13 +429,19 @@ function ApplyLimits({
           [text.exceptions, proposal.policy.exceptions.map(exception).join(", ") || text.none],
           [text.reason, proposal.reason],
           [text.local(stopped.length), stopped.join(", ") || text.none],
+          [
+            storage.fullPreviews(full.length),
+            proposal.meter === "storage" && (full.join(", ") || text.none),
+          ],
         ]}
       />
       {isWorkflowMeter(proposal.meter) && countsOpen(proposal.meter) && <p>{workflows.noReset}</p>}
       {proposal.sites.some(({ site }) => site.pending) && (
-        <Notice tone="waiting">{mail.pending}</Notice>
+        <Notice tone="waiting">
+          {proposal.meter === "storage" ? storage.partial : mail.pending}
+        </Notice>
       )}
-      {stopped.length > 0 && <Notice tone="waiting">{text.fallback}</Notice>}
+      {(stopped.length > 0 || full.length > 0) && <Notice tone="waiting">{text.fallback}</Notice>}
     </ConfirmLimits>
   );
 }

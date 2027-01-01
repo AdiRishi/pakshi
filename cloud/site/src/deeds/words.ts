@@ -110,6 +110,12 @@ const words = inLanguages<Words>({
         `Transcription reached the daily limit for ${site || organization || "the installation"}`,
       "limits.audio_paused": (site, _, { organization }) =>
         `Transcription paused for ${site || organization || "the installation"}`,
+      "limits.storage_near": (site, about, { organization }) =>
+        [site || organization, about, "at least 80% used"].filter(Boolean).join(" · "),
+      "limits.storage_spent": (site, about, { organization }) =>
+        [site || organization, about, "limit reached"].filter(Boolean).join(" · "),
+      "limits.storage_paused": (site, about, { organization }) =>
+        [site || organization, about, "paused"].filter(Boolean).join(" · "),
       "limits.mail_near": (site, about, { organization }) =>
         `Email reached 80% of the daily limit for ${site || organization || "the installation"} · ${about}`,
       "limits.workflows_near": (site, about, { organization }) =>
@@ -240,6 +246,30 @@ const words = inLanguages<Words>({
         `Quota quotidien de transcription atteint pour ${site || organization || "l’installation"}`,
       "limits.audio_paused": (site, _, { organization }) =>
         `Transcription suspendue pour ${site || organization || "l’installation"}`,
+      "limits.storage_near": (site, about, { organization }) =>
+        [
+          site || organization,
+          about === "Preview storage" ? "Stockage des aperçus" : "Stockage des fichiers",
+          "au moins 80 % utilisés",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      "limits.storage_spent": (site, about, { organization }) =>
+        [
+          site || organization,
+          about === "Preview storage" ? "Stockage des aperçus" : "Stockage des fichiers",
+          "limite atteinte",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      "limits.storage_paused": (site, about, { organization }) =>
+        [
+          site || organization,
+          about === "Preview storage" ? "Stockage des aperçus" : "Stockage des fichiers",
+          "envois suspendus",
+        ]
+          .filter(Boolean)
+          .join(" · "),
       "limits.mail_near": (site, about, { organization }) =>
         `80 % du quota quotidien d’e-mails atteint pour ${site || organization || "l’installation"} · ${about}`,
       "limits.workflows_near": (site, about, { organization }) =>

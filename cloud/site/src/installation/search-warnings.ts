@@ -15,7 +15,7 @@ import { site } from "../site";
 import { type Alert, notifyLimits } from "./limit-warnings";
 
 type Snapshot = Awaited<ReturnType<Engine["searchWarnings"]>> & {
-  meter?: EmailMeter | WorkflowMeter | "audio";
+  meter?: EmailMeter | WorkflowMeter | "audio" | "storage" | "previews";
 };
 const names = {
   audio: "Transcription",
@@ -23,6 +23,8 @@ const names = {
   open: "Open live workflows",
   previewStarts: "Preview workflow starts",
   previewOpen: "Open preview workflows",
+  storage: "Managed file storage",
+  previews: "Preview storage",
   code: "Sign-in codes",
   notice: "Notices",
   letter: "Letters",
@@ -105,26 +107,48 @@ export async function warnAboutAudio() {
     await notify({ ...snapshot, meter: "audio" }, now);
 }
 
+export async function warnAboutStorage() {
+  const now = site.now();
+  const { previews, ...snapshot } = await openPlatform().storageWarnings();
+  await notify({ ...snapshot, meter: "storage" }, now);
+  await notify(
+    {
+      until: snapshot.until,
+      installation: null,
+      meter: "previews",
+      sites: previews.map((reading) => ({ ...reading, organization: null })),
+    },
+    now,
+  );
+}
+
+function digestFor(meter: Snapshot["meter"], paused: boolean) {
+  if (!meter) return { topic: "search", resource: "search.remote", retry: 0 } as const;
+  if (meter === "storage" || meter === "previews")
+    return { topic: "storage", resource: "files." + meter, retry: 0 } as const;
+  if (meter === "audio")
+    return { topic: "audio", resource: "audio.submitted", retry: day } as const;
+  if (isWorkflowMeter(meter))
+    return {
+      topic: "workflows",
+      resource: "workflow." + meter,
+      retry: countsOpen(meter) || paused ? 0 : 3 * hour,
+    } as const;
+  return { topic: "mail", resource: "email." + meter, retry: day } as const;
+}
+
 async function notify(snapshot: Snapshot, now: Date) {
   const { meter, until } = snapshot;
   const { alerts, organizations } = await activeAlerts(snapshot);
-  const workflows = meter && isWorkflowMeter(meter);
   const paused = [...alerts.values()].every(({ level }) => level === "paused");
-  const retry = workflows ? (countsOpen(meter) || paused ? 0 : 3 * hour) : meter ? day : 0;
+  const { topic, resource, retry } = digestFor(meter, paused);
   const expires = until + retry;
   if (!alerts.size || expires <= now.getTime()) return;
   const ended = until <= now.getTime();
 
   if (meter) for (const alert of alerts.values()) alert.resource = names[meter];
-  const resource = workflows
-    ? "workflow." + meter
-    : meter === "audio"
-      ? "audio.submitted"
-      : meter
-        ? "email." + meter
-        : "search.remote";
   await notifyLimits({
-    topic: workflows ? "workflows" : meter === "audio" ? "audio" : meter ? "mail" : "search",
+    topic,
     period: resource + ":" + until,
     until: expires,
     ended,
@@ -146,7 +170,7 @@ async function notify(snapshot: Snapshot, now: Date) {
           ? `This count reset on ${reset}. Check Usage for current limits.\n\n${next}`
           : `New pieces wait until enough seconds are available. Completed transcripts stay readable. Daily counts reset on ${reset}. A pause stays in place until the limit changes.\n\n${next}`;
       }
-      if (workflows) {
+      if (meter && isWorkflowMeter(meter)) {
         const period = paused
           ? "The administrator paused this pool."
           : countsOpen(meter)
@@ -158,6 +182,12 @@ async function notify(snapshot: Snapshot, now: Date) {
         if (ended)
           return `This count reset on ${say(new Date(until))}. Check Usage for current limits.\n\n${next}`;
         return `${period} New starts and restarts wait for capacity. Active runs continue. A pause stays in place until the limit changes.\n\n${next}`;
+      }
+      if (topic === "storage") {
+        const remedy = operator
+          ? "Review managed file storage under Installation."
+          : "Cancel unfinished uploads or ask the installation administrator for more space.";
+        return `New uploads must fit in the remaining space. Reserved uploads can finish. Reads, exports and cleanup still work. Space returns when files leave storage. There is no scheduled reset.\n\n${remedy}`;
       }
       if (meter) {
         const next = operator

@@ -11,7 +11,7 @@ import { authorize, hasChanged, save, type By } from "../people/save";
 import { openPlatform } from "../platform";
 import { site } from "../site";
 
-const meters = ["search", "audio", ...emailMeters, ...workflowMeters] as const;
+const meters = ["search", "audio", "storage", ...emailMeters, ...workflowMeters] as const;
 export type AllowanceMeter = (typeof meters)[number];
 
 async function allowances(by: By, request: SearchRequest, meter: AllowanceMeter) {
@@ -33,14 +33,14 @@ async function allowances(by: By, request: SearchRequest, meter: AllowanceMeter)
     request.kind === "apply" ? authorize(() => save(by, () => {})) : () => holds(by.right),
   ] as const;
   const platform = openPlatform();
-  const result =
-    meter === "audio"
-      ? await platform.audioAllowances(...args)
-      : meter === "search"
-        ? await platform.searchAllowances(...args)
-        : isWorkflowMeter(meter)
-          ? await platform.workflowAllowances(meter, ...args)
-          : await platform.mailAllowances(meter, ...args);
+  function requestLimits() {
+    if (meter === "storage") return platform.storageAllowances(...args);
+    if (meter === "audio") return platform.audioAllowances(...args);
+    if (meter === "search") return platform.searchAllowances(...args);
+    if (isWorkflowMeter(meter)) return platform.workflowAllowances(meter, ...args);
+    return platform.mailAllowances(meter, ...args);
+  }
+  const result = await requestLimits();
   const names = projects.map(({ id, name, organization }) => ({
     id,
     name,
@@ -85,6 +85,7 @@ export const reviewAllowances = action({
     installation: ceiling,
     organization: ceiling,
     site: ceiling,
+    previews: ceiling,
     projectId: field.text({ optional: true }),
     expires: field.date({ optional: true }),
     reason: field.text({ maxLength: 500 }),
@@ -96,8 +97,9 @@ export const reviewAllowances = action({
       const { revision, kind, installation, organization, site: limit, projectId } = input;
       const reason = input.reason.trim();
       if (!reason) throw new Refused({ reason: "Give a reason for the change." });
+      const storage = input.meter === "storage" ? { previews: input.previews } : {};
       let edit: SearchEdit;
-      if (kind === "defaults") edit = { kind, installation, organization, site: limit };
+      if (kind === "defaults") edit = { kind, installation, organization, site: limit, ...storage };
       else if (kind === "undo") edit = { kind };
       else {
         if (!projectId || !z.uuid().safeParse(projectId).success) throw hasChanged();
@@ -106,7 +108,7 @@ export const reviewAllowances = action({
           const expires = input.expires === null ? null : startOfDay(input.expires, "UTC");
           if (expires !== null && expires <= site.now().getTime())
             throw new Refused({ reason: "Choose a future expiry date in UTC." });
-          edit = { kind, projectId, limit, expires };
+          edit = { kind, projectId, limit, expires, ...storage };
         }
       }
       const { result, names } = await allowances(
