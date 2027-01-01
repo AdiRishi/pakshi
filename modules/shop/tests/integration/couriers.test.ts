@@ -9,7 +9,7 @@ import { minute, mira, openShop, pounds } from "../site.ts";
 
 const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
 
-async function pack() {
+async function pack(acceptReturns = false) {
   const post = {
     connection: "ready",
     answer: "yes",
@@ -67,7 +67,17 @@ async function pack() {
     },
     loadLabel: () => Effect.succeed(new TextEncoder().encode(post.label)),
   });
-  const shop = await openShop({ courier });
+  const shop = await openShop({
+    courier,
+    ...(acceptReturns && {
+      returns: {
+        automatic: true,
+        days: 14,
+        reasons: ["Wrong size"],
+        shipping: [{ name: "Post", instructions: "Post to Mill Street.", deduction: 200 }],
+      },
+    }),
+  });
   await shop.staff("couriers.save", sending);
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1000, 4] }, grams: 300 });
@@ -83,7 +93,7 @@ async function pack() {
   const label = () => shop.staff("couriers.label", { id: request.id });
   const send = () =>
     shop.staff("orders.send", { id: order, once: request.id, tracking: "AB1", items });
-  return { shop, post, order, get, request, book, packing, label, send, line };
+  return { shop, post, order, get, request, book, packing, label, send, line, asha };
 }
 
 it("shares boxes and the address for notices with staff who only edit settings", async () => {
@@ -590,3 +600,61 @@ it("reconfirms changed courier prices and keeps postage apart from free delivery
     bookings: [],
   });
 });
+
+it.each(["lost", "back"] as const)(
+  "applies a courier report of %s despite automatic permission to return the parcel",
+  async (state) => {
+    const { shop, post, order: id, book, send, get, line, asha, packing } = await pack(true);
+    await book();
+    await send();
+    const order = await asha.order(id);
+    expect.assert(order);
+    const link = new URL(order.url).pathname.split("/").at(-1)!;
+    const ask = () =>
+      shop.call(
+        "shop.orders.requestReturn",
+        {
+          link,
+          once: "return",
+          parcel: 1,
+          things: [{ line, quantity: 2 }],
+          reason: "Wrong size",
+          shipping: "Post",
+          deduction: 200,
+        },
+        { visitor: asha.visitor },
+      );
+    const request = await ask();
+    await shop.settle();
+    expect((await get()).returnRequests?.requests).toMatchObject([{ state: "approved" }]);
+    post.state = state;
+    for (let i = 0; i < 2; i++) {
+      await shop.fetchPage(
+        new Request("https://loom.example/pakshi/couriers/post", { method: "POST", body: "{}" }),
+      );
+      await shop.settle();
+    }
+    expect((await packing()).bookings).toMatchObject([{ said: { state } }]);
+    expect(await get()).toMatchObject({
+      status: "not_delivered",
+      parcels: [{ state }],
+      returns: [],
+      returnRequests: {
+        offers: [],
+        requests: [{ state: "declined", things: [{ received: 0, outstanding: 0 }] }],
+      },
+    });
+    expect(await ask()).toEqual(request);
+    expect(
+      (await shop.staff("orders.list", { show: "returns", search: null, cursor: null })).items,
+    ).toEqual([]);
+    const receipt = await asha.order(id);
+    expect(receipt?.returnRequests?.requests[0]?.message).toContain("Do not send");
+    expect(shop.emails.filter((mail) => mail.text.includes("Do not send"))).toHaveLength(1);
+    expect(await shop.refunds()).toEqual([]);
+    if (state === "back")
+      await shop.staff("orders.report", { id, parcel: 1, state: "back", unfit: [] });
+    await shop.staff("orders.send_again", { id, parcel: 1 });
+    expect((await get()).status).toBe("to_send");
+  },
+);

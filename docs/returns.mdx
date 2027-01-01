@@ -26,6 +26,8 @@ The buyer can read the reply on the private order page and receives a copy by em
 
 When a parcel arrives, choose **Check what came back** on the approved request. Choose the **Receiving location** and inspect only what arrived. For example, if one of two £28 cups arrives broken, record one received and one set aside. One remains outstanding and neither cup goes on sale. Inspect the other cup when it arrives. The request leaves the open list automatically.
 
+If the courier reports a parcel lost or returned, or staff undo the shipment, Pakshi closes open requests for that parcel as declined and tells the buyer to stop the return. Staff can then handle the delivery problem. Once the shop receives even one item back from the buyer, it cannot undo that shipment or mark it lost or returned by the courier.
+
 If you approve both refunds and the agreed return shipping costs £4, the first refund is £24 and the second is £28. If the first refund cannot cover the full deduction, only the remainder applies to later refunds for that request.
 
 ## Offer returns on the private order page
@@ -84,7 +86,9 @@ export const requestReturn = action({
 });
 ```
 
-Use the private order link, including for guests. Generate `once` with `crypto.randomUUID()` when the buyer starts a request. Reuse it after a lost reply. Reload the order to show `returnRequests.requests`. Each item reports `quantity`, `received`, `damaged` and `outstanding`. Open requests and previous receipts reduce the remaining offer. Expired guest links omit return details.
+Use the private order link, including for guests. Generate `once` with `crypto.randomUUID()` when the buyer starts a request. Reuse it after a lost reply. Reload the order to show `returnRequests.requests`. Each item reports `quantity`, `received`, `damaged` and `outstanding`. Open requests and previous receipts reduce the remaining offer.
+
+The shop's return window can outlast [access to private order details](./checkout.mdx#show-the-order). A guest link hides return details and stops accepting requests 30 days after the final dispatch, delivery, collection or cancellation. If the return window is still open, contact the shop with the order number and items. Staff can verify the buyer and record the request in Studio.
 
 For a staff app, use `site.system.shop.orders.queue` with `show: "returns"` and `packing({ id })` for the order. Staff with `orders.edit` can call `requestReturn` with the order ID instead of the private link. Use `decideReturn({ id, request, decision, message })` with `"approved"` or `"declined"`. Pass the request ID and an active location ID as `request` and `location` to `inspectReturn`. Omit the request for an unrequested walk-in. Review and approve refunds separately with refund permission.
 

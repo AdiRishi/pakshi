@@ -37,7 +37,8 @@ import { missingOf, notHere } from "../stock/allocation.ts";
 import { revertPick } from "../stock/levels.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
-import { ifNoReturn, onlyIf, releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { onlyIf, releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { reverseShipmentReturns } from "./requests.ts";
 
 const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", id: string) {
   const order = yield* releasedOrder(id);
@@ -299,7 +300,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
       sql`status = 'placed' AND EXISTS (SELECT 1 FROM shop_parcels
         WHERE id = ${parcel} AND state = ${stateBefore[from]})`,
     ),
-    ...(yield* ifNoReturn(id, found.number)),
+    ...(yield* reverseShipmentReturns(found)),
     ...(yield* moveValues(found, yield* linesOfOrder(id), moves.back)),
     ...(booking ? [sql`UPDATE shop_bookings SET parcel = NULL WHERE id = ${booking.id}`] : []),
     ...revertPick(sql, parcel),

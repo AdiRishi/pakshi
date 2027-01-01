@@ -42,24 +42,6 @@ export const refuseWith = Effect.map(
     refuse(staffRefusal("condition", says), broken),
 );
 
-export const ifNoReturn = Effect.fnUntraced(function* (order: string, parcel: number) {
-  const { sql } = yield* Database;
-  const refuse = yield* refuseWith;
-  return [
-    refuse(
-      forStaff.said("order.cameBack"),
-      sql`SELECT 1 FROM shop_parcels p JOIN shop_return_pieces x ON x.parcel_id=p.id
-        JOIN shop_returns r ON r.id=x.inspection WHERE p.order_id=${order}
-        AND r.origin='buyer' AND p.number=${parcel} LIMIT 1`,
-    ),
-    refuse(
-      forStaff.said("order.returnRequested"),
-      sql`SELECT 1 FROM shop_return_requests WHERE order_id=${order}
-        AND parcel=${parcel} AND state IN ('pending','approved') LIMIT 1`,
-    ),
-  ];
-});
-
 // A second staff member can change the order before this batch runs.
 export const onlyIf = Effect.fnUntraced(function* (id: string, fits: Statement<object>) {
   const { sql } = yield* Database;

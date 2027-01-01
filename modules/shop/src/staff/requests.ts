@@ -1,7 +1,17 @@
 import type { InputOf } from "@repo/module/contract";
-import { Call, checkPerson, Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
+import {
+  Call,
+  checkPerson,
+  Database,
+  hash,
+  readerFor,
+  rowsOf,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { orders } from "../contract/orders.ts";
 import { parcelsOf, type ParcelRow } from "../orders/parcels.ts";
@@ -10,12 +20,37 @@ import { requestsOf, returnsFor, receivedByParcel } from "../orders/requests.ts"
 import { buyerReturns } from "../orders/returned.ts";
 import { linesOf, type OrderRow } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
+import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { placedOrder } from "./refuse.ts";
+import { placedOrder, refuseWith } from "./refuse.ts";
 
 const changed = staffRefusal("condition", forStaff.said("order.changed"));
-const notify = Effect.fnUntraced(function* (order: string, request: string) {
-  yield* yield* emailBuyer(order, { about: "return", parcel: null, request });
+const notify = (order: string, request: string) =>
+  emailBuyer(order, { about: "return", parcel: null, request });
+
+const openRequests = rowsOf(Schema.Struct({ id: Schema.String, language: Schema.String }));
+
+/** A shipment can be corrected until the shop has physically received a buyer return. */
+export const reverseShipmentReturns = Effect.fnUntraced(function* (parcel: ParcelRow) {
+  const { sql } = yield* Database;
+  const refuse = yield* refuseWith;
+  const unreceived = refuse(
+    forStaff.said("order.cameBack"),
+    sql`SELECT 1 FROM shop_return_pieces x JOIN shop_returns r ON r.id=x.inspection
+      WHERE x.parcel_id=${parcel.id} AND r.origin='buyer' LIMIT 1`,
+  );
+  const open = yield* openRequests(sql`SELECT q.id,o.language FROM shop_return_requests q
+    JOIN shop_orders o ON o.id=q.order_id WHERE q.order_id=${parcel.order_id}
+      AND q.parcel=${parcel.number} AND q.state IN ('pending','approved')`);
+  const [first] = open;
+  if (!first) return [unreceived];
+  const say = forVisitors.in(yield* readerFor(first.language));
+  return [
+    unreceived,
+    sql`UPDATE shop_return_requests SET state='declined',message=${say("return.deliveryChanged")}
+      WHERE order_id=${parcel.order_id} AND parcel=${parcel.number} AND state IN ('pending','approved')`,
+    ...(yield* Effect.forEach(open, ({ id }) => notify(parcel.order_id, id))),
+  ];
 });
 
 export const recordRequest = Effect.fnUntraced(function* (
@@ -89,7 +124,7 @@ export const recordRequest = Effect.fnUntraced(function* (
     message: option.instructions,
     at: yield* Clock.currentTimeMillis,
   })}`;
-  if (policy.automatic) yield* notify(order.id, id);
+  if (policy.automatic) yield* yield* notify(order.id, id);
   return { id };
 });
 
@@ -122,5 +157,5 @@ export const decideReturn = Effect.fn("orders.decideReturn")(function* ({
   }
   const { sql } = yield* Database;
   yield* sql`UPDATE shop_return_requests SET state=${decision}, message=${message} WHERE id=${request}`;
-  yield* notify(id, request);
+  yield* yield* notify(id, request);
 }, transaction);

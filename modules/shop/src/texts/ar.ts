@@ -30,6 +30,7 @@ export const ar = translation<typeof en>()({
   "return.help": "انتظر الموافقة قبل الإرسال. نقرر رد المبلغ بعد الفحص.",
   "return.pending": "بانتظار الموافقة",
   "return.approved": "تمت الموافقة على الإرجاع",
+  "return.deliveryChanged": "تغيّرت حالة التسليم. لا تُعد هذه المنتجات. تواصل مع المتجر إذا استلمتها.",
   "return.declined": "رُفض الإرجاع",
   "return.received": "استلمنا المرتجعات",
   "return.progress": "المستلم {received} · التالف {damaged} · المتبقي {outstanding}",

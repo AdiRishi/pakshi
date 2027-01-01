@@ -33,6 +33,8 @@ export const fr = translation<typeof en>()({
     "Attendez notre accord avant l’envoi. Nous déciderons du remboursement après inspection.",
   "return.pending": "En attente d’accord",
   "return.approved": "Retour autorisé",
+  "return.deliveryChanged":
+    "La livraison a changé. Ne renvoyez pas ces articles. Contactez la boutique si vous les avez reçus.",
   "return.declined": "Retour refusé",
   "return.received": "Retour reçu",
   "return.progress": "Reçu {received} · Endommagé {damaged} · Encore attendu {outstanding}",

@@ -28,6 +28,8 @@ export const en = {
     "Wait for approval before sending items back. We decide on a refund after inspection.",
   "return.pending": "Waiting for approval",
   "return.approved": "Approved for return",
+  "return.deliveryChanged":
+    "The delivery changed. Do not send these items back. Contact the shop if you have them.",
   "return.declined": "Return declined",
   "return.received": "Return received",
   "return.progress": "Received {received} · Damaged {damaged} · Still expected {outstanding}",

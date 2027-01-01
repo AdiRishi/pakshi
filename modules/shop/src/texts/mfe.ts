@@ -32,6 +32,8 @@ export const mfe = translation<typeof en>()({
   "return.help": "Atann lakor avan retourn bann lartik. Nou desid ranboursman apre verifikasion.",
   "return.pending": "Pe atann lakor",
   "return.approved": "Retour aksepte",
+  "return.deliveryChanged":
+    "Livrezon finn sanze. Pa retourn sa bann lartik-la. Kontakte magazin si ou finn gagn zot.",
   "return.declined": "Retour refize",
   "return.received": "Retour resevwar",
   "return.progress": "Resevwar {received} · Andomaze {damaged} · Pe atann {outstanding}",

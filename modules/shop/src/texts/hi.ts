@@ -30,6 +30,8 @@ export const hi = translation<typeof en>()({
   "return.help": "भेजने से पहले मंज़ूरी का इंतज़ार करें। जाँच के बाद हम रिफ़ंड तय करेंगे।",
   "return.pending": "मंज़ूरी का इंतज़ार है",
   "return.approved": "वापसी मंज़ूर हुई",
+  "return.deliveryChanged":
+    "डिलीवरी बदल गई है। ये सामान वापस न भेजें। अगर आपको सामान मिल गया है तो दुकान से संपर्क करें।",
   "return.declined": "वापसी मंज़ूर नहीं हुई",
   "return.received": "वापसी मिली",
   "return.progress": "मिले {received} · क्षतिग्रस्त {damaged} · बाकी {outstanding}",

@@ -116,8 +116,6 @@ const en = {
     "Nothing of this order is there. Choose what you have, or wait until it comes.",
   "order.noParcel": "The order doesn't have this parcel.",
   "order.cameBack": "Some of this parcel came back already, so it was sent.",
-  "order.returnRequested":
-    "This parcel has an open return request. Check the return before changing the delivery.",
   "order.unpaid": "You can't do this while payment is incomplete or disputed.",
   "order.none": "There is no such order.",
   "order.tracking":
@@ -302,8 +300,6 @@ const fr = translation<typeof en>()({
     "Rien de cette commande n'est là. Choisissez ce que vous avez, ou attendez l'arrivée du reste.",
   "order.noParcel": "Cette commande n'a pas ce colis.",
   "order.cameBack": "Une partie de ce colis est déjà revenue : il a donc été envoyé.",
-  "order.returnRequested":
-    "Une demande de retour est en cours pour ce colis. Vérifiez le retour avant de modifier la livraison.",
   "order.unpaid": "Cette action est impossible tant que le paiement est incomplet ou contesté.",
   "order.none": "Cette commande n'existe pas.",
   "order.tracking":

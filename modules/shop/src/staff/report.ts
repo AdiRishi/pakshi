@@ -30,7 +30,8 @@ import { itemsIn, type LineRow, linesOf, type OrderRow, statusOf } from "../orde
 import { add, drop } from "../rules/books.ts";
 import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { ifNoReturn, placedOrder, saveOnce } from "./refuse.ts";
+import { placedOrder, saveOnce } from "./refuse.ts";
+import { reverseShipmentReturns } from "./requests.ts";
 
 const refused = (why: Said) => staffRefusal("condition", why);
 
@@ -230,7 +231,7 @@ export const reportParcel = Effect.fn("orders.report")(function* (said: Report) 
     yield* ifStill(parcel),
     ...((strands && (isOut(parcel) || parcel.late_cash || partial)) ||
     (mixed && state !== "delivered")
-      ? yield* ifNoReturn(id, parcel.number)
+      ? yield* reverseShipmentReturns(parcel)
       : []),
     ...movements,
     // What can be sold after all goes into the stock, and what can't leaves it.

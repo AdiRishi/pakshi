@@ -1,13 +1,13 @@
 import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
-import { mira, openShop, pounds } from "../site.ts";
+import { day, mira, openShop, pounds } from "../site.ts";
 
-async function cups(automatic = false, deduction = 400) {
+async function cups(automatic = false, deduction = 400, days = 14) {
   const shop = await openShop({
     returns: {
       reasons: ["Damaged", "Wrong size"],
-      days: 14,
+      days,
       automatic,
       shipping: [
         { name: "Parcel post", instructions: "Post to the pottery.", deduction },
@@ -110,9 +110,6 @@ it("receives one broken cup, then one good cup at another shelf and deducts post
       { visitor: buyer.visitor },
     ),
   ).rejects.toMatchObject({ code: "condition" });
-  await expect(shop.staff("orders.report", { id, parcel: 1, state: "lost" })).rejects.toMatchObject(
-    { code: "condition" },
-  );
   expect((await buyer.order(id))?.returnRequests).toMatchObject({
     offers: [],
     requests: [
@@ -174,6 +171,9 @@ it("receives one broken cup, then one good cup at another shelf and deducts post
     }),
   ).rejects.toMatchObject({ code: "condition" });
   await receive("broken", false);
+  await expect(shop.staff("orders.report", { id, parcel: 1, state: "lost" })).rejects.toMatchObject(
+    { code: "condition" },
+  );
   expect((await stock()).free).toBe(1);
   expect(await shop.refunds()).toEqual([]);
   expect((await show()).returnRequests).toMatchObject({
@@ -256,11 +256,38 @@ it("reserves only requested quantities, releases declines, and keeps direct insp
     offers: [{ things: [{ line, quantity: 1 }] }],
     requests: [{ state: "declined", message: "Keep the damaged cup." }],
   });
-  await shop.advance(15 * 86_400_000);
+  await shop.advance(15 * day);
   await expect(request({})).rejects.toMatchObject({ code: "condition" });
-  await shop.advance(16 * 86_400_000);
+});
+
+it("keeps a 45-day return policy available to staff after the guest link loses private details", async () => {
+  const { shop, buyer, link, id, line, show } = await cups(false, 400, 45);
+  const request = () =>
+    shop.call("shop.orders.requestReturn", { link, ...choice(line) }, { visitor: buyer.visitor });
+  await shop.advance(31 * day);
   expect((await buyer.order(id))?.returnRequests).toBeUndefined();
-  await expect(request({})).rejects.toMatchObject({ code: "not_found" });
+  await expect(request()).rejects.toMatchObject({ code: "not_found" });
+  await shop.staff("orders.request_return", { id, ...choice(line) });
+  expect((await show()).returnRequests?.requests).toMatchObject([{ state: "pending" }]);
+  expect((await buyer.order(id))?.returnRequests).toBeUndefined();
+});
+
+it("closes a pending request on shipment undo and restores eligibility after dispatch", async () => {
+  const { shop, id, line, show, buyer } = await cups();
+  const parcel = (await show()).parcels[0]!.id;
+  const input = { id, ...choice(line) };
+  const original = await shop.staff("orders.request_return", input);
+  await shop.staff("orders.step_back", { id, parcel, from: "sent" });
+  expect((await show()).returnRequests).toMatchObject({
+    offers: [],
+    requests: [{ state: "declined", things: [{ outstanding: 0 }] }],
+  });
+  await shop.staff("orders.send", { id, tracking: "CORRECTED" });
+  expect(await shop.staff("orders.request_return", input)).toEqual(original);
+  expect((await buyer.order(id))?.returnRequests?.offers).toMatchObject([
+    { things: [{ line, quantity: 2 }] },
+  ]);
+  expect(await shop.refunds()).toEqual([]);
 });
 
 it("recalculates shipping before approval when another inspection used part of the deduction", async () => {
