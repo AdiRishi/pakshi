@@ -1,4 +1,3 @@
-import { Refused } from "@repo/cloud-contract";
 import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import { expect, inject, it } from "vitest";
 
@@ -25,9 +24,6 @@ it("puts a project online, goes back, and says why a build was refused", async (
     tara.ask((cloud) =>
       cloud.project.rollBack({ params: tara.params, payload: { release: null } }),
     );
-  await expect(goBack()).rejects.toThrow(Refused);
-  expect(await tara.page()).toBe("two");
-  await local.advance("2 minutes");
   expect(await goBack()).toMatchObject({ release: 1, from: 2 });
   await local.advance("0 minutes");
   expect(await tara.page()).toBe("one");

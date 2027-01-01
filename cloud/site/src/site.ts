@@ -8,6 +8,7 @@ import { defineSite, field, records } from "pakshi";
 
 import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
+import { projectRecords, projectWindows } from "./projects/limits";
 
 /** The Runtime accepts at most 100 changes in a batch. */
 export const changesPerBatch = 100;
@@ -64,6 +65,7 @@ export const site = defineSite({
   ],
   events: { "administrator.appointed": { noticeId: field.text() } },
   data: {
+    ...projectRecords,
     organizations: records({
       staff: "hidden",
       fields: { name: field.text({ maxLength: longestName }) },
@@ -279,6 +281,7 @@ export const site = defineSite({
     projects: records({
       staff: "hidden",
       fields: {
+        ...projectWindows,
         name: field.text(),
         organizationId: field.reference({ to: "organizations" }),
         /** A move back to the same organization must not revive an earlier login. */

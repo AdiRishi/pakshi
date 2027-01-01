@@ -1,0 +1,253 @@
+import { env } from "cloudflare:workers";
+import { expect, it, vi } from "vitest";
+
+import {
+  readProjectLimits,
+  openProjectCapacity,
+  reviewProjectLimits,
+  applyProjectLimits,
+} from "../../src/pages/project-limits";
+import { takeSite } from "../../src/pages/site";
+import { createSite } from "../../src/pages/sites";
+import { site } from "../../src/site";
+import {
+  grant,
+  invite,
+  type Invited,
+  local,
+  loseStart,
+  named,
+  openInstallation,
+  reviewOffer,
+  showBuild,
+} from "../cloud";
+
+const { visitor: admin } = await openInstallation();
+
+type Edit = Partial<Parameters<typeof reviewProjectLimits>[0]>;
+async function change(input: Edit) {
+  const { revision } = await admin.run(() => readProjectLimits());
+  const review = await admin.run(() =>
+    reviewProjectLimits({ kind: "defaults", revision, reason: "Trial", ...input }),
+  );
+  expect.assert(review.ok);
+  expect(await admin.run(() => applyProjectLimits({ token: review.value.token }))).toMatchObject({
+    ok: true,
+    value: { kind: "applied" },
+  });
+}
+
+const create = (shop: Invited, name: string) =>
+  shop.visitor.run(() => createSite({ name, organization: shop.organizationId, visitors: "asia" }));
+
+it("gives only one organization the last installation slot", async () => {
+  const a = await invite("boards");
+  const b = await invite("cards");
+  await change({ sites: 3 });
+  const results = await Promise.all([create(a, "boards-two"), create(b, "cards-two")]);
+  expect(results.filter((result) => result.ok)).toHaveLength(1);
+  await change({ kind: "private" });
+});
+
+it("does not charge a start to the site that loses the last preview slot", async () => {
+  const a = await invite("bottles");
+  const b = await invite("baskets");
+  await change({ previews: 1, previewHour: 1 });
+  const result = await Promise.allSettled([showBuild(a, "one"), showBuild(b, "one")]);
+  expect(result.filter((answer) => answer.status === "fulfilled")).toHaveLength(1);
+  const winner = result[0].status === "fulfilled" ? a : b;
+  const loser = winner === a ? b : a;
+  const [first] = (await winner.status()).previews;
+  expect.assert(first);
+  await winner.ask((cloud) =>
+    cloud.project.endPreview({ params: { ...winner.params, preview: first.id } }),
+  );
+  await expect(showBuild(winner, "two")).rejects.toThrow("hour");
+  expect((await showBuild(loser, "two")).address).toBeTruthy();
+  await change({ kind: "private" });
+});
+
+const usage = (shop: Invited, name = shop.params.project) =>
+  shop.visitor.run(() => openProjectCapacity({ name }));
+const read = () => admin.run(() => readProjectLimits());
+
+it("keeps the private limits until explicitly changed and admits a single new deploy under the trial", async () => {
+  const shop = await invite("linen");
+  expect(await usage(shop)).toMatchObject({
+    sitePreviews: { limit: 10 },
+    previewHour: { limit: 6 },
+    deployMinute: { limit: 3 },
+    deployHour: { limit: 30 },
+  });
+  await change({ kind: "trial" });
+  const build = await shop.upload("one");
+  const attempts = await Promise.allSettled([shop.want(build), shop.want(build)]);
+  expect(attempts.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  await local.advance("0 minutes");
+  expect(await shop.page()).toBe("one");
+  expect(await usage(shop)).toMatchObject({
+    organization: 3,
+    sitePreviews: { limit: 2 },
+    previewHour: { limit: 3 },
+    deployMinute: { used: 1, remaining: 0 },
+    deployHour: { used: 1, remaining: 5 },
+  });
+  await local.advance("1 minute");
+  await shop.deploy("two");
+  await expect(shop.want(build)).rejects.toThrow("minute");
+  await shop.ask((cloud) =>
+    cloud.project.rollBack({ params: shop.params, payload: { release: 1 } }),
+  );
+  await local.advance("0 minutes");
+  expect(await shop.page()).toBe("one");
+  expect(await usage(shop)).toMatchObject({ deployHour: { used: 2 } });
+  await change({ kind: "private" });
+});
+
+it("lets a lost workflow start recover with no attempts remaining", async () => {
+  const shop = await invite("ribbon");
+  await change({ kind: "exception", projectId: shop.projectId, deployHour: 1 });
+  loseStart();
+  const build = await shop.deploy("one");
+  expect((await shop.status()).working).toContain("confirm");
+  await expect(shop.want(build)).rejects.toThrow("hour");
+  await local.advance("7 minutes");
+  expect(await shop.page()).toBe("one");
+  expect(await usage(shop)).toMatchObject({ deployHour: { used: 1, limit: 1 } });
+});
+
+it("keeps a failed preview claim until cleanup and charges the attempt just once", async () => {
+  const shop = await invite("chalk");
+  await change({ kind: "exception", projectId: shop.projectId, sitePreviews: 1, previewHour: 2 });
+  {
+    using start = vi.spyOn(env.ENGINE, "putPreview");
+    start.mockImplementationOnce(async (_, __, record) => {
+      await record.claim("a".repeat(32));
+      return { status: "refused", reason: "Couldn't provision this build." };
+    });
+    using end = vi.spyOn(env.ENGINE, "endPreview");
+    end.mockResolvedValue({ status: "later", reason: "Still cleaning up." });
+    await expect(showBuild(shop, "one")).rejects.toThrow("provision");
+    await expect(showBuild(shop, "one")).rejects.toThrow("preview limit");
+    expect(await usage(shop)).toMatchObject({
+      sitePreviews: { used: 1 },
+      previewHour: { used: 1 },
+    });
+  }
+  await local.advance("5 minutes");
+  expect(await usage(shop)).toMatchObject({ sitePreviews: { used: 0 }, previewHour: { used: 1 } });
+  await showBuild(shop, "one");
+  expect(await usage(shop)).toMatchObject({ sitePreviews: { used: 1 }, previewHour: { used: 2 } });
+});
+
+it("checks the receiving organization on acceptance, preserves site spend and releases the former slot", async () => {
+  const from = await invite("kites");
+  const to = await invite("yarn");
+  await from.deploy("one");
+  await from.ask((cloud) =>
+    cloud.transfer.start({
+      params: from.params,
+      payload: { organization: "Organization of yarn" },
+    }),
+  );
+  const offer = await reviewOffer(to, from);
+  const accept = () => to.visitor.run(() => takeSite(offer));
+  await change({ organization: 1 });
+  expect(await accept()).toMatchObject({
+    ok: false,
+    message: expect.stringContaining("site limit"),
+  });
+  expect(await create(from, "more-kites")).toMatchObject({ ok: false });
+  await change({ organization: 2, deployHour: 1 });
+  expect(await accept()).toMatchObject({ ok: true });
+  expect(await create(to, "more-yarn")).toMatchObject({ ok: false });
+  expect(await create(from, "more-kites")).toMatchObject({ ok: true });
+  const name = from.params.project;
+  await grant(to, to.accountId, "site.read", name);
+  const inherited = await usage(to, name);
+  expect(inherited).toMatchObject({ deployHour: { remaining: 0 }, organizationFull: true });
+  expect(JSON.stringify(inherited)).not.toContain(from.organizationId);
+  await expect(usage(from)).rejects.toMatchObject({ isNotFound: true });
+  await change({ kind: "private" });
+});
+
+it("reviews current impact again on undo and never lets a member see or replay the operator's choice", async () => {
+  const shop = await invite("marbles");
+  const { revision } = await read();
+  const edit = {
+    kind: "exception",
+    revision,
+    reason: "One trial release",
+    projectId: shop.projectId,
+    deployHour: 1,
+  } as const;
+  const review = () => admin.run(() => reviewProjectLimits(edit));
+  const apply = (token: string) => admin.run(() => applyProjectLimits({ token }));
+  await expect(shop.visitor.run(() => readProjectLimits())).rejects.toMatchObject({
+    isNotFound: true,
+  });
+  expect(await shop.visitor.run(() => reviewProjectLimits(edit))).toMatchObject({ ok: false });
+  const old = await review();
+  expect.assert(old.ok);
+  expect(
+    await shop.visitor.run(() => applyProjectLimits({ token: old.value.token })),
+  ).toMatchObject({ ok: false });
+  await shop.deploy("one");
+  expect(await apply(old.value.token)).toMatchObject({ ok: true, value: { kind: "stale" } });
+  const fresh = await review();
+  expect.assert(fresh.ok);
+  expect(fresh.value.sites.find((one) => one.id === shop.projectId)?.deployHour.remaining).toBe(0);
+  for (let i = 0; i < 2; i++)
+    expect(await apply(fresh.value.token)).toMatchObject({
+      ok: true,
+      value: { revision: revision + 1 },
+    });
+  const current = await read();
+  expect(current.history[0]).toMatchObject({
+    by: named,
+    reason: edit.reason,
+    after: { deployHour: 1 },
+  });
+  const undo = await admin.run(() =>
+    reviewProjectLimits({ kind: "undo", reason: "Reopen", revision: revision + 1 }),
+  );
+  expect.assert(undo.ok);
+  expect(undo.value.sites.find((one) => one.id === shop.projectId)?.deployHour.remaining).toBe(29);
+  expect(await apply(undo.value.token)).toMatchObject({
+    ok: true,
+    value: { revision: revision + 2 },
+  });
+  expect(await usage(shop)).toMatchObject({ deployHour: { used: 1, limit: 30 } });
+});
+
+it("drops a temporary exception exactly at UTC midnight and invalidates the outstanding review", async () => {
+  const shop = await invite("garden");
+  const expires = await admin.run(async () => site.today({ days: 1 }));
+  await change({ kind: "exception", projectId: shop.projectId, previewHour: 0, expires });
+  await expect(showBuild(shop, "one")).rejects.toThrow("paused");
+  const { revision } = await read();
+  const review = await admin.run(() =>
+    reviewProjectLimits({ kind: "trial", revision, reason: "Tighten" }),
+  );
+  expect.assert(review.ok);
+  const at = await admin.run(async () => site.at(expires, "00:00"));
+  using clock = vi.spyOn(site, "now");
+  clock.mockReturnValue(at);
+  expect(await admin.run(() => applyProjectLimits({ token: review.value.token }))).toMatchObject({
+    ok: true,
+    value: { kind: "stale" },
+  });
+  expect(await usage(shop)).toMatchObject({ previewHour: { limit: 6 }, expires: null });
+});
+
+it("keeps a recoverable site in the organization count and never charges a failed creation", async () => {
+  const shop = await invite("salt");
+  await change({ organization: 2 });
+  expect(await create(shop, shop.params.project)).toMatchObject({ ok: false });
+  await shop.ask((cloud) => cloud.deletion.start({ params: shop.params }));
+  await local.advance("0 minutes");
+  const both = await Promise.all([create(shop, "fine-salt"), create(shop, "coarse-salt")]);
+  expect(both.filter((result) => result.ok)).toHaveLength(1);
+  expect(await create(shop, "sea-salt")).toMatchObject({ ok: false });
+  await change({ kind: "private" });
+});

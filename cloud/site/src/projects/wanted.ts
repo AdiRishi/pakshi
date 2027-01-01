@@ -15,7 +15,9 @@ import { hasChanged, save } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
+import { admitStart } from "./admission";
 import { completeSecrets, type GivenSecret, limitSecrets } from "./complete-secrets";
+import { privateLimits } from "./limits";
 import { emailOffline, emailPaused } from "./offline-email";
 import { retiringPreviews, reviewedBuild, week } from "./previews";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
@@ -327,12 +329,6 @@ export async function deleteForGood() {
   for await (const { id } of site.system.data.projects.all({ where: over })) await start(id);
 }
 
-/** Cloudflare counts five minutes, and an hour's deployments in those would stop everybody else. */
-async function limitDeployments({ id }: Project) {
-  await limitTo(3, "deploy", id, "minute");
-  await limitTo(30, "deploy", id);
-}
-
 type OpenProject = Awaited<ReturnType<typeof openToChange>>;
 
 /** The version of the Runtime that production gets, which has to be the one of the review. */
@@ -466,7 +462,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
   const scoped = asked.credential && "login" in asked.credential && asked.credential.scoped;
   if ((reviewing || scoped) && (project.restoring || project.rewindId)) throw isRecovering(project);
   if (reviewing) await checkApproval(project, taken.replaces);
-  if (!backup) await limitDeployments(asked);
+  if (!backup) await asLongAsAllowed(asked, () => admitStart(asked, "deploy"));
   const { build, runtime: reviewedRuntime } = reviewing
     ? await reviewedBuild(asked, taken.preview)
     : { build: await findBuild(project, taken), runtime: null };
@@ -618,7 +614,8 @@ export async function rollBack(
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,
     });
-  await limitDeployments(project);
+  await limitTo(privateLimits.deployMinute, "rollback", project.id, "minute");
+  await limitTo(privateLimits.deployHour, "rollback", project.id);
   const isKept = await findKept(project);
   // After a rollback, skip the release that prompted it.
   const newest = live ? (live.backTo ?? live.number) : last.number + 1;

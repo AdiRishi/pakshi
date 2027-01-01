@@ -10,6 +10,7 @@ import { type Asked, findStanding, onlyWhileConnected, onlyWith } from "../peopl
 import { authorize, type By, hasChanged, save } from "../people/save";
 import { foundIn, openPlatform, limitTo } from "../platform";
 import { site } from "../site";
+import { admitSite, checkDestination } from "./admission";
 import { beginOwnership, endOwnership, finishUsageMove, usageOwner } from "./ownership";
 import { retiringPreviews } from "./previews";
 import { openToChange } from "./projects";
@@ -183,6 +184,7 @@ async function moveProject(
       { ifAccountsActive: [{ id: sender.actor.accountId }, { id: actor.accountId }] },
     );
 
+  await checkDestination(organization.id);
   const nextOwnership = project.nextOwnership ?? (project.studioOwnership ?? ownership) + 1;
   const unchanged = {
     version,
@@ -246,25 +248,28 @@ async function moveProject(
   });
   if (after === null) throw hasChanged();
   try {
-    await saveMove((data) => {
-      const at = new Date(Math.max(site.now().getTime(), after));
-      previews.save(data, {
-        ...owner,
-        nextOwnership: null,
-        studioOwnership: null,
-        ...noOffer,
-      });
-      endOwnership(data, project, at);
-      beginOwnership(data, { id, ...owner }, at);
-      for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
-      data.transferCleanups.create({ projectId: id, ownership }, { id: cleanup });
-      noteIn(data, actor, {
-        what: "site.moved",
-        project,
-        destination: organization.id,
-        about: organization.name,
-      });
-    });
+    await admitSite(organization.id, true, (guard) =>
+      saveMove((data) => {
+        guard(data);
+        const at = new Date(Math.max(site.now().getTime(), after));
+        previews.save(data, {
+          ...owner,
+          nextOwnership: null,
+          studioOwnership: null,
+          ...noOffer,
+        });
+        endOwnership(data, project, at);
+        beginOwnership(data, { id, ...owner }, at);
+        for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
+        data.transferCleanups.create({ projectId: id, ownership }, { id: cleanup });
+        noteIn(data, actor, {
+          what: "site.moved",
+          project,
+          destination: organization.id,
+          about: organization.name,
+        });
+      }),
+    );
   } finally {
     await finishUsageMove(id, reserved.version);
   }

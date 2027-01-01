@@ -6,6 +6,7 @@ import { noteIn } from "../deeds/note";
 import type { By } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, openPlatform } from "../platform";
+import { inventoryChanged } from "../projects/admission";
 import { beginOwnership, tryRegisterOwner } from "../projects/ownership";
 import type { Project } from "../projects/projects";
 import { noteLive } from "../projects/record";
@@ -64,6 +65,7 @@ export async function addFromCloudflare(
   const owner = { organizationId, ownership: 0 };
   await site.system
     .batch((data) => {
+      inventoryChanged(data);
       data.projects.create({ ...owner, name, staffCheckedAt: neverChecked }, { id });
       beginOwnership(data, { id, ...owner }, site.now());
       noteIn(data, actor, { what: "records.repaired", project: { id, name, organizationId } });
