@@ -154,18 +154,20 @@ export const forgetDrafts = Effect.fnUntraced(function* (
 });
 
 /** Keeps a draft that something else takes the place of, and only the newest of those. */
-export const keepReplaced = Effect.fnUntraced(function* (
-  collection: Collection,
-  id: string,
-  draft: Draft,
-  made: Made,
-) {
+export const keepReplaced = Effect.fnUntraced(function* (collection: Collection, entry: Entry) {
   const { sql } = yield* Database;
   const { name } = collection;
+  const { id, draft } = entry;
   const old = yield* readOld(sql`SELECT id FROM pakshi_versions
     WHERE collection = ${name} AND entry = ${id} AND published_at IS NULL
     ORDER BY number DESC LIMIT -1 OFFSET ${mostReplaced - 1}`).pipe(Effect.orDie);
   const replacedAt = yield* Clock.currentTimeMillis;
+  const made = {
+    at: entry.updated_at,
+    revision: entry.draft_revision,
+    name: entry.updated_by,
+    id: entry.updated_by_id,
+  };
   const rest = { publishedIn: [], publishedAt: null, replacedAt };
   return [
     ...(yield* forgetDrafts(old.map((one) => ({ collection: name, id, version: one.id })))),
@@ -226,6 +228,16 @@ export const findVersion = Effect.fnUntraced(function* ({
 
 const readNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
 
+/** Reuse the newest identical version so undo doesn't use another history slot. */
+export const keepForRestore = Effect.fnUntraced(function* (collection: Collection, entry: Entry) {
+  const { sql } = yield* Database;
+  const [same] = yield* readNumbers(sql`SELECT number FROM pakshi_versions
+    WHERE collection = ${collection.name} AND entry = ${entry.id} AND draft = ${writeDraft(entry.draft)}
+    ORDER BY number DESC LIMIT 1`);
+  if (same) return { number: same.number, statements: [] };
+  return { number: entry.last_version + 1, statements: yield* keepReplaced(collection, entry) };
+});
+
 export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   input: SavedEntry & { readonly number: number; readonly language?: string | undefined },
 ) {
@@ -268,7 +280,6 @@ const replaceDraft = Effect.fnUntraced(function* (
   /** What to compare it with, to say what visitors don't see yet. */
   beside: Pick<Entry, "draft" | "live"> = entry,
 ) {
-  const { sql } = yield* Database;
   const collection = yield* findContent(input.collection);
   const { draft } = entry;
   // It has every price as it was then.
@@ -279,16 +290,7 @@ const replaceDraft = Effect.fnUntraced(function* (
       valuesIn(collection, draft, language, languages),
       valuesIn(collection, version, language, languages),
     );
-  const [same] = yield* readNumbers(sql`SELECT number FROM pakshi_versions
-    WHERE collection = ${input.collection} AND entry = ${input.id} AND draft = ${writeDraft(draft)} ORDER BY number DESC LIMIT 1`);
-  const keep = same
-    ? []
-    : yield* keepReplaced(collection, input.id, draft, {
-        at: entry.updated_at,
-        revision: entry.draft_revision,
-        name: entry.updated_by,
-        id: entry.updated_by_id,
-      });
+  const { number, statements } = yield* keepForRestore(collection, entry);
   const { id } = input;
   // Somebody can have deleted a picture of it from the library since.
   const named = filesOfDraft(version);
@@ -303,7 +305,7 @@ const replaceDraft = Effect.fnUntraced(function* (
         before: { ...entry, ...beside },
       },
     ],
-    keep,
+    statements,
   );
-  return same?.number ?? entry.last_version + 1;
+  return number;
 });

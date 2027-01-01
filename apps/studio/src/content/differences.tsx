@@ -88,7 +88,7 @@ interface DifferencesProps {
   /** What stands above the newer text, if that isn't how it is now. */
   nowName?: string | undefined;
   /** Without it, somebody only looks. */
-  onPutBack?: ((key: string) => void) | undefined;
+  onPutBack?: ((key: string) => Promise<void>) | undefined;
 }
 
 /** What somebody changed, each with the text from before and a way back to it. */

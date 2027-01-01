@@ -293,6 +293,8 @@ export const content = contract("content", {
         values: Values,
         /** All of it, or `null` if they didn't change it. */
         seo: Schema.NullOr(Seo),
+        /** Put back keeps the displaced draft even during one editing session. */
+        isRestore: Schema.optionalKey(Schema.Boolean),
         /** `null` for a new entry. */
         revision: Schema.NullOr(revision),
       },

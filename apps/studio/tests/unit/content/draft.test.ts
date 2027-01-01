@@ -131,6 +131,43 @@ it("asks when both changed the same text, and saves nothing before the answer", 
   expect(now()).toMatchObject({ shared: { price: 30 }, en: { title: "Our garden" } });
 });
 
+it("keeps unsaved text when Put back cannot reach the site", async () => {
+  const { draft, disconnect, now, submitted } = openEntry(start);
+  const key = "en/title";
+  const earlier = { [key]: "The garden" };
+  draft.change(key, "Gardening with children");
+  disconnect();
+  await draft.putBack(key, earlier);
+  expect(draft.read().edits[key]).toBe("Gardening with children");
+  expect(now().en["title"]).toBe("Gardening");
+
+  await draft.putBack(key, earlier);
+  expect(now().en["title"]).toBe("The garden");
+  expect(submitted.at(-1)).toMatchObject({ revision: "2", isRestore: true });
+});
+
+it("marks each quick Put back as a restore and leaves typing grouped after a conflict", async () => {
+  const { draft, colleagueSaves, submitted } = openEntry(start);
+  const key = "fr/title";
+  colleagueSaves("fr", { title: "Les plantes" });
+  await draft.putBack(key, { [key]: "Les fleurs" });
+  expect(draft.read().clash).toEqual({ by: "Olga", keys: [key] });
+  draft.choose(key, "theirs");
+  draft.change(key, "Les plantes du jardin");
+  expect(await draft.save()).toBe(true);
+  await Promise.all([
+    draft.putBack(key, { [key]: "Le jardin" }),
+    draft.putBack(key, { [key]: "Jardinage" }),
+  ]);
+  draft.change(key, "Jardinage en mai");
+  expect(await draft.save()).toBe(true);
+  expect(submitted.filter((input) => input.isRestore).map((input) => input.values.title)).toEqual([
+    "Les fleurs",
+    "Le jardin",
+    "Jardinage",
+  ]);
+});
+
 it("doesn't take a new address of the same picture for a change", async () => {
   const { draft, colleagueSaves, now } = openEntry(start);
   colleagueSaves("en", { photo: picture("beans", "/files/beans?signed=2"), price: 25 });

@@ -129,6 +129,7 @@ const pause = 1_000;
 export class Draft {
   readonly #options: Options;
   readonly #listeners = new Set<() => void>();
+  readonly #restoring = new Set<string>();
   #now: Snapshot;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #saving: Promise<boolean> | undefined;
@@ -161,6 +162,8 @@ export class Draft {
   readonly read = () => this.#now;
 
   #set(change: Partial<Snapshot>) {
+    if (change.edits)
+      for (const key of this.#restoring) if (!(key in change.edits)) this.#restoring.delete(key);
     this.#now = { ...this.#now, ...change };
     for (const listener of this.#listeners) listener();
   }
@@ -176,6 +179,7 @@ export class Draft {
   readonly change = (key: string, change: Change) => {
     const { saved, edits } = this.#now;
     const value = applyChange(change, key in edits ? edits[key] : saved[key]);
+    this.#restoring.delete(key);
     this.#set({ edits: { ...edits, [key]: value } });
     if (this.#now.clash) return;
     this.#saveIn(pause);
@@ -198,23 +202,28 @@ export class Draft {
    * Takes over what an earlier text had under a key. An item that comes back with it brings the words
    * of every language.
    */
-  readonly putBack = (key: string, from: Values) => {
+  readonly putBack = async (key: string, from: Values) => {
+    if (this.isUnsaved && !(await this.save())) return;
     const { saved, edits } = this.#now;
     const { language, name } = partsOf(key);
     const field = this.#options.fields[name];
     const all = { ...saved, ...edits };
     this.change(key, from[key] ?? null);
-    if (language !== shared || !field || !hasOwnWords(field)) return;
-    for (const other of Object.keys(from)) {
-      if (other === key || partsOf(other).name !== name) continue;
-      const words = wordsPutBack(
-        field,
-        { shared: all[key], own: all[other] },
-        { shared: from[key], own: from[other] },
-        byName,
-      );
-      if (!isSame(words, all[other])) this.change(other, words);
+    this.#restoring.add(key);
+    if (language === shared && field && hasOwnWords(field)) {
+      for (const other of Object.keys(from)) {
+        if (other === key || partsOf(other).name !== name) continue;
+        const words = wordsPutBack(
+          field,
+          { shared: all[key], own: all[other] },
+          { shared: from[key], own: from[other] },
+          byName,
+        );
+        if (!isSame(words, all[other])) this.change(other, words);
+      }
     }
+    // A second Put back can arrive before the usual autosave delay.
+    await this.save();
   };
 
   #saveIn(milliseconds: number) {
@@ -298,6 +307,7 @@ export class Draft {
         edits: Object.fromEntries(all),
         question: {
           language,
+          ...(all.some(([key]) => this.#restoring.has(key)) && { isRestore: true }),
           values: Object.fromEntries(
             values.map(([key]) => {
               const { name } = partsOf(key);
