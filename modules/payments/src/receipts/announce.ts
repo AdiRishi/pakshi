@@ -59,7 +59,8 @@ export const News = Schema.TaggedUnion({
   /** The money came for something that is gone, and all of it goes back. */
   came_too_late: {
     amount: Schema.Int,
-    approval: Approval,
+    /** Absent in news from before approvals had an ID. */
+    approval: Schema.optionalKey(Approval),
     terms: Schema.NullOr(Schema.String),
     to,
   },
