@@ -35,7 +35,7 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | `The answers of a form belong to the business`             | Use [Form](./forms.mdx) for visitors. Read answers only in authorized business code.                        |
 | `has more than 1,000`                                      | Loop with `for await` or narrow the filter.                                                                 |
 | `Only staff publish`                                       | [Prepare a draft](./content.mdx) or import the entry.                                                       |
-| `Search looks in what staff publish`                       | Index content or a single with a path.                                                                      |
+| `needs content() or a single() with a path`                | Remove other collections from `search`. Add a path to a [searchable single](./search.mdx).                  |
 | `needs a sentence for each form`                           | Include `other` in [the translation](./texts.mdx).                                                          |
 | `Run the tests with Vitest`                                | Keep `pakshi()` in the starter's Vite plugins.                                                              |
 | `A test file has one test site`                            | Move the second site to a separate test file.                                                               |
@@ -51,8 +51,8 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | Message                                 | Action                                                                                  |
 | --------------------------------------- | --------------------------------------------------------------------------------------- |
 | `This site has no shop`                 | Set `payments.currencies` and `shop.deliverTo` in [the definition](./shop.mdx).         |
-| `Nobody can order yet`                  | Set up [delivery or collection](./checkout.mdx) in Studio.                              |
-| `No rate yet`                           | Check the destination's standard [tax rate](./checkout.mdx) with the owner.             |
+| `Nobody can order yet`                  | Set up [delivery or collection](./delivery.mdx) in Studio.                              |
+| `No rate yet`                           | Check the destination's standard [tax rate](./delivery.mdx) with the owner.             |
 | `Nobody knows what these columns are`   | Correct the skipped headings in [products.csv](./products.mdx).                         |
 | Published but sold out                  | Check [counts, reservations and overdue deliveries](./products.mdx).                    |
 | `No product has a variant with this ID` | Add by [variant ID](./shop.mdx). Change quantities by line ID.                          |
@@ -99,15 +99,15 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | `The backup is from a newer version`                                    | Update `@pakshi/cli` or have the operator upgrade the hosted Runtime.       |
 | `couldn't check erasures and access` or `to the source of this backup`  | Restore source access and [recheck erasures](./move.mdx).                   |
 | `has changed since this backup`                                         | Pause writes. Take a fresh copy and [restore to an empty site](./move.mdx). |
-| `isn't a time in the past`                                              | Specify a past time including its zone.                                     |
+| `must identify one time in the past`                                    | Specify a past time including its zone.                                     |
 | `There is no organization called`                                       | Check the [receiving organization](./move.mdx) and installation.            |
 
 ## Running Pakshi Cloud
 
-| Message                                      | Action                                                                                           |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `Your Cloudflare sign-in has no active zone` | Check account ID, zone read access and the [dedicated zone](./host.mdx).                         |
-| `is already in use`                          | Check the installation name and domain for conflicts.                                            |
-| `Keep both tokens`                           | [Verify the replacement](./host.mdx) before revoking either token.                               |
-| `Cloudflare is still connecting`             | Wait for the certificate and repeat [host](./host.mdx).                                          |
-| `You have no site on Pakshi Cloud yet`       | Ask an owner or administrator for [access](./organizations.mdx), or create a site if authorized. |
+| Message                                      | Action                                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `Your Cloudflare sign-in has no active zone` | Check account ID, zone read access and the [dedicated zone](./host.mdx).                 |
+| `is already in use`                          | Check the installation name and domain for conflicts.                                    |
+| `Keep both tokens`                           | [Verify the replacement](./host.mdx) before revoking either token.                       |
+| `Cloudflare is still connecting`             | Wait for the certificate and repeat [host](./host.mdx).                                  |
+| `You have no access to`                      | Check the console and project. Ask an owner for [site permissions](./organizations.mdx). |

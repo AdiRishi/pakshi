@@ -1,6 +1,6 @@
 ---
 title: "Build a sailing club site"
-description: "Publish trips, take payment for a place and let staff cancel a booking and refund the sailor."
+description: "Publish trips, take payment for a place, and refund a booking that staff or the sailor cancels."
 ---
 
 Start with a fresh [Pakshi site](./agents.mdx). This example replaces the starter's homepage. Replace `src/site.ts`, `src/pages.ts`, `src/routes/index.tsx` and `tests/site.test.ts`. Create the other files at the paths shown. Keep the router, root layout and Vite settings.
@@ -110,6 +110,7 @@ export const openTrip = query({
       id: trip.id,
       title: trip.title,
       about: trip.about,
+      hasLeft: trip.starts <= site.now(),
       when: moment.format(trip.starts),
       price: trip.price.text,
       left: await site.data.bookings.left({ tripId: trip.id }),
@@ -144,8 +145,13 @@ export const book = action({
 export const cancel = action({
   signedIn: true,
   input: { bookingId: field.text() },
-  run: async ({ input }) => {
-    await site.payments.refund({ bookings: input.bookingId });
+  refusals: { too_late: "This trip has already left. Please write to us." },
+  run: async ({ input, refuse }) => {
+    const booking = await site.data.bookings.get({ id: input.bookingId });
+    const trip = booking && (await site.data.trips.get({ id: booking.tripId }));
+    if (!trip) return refuse("not_found");
+    if (trip.starts <= site.now()) return refuse("too_late");
+    await site.payments.refund({ bookings: booking.id });
   },
 });
 ```
@@ -153,6 +159,13 @@ export const cancel = action({
 Read the trip as the visitor. Their query can return their own booking and, once they have access, the private chart. Format departure times in the club's time zone.
 
 The [payment](./payments.mdx) holds a place while the buyer pays. Pakshi reads the published price on the server. Only a successful payment creates the booking and gives access to the chart.
+
+### Agree on the cancellation rule
+
+Ask the owner who can cancel, until when, and how much money goes back. While the trip is published, sailors can cancel for a full refund before departure. If the club takes the trip offline, staff handle refunds in Studio. `cancel` checks the departure time again because a sailor can leave the page open.
+
+- For an earlier deadline, change the comparison in `cancel`. Use the same deadline for the button on the trip page.
+- If the owner hasn't decided, leave out the sailor’s `cancel` action. In the trip route, remove the `cancel` and `useAction` imports, the `cancelling` declaration, the cancel button and its refusal message. Staff can still [cancel and refund in Studio](#confirm-a-booking-and-send-a-reminder).
 
 ## Pages
 
@@ -201,7 +214,7 @@ export const Route = createFileRoute("/trips/$slug")({
 });
 
 function Trip() {
-  const { id, title, about, when, price, left, bookingId, chart } = Route.useLoaderData();
+  const { id, title, about, when, hasLeft, price, left, bookingId, chart } = Route.useLoaderData();
   const cancelling = useAction(cancel);
   return (
     <main>
@@ -211,11 +224,13 @@ function Trip() {
       </p>
       <RichText value={about} />
       {chart && <a href={chart}>The chart for this trip</a>}
-      {bookingId ? (
+      {bookingId && <p>You have a place on this trip.</p>}
+      {bookingId && !hasLeft && (
         <button disabled={cancelling.pending} onClick={() => cancelling.run({ bookingId })}>
           Cancel, and get the money back
         </button>
-      ) : (
+      )}
+      {!bookingId && !hasLeft && (
         <ActionForm action={book} values={{ tripId: id }}>
           {(form) => (
             <>
@@ -391,3 +406,5 @@ Run `npm run check`. The [test site](./testing.mdx) uses a clock set before the 
 ## Try a booking
 
 Open the homepage and choose **Round the lighthouse**. Sign in and pay £40 in the simulator. Open the trip again as the buyer, then as another visitor. Only the buyer should see the option to cancel their booking. In Studio, open the booking, cancel it and check that the place becomes available again.
+
+If sailors can cancel, test the deadline too. In a test, [move the clock](./testing.mdx) to a minute before it and then to the deadline itself. Cancel a different booking each time. The first sailor should get the fare back. The second should keep the booking, with no refund.

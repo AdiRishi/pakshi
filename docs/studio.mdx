@@ -1,6 +1,6 @@
 ---
 title: "Take attendance in Studio"
-description: "Open today's roster for tutors, let them mark a student present, and keep journals out of Studio."
+description: "Open today's roster for tutors, let them mark a student present, and keep student journals out of their view."
 ---
 
 This school runs one class a day in Sydney. Tutors can read **all** bookings. The roster shows today's bookings. To restrict access, [assign Studio staff by branch](./roles.mdx#assign-a-role-per-branch) or [check the signed-in coach](./roles.mdx#limit-a-coach-to-assigned-pupils) on a visitor page.
@@ -53,7 +53,7 @@ export const site = defineSite({
 });
 ```
 
-On the student's site, use `site.data.notes` in [signed-in queries and actions](./actions.mdx). Pakshi sets the owner and limits reads and writes to that account. Account deletion removes the notes. `staff: "hidden"` keeps the collection out of Studio, even for owners. Business code can still read it. Keep journal text out of reports, messages, and action results.
+On the student's site, use `site.data.notes` in [signed-in queries and actions](./actions.mdx). Pakshi sets the owner and limits reads and writes to that account. Account deletion removes the notes. `staff: "hidden"` keeps the collection out of Studio's menu, lists and search, even for owners. Business code can still read it. So can staff who [download a student's personal data](./records.mdx#check-who-can-still-read-the-journal). Keep journal text out of reports, messages, and action results.
 
 ## Mark a booking
 

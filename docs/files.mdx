@@ -36,7 +36,7 @@ export const site = defineSite({
 });
 ```
 
-`owned` limits visitor reads to their own records. `staff: "hidden"` hides the collection in Studio. Deleting the account deletes its records. Business code can still read them, so use `site.data` for the member's list.
+`owned` limits visitor reads to their own records. `staff: "hidden"` hides the collection in Studio. Staff who [download a member's personal data](./records.mdx#check-who-can-still-read-the-journal) still get the PDFs. Deleting the account deletes its records. Business code can still read them, so use `site.data` for the member's list.
 
 ## Add the upload and download page
 
