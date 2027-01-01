@@ -8,7 +8,11 @@ const refused = () => Response.json({ refused: { code: "condition", message: "Tr
 
 const listing = (items: Answer<"attention.list">) => () => Response.json({ ok: items });
 
-function openHome(attention: () => Response, orders: () => Response | Promise<Response>) {
+function openHome(
+  attention: () => Response,
+  orders: () => Response | Promise<Response>,
+  shownSite = { ...site, payments: true, tiles: [{ name: "classes", label: "Classes" }] },
+) {
   renderStudio("", ({ call }) => {
     switch (call) {
       case "staff.me":
@@ -19,9 +23,7 @@ function openHome(attention: () => Response, orders: () => Response | Promise<Re
           },
         });
       case "studio.open":
-        return Response.json({
-          ok: { ...site, payments: true, tiles: [{ name: "classes", label: "Classes" }] },
-        });
+        return Response.json({ ok: shownSite });
       case "attention.list":
         return attention();
       case "tiles.run":
@@ -130,4 +132,18 @@ it("doesn't claim that nothing waits when the last check failed", async () => {
   fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("link", { name: /Orders to send/u })).toBeTruthy();
   expect(warning.isConnected).toBe(false);
+});
+
+it("doesn't say where to begin when the last check failed", async () => {
+  let answer = listing([]);
+  openHome(() => answer(), refused, { ...site, shop: null, payments: true, tiles: [] });
+  await screen.findByText("Where to begin", {}, { timeout: 4000 });
+  answer = refused;
+  fireEvent(document, new Event("visibilitychange", { bubbles: true }));
+  await screen.findByText("Try later.");
+  expect(screen.queryByText("Where to begin")).toBeNull();
+
+  answer = listing([]);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Where to begin")).toBeTruthy();
 });

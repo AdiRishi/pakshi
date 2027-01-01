@@ -126,7 +126,7 @@ function Overview({
     enabled: checkOrders,
     refetchInterval: 60_000,
   });
-  if (!shop && !items.length && !tiles.length) return <Beginning />;
+  if (!shop && !items.length && !tiles.length) return isOutdated ? null : <Beginning />;
   const isNew = checkOrders && orders.data?.items.length === 0;
   const unknown = checkOrders && !orders.data;
   // Before the first order, a delivery price is a setup step.
