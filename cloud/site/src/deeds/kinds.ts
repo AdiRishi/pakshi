@@ -66,6 +66,9 @@ export const deeds = [
   "pakshi.given",
   /** The number of emails in a day, for one project or for all. Empty if one has none of its own now. */
   "limits.emails",
+  "limits.search_near",
+  "limits.search_spent",
+  "limits.search_paused",
   /** What the records of this website say was brought in line with Cloudflare. */
   "records.repaired",
 ] as const;
@@ -124,6 +127,9 @@ const areaOf: Record<DeedKind, DeedArea> = {
   "pakshi.tried": "installation",
   "pakshi.given": "installation",
   "limits.emails": "installation",
+  "limits.search_near": "installation",
+  "limits.search_spent": "installation",
+  "limits.search_paused": "installation",
   "records.repaired": "installation",
 };
 export const kindsIn = (area: DeedArea) => deeds.filter((kind) => areaOf[kind] === area);

@@ -84,6 +84,12 @@ const words = inLanguages<Words>({
         `Deleted the organization ${organization}`,
       "pakshi.tried": (site, about) => `Tried version ${about} of Pakshi on ${site}`,
       "pakshi.given": (_, about) => `Rolled out version ${about} of Pakshi to all sites`,
+      "limits.search_near": (site, _, { organization }) =>
+        `Remote search reached 80% of the monthly limit for ${site || organization || "the installation"}`,
+      "limits.search_spent": (site, _, { organization }) =>
+        `Remote search reached the monthly limit for ${site || organization || "the installation"}`,
+      "limits.search_paused": (site, _, { organization }) =>
+        `Remote search paused for ${site || organization || "the installation"}`,
       "limits.emails": (site, about) =>
         !site
           ? `Let each site send ${about} emails a day`
@@ -176,6 +182,12 @@ const words = inLanguages<Words>({
         `A supprimé l'organisation ${organization}`,
       "pakshi.tried": (site, about) => `A essayé la version ${about} de Pakshi sur ${site}`,
       "pakshi.given": (_, about) => `A déployé la version ${about} de Pakshi sur tous les sites`,
+      "limits.search_near": (site, _, { organization }) =>
+        `Recherche à distance à 80 % du quota mensuel pour ${site || organization || "l’installation"}`,
+      "limits.search_spent": (site, _, { organization }) =>
+        `Quota mensuel de recherche à distance épuisé pour ${site || organization || "l’installation"}`,
+      "limits.search_paused": (site, _, { organization }) =>
+        `Recherche à distance suspendue pour ${site || organization || "l’installation"}`,
       "limits.emails": (site, about) =>
         !site
           ? `A permis à chaque site d'envoyer ${about} e-mails par jour`
