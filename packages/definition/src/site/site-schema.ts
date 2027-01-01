@@ -6,6 +6,7 @@ import type { SiteTexts } from "../texts/said.ts";
 import type { SiteCourier } from "../wire/courier.ts";
 import type { EmailDefaults, SiteEmailMessage } from "../wire/email.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
+import type { SiteTaxProvider } from "../wire/tax-provider.ts";
 import type { Json } from "../wire/wire.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
 import type { Join } from "./join.ts";
@@ -255,6 +256,12 @@ const PaymentProvider = structOf<SitePaymentProvider>()({
   notices: optional(Schema.Struct({ thanks: Schema.String })),
 });
 
+const TaxProvider = structOf<SiteTaxProvider>()({
+  title: Name,
+  secrets: ByName,
+  recording: optional(Schema.Literal(true)),
+});
+
 const Courier = structOf<SiteCourier>()({
   title: Name,
   secrets: ByName,
@@ -336,6 +343,7 @@ export const SiteDefinitionSchema = Schema.Struct({
       fields: FieldsSchema,
       /** Those that the site brings. Each runs there, as `provider:courier.<name>`. */
       couriers: optional(Schema.Record(Name, Courier)),
+      taxProviders: optional(Schema.Record(Name, TaxProvider)),
     }),
   ),
   search: optional(Schema.Record(Name, Names)),

@@ -15,12 +15,17 @@ const contracts = import.meta.glob<Contracts>("../../../../modules/*/src/contrac
   eager: true,
 });
 const all = Object.values(contracts).flatMap((one) => Object.values(one));
+// These reads can wait for an external calculator, but this shop uses local rates.
+const localTaxReads = {
+  "orders.review_revision": { id: "order", revision: 0, line: "maps", variant: "laminated" },
+  "pricing.readiness": {},
+};
 const readingCalls = all.flatMap((one) => {
   if (one instanceof Object && "operations" in one)
-    return Object.entries(one.operations).flatMap(([name, { reads, who, waits }]) =>
-      // One that waits asks a bank, and there is none here.
-      reads && isForSite(who) && !waits ? [`${one.id}.${name}`] : [],
-    );
+    return Object.entries(one.operations).flatMap(([name, { reads, who, waits }]) => {
+      const call = `${one.id}.${name}`;
+      return reads && isForSite(who) && (!waits || call in localTaxReads) ? [call] : [];
+    });
   if (one instanceof Object && "requests" in one)
     return [...one.requests].flatMap(([name, call]) =>
       // The others are Studio's.
@@ -39,6 +44,7 @@ const period = { from: 0, until };
 const intervals = { steps: [0], until };
 /** What each of them is asked for. A new one needs a line here. */
 const inputs = (booking: string, account: string) => ({
+  ...localTaxReads,
   "access.has": { collection: "routes", id: "1", accountId: account },
   "access.holders": { collection: "routes", cursor: null },
   "accounts.current": {},
@@ -93,7 +99,6 @@ const inputs = (booking: string, account: string) => ({
   "orders.draft": { id: "ef5d3237-7cc3-42ea-90db-e7f040590826" },
   "orders.draft_choices": { market: "default", language: "en", search: null, cursor: null },
   "orders.revisions": { id: "order" },
-  "orders.review_revision": { id: "order", revision: 0, line: "maps", variant: "laminated" },
   "orders.get": { order: "1001" },
   "orders.refunds": { id: "cash" },
   "orders.claims": { id: "cash" },
@@ -119,7 +124,6 @@ const inputs = (booking: string, account: string) => ({
   "pricing.promotion": { id: "1" },
   "pricing.promotions": { search: "", cursor: null },
   "pricing.quote": { order: "order" },
-  "pricing.readiness": {},
   "pricing.variants": { market: "default", search: null, ...firstPage },
   "search.find": { words: "hill", in: null, limit: 5, languages: null },
   "search.like": { entry: { routes: "1" }, in: null, limit: 5, language: null },

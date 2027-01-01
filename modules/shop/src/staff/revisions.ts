@@ -9,6 +9,7 @@ import {
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 
 import { writeOptions } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
@@ -19,7 +20,7 @@ import { fundingOf, prepareRevisionFunding, reviseFunding } from "../orders/fund
 import { adjustInvoice, replacementInvoice } from "../orders/invoice.ts";
 import { parcelsOf } from "../orders/parcels.ts";
 import { refundsFor } from "../orders/refunds.ts";
-import { reprice } from "../orders/reprice.ts";
+import { reprice, taxedReplacement } from "../orders/reprice.ts";
 import { changesOf, saleFields, writeRevision } from "../orders/revisions.ts";
 import {
   costOf,
@@ -35,6 +36,7 @@ import {
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { marketById } from "../prices/markets.ts";
 import { reviewStock, swapStock } from "../stock/revision.ts";
+import { agreedCalculator, unexpired } from "../tax/at-checkout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { placedOrder } from "./refuse.ts";
 
@@ -109,7 +111,7 @@ export const revisions = Effect.fn("orders.revisions")(function* ({
   return { revision: order.revision, history, editable };
 });
 
-const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Change) {
+const revisionTerms = Effect.fnUntraced(function* ({ id, revision, line, variant }: Change) {
   yield* canRevise;
   const order = yield* placedOrder(id);
   if (order.revision !== revision) return yield* changed;
@@ -149,9 +151,10 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
   const history = yield* changesOf(id);
   const upgrade = order.paid_once ? unpaidUpgrade(history, funding) : undefined;
   const restore = upgrade?.line === line && upgrade.before.variant === variant;
-  const after = restore ? upgrade.before : yield* reprice(order, lines, line, before, offer);
-  const difference = after.total - total;
-  const taxDifference = after.tax - before.tax;
+  const pricing = restore
+    ? { item: upgrade.before, tax: null }
+    : yield* reprice(order, lines, line, before, offer);
+  const difference = pricing.item.total - total;
   if (
     !restore &&
     difference &&
@@ -162,32 +165,65 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
     ? (yield* refundsFor(id)).flatMap((row) => row.lines).filter((item) => item.source === line)
     : [];
   const balance = funding.due - funding.credit + difference;
+  return {
+    order,
+    replace,
+    inputs: {
+      sale: {
+        id,
+        revision,
+        line,
+        variant,
+        number: history.length + 2,
+        currency: order.currency,
+        before,
+      },
+      pricing,
+      stock,
+      reserve,
+      difference,
+      balance,
+      paid: funding.paid,
+      refunded: funding.refunded,
+      credits,
+      notifyBuyer: order.email !== null,
+      terms,
+    },
+  };
+});
+
+const quote = Effect.fnUntraced(function* (input: Change) {
+  const { order, replace, inputs } = yield* revisionTerms(input);
+  const { sale, pricing, difference, balance, credits } = inputs;
+  const { before } = sale;
+  const after = yield* taxedReplacement(pricing);
   const requiresApproval =
-    before.price !== after.price || before.taxClass !== after.taxClass || difference !== 0;
+    before.price !== after.price ||
+    before.taxClass !== after.taxClass ||
+    before.code !== after.code ||
+    difference !== 0 ||
+    before.noTax !== after.noTax ||
+    !Equal.equals(before.taxes, after.taxes);
   const invoice = requiresApproval ? yield* replacementInvoice(replace, after, credits) : null;
   const detail = {
-    id,
-    revision,
-    line,
-    variant,
-    number: history.length + 2,
-    currency: order.currency,
-    before,
+    ...sale,
     after,
-    stock,
+    stock: inputs.stock,
     difference,
-    taxDifference,
+    taxDifference: after.tax - before.tax,
     due: Math.max(0, balance),
     credit: Math.max(0, -balance),
     requiresApproval,
-    notifyBuyer: order.email !== null,
+    notifyBuyer: inputs.notifyBuyer,
   };
+  const agreed = { ...detail, after: { ...after, calculator: agreedCalculator(after.calculator) } };
   const reviewed = yield* hash(
-    JSON.stringify([detail, reserve, funding.paid, funding.refunded, credits]),
+    JSON.stringify([agreed, inputs.reserve, inputs.paid, inputs.refunded, credits]),
   );
   return {
     order,
-    terms: { ...terms, calculator: after.calculator },
+    inputs,
+    terms: { ...inputs.terms, calculator: after.calculator },
     invoice,
     detail: { ...detail, reviewed },
   };
@@ -199,19 +235,16 @@ export const reviewRevision = Effect.fn("orders.reviewRevision")(function* (inpu
 
 type Apply = InputOf<typeof orders, "apply_revision">;
 
-const approved = Effect.fnUntraced(function* (input: Apply) {
-  const proposed = yield* quote(input);
-  if (proposed.detail.reviewed !== input.reviewed) return yield* changed;
-  if (proposed.detail.requiresApproval && !input.buyerApproved)
-    return yield* staffRefusal("condition", forStaff.said("order.approval"));
-  return proposed;
-});
-
-const save = Effect.fnUntraced(function* (input: Apply) {
+const save = Effect.fnUntraced(function* (
+  input: Apply,
+  { inputs, terms, invoice, detail: current }: Effect.Success<ReturnType<typeof quote>>,
+) {
   const { sql } = yield* Database;
-  const { order, terms, invoice, detail: current } = yield* approved(input);
+  const { order, inputs: latest } = yield* revisionTerms(input);
+  if (!Equal.equals(inputs, latest)) return yield* changed;
   const { id, line, after, number } = current;
   const at = yield* Clock.currentTimeMillis;
+  if (inputs.pricing.tax && !unexpired(after.calculator, at)) return yield* changed;
   const saved: Revision = {
     ...current,
     at,
@@ -240,9 +273,11 @@ const save = Effect.fnUntraced(function* (input: Apply) {
 });
 
 export const applyRevision = Effect.fn("orders.applyRevision")(function* (input: Apply) {
-  if (input.buyerApproved) {
-    const { order, detail } = yield* approved(input);
-    if (detail.difference && order.pay_by === "online") yield* prepareRevisionFunding(input.id);
-  }
-  return yield* transaction(save(input));
+  const proposed = yield* quote(input);
+  const { order, detail } = proposed;
+  if (detail.reviewed !== input.reviewed) return yield* changed;
+  if (detail.requiresApproval && !input.buyerApproved)
+    return yield* staffRefusal("condition", forStaff.said("order.approval"));
+  if (detail.difference && order.pay_by === "online") yield* prepareRevisionFunding(input.id);
+  return yield* transaction(save(input, proposed));
 });

@@ -21,6 +21,7 @@ import { useWords } from "../../i18n/words.ts";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import { inMarket } from "../../shop/markets.ts";
+import { useCalculatorIn } from "../tax/calculators.tsx";
 import { type MarketDeliveries, placeFormQuery } from "./data.ts";
 import { usePostageText } from "./postage-text.ts";
 import { words } from "./words.ts";
@@ -47,8 +48,9 @@ export function TryAddress({ market }: { market: MarketDeliveries }) {
   const { to, worth, grams } = values;
   const [hasTried, setHasTried] = useState(false);
   const { data: place } = useQuery({ ...placeFormQuery(to.country), enabled: to.country !== "" });
-  const needsStreet = deliveries.some(({ carrier }) => carrier);
-  const byWeight = needsStreet || deliveries.some(({ price }) => price.by === "weight");
+  const hasCarrier = deliveries.some(({ carrier }) => carrier);
+  const needsStreet = useCalculatorIn()(to.country) !== undefined || hasCarrier;
+  const byWeight = hasCarrier || deliveries.some(({ price }) => price.by === "weight");
   const trial = useMutation({
     mutationFn: (amount: number) =>
       api.call("shop.try_delivery", {
@@ -195,7 +197,7 @@ function Outcome({ found, market }: { found: Tried; market: MarketDeliveries }) 
       )}
       {untaxed && (
         <div>
-          <Button label={text.writeRate} link={<Link to="/settings/tax" />} />
+          <Button label={text.openTax} link={<Link to="/settings/tax" />} />
         </div>
       )}
     </div>

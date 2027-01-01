@@ -3,7 +3,7 @@ import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
 import type { TaxPlace } from "../../src/rules/tax-area.ts";
-import { taxIn, type Registration, type TaxedLine } from "../../src/rules/tax.ts";
+import { taxIn, taxInputs, type Registration, type TaxedLine } from "../../src/rules/tax.ts";
 import { knownCountries, knownOf } from "../../src/tax/known.ts";
 import { type OwnRate, rateFor } from "../../src/tax/rates.ts";
 
@@ -38,13 +38,15 @@ const taxOf = (
     own = [],
   }: { on?: string; currency?: string; own?: readonly OwnRate[] } = {},
 ) =>
-  taxIn({
-    from,
-    to,
-    currency,
-    lines,
-    rateFor: (kind, ratesOf, buyer) => rateFor(own, kind, ratesOf, buyer, on),
-  });
+  taxIn(
+    taxInputs({
+      from,
+      to,
+      currency,
+      lines,
+      rateFor: (kind, ratesOf, buyer) => rateFor(own, kind, ratesOf, buyer, on),
+    }),
+  );
 const amounts = (taxed: ReturnType<typeof taxIn>) =>
   taxed?.lines.map(
     ({ taxes, noTax }) => noTax ?? taxes.map(({ name, amount }) => `${name} ${amount}`),

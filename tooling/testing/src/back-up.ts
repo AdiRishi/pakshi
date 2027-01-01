@@ -8,6 +8,7 @@ export async function backUpSite(
   inObject: ReturnType<typeof openObject>,
   now: () => number,
   except: readonly string[],
+  afterwards: readonly string[],
 ) {
   const takenAt = now();
   const saved = await inObject(({ sql }) =>
@@ -43,6 +44,7 @@ export async function backUpSite(
           takenAt,
           now(),
         );
+        for (const statement of afterwards) sql.exec(statement);
       }),
     );
 }

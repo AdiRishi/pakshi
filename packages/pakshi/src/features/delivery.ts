@@ -27,7 +27,10 @@ export interface Delivery {
    * refused with `condition` if somebody changed it since. Value bands and free delivery use the discounted goods total.
    */
   readonly saveMethod: Method<"shop.save_delivery">;
-  /** What a buyer at an address is offered, what the courier asks for it, and why other methods aren't there. */
+  /**
+   * What a buyer at an address is offered and why other methods are unavailable.
+   * Pass a provider ID or "pakshi" in calculator to test it once. Omit it for the saved country choice.
+   */
   readonly tryAddress: Method<"shop.try_delivery">;
   /** At the revision that `methods` returned. */
   readonly deleteMethod: Method<"shop.delete_delivery">;

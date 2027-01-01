@@ -52,3 +52,106 @@ it("warns that removing the current VAT rate will restore the previous rate", as
   expect(dialog.textContent).toMatch(/rate before/u);
   expect(dialog.textContent).not.toContain("Pakshi");
 });
+
+const postcode = { id: "postcode", title: "Postcode Tax", state: "ready", missing: [] } as const;
+
+/** A shop that collects tax in Germany and Brazil, with what staff last chose for each. */
+function renderCalculators(chosen: Record<string, string | null>) {
+  const stored = new Map(Object.entries(chosen));
+  const places = ["DE", "BR"].map((country) => ({
+    country,
+    region: "",
+    name: country === "DE" ? "Germany" : "Brazil",
+    taxName: "VAT",
+    sources: [],
+    kinds: [
+      {
+        kind: null,
+        title: "Most goods",
+        now:
+          country === "DE"
+            ? { id: null, from: null, parts: [{ name: "VAT", percent: 19 }], cheaper: null }
+            : null,
+        later: [],
+        earlier: [],
+        pakshis: null,
+        products: 1,
+      },
+    ],
+  }));
+  renderStudio<
+    "staff.me" | "studio.open" | "taxes.places" | "taxes.providers" | "taxes.set_provider"
+  >("settings/tax", (request) => {
+    switch (request.call) {
+      case "staff.me":
+        return Response.json({ ok: { ...member, permissions: ["settings.edit"] } });
+      case "studio.open":
+        return Response.json({ ok: site });
+      case "taxes.places":
+        return Response.json({
+          ok: { issuer: "tea", withoutTax: [], places } satisfies Answer<"taxes.places">,
+        });
+      case "taxes.providers":
+        return Response.json({
+          ok: {
+            providers: [postcode],
+            countries: [...stored].map(([country, provider]) => ({
+              country,
+              provider,
+              registered: true,
+            })),
+          } satisfies Answer<"taxes.providers">,
+        });
+      case "taxes.set_provider": {
+        const { country, provider, expected } = request.input;
+        if (stored.get(country) !== expected)
+          return Response.json({
+            refused: { code: "condition", message: "The calculator changed." },
+          });
+        stored.set(country, provider);
+        return Response.json({ ok: null });
+      }
+      default:
+        return Response.json({ ok: [] });
+    }
+  });
+  return stored;
+}
+
+const press = async (name: string) =>
+  fireEvent.click(await screen.findByRole("button", { name }, { timeout: 4000 }));
+
+it("shows a colleague's newer calculator before staff replace it", async () => {
+  const stored = renderCalculators({ DE: null, BR: null });
+  await press("Change: Germany");
+  fireEvent.click(await screen.findByRole("radio", { name: /^Postcode Tax/u }));
+  stored.set("DE", "gone");
+  await press("Save");
+  await screen.findByText("The calculator changed.");
+  await screen.findByText("Removed calculator (gone)", { ignore: "[data-end]" });
+  expect(stored.get("DE")).toBe("gone");
+  await press("Save");
+  await screen.findByText("Saved for Germany");
+  expect(Object.fromEntries(stored)).toEqual({ DE: "postcode", BR: null });
+});
+
+it("returns a country to Pakshi after its calculator left the site", async () => {
+  const stored = renderCalculators({ DE: "gone", BR: "postcode" });
+  await screen.findByText("Buyers can't order in Germany", undefined, { timeout: 4000 });
+  await press("Change: Germany");
+  fireEvent.click(await screen.findByRole("radio", { name: /^Pakshi/u }));
+  await press("Save");
+  await screen.findByText("Saved for Germany");
+  expect(screen.queryByText("Buyers can't order in Germany")).toBeNull();
+  expect(Object.fromEntries(stored)).toEqual({ DE: null, BR: "postcode" });
+});
+
+it("asks for a missing rate only while Pakshi works out the tax", async () => {
+  renderCalculators({ DE: null, BR: "postcode" });
+  await screen.findByRole("button", { name: "Change: Brazil" }, { timeout: 4000 });
+  expect(screen.queryByText("No rate yet")).toBeNull();
+  await press("Change: Brazil");
+  fireEvent.click(await screen.findByRole("radio", { name: /^Pakshi/u }));
+  await press("Save");
+  await screen.findByText("No rate yet");
+});

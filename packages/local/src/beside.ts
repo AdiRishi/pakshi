@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { readFile, realpath, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
@@ -10,20 +11,26 @@ import { parseSiteDefinition } from "@repo/definition/schema";
 import { untranslatedTexts } from "@repo/definition/texts";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
+import type { Alias } from "vite";
 
-import { buildAddedModules, modulesOfSite } from "./added-modules.ts";
+import { buildAddedModules, definitionOf } from "./added-modules.ts";
 import { runtimeWorker, studioFiles, textsOfRuntime } from "./bundled-runtime.ts";
 import { localKeyFile } from "./key-file.ts";
+import { localTax, type LocalTax } from "./local-tax.ts";
 import { type LocalRuntime, type SiteDoor, startLocalRuntime } from "./runtime.ts";
 import { secretsFile } from "./secrets.ts";
 import { findShortRoutes } from "./short-routes.ts";
 import { problemWithVisits } from "./visits.ts";
 
+interface RuntimeFiles {
+  readonly added: string;
+  readonly tax: LocalTax;
+}
+
 interface Development {
   readonly runtime: LocalRuntime;
   keyBefore: string;
-  /** The modules that the site added, as this Runtime has them. */
-  readonly added: string;
+  readonly files: RuntimeFiles;
   /** Where visitors open the site. */
   readonly address: string;
   /** The definition that is live, as the site sent it. */
@@ -62,8 +69,9 @@ interface Options {
   readonly site: SiteDoor;
   /** Where visitors open it. */
   readonly address: string;
-  /** The names of the secrets that have a value here, or `null` if nobody knows. */
-  readonly secrets: ReadonlySet<string> | null;
+  /** Values from .dev.vars, or `null` when the app manages its own secrets. */
+  readonly secrets: ReadonlyMap<string, string> | null;
+  readonly alias?: readonly Alias[];
   /** Whether the pages are in `src/routes`, as TanStack Start has them. */
   readonly hasRoutes: boolean;
   /** What to do if the site has nothing for the Runtime, for an app that hasn't joined it yet. */
@@ -134,11 +142,11 @@ async function lastPort({ root, workersList, name }: Options) {
   return port || undefined;
 }
 
-async function start(options: Options, address: string, added: string): Promise<Development> {
+async function start(options: Options, address: string, files: RuntimeFiles): Promise<Development> {
   const { root, name, site, workersList } = options;
   const runtime = await startLocalRuntime({
     worker: await runtimeWorker(),
-    added,
+    ...files,
     studioFiles: studioFiles(),
     address,
     port: await lastPort(options),
@@ -147,24 +155,30 @@ async function start(options: Options, address: string, added: string): Promise<
     ...(workersList !== undefined && { workersList }),
     site,
   });
-  return { runtime, address, added, keyBefore: "", definition: "", emailsSeen: 0 };
+  return { runtime, address, files, keyBefore: "", definition: "", emailsSeen: 0 };
+}
+
+async function buildRuntime({ root, secrets, alias }: Options, definition: SiteDefinition) {
+  const { code: added, sources } = await buildAddedModules(root, definition);
+  const tax = await localTax(root, definition, secrets, alias);
+  return { files: { added, tax }, sources };
 }
 
 /** A site with a mistake in it has no modules yet. Whoever reads its definition says what is wrong. */
-const modulesAtFirst = (root: string) =>
-  modulesOfSite(root).then(
-    ({ code }) => code,
-    () => noAddedModules,
-  );
+async function filesAtFirst(options: Options): Promise<RuntimeFiles> {
+  try {
+    const definition = await definitionOf(options.root, options.alias);
+    return (await buildRuntime(options, definition)).files;
+  } catch {
+    return { added: noAddedModules, tax: undefined };
+  }
+}
 
-/**
- * The Runtime puts the site's address into emails, so it starts again if the site takes another port.
- * It does as well for other modules, because they are a part of it.
- */
-async function startAt(options: Options, address: string, added?: string) {
+/** The address goes into emails. The modules and calculator settings go into the Workers. */
+async function startAt(options: Options, address: string, files?: RuntimeFiles) {
   const running = await byRoot.get(options.root);
-  const next = added ?? running?.added ?? (await modulesAtFirst(options.root));
-  if (running?.address === address && running.added === next) return running;
+  const next = files ?? running?.files ?? (await filesAtFirst(options));
+  if (running?.address === address && isDeepStrictEqual(running.files, next)) return running;
   await running?.runtime.stop();
   const current = start(options, address, next);
   byRoot.set(options.root, current);
@@ -315,9 +329,10 @@ export async function runBeside(project: Options) {
       if (response.status === 404 && options.notJoined !== null) throw new Error(options.notJoined);
       if (!response.ok) return null;
       const definition = parseSiteDefinition(text);
-      const { code, sources } = await buildAddedModules(options.root, definition);
-      const hasNewRuntime = code !== development.added;
-      if (hasNewRuntime) development = await startAt(options, development.address, code);
+      const { files, sources } = await buildRuntime(options, definition);
+      const current = await startAt(options, development.address, files);
+      const hasNewRuntime = development !== current;
+      development = current;
       if (text !== development.definition) await makeLive(definition, text);
       sayWhichAreMissing(definition.secrets);
       warnOnce(

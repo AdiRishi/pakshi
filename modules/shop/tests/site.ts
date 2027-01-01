@@ -30,6 +30,7 @@ import {
   Database,
   defineModule,
   type Module,
+  Settings,
   type SiteStorage,
   type Staff,
   tell,
@@ -230,6 +231,11 @@ interface ShopOptions {
   readonly hear?: readonly string[];
   /** What another service hears, which the site's own code doesn't. */
   readonly tells?: readonly string[];
+  readonly tax?: {
+    readonly recording?: true;
+    readonly settings: Record<string, string>;
+    readonly send: (request: Request) => Promise<Response>;
+  };
   readonly courier?: Layer.Layer<Couriers>;
   readonly missingKeys?: readonly string[];
   readonly currencies?: readonly string[];
@@ -245,6 +251,7 @@ export async function openShop({
   hear = [],
   tells = [],
   courier,
+  tax,
   missingKeys = [],
   currencies = ["GBP"],
   deliverTo = ["GB", "IE"],
@@ -261,15 +268,24 @@ export async function openShop({
   };
   const definition = {
     ...plain,
-    ...(courier && {
-      shop: {
-        ...shop,
-        deliverTo,
+    shop: {
+      ...shop,
+      deliverTo,
+      ...(tax && {
+        taxProviders: {
+          postcode: {
+            title: "Postcode",
+            secrets: { POSTCODE_KEY: "Under Keys." },
+            ...(tax.recording && { recording: tax.recording }),
+          },
+        },
+      }),
+      ...(courier && {
         couriers: {
           post: { title: "Post", secrets: {}, cancels: true, notices: true, follows: true },
         },
-      },
-    }),
+      }),
+    },
     collections: { ...plain.collections, ...collections },
   };
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
@@ -316,6 +332,7 @@ export async function openShop({
     }),
   );
   const outside = Layer.mergeAll(
+    Settings.layer(tax?.settings ?? {}),
     courier ?? pretendCouriers,
     noFiles,
     pretendPrinter,
@@ -349,6 +366,7 @@ export async function openShop({
   );
   const site = await openModules({
     definition,
+    ...(tax && { site: { send: tax.send } }),
     address,
     clock,
     storage,
@@ -436,7 +454,7 @@ export async function openShop({
     settle,
     runJob: site.runJob,
     /** Copies the site's database, and gives back what puts the copy in its place. The bank forgets nothing. */
-    backUp: () => site.backUp(["pretend_bank"]),
+    backUp: (options?: { runAfterwards?: boolean }) => site.backUp(["pretend_bank"], options),
     /** What Studio's first page says about the shop. */
     attention: async () => {
       const items = await during(shopModule.attention ?? Effect.succeed([]));
@@ -446,6 +464,10 @@ export async function openShop({
     waits: async () => {
       const items = await during(shopModule.waits ?? Effect.succeed([]));
       return items.map(({ title, count }) => ({ title: inEnglish(title), count }));
+    },
+    /** Let jobs fall due without running them. */
+    elapse: (time: number) => {
+      clock.now += time;
     },
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff,
@@ -518,6 +540,8 @@ export async function openShop({
       const published = await during(openDraft(entry, language));
       return { id, revision: published.revision };
     },
+    removeTaxProviders: () =>
+      site.release({ ...definition, shop: { ...definition.shop, taxProviders: {} } }),
     changeCurrencies: async (next: readonly string[]) => {
       const payments = {
         currencies: Object.fromEntries(next.map((currency) => [currency, "pretend"])),

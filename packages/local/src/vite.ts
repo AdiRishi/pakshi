@@ -299,7 +299,7 @@ export function sitePlugins(
           root,
           name: isApp ? await runtimeOfApp(root) : runtimeName,
           // An app can keep them elsewhere.
-          secrets: isApp ? null : new Set(secrets.keys()),
+          secrets: isApp ? null : secrets,
           isApp,
           hasRoutes: hasTanStack(server.config),
         });

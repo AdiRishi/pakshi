@@ -3,6 +3,7 @@ import type { EmailAnswer, SiteEmailMessage } from "@repo/definition/wire";
 import type { Collections, Fields, Currency } from "@repo/module/site";
 
 import type { AddedModules } from "./added-module.ts";
+import type { TaxProvider } from "./tax-provider.ts";
 
 declare const parts: unique symbol;
 declare const collects: unique symbol;
@@ -155,6 +156,8 @@ export interface SiteDefinition {
      * one comes from `defineCourier` in `@pakshi/module`. Without any, staff type the number of a parcel.
      */
     couriers?: readonly Courier[];
+    /** Calculators made with defineTaxProvider in @pakshi/module. Choose one per destination country with taxes.setProvider. */
+    taxProviders?: readonly TaxProvider[];
   };
   /**
    * Visitors can search by meaning, in their own words. Name the collections and the fields to look in,

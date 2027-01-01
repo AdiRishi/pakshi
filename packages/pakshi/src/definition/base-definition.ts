@@ -13,11 +13,24 @@ import type { ExtensionParts } from "./extension-parts.ts";
 import { paymentsDefinition } from "./payment-provider.ts";
 import type { SiteDefinition } from "./site-definition.ts";
 
-function shopDefinition({ couriers = [], fields, ...shop }: NonNullable<SiteDefinition["shop"]>) {
+function shopDefinition({
+  couriers = [],
+  taxProviders = [],
+  fields,
+  ...shop
+}: NonNullable<SiteDefinition["shop"]>) {
+  const ids = new Set<string>();
+  for (const { id } of taxProviders) {
+    if (ids.has(id)) throw new Error(`There are two tax providers named "${id}".`);
+    ids.add(id);
+  }
   const known = couriers.map(partsOfCourier).map(({ id, about }) => [id, about] as const);
   return {
     ...shop,
     fields: fieldDefinitions(fields),
+    ...(taxProviders.length > 0 && {
+      taxProviders: Object.fromEntries(taxProviders.map(({ id, about }) => [id, about])),
+    }),
     ...(known.length > 0 && { couriers: Object.fromEntries(known) }),
   };
 }

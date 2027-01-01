@@ -103,6 +103,28 @@ interface Order {
 const sameParts = (parts: readonly TaxPart[]) =>
   parts.map(({ name, ppm }) => `${name}@${ppm}`).join("+");
 
+/** Resolve the applicable registration and rate sources separately from calculating amounts. */
+export function taxInputs({ from, to: buyer, currency, lines, rateFor }: Order) {
+  const home = from?.place ?? null;
+  const to = buyer ?? home;
+  const destination = to && taxPlaceOf(to);
+  const row = from && destination ? (rowFor(from, destination) ?? null) : null;
+  const rate = (kind: string | null) =>
+    row && destination ? rateFor(kind, row.ratesOf, destination) : null;
+  return {
+    home,
+    destination,
+    row,
+    currency,
+    usual: rate(null),
+    ofDelivery: rate(deliveryKind),
+    lines: lines.map(({ agreed, ...line }) => ({
+      ...line,
+      source: agreed ?? (line.isGoods && line.kind !== null ? rate(line.kind) : null),
+    })),
+  };
+}
+
 /**
  * The tax in each line of an order, in the same order. This is the only place that works one out. `null`
  * if the business collects tax there but the rate is missing or a limit uses another currency.
@@ -112,10 +134,15 @@ const sameParts = (parts: readonly TaxPart[]) =>
  * - A delivery is taxed like the goods that it brings, in the same proportions, unless the place has a
  *   rate for deliveries. If a discount made the goods free, what they cost before counts.
  */
-export function taxIn({ from, to: buyer, currency, lines, rateFor }: Order) {
-  const to = buyer ?? from?.place ?? null;
-  const destination = to && taxPlaceOf(to);
-  const row = from && destination ? rowFor(from, destination) : null;
+export function taxIn({
+  home,
+  destination,
+  row,
+  currency,
+  lines,
+  usual,
+  ofDelivery,
+}: ReturnType<typeof taxInputs>) {
   const calculator = (goodsNet: number | null) => ({ kind: "pakshi" as const, goodsNet });
   const without = (
     noTax: WhyNoTax,
@@ -123,19 +150,16 @@ export function taxIn({ from, to: buyer, currency, lines, rateFor }: Order) {
     rates?: ReadonlyMap<TaxedLine, AppliedRate>,
   ) => ({
     calculator: calculator(goodsNet),
-    registration: row ?? null,
+    registration: row,
     lines: lines.map((line): LineTax => ({ taxes: [], noTax, source: rates?.get(line) ?? null })),
   });
-  if (!from || !destination) return without("not_registered");
-  if (!row)
-    return without(areaOf(destination) === areaOf(from.place) ? "not_registered" : "export");
+  if (!home || !destination) return without("not_registered");
+  if (!row) return without(areaOf(destination) === areaOf(home) ? "not_registered" : "export");
 
   const { ratesOf, goodsUpTo } = row;
   const partsOf = (rate: Rate, line: TaxedLine) => {
     const parts = partsFor(rate, line);
-    return ratesOf.country === from.place.country
-      ? regionalNames(parts, from.place, destination)
-      : parts;
+    return ratesOf.country === home.country ? regionalNames(parts, home, destination) : parts;
   };
   const taxWith = (value: number, parts: readonly TaxPart[], source: AppliedRate): LineTax => ({
     source,
@@ -143,14 +167,11 @@ export function taxIn({ from, to: buyer, currency, lines, rateFor }: Order) {
     noTax: parts.length ? null : "exempt",
   });
 
-  const usual = rateFor(null, ratesOf, destination);
   if (!usual) return null;
   const goods = [];
   for (const line of lines) {
     if (!line.isGoods) continue;
-    const rate =
-      line.agreed ??
-      (line.kind === null ? usual : (rateFor(line.kind, ratesOf, destination) ?? usual));
+    const rate = line.source ?? usual;
     if (rate.cheaper && rate.cheaper.currency !== currency) return null;
     goods.push({ line, parts: partsOf(rate, line), source: rate });
   }
@@ -173,7 +194,6 @@ export function taxIn({ from, to: buyer, currency, lines, rateFor }: Order) {
     groups.map((group) => group.reduce((sum, { line }) => sum + line[by], 0));
   const isFree = weigh("value").every((weight) => weight === 0);
   const weights = weigh(isFree ? "amount" : "value");
-  const ofDelivery = rateFor(deliveryKind, ratesOf, destination);
   if (ofDelivery?.cheaper && ofDelivery.cheaper.currency !== currency) return null;
   const likeTheGoods = (line: TaxedLine): LineTax => {
     if (weights.every((weight) => weight === 0))

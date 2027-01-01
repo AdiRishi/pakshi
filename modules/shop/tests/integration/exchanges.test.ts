@@ -31,6 +31,32 @@ async function inspectedShirts(count = 2) {
   return { ...original, select, confirm, variant };
 }
 
+it("leaves a return open when tax changes while the bank checks the exchange refund", async () => {
+  const { shop, shirts, variant, confirm, show } = await inspectedShirts(1);
+  await shirts.changePrices({ L: 2400 });
+  const input = await confirm();
+  shop.duringNextBankRequest(async () => {
+    await shop.staff("taxes.save_rate", {
+      country: "GB",
+      region: "",
+      kind: null,
+      from: "2027-01-01",
+      parts: [{ name: "VAT", percent: 5 }],
+      cheaper: null,
+    });
+  });
+  await expect(shop.staff("orders.exchange", input, manager)).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect((await show()).returns).toMatchObject([{ resolution: null }]);
+  expect((await stockOf(shop, shirts.id))(variant)).toEqual({ stock: 2, held: 0, toSend: 0 });
+  expect(await shop.refunds()).toEqual([]);
+  const { id } = await shop.staff("orders.exchange", await confirm(), manager);
+  expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
+    lines: [{ value: 0, exchangeValue: 2400, taxes: [{ ppm: 50000, amount: 0 }] }, {}],
+  });
+});
+
 async function replacementShirts(price: number, count = 1) {
   const original = await inspectedShirts(count);
   const { shop, buyer, shirts, confirm } = original;

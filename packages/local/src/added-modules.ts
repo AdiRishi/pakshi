@@ -102,17 +102,30 @@ export async function buildAddedModules(
     name: "pakshi:added-modules",
     enforce: "pre",
     resolveId(id) {
-      if (id === entry) return `\0${entry}`;
       // From the first module, because a site may not have the package itself.
       return id === connect ? this.resolve("@pakshi/module/added", first) : null;
     },
+  };
+  const chunk = await bundleWorker(root, code, [joining, withoutBindings]);
+  await checkStart(chunk.code, Object.values(added));
+  return {
+    code: chunk.code,
+    sources: [...sources, ...chunk.moduleIds.filter((id) => !id.startsWith("\0"))],
+  };
+}
+
+export async function bundleWorker(root: string, code: string, plugins: Plugin[]) {
+  const main: Plugin = {
+    name: "pakshi:worker-entry",
+    enforce: "pre",
+    resolveId: (id) => (id === entry ? `\0${entry}` : undefined),
     load: (id) => (id === `\0${entry}` ? code : undefined),
   };
   const built = await build({
     configFile: false,
     logLevel: "error",
     root,
-    plugins: [joining, withoutBindings],
+    plugins: [main, ...plugins],
     resolve: { conditions: ["workerd", "worker", "module", "import", "default"] },
     ssr: { noExternal: true, target: "webworker" },
     build: {
@@ -126,21 +139,21 @@ export async function buildAddedModules(
   const [output] = [built].flat();
   const chunk = output && "output" in output ? output.output[0] : undefined;
   if (chunk?.type !== "chunk") throw new Error("Vite built nothing from the modules of this site.");
-  await checkStart(chunk.code, Object.values(added));
-  return {
-    code: chunk.code,
-    sources: [...sources, ...chunk.moduleIds.filter((id) => !id.startsWith("\0"))],
-  };
+  return chunk;
 }
 
-const describe = "virtual:pakshi/describe";
-/** Asks the site for its definition, here and not in a Worker. */
-const describeCode = (studio: string) => `
+export const siteWorker = (studio: string) => `
 import { createSiteWorker } from "pakshi/worker";
 import { site } from "/${siteFile}";
 
 const studio = ${studio};
 const worker = createSiteWorker({ site, studio, handler: { fetch: () => new Response() } });
+`;
+
+const describe = "virtual:pakshi/describe";
+/** Asks the site for its definition, here and not in a Worker. */
+const describeCode = (studio: string) => `
+${siteWorker(studio)}
 const answer = await worker.fetch(new Request("https://site/pakshi/definition"), {}, ${JSON.stringify(fromPakshi)});
 export default await answer.json();
 `;

@@ -1,5 +1,5 @@
 import type { Needs, SiteLook } from "@repo/definition";
-import { checkDefinition, checkPermissions } from "@repo/definition/check";
+import { checkDefinition, checkPermissions, checkProviders } from "@repo/definition/check";
 import type { TextFile } from "@repo/definition/texts";
 import { writeMoneyIn } from "@repo/module/site";
 
@@ -47,7 +47,7 @@ export function defineSite(written: Written): BuiltSite {
     extensions.map(([key]) => key),
   );
   const definition = baseDefinition(site, extensions);
-  const problems = checkDefinition(definition);
+  const problems = [...checkDefinition(definition), ...checkProviders(definition)];
   if (problems.length) throw new Error(problems.join("\n"));
   writeMoneyIn(site.languages[0]);
 
@@ -64,6 +64,8 @@ export function defineSite(written: Written): BuiltSite {
       addCompany(registry, `payments.${id}`, answer);
   for (const { id, answer } of (site.shop?.couriers ?? []).map(partsOfCourier))
     addCompany(registry, `courier.${id}`, answer);
+  for (const { id, answer } of site.shop?.taxProviders ?? [])
+    addCompany(registry, `tax.${id}`, answer);
   const scopeOf = (extension: string | null, actor: Scope["actor"]): Scope => ({
     actor,
     extension,

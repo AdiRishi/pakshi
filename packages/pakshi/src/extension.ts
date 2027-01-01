@@ -22,3 +22,8 @@ export {
   partsOfProvider,
 } from "./definition/payment-provider.ts";
 export type { ExtensionHost as Site } from "./site.ts";
+export {
+  defineTaxProvider,
+  type NewTaxProvider,
+  type TaxProvider,
+} from "./definition/tax-provider.ts";

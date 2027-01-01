@@ -303,4 +303,19 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_bookings_latest ON shop_bookings (at)`,
     `CREATE INDEX shop_bookings_open ON shop_bookings (state, at) WHERE state IN ('offered', 'asked')`,
   ],
+  [
+    `CREATE TABLE shop_tax_providers (
+      country TEXT PRIMARY KEY, provider TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+  ],
+  [
+    `CREATE TABLE shop_tax_recordings (
+      operation TEXT PRIMARY KEY, order_id TEXT NOT NULL, calculation TEXT NOT NULL,
+      provider TEXT NOT NULL, original TEXT REFERENCES shop_tax_recordings(operation),
+      details TEXT NOT NULL, created_at INTEGER NOT NULL, retry_at INTEGER, reference TEXT) STRICT`,
+    `CREATE INDEX shop_tax_recordings_order ON shop_tax_recordings (order_id, calculation)`,
+    `CREATE INDEX shop_tax_recordings_open ON shop_tax_recordings (provider) WHERE reference IS NULL`,
+    `CREATE TABLE shop_tax_invoices (
+      order_id TEXT NOT NULL, number TEXT NOT NULL, sale TEXT NOT NULL REFERENCES shop_tax_recordings(operation),
+      PRIMARY KEY (order_id, number)) STRICT, WITHOUT ROWID`,
+  ],
 ];

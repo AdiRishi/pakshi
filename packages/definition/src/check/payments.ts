@@ -4,10 +4,10 @@ import type { SiteDefinition } from "../site/site.ts";
 import type { SiteCourier } from "../wire/courier.ts";
 import { checkSecrets } from "./basics.ts";
 
-type Kind = "payment provider" | "courier";
+type Kind = "payment provider" | "courier" | "tax provider";
 
 /**
- * What is wrong with the names of a payment provider or a courier by another author. It gets the values of its
+ * What is wrong with the names of a provider by another author. It gets the values of its
  * secrets, so they begin with its own name: it can't ask for the key of another company, or for one
  * of Pakshi's.
  */
@@ -58,10 +58,13 @@ export function checkCurrencyFrom({
 
 /** The same for all that a site brings, before the Runtime gives one of them a key. */
 export function checkProviders({
+  format,
   payments,
   shop,
   secrets,
-}: Pick<SiteDefinition, "payments" | "shop" | "secrets">): readonly string[] {
+}: Pick<SiteDefinition, "format" | "payments" | "shop" | "secrets">): readonly string[] {
+  if (format < 7 && Object.keys(shop?.taxProviders ?? {}).length)
+    return ["Tax providers need site format 7 or later. Rebuild the site."];
   const check = (kind: Kind, all: Readonly<Record<string, Pick<SiteCourier, "secrets">>> = {}) =>
     Object.entries(all).flatMap(([id, provider]) => {
       const names = Object.keys(provider.secrets);
@@ -78,6 +81,13 @@ export function checkProviders({
   return [
     ...check("payment provider", payments?.providers),
     ...check("courier", shop?.couriers),
+    ...check("tax provider", shop?.taxProviders),
+    ...Object.keys(shop?.taxProviders ?? {})
+      .filter(
+        (id) =>
+          Object.hasOwn(payments?.providers ?? {}, id) || Object.hasOwn(shop?.couriers ?? {}, id),
+      )
+      .map((id) => `The tax provider "${id}" needs a name of its own.`),
     ...Object.keys(shop?.couriers ?? {})
       .filter((id) => Object.hasOwn(payments?.providers ?? {}, id))
       .map((id) => `"${id}" is a payment provider and a courier. Each needs a name of its own.`),

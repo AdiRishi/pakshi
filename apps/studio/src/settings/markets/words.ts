@@ -48,7 +48,10 @@ export const words = inLanguages({
     taxThere: "Every price includes the tax that you collect there.",
     taxOnly: (places: string) => `You collect tax only in ${places}. Prices there include it.`,
     taxNone: "You collect no tax in these countries.",
+    taxStuck: (countries: string) =>
+      `The tax calculator for ${countries} isn't working. Nobody there can order.`,
     setTax: "Set the tax rate",
+    openTax: "Open the tax settings",
     paymentWorks: (currency: string) => `Buyers can pay online in ${currency}.`,
     paymentCash: "Buyers can pay when the order arrives.",
     noKeys: (currency: string) =>
@@ -67,6 +70,7 @@ export const words = inLanguages({
     noTax: "No tax",
     rate: (name: string, percent: string) => `${name} ${percent}%`,
     noRate: "Tax rate missing",
+    calculatorStuck: (calculator: string) => `${calculator} isn't working`,
     howTheyChoose: "How buyers get here",
     howTheyChooseWhy:
       "Buyers start in the main market and choose this one on your website, for example from a list of countries. If your website has no such choice yet, whoever built it can add one.",
@@ -153,7 +157,10 @@ export const words = inLanguages({
     taxOnly: (places) =>
       `Vous percevez une taxe seulement ici : ${places}. Les prix la comprennent.`,
     taxNone: "Vous ne percevez pas de taxe dans ces pays.",
+    taxStuck: (countries) =>
+      `Le calculateur de taxes ne marche pas pour ${countries}. Personne ne peut y commander.`,
     setTax: "Fixer le taux",
+    openTax: "Ouvrir les réglages des taxes",
     paymentWorks: (currency) => `Les acheteurs peuvent payer en ligne en ${currency}.`,
     paymentCash: "Les acheteurs peuvent payer à la livraison.",
     noKeys: (currency) =>
@@ -172,6 +179,7 @@ export const words = inLanguages({
     noTax: "Sans taxe",
     rate: (name, percent) => `${name} ${percent} %`,
     noRate: "Taux manquant",
+    calculatorStuck: (calculator) => `${calculator} ne marche pas`,
     howTheyChoose: "Comment les acheteurs arrivent ici",
     howTheyChooseWhy:
       "Les acheteurs commencent dans le marché principal et choisissent celui-ci sur votre site, par exemple dans une liste de pays. Si votre site n'a pas encore ce choix, la personne qui l'a créé peut l'ajouter.",
