@@ -7,7 +7,7 @@ import { words } from "../languages";
 import { search } from "../pages";
 
 export const Route = createFileRoute("/$language/recherche")({
-  validateSearch: z.object({ q: z.coerce.string().max(200).catch("") }),
+  validateSearch: z.object({ q: z.coerce.string().max(200).optional().catch(undefined) }),
   loaderDeps: ({ search: { q } }) => ({ question: q }),
   loader: ({ deps }) => search(deps),
   head: ({ params: { language } }) => {

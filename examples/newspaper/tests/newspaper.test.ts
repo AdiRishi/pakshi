@@ -88,3 +88,7 @@ it("tells the editors that a tip came, and never what it says", async () => {
   for (const { subject, text } of notices)
     expect(`${subject} ${text}`).not.toMatch(/digue|quai-c|contrat-confidentiel/);
 });
+
+it("offers search help when the reader opens the search page without a question", async () => {
+  expect(await open("/en/recherche")).toContain("Who paid for the new quay?");
+});
