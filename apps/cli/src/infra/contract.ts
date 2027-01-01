@@ -8,9 +8,17 @@ const target = {
   account: Schema.NonEmptyString,
   name: Schema.NonEmptyString,
 };
+const recoveredId = Schema.optionalKey(Schema.NonEmptyString);
+export const BasinRecovery = Schema.Struct({
+  catalog: recoveredId,
+  stream: recoveredId,
+  sink: recoveredId,
+  pipeline: recoveredId,
+});
 export const Basin = Schema.Struct({
   ...target,
   stack: Schema.Literal("basin"),
+  recover: Schema.optionalKey(BasinRecovery),
   kind: Schema.Literals(["host", "site"]),
   action: Schema.Literals([...operations, "install", "preview-destroy"]),
 });
@@ -68,7 +76,7 @@ export function basinNames(kind: Basin["kind"], name: string) {
   };
 }
 
-const Change = Schema.Literals(["create", "noop", "update", "delete"]);
+const Change = Schema.Literals(["create", "noop", "update", "delete", "resume"]);
 export const BasinChanges = Schema.Struct({
   bucket: Change,
   stream: Change,

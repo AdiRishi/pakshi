@@ -126,6 +126,12 @@ const basin = Command.make(
     operation: Argument.Literals("operation", operations).pipe(
       Argument.withDescription("plan, apply, prune or destroy Basin resources"),
     ),
+    recover: Flag.String("recover").pipe(
+      Flag.atMost(4),
+      Flag.withDescription(
+        "Resume an interrupted create with a verified catalog=ID, stream=ID, sink=ID or pipeline=ID. Repeat for each resource.",
+      ),
+    ),
     retireScope: Flag.String("retire-scope").pipe(
       Flag.optional,
       Flag.map(Option.getOrNull),

@@ -5,6 +5,7 @@ import {
   getSink,
   updateSink,
   updatePipelineTables,
+  type SourceField,
 } from "@distilled.cloud/cloudflare/pipelines";
 import { listObjects } from "@distilled.cloud/cloudflare/r2";
 import { getR2DataCatalog } from "@distilled.cloud/cloudflare/r2-data-catalog";
@@ -30,6 +31,7 @@ export const checkReporting = Effect.fnUntraced(
     result: typeof BasinChanges.Type,
     read: Redacted.Redacted<string>,
     write: Redacted.Redacted<string>,
+    fields: readonly SourceField[],
   ): Effect.fn.Return<typeof BasinChanges.Type | typeof Failure.Type, Error, CloudflareOpContext> {
     const { bucket, sink, stream, legacy, reports, pipeline } = basinNames(kind, name);
     const destroy = action === "destroy" || action === "preview-destroy";
@@ -43,8 +45,8 @@ export const checkReporting = Effect.fnUntraced(
     const rotate =
       !inspect &&
       destination?.attr &&
-      Redacted.isRedacted(previous) &&
-      Redacted.value(previous) !== Redacted.value(write);
+      (result.sink === "resume" ||
+        (Redacted.isRedacted(previous) && Redacted.value(previous) !== Redacted.value(write)));
     if (
       !inspect &&
       Redacted.isRedacted(previous) &&
@@ -53,6 +55,14 @@ export const checkReporting = Effect.fnUntraced(
       return { error: "credentials" } as const;
 
     if (action === "prune" && (!catalog?.attr || !destination?.attr || !saved("Visits")?.attr))
+      return unsafe;
+    if (
+      result.catalog === "resume" &&
+      (!saved("Visits")?.attr ||
+        catalog?.props?.bucket?.bucketName !== bucket ||
+        catalog.props.bucket.accountId !== account ||
+        !Redacted.isRedacted(previous))
+    )
       return unsafe;
     if (catalog?.attr) {
       const found = yield* getR2DataCatalog({ accountId: account, bucketName: bucket }).pipe(
@@ -67,6 +77,18 @@ export const checkReporting = Effect.fnUntraced(
       )
         return unsafe;
     }
+    if (
+      result.sink === "resume" &&
+      (!catalog?.attr ||
+        destination?.props?.name !== sink ||
+        destination.props.catalog?.catalogId !== catalog.attr.catalogId ||
+        destination.props.catalog?.accountId !== account ||
+        destination.props.catalog?.bucketName !== bucket ||
+        destination.props.type !== "basin_catalog" ||
+        destination.props.table?.name !== "visits" ||
+        destination.props.table?.namespace !== "default")
+    )
+      return unsafe;
     if (destination?.attr) {
       const found = yield* getSink({ accountId: account, sinkId: destination.attr.sinkId }).pipe(
         Effect.catchTag("SinkNotFound", () => Effect.succeed(null)),
@@ -78,7 +100,14 @@ export const checkReporting = Effect.fnUntraced(
             found.config?.bucket !== bucket ||
             !("tableName" in found.config) ||
             found.config.tableName !== "visits" ||
-            found.config.namespace !== "default"
+            found.config.namespace !== "default" ||
+            (result.sink === "resume" &&
+              (found.type === "r2" ||
+                found.config.accountId !== account ||
+                found.config.rollingPolicy?.intervalSeconds !== 60 ||
+                found.format?.type !== "parquet" ||
+                found.format.compression !== "zstd" ||
+                found.usedBy?.length))
           : !destroy
       )
         return unsafe;
@@ -101,13 +130,46 @@ export const checkReporting = Effect.fnUntraced(
           : !destroy
       )
         return unsafe;
+      if (key === "EventsV2" && result.stream === "resume") {
+        const props = saved(key)?.props;
+        const observed = found?.schema?.fields;
+        if (
+          props?.name !== stream ||
+          props.http !== false ||
+          !props.workerBinding?.enabled ||
+          (found?.format && (found.format.type !== "json" || found.format.unstructured)) ||
+          observed?.length !== fields.length ||
+          props.schema?.fields?.length !== fields.length ||
+          fields.some(({ name, type, required }, index) =>
+            [observed[index], props.schema.fields[index]].some(
+              (field) =>
+                field?.name !== name ||
+                field.type !== type ||
+                (field.required ?? false) !== required,
+            ),
+          )
+        )
+          return unsafe;
+      }
     }
-    const load = saved("Load")?.attr;
+    const loader = saved("Load");
+    const load = loader?.attr;
     if (load) {
       const found = yield* getPipeline({ accountId: account, pipelineId: load.pipelineId }).pipe(
         Effect.catchTag("PipelineNotExists", () => Effect.succeed(null)),
       );
       if (found ? found.name !== pipeline || found.id !== load.pipelineId : !destroy) return unsafe;
+      if (
+        result.pipeline === "resume" &&
+        (loader?.props?.name !== pipeline ||
+          loader?.props?.sql !== `INSERT INTO ${sink} SELECT * FROM ${stream}` ||
+          found?.sql !== loader?.props?.sql ||
+          found?.tables?.length !== 2 ||
+          found.outdated ||
+          !destination?.attr ||
+          !saved("EventsV2")?.attr)
+      )
+        return unsafe;
       if (
         found &&
         !destroy &&
@@ -149,7 +211,11 @@ export const checkReporting = Effect.fnUntraced(
     }
 
     return rotate
-      ? { ...result, sink: "update", ...(load && { pipeline: "update" as const }) }
+      ? {
+          ...result,
+          sink: result.sink === "resume" ? "resume" : "update",
+          ...(load && result.pipeline !== "resume" && { pipeline: "update" as const }),
+        }
       : result;
   },
   Retry.none,

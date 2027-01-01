@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { workerCompatibility } from "@repo/definition/hosting";
 import { Stack } from "alchemy";
+import { adopt } from "alchemy/AdoptPolicy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
@@ -18,7 +19,9 @@ import { basinNames, type Basin, type BasinChanges, type Failure } from "./contr
 import { bucketSettings } from "./storage.ts";
 
 export const reporting = Effect.fnUntraced(function* (request: Basin) {
-  const { account, kind, name, action } = request;
+  const { account, kind, name, action, recover = {} } = request;
+  if (Object.keys(recover).length && action !== "plan" && action !== "apply")
+    return { error: "unsafe" } as const;
   const { worker, bucket, stream, legacy, sink, pipeline, reports } = basinNames(kind, name);
   const destroy = action === "destroy" || action === "preview-destroy";
   const inspect = action === "prune" || destroy;
@@ -67,13 +70,13 @@ export const reporting = Effect.fnUntraced(function* (request: Basin) {
         schema: { fields: [...schema.fields] },
         http: false,
         workerBinding: { enabled: true },
-      });
+      }).pipe(adopt(recover.stream !== undefined));
       const catalog = yield* Cloudflare.Basin.Catalog("Catalog", {
         bucket: storage,
         token: write,
         compaction: { state: "enabled" },
         snapshotExpiration: { state: "enabled", maxSnapshotAge: "7d", minSnapshotsToKeep: 1 },
-      });
+      }).pipe(adopt(recover.catalog !== undefined));
       const destination = yield* Cloudflare.Basin.Sink("Sink", {
         type: "basin_catalog",
         name: sink,
@@ -82,11 +85,11 @@ export const reporting = Effect.fnUntraced(function* (request: Basin) {
         token: write,
         format: { type: "parquet", compression: "zstd" },
         rollingPolicy: { intervalSeconds: 60 },
-      });
+      }).pipe(adopt(recover.sink !== undefined));
       yield* Cloudflare.Basin.Pipeline("Load", {
         name: pipeline,
         sql: Output.interpolate`INSERT INTO ${destination.name} SELECT * FROM ${events.name}`,
-      });
+      }).pipe(adopt(recover.pipeline !== undefined));
       const service = yield* Cloudflare.Worker("Reports", {
         name: reports,
         main: fileURLToPath(new URL("./visits/visits-worker.js", import.meta.url)),
@@ -178,6 +181,29 @@ export const reporting = Effect.fnUntraced(function* (request: Basin) {
         result.reports = action;
       } else return { error: "unsafe" };
     }
+    // A cold adoption, deferred lookup or completed resource cannot authorize recovery.
+    for (const [key, fqn, id] of [
+      ["catalog", "Catalog", "catalogId"],
+      ["stream", "EventsV2", "streamId"],
+      ["sink", "Sink", "sinkId"],
+      ["pipeline", "Load", "pipelineId"],
+    ] as const) {
+      if (!recover[key]) continue;
+      const node = plan.native.resources[fqn];
+      const state = node?.state;
+      if (
+        node?.action !== "create" ||
+        state?.status !== "creating" ||
+        state.propsIncomplete ||
+        state.logicalId !== fqn ||
+        state.fqn !== fqn ||
+        state.resourceType !== node.resource.Type ||
+        state.attr?.[id] !== recover[key] ||
+        result[key] !== "create"
+      )
+        return { error: "unsafe" };
+      result[key] = "resume";
+    }
     return result;
   }
 
@@ -193,7 +219,7 @@ export const reporting = Effect.fnUntraced(function* (request: Basin) {
   const result = changes(plan);
   if ("error" in result) return result;
 
-  const checked = yield* checkReporting(request, plan, result, read, write);
+  const checked = yield* checkReporting(request, plan, result, read, write, schema.fields);
   if ("error" in checked) return checked;
   if (
     action !== "plan" &&

@@ -1,10 +1,17 @@
 import { appendFileSync } from "node:fs";
 
 import type * as Schema from "effect/Schema";
+
+import { basinCloudflare } from "./basin-cloudflare.ts";
+
 const account = "1".repeat(32);
 const worker = "pakshi-host-club-state";
 const bucket = "pakshi-host-club-visits";
 const scenario = process.env.SCENARIO;
+const lifecycle =
+  scenario?.startsWith("interrupt-") || scenario === "resume"
+    ? basinCloudflare(scenario)
+    : undefined;
 const reports = "pakshi-host-club-reports";
 const reportId = "b".repeat(32);
 const saved = {
@@ -54,6 +61,8 @@ globalThis.fetch = async (input, init) => {
     pathname.startsWith(prefix + "/") &&
     request.headers.get("authorization") === "Bearer fixture"
   ) {
+    const response = await lifecycle?.(request, path);
+    if (response) return response;
     if (
       scenario === "connected" &&
       request.method === "DELETE" &&
@@ -109,6 +118,10 @@ globalThis.fetch = async (input, init) => {
     }
   }
   if (origin === `https://${worker}.fixture.workers.dev`) {
+    if (request.headers.get("authorization") === "Bearer synthetic") {
+      const response = await lifecycle?.(request, pathname);
+      if (response) return response;
+    }
     if (scenario === "existing" && request.headers.get("authorization") === "Bearer synthetic") {
       const resources = "/state/stacks/PakshiHost/stages/main/resources";
       if (pathname === "/state/stacks") return Response.json(["PakshiHost"]);

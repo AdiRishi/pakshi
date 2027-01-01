@@ -1,9 +1,10 @@
 import { Account } from "@repo/deploy";
 import { findBucket } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { basinNames, BasinChanges, type operations } from "../infra/contract.ts";
+import { basinNames, BasinChanges, BasinRecovery, type operations } from "../infra/contract.ts";
 import { runStack } from "../infra/run.ts";
 import type { Answer } from "../output.ts";
 import { access, installation, type TargetFlags } from "./infrastructure.ts";
@@ -21,9 +22,9 @@ const errors = {
   credentials:
     "Supply separate PAKSHI_BASIN_SINK_TOKEN and PAKSHI_BASIN_READ_TOKEN credentials. Neither can be the deployment token.",
   occupied:
-    "A resource with this name already exists. Pakshi cannot verify ownership and will not take it over.",
+    "A resource with this name already exists. Pakshi cannot verify ownership. After an interrupted create, check the Cloudflare audit log and preview with --recover catalog=ID, stream=ID, sink=ID or pipeline=ID for each verified resource.",
   unsafe:
-    "Pakshi could not verify the private resources or would have to replace them. Check installation state and Cloudflare settings.",
+    "Pakshi could not verify the private resources or would have to replace them. Check installation state and Cloudflare settings. Finish interrupted creates before teardown.",
   notEmpty:
     "The bucket still contains data. Pakshi won't empty it. Preserve the data before retrying.",
   failed: `Pakshi couldn't finish. ${permissions} Check the installation and run the command again to resume.`,
@@ -32,6 +33,7 @@ const errors = {
 export const basin = Effect.fnUntraced(function* (
   flags: TargetFlags & {
     readonly operation: (typeof operations)[number];
+    readonly recover: readonly string[];
     readonly retireScope: string | null;
   },
 ) {
@@ -41,6 +43,22 @@ export const basin = Effect.fnUntraced(function* (
   const selected = yield* installation(flags, operation === "plan");
   const { account, kind, name, worker, confirmed, state, target } = selected;
   const { bucket, stream, reports, catalog, sink, pipeline, legacy } = basinNames(kind, name);
+  const recovered = Schema.decodeUnknownOption(BasinRecovery)(
+    Object.fromEntries(flags.recover.map((value) => value.split("="))),
+  );
+  if (
+    Option.isNone(recovered) ||
+    (flags.recover.length &&
+      (state !== "keep" ||
+        (operation !== "plan" && operation !== "apply") ||
+        flags.recover.length !== Object.keys(recovered.value).length ||
+        flags.recover.some((value) => !/^[a-z]+=[A-Za-z0-9_-]+$/.test(value))))
+  )
+    return yield* new BasinError({
+      message:
+        "Use --recover only with plan or apply on an existing installation. Supply each verified catalog=ID, stream=ID, sink=ID or pipeline=ID once.",
+    });
+  const recover = recovered.value;
   if (state === "create") {
     if (operation === "destroy" || operation === "prune")
       return yield* new BasinError({
@@ -84,12 +102,16 @@ export const basin = Effect.fnUntraced(function* (
           : state === "create"
             ? "install"
             : operation;
-    const response = yield* runStack({ stack: "basin", account, kind, name, action }, BasinChanges);
+    const response = yield* runStack(
+      { stack: "basin", account, kind, name, action, recover },
+      BasinChanges,
+    );
     if ("error" in response)
       return yield* new BasinError({ message: `${worker}: ${errors[response.error]}` });
     result = response;
   }
-  const command = `pakshi basin ${operation === "plan" ? "apply" : operation} ${target} --confirm ${worker}`;
+  const recovery = flags.recover.map((value) => ` --recover ${value}`).join("");
+  const command = `pakshi basin ${operation === "plan" ? "apply" : operation} ${target}${recovery} --confirm ${worker}`;
   const details =
     operation === "destroy"
       ? "Disconnect all Runtimes first. Drain the stream and preserve the table before deleting. Deleting a stream discards buffered events. Pakshi keeps the state Worker and its secrets and never empties a bucket."
@@ -99,6 +121,7 @@ export const basin = Effect.fnUntraced(function* (
         noop: "No change to",
         keep: "Kept",
         create: "Created",
+        resume: "Resumed",
         update: "Updated",
         delete: "Deleted",
       }
@@ -106,6 +129,7 @@ export const basin = Effect.fnUntraced(function* (
         noop: "No change to",
         keep: "Keep",
         create: "Create",
+        resume: "Resume",
         update: "Update",
         delete: "Delete",
       };
@@ -117,6 +141,7 @@ export const basin = Effect.fnUntraced(function* (
       `${verbs[result.catalog]} Basin Catalog on ${catalog}. ${verbs[result.sink]} sink ${sink} for default.visits.`,
       `${verbs[result.pipeline]} pipeline ${pipeline}. ${verbs[result.reports]} private Worker ${reports}.`,
       ...(result.legacy ? [`${verbs[result.legacy]} earlier stream ${legacy}.`] : []),
+      ...(recovery ? [`Recovery uses ${flags.recover.join(", ")}.`] : []),
       details,
       permissions,
       costs,
@@ -137,6 +162,7 @@ export const basin = Effect.fnUntraced(function* (
       pipeline,
       reports,
       ...(result.legacy && { legacy }),
+      ...(recovery && { recover }),
       changes: result,
       details,
       permissions,

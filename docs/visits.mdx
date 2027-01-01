@@ -101,6 +101,20 @@ To rotate one credential, change its value and repeat the plan and apply. A sink
 
 If you already operate a private reporting Worker, you can keep using its name. Pakshi leaves an earlier installer stream intact on upgrade. A new stream uses the second schema. Drain any existing pipeline separately. For a manually managed table, add nullable `event_id` and `ingested_ms` columns of types string and long and a nullable integer `schema_version` before switching readers. Earlier rows have nulls in all three. Only one pipeline should write each event.
 
+### Resume an interrupted installation
+
+Cloudflare can create a resource before Pakshi records its ID. If the next plan reports a name conflict, stop concurrent installers. Check the original plan, account, audit log and live resource details. For example, use `cf basin-catalog get pakshi-site-harbour-clinic-visits` in the verified account to find the catalog ID. Confirm the resource came from this attempt. A matching name alone cannot establish ownership. If you cannot verify the ID, leave the resource and state alone.
+
+For a verified catalog, set `CATALOG_ID` to that ID and preview recovery.
+
+```sh
+npx pakshi basin plan --account "$CLOUDFLARE_ACCOUNT_ID" --site harbour-clinic --recover "catalog=$CATALOG_ID"
+```
+
+For a lost stream, sink or pipeline response, use `--recover stream=ID`, `--recover sink=ID` or `--recover pipeline=ID` with the verified ID. Repeat the flag for each interrupted create. Pakshi requires a matching pending create in the named state Worker and checks the live resource before it resumes. It refuses missing state, completed creates and conflicting settings.
+
+Review each **Resume** line. Run the printed apply command with the original credentials. Catalog recovery registers the credential and configures compaction and snapshot expiration. Sink recovery writes the sink credential again. Verify delivery and run a normal plan without recovery flags. If recovery stops, check the remaining pending creates before retrying. To abandon setup, finish recovery with the sites disconnected, then follow the normal teardown procedure. Recovery flags cannot authorize deletion.
+
 ### Connect the Runtime
 
 For a standalone site, add `visitsWorker` to the existing `pakshi.json`. Keep the other settings and use your own account ID and Worker names.
