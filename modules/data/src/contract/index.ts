@@ -1,13 +1,16 @@
 import { FieldsSchema, SaidSchema } from "@repo/definition/schema";
+import { maxAvailabilityPlaces } from "@repo/definition/wire";
 import {
   contract,
   type InputOf,
   operation,
   type OperationsOf,
+  Refusal,
   siteListing,
   sitePageOf,
 } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { By, Row } from "./row.ts";
 import { Question } from "./staff/records.ts";
@@ -141,13 +144,19 @@ export type DraftsInput<Name extends keyof (typeof drafts)["operations"]> = Inpu
   Name
 >;
 
-/** What `site.data` asks the Runtime for. */
+const capacity = {
+  collection: Schema.String,
+  /** Without a name all the rules count together. */
+  rule: Schema.optionalKey(Schema.String),
+};
+
 /**
  * Visitors read what is published and what is theirs, and change what is theirs. Each handler sees to
  * that.
  */
 const who = { visitor: true } as const;
 
+/** What `site.data` asks the Runtime for. */
 export const data = contract("data", {
   operations: {
     get: operation({
@@ -208,13 +217,26 @@ export const data = contract("data", {
     }),
     left: operation({
       says: "How many places are free, by the capacity of the collection.",
-      input: {
-        collection: Schema.String,
-        /** The name of one rule of its capacity. Without it, all of them count together. */
-        rule: Schema.optionalKey(Schema.String),
-        place: Values,
-      },
+      input: { ...capacity, place: Values },
       output: Schema.Int,
+      reads: true,
+      who,
+    }),
+    left_many: operation({
+      says: "How many places are free for each request, in order. An invalid place has its own refusal.",
+      input: {
+        ...capacity,
+        places: Schema.Array(Values).check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(maxAvailabilityPlaces),
+        ),
+      },
+      output: Schema.Array(
+        Schema.Union([
+          Schema.Int,
+          Schema.Struct(Struct.pick(Refusal.fields, ["code", "message", "collection", "fields"])),
+        ]),
+      ),
       reads: true,
       who,
     }),

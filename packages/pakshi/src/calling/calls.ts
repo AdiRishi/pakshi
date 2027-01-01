@@ -15,6 +15,7 @@ import type { AddedModuleParts } from "../definition/added-module.ts";
 import { RefusalError } from "../refusal.ts";
 import { ownName } from "../scope.ts";
 import { publicRead } from "../worker/public-reads.ts";
+import { sendAvailability } from "./availability.ts";
 import { currentContext, type Context, isInCheck, isInQuery } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
@@ -46,6 +47,14 @@ class RuntimeUnreachable extends Error {
   override readonly name = "RuntimeUnreachable";
 }
 
+const dataReads = new Set<Tag<SiteCall>>([
+  "data.get",
+  "data.list",
+  "data.count",
+  "data.tally",
+  "data.left_many",
+]);
+
 export function callerOf({ extension, actor, signInPath }: Caller) {
   function ask(added: AddedOperation, input: JsonObject): Promise<Value>;
   // SAFETY: The Runtime encodes each built-in reply with that call's success schema.
@@ -68,6 +77,8 @@ export function callerOf({ extension, actor, signInPath }: Caller) {
           `This runs without a visitor, so site has nobody to act for. Use ${onSystem(name, input, extension)}.`,
         ),
       );
+    // A write must not overtake a pending read or land between places in the same batch.
+    if (typeof name !== "string" || !dataReads.has(name)) sendAvailability(context);
     const answer = await send(
       context,
       {

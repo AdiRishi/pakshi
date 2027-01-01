@@ -213,6 +213,17 @@ async function fullClasses() {
   return { site, morning, evening, asha, tom };
 }
 
+it("refuses an oversized availability request even if every place is valid", async () => {
+  const { site, morning } = await fullClasses();
+  const place = { classId: morning };
+  const check = (places: readonly Row[]) =>
+    site.call("data.left_many", { collection: "bookings", places });
+  expect(await check([place])).toEqual([0]);
+  await expect(check(Array.from({ length: 33 }, () => place))).rejects.toMatchObject({
+    code: "invalid",
+  });
+});
+
 const editBooking = (id: string, values: Row): Change => ({
   change: "update",
   collection: "bookings",

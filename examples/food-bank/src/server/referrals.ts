@@ -1,26 +1,31 @@
-import { refused } from "pakshi";
+import { type RecordOf, refused } from "pakshi";
 
 import { halfYearBefore, weekdayOf } from "../calendar";
 import { collects, keepFamilyDays, visitsPerHalfYear, waiting, vans, type Van } from "../rules";
 import { site } from "../site";
 
-/** The days that a partner can choose in the next two weeks. */
-export async function findDays() {
-  const { openDays, deliveryDays, closed } = await site.data.info.get();
+export function openingDays({ openDays, closed }: RecordOf<typeof site.data.info>) {
   const closedDays = new Set(closed?.map(({ day }) => day));
   const days = Array.from({ length: 15 }, (_, days) => site.today({ days })).filter(
     (day) => !closedDays.has(day),
   );
+  return { days, collections: days.filter((day) => openDays.includes(weekdayOf(day))) };
+}
+
+/** The days that a partner can choose in the next two weeks. */
+export async function findDays() {
+  const info = await site.data.info.get();
+  const { days, collections } = openingDays(info);
   const deliveries = await Promise.all(
     days
       .slice(1)
-      .filter((day) => deliveryDays.includes(weekdayOf(day)))
+      .filter((day) => info.deliveryDays.includes(weekdayOf(day)))
       .map(async (day) => {
         const left = await Promise.all(vans.map((by) => site.data.referrals.left({ by, day })));
         return { day, left: left.reduce((sum, places) => sum + places, 0) };
       }),
   );
-  return { collections: days.filter((day) => openDays.includes(weekdayOf(day))), deliveries };
+  return { collections, deliveries };
 }
 
 /** The second van only goes out when the first one is full. */

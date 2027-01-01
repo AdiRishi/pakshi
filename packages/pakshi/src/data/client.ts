@@ -1,6 +1,7 @@
 import type { Change } from "@repo/data/contract";
 import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/module/site";
 
+import { placesLeft } from "../calling/availability.ts";
 import { isInQuery, noteHeadOf } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId, type UpdateTarget } from "./changes.ts";
@@ -203,11 +204,7 @@ function leftOf(scope: Scope, name: string) {
   const { capacity, fields, fullName } = collectionOf(scope, name);
   if (!capacity) return () => refuseToRun("noCapacity");
   const ask = async (which: ValueObject, rule?: string): Promise<number> =>
-    scope.ask("data.left", {
-      collection: fullName,
-      place: encodeRecord(fields, which, { name, files: [] }),
-      ...(rule !== undefined && { rule }),
-    });
+    placesLeft(scope, fullName, encodeRecord(fields, which, { name, files: [] }), rule);
   const isMixed = new Set(capacity.flatMap(({ counts }) => counts ?? [])).size > 1;
   return (first: string | ValueObject = {}, which: ValueObject = {}) => {
     if (!(first instanceof Object)) return ask(which, first);
