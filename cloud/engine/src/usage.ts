@@ -164,18 +164,19 @@ export class InstallationUsage extends DurableObject<Bindings> {
         currency: "USD",
         freshSince: now - Duration.toMillis(Duration.hours(1)),
       };
-      const search = storage.transactionSync(() =>
-        searchStatus(openSearchMonth(storage, installation, now)),
-      );
+      const readings = storage.transactionSync(() => {
+        const status = searchStatus(openSearchMonth(storage, installation, now));
+        return owners
+          .filter((owner) => activeOwner(storage.kv.get<Assignment>(owner.projectId), owner))
+          .map((owner) => ({ owner, search: status.forSite(owner) }));
+      });
       const results = [];
-      for (const owner of owners) {
-        const { projectId } = owner;
-        if (!activeOwner(storage.kv.get<Assignment>(projectId), owner)) continue;
+      for (const { owner, search } of readings) {
         const report = yield* readHostedUsageReport(options, {
           scope: scopeOf(installation, owner),
           since: owner.since.getTime(),
         });
-        results.push({ projectId, report, search: search.forSite(owner) });
+        results.push({ projectId: owner.projectId, report, search });
       }
       return results;
     });

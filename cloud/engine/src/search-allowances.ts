@@ -48,6 +48,8 @@ type Review = {
   expires: number;
 };
 
+const monthEnd = (month: string) => startOfDay(firstOfMonth(month, 1), "UTC");
+
 export function searchMonth(kv: Store, at: number) {
   const month = firstOfMonth(dayOf(at, "UTC"));
   const key = (scope: string) => `search:${month}:${scope}`;
@@ -67,7 +69,7 @@ export function openSearchMonth(storage: DurableObjectStorage, installation: str
        AND since >= ? AND since < ? GROUP BY project, organization`,
     installation,
     startOfDay(month, "UTC"),
-    startOfDay(firstOfMonth(month, 1), "UTC"),
+    monthEnd(month),
   );
   let total = 0;
   const totals = new Map<string, number>();
@@ -113,7 +115,7 @@ function counters({ read, write, month, total }: SearchMonth, policy: SearchPoli
     report(sites: Arguments[1]): SearchReport {
       return {
         policy,
-        until: startOfDay(firstOfMonth(month, 1), "UTC"),
+        until: monthEnd(month),
         installation,
         sites: sites.map(forSite),
       };
@@ -133,7 +135,7 @@ function warning({ limit, used }: SearchReport["installation"]): SearchWarning {
 export function searchStatus(book: SearchMonth) {
   const policy = active(policyOf(book.kv), book.at);
   const { installation, forSite } = counters(book, policy);
-  const until = startOfDay(firstOfMonth(book.month, 1), "UTC");
+  const until = monthEnd(book.month);
   const host = warning(installation);
   return {
     forSite(owner: Site): SiteSearch {
