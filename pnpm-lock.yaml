@@ -2188,9 +2188,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261229.1
-      '@repo/data':
+      '@repo/definition':
         specifier: workspace:*
-        version: link:../data
+        version: link:../../packages/definition
       '@repo/files':
         specifier: workspace:*
         version: link:../files
@@ -2207,9 +2207,9 @@ importers:
       '@repo/accounts':
         specifier: workspace:*
         version: link:../accounts
-      '@repo/definition':
+      '@repo/data':
         specifier: workspace:*
-        version: link:../../packages/definition
+        version: link:../data
       '@repo/email':
         specifier: workspace:*
         version: link:../email

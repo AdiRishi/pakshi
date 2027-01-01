@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@repo/data": "workspace:*",
+    "@repo/definition": "workspace:*",
     "@repo/files": "workspace:*",
     "@repo/module": "workspace:*",
     "effect": "catalog:"
@@ -22,7 +22,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@repo/accounts": "workspace:*",
-    "@repo/definition": "workspace:*",
+    "@repo/data": "workspace:*",
     "@repo/email": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
