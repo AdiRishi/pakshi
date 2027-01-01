@@ -20,7 +20,8 @@ type Block = {
 interface Reading {
   /**
    * The wire form of a picture, or `null` if there is none. It reports why itself. Without it, a
-   * picture becomes a link with its description, because only a file that was uploaded can be one.
+   * picture becomes its description, because only a file that was uploaded can be one. That links to
+   * the picture, unless the picture was a link itself.
    */
   readonly pictureOf?: (source: string, alt: string) => Json;
   /** Hears of what formatted text can't hold, and that is left out. Without it, its words stay. */
@@ -282,8 +283,10 @@ export function readHtml(html: string, { pictureOf, report }: Reading = {}): Jso
         const image = pictureOf?.(source, alt) ?? null;
         if (image !== null) addBlocks({ type: "image", attrs: { image } });
         // One without a description says nothing, and may only count who reads this.
-        else if (!pictureOf && alt.trim())
-          line.push({ type: "text", text: alt, marks: linkTo(source, marks) });
+        else if (!pictureOf && alt.trim()) {
+          const isLinked = marks.some(({ type }) => type === "link");
+          line.push({ type: "text", text: alt, marks: isLinked ? marks : linkTo(source, marks) });
+        }
       } else if (tagName === "ul" || tagName === "ol") addBlocks(...listOf(element, marks));
       else if (tagName === "blockquote") {
         const content = blocksIn(childNodes, marks);
