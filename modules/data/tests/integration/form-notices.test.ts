@@ -80,3 +80,28 @@ it("names a course and a studio in the email as visitors see them, not as staff 
   expect.soft(email?.text).toContain("Dock Studio");
   expect.soft(`${email?.subject} ${email?.text}`).not.toMatch(/Unannounced|Unapproved/u);
 });
+
+it("keeps a private record title out of the subject and body of a form email", async () => {
+  const site = await openSite(
+    siteOf(
+      {
+        classes: collection("records", { note: { kind: "text", private: true }, name: text }),
+        enquiries: collection(
+          "form",
+          { classId: { kind: "reference", to: "classes" } },
+          { notify: ["desk@site.example"] },
+        ),
+      },
+      { email: { from: "hello@site.example" } },
+    ),
+  );
+  await site.write([
+    creating("classes", { note: "Reserved for Ravi", name: "Evening pottery" }, "clay"),
+  ]);
+  await site.submit("enquiries", { classId: "clay" });
+  await site.settle();
+  const [email] = site.emails;
+  expect.soft(email?.subject).toContain("Evening pottery");
+  expect.soft(email?.text).toContain("Evening pottery");
+  expect.soft(`${email?.subject} ${email?.text}`).not.toContain("Reserved for Ravi");
+});

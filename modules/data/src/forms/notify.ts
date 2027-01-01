@@ -28,6 +28,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
+import { publicField } from "../reading/audience.ts";
 import { columnsOf, readSaved, type SavedRow, storedIn } from "../reading/rows.ts";
 import { seenIn } from "../reading/scope.ts";
 import { Collections, type ShownCollections } from "../schema/collections.ts";
@@ -87,7 +88,7 @@ const publishedCollections = Effect.gen(function* () {
   const all = yield* Effect.forEach(yield* Collections.forStaff, ([name, collection]) =>
     Effect.map(
       seenIn(collection, { language, fallback: true }),
-      (seen) => [name, forStaffOf(seen)] as const,
+      (seen) => [name, forStaffOf(seen, true, publicField)] as const,
     ),
   );
   return new Map(all);
