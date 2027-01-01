@@ -172,6 +172,17 @@
       "rules": { "pakshi/calendar-math": "error" }
     },
     {
+      "files": [
+        "modules/*/src/**",
+        "packages/*/src/**",
+        "apps/*/src/**",
+        "cloud/*/src/**",
+        "examples/*/src/**"
+      ],
+      "excludeFiles": ["packages/definition/src/numbers/**"],
+      "rules": { "pakshi/number-math": "error" }
+    },
+    {
       "files": ["**/src/**"],
       "rules": { "pakshi/no-never-assertion": "error" }
     },

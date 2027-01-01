@@ -167,11 +167,55 @@ const calendarMath = defineRule({
   }),
 });
 
+const callsDecimalsOf = (node: ESTree.Node) =>
+  node.type === "CallExpression" && nameIn(node.callee) === "decimalsOf";
+
+const numberMath = defineRule({
+  meta: {
+    type: "problem",
+    messages: {
+      precision:
+        "Fewer digits hide an error of binary fractions, and change large amounts. Use timesFactor or proportion from @repo/definition/numbers.",
+      scale:
+        "Use decimalText, unitsIn, rescaled, wholeOf or moneyFormat from @repo/definition/numbers. They never go through a binary fraction.",
+      marks:
+        "A comma can stand between thousands. Use readDecimal or readAmount from @repo/definition/numbers and say who wrote the text.",
+    },
+  },
+  create: (context) => ({
+    BinaryExpression(node) {
+      if (
+        node.operator === "**" &&
+        node.left.type === "Literal" &&
+        node.left.value === 10 &&
+        callsDecimalsOf(node.right)
+      )
+        context.report({ node, messageId: "scale" });
+    },
+    CallExpression(node) {
+      const name = nameIn(node.callee);
+      const [value] = node.arguments;
+      if (name === "toPrecision") context.report({ node, messageId: "precision" });
+      if (name === "toFixed" && value && callsDecimalsOf(value))
+        context.report({ node, messageId: "scale" });
+      if ((name !== "Number" && name !== "parseFloat") || value?.type !== "CallExpression") return;
+      const [mark] = value.arguments;
+      if (
+        ["replace", "replaceAll"].includes(nameIn(value.callee) ?? "") &&
+        mark?.type === "Literal" &&
+        mark.value === ","
+      )
+        context.report({ node, messageId: "marks" });
+    },
+  }),
+});
+
 export default eslintCompatPlugin({
   meta: { name: "pakshi" },
   rules: {
     "no-implicit-clock": noImplicitClock,
     "calendar-math": calendarMath,
+    "number-math": numberMath,
     "no-sql-in-insert": noSqlInInsert,
     "no-unchecked-rows": noUncheckedRows,
     "no-never-assertion": noNeverAssertion,

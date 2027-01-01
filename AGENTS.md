@@ -10,6 +10,12 @@ Read nested `AGENTS.md` files along the path you edit. Treat the [generator temp
 - Use [the root test commands](CONTRIBUTING.md#choose-tests) for focused runs. Turbo's `--only` can test a stale build.
 - For changes that ship to site builders, [add a changeset](CONTRIBUTING.md#release-an-alpha). Changesets manages the versions.
 
+## Money and numbers
+
+- Use `@repo/definition/numbers` to read, count, round and write amounts and decimals. Name who wrote a text with `source`, and pass the locale of the page that showed the input. Refuse an ambiguous number. Never choose its meaning from a delimiter, a browser header or the digits.
+- Keep amounts in minor units, and take the number of decimals from `decimalsOf`. Name the rounding with `timesFactor` or `proportion`, and divide an amount with `partOf` or `shares` so that the parts add up. Use BigDecimal for sums of decimals in Runtime code, such as usage costs. Keep it and bigint out of SDK values, messages, storage and JSON.
+- In Studio, bind an edited price to its market and currency. Never give its units another currency.
+
 ## Dates and times
 
 - Use `@repo/definition/time` for calendar math, zone conversion and parsing. Keep ISO days separate from instants. Use `addDays` for calendar days and fixed durations for elapsed time. Use `dayRange` for inclusive dates with an exclusive end instant.
