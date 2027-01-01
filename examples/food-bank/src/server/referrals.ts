@@ -5,21 +5,26 @@ import { collects, keepFamilyDays, visitsPerHalfYear, waiting, vans, type Van } 
 import { site } from "../site";
 
 export function openingDays({ openDays, closed }: RecordOf<typeof site.data.info>) {
-  const closedDays = new Set(closed?.map(({ day }) => day));
-  const days = Array.from({ length: 15 }, (_, days) => site.today({ days })).filter(
+  const today = site.today();
+  const start = Temporal.PlainDate.from(today);
+  const closedDays = new Set(closed.map(({ day }) => day));
+  const days = Array.from({ length: 15 }, (_, days) => start.add({ days }).toString()).filter(
     (day) => !closedDays.has(day),
   );
-  return { days, collections: days.filter((day) => openDays.includes(weekdayOf(day))) };
+  return {
+    today,
+    collections: days.filter((day) => openDays.includes(weekdayOf(day))),
+    days,
+  };
 }
 
 /** The days that a partner can choose in the next two weeks. */
 export async function findDays() {
   const info = await site.data.info.get();
-  const { days, collections } = openingDays(info);
+  const { today, days, collections } = openingDays(info);
   const deliveries = await Promise.all(
     days
-      .slice(1)
-      .filter((day) => info.deliveryDays.includes(weekdayOf(day)))
+      .filter((day) => day > today && info.deliveryDays.includes(weekdayOf(day)))
       .map(async (day) => {
         const left = await Promise.all(vans.map((by) => site.data.referrals.left({ by, day })));
         return { day, left: left.reduce((sum, places) => sum + places, 0) };
