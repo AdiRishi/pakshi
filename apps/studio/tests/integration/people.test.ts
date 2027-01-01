@@ -36,6 +36,83 @@ function schoolResponse(call: string) {
   return Response.json({ ok: call === "studio.open" ? school : [] });
 }
 
+async function askToDelete(path: string, join: "app" | "anyone") {
+  const ines = { ...student, ...(join === "app" && { userId: "app-1" }) };
+  const lou = {
+    ...student,
+    id: "lou",
+    name: "Lou",
+    email: "lou@example.test",
+    ...(join === "app" && { userId: "app-2" }),
+  };
+  const accounts = { ...school.accounts, join, hasMemberships: true };
+  renderStudio(path, ({ call }) => {
+    switch (call) {
+      case "studio.open":
+        return Response.json({ ok: { ...school, accounts } satisfies Answer<"studio.open"> });
+      case "accounts.open":
+        return Response.json({
+          ok: {
+            ...ines,
+            version: "1",
+            sameMailbox: [],
+            joinedAt: 1,
+            invitedAt: null,
+            hasSignedIn: true,
+          } satisfies Answer<"accounts.open">,
+        });
+      case "accounts.list":
+        return Response.json({
+          ok: {
+            items: [ines, lou],
+            nextCursor: null,
+            total: 2,
+            seen: "review",
+          } satisfies Answer<"accounts.list">,
+        });
+      default:
+        return schoolResponse(call);
+    }
+  });
+  if (path === "people") {
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "Select all on this page" }, { timeout: 4000 }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Delete/u }));
+  } else {
+    fireEvent.click(await screen.findByRole("button", { name: "More actions" }, { timeout: 4000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Delete/u }));
+  }
+  const dialog = await screen.findByRole("alertdialog");
+  const warning = dialog.textContent;
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  if (path === "people") fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
+  return warning;
+}
+
+it.each(["people/ines", "people"])(
+  "warns staff to end app sessions before deleting profiles on /%s",
+  async (path) => {
+    const warning = await askToDelete(path, "app");
+    expect(warning).toContain("Pakshi profile");
+    expect(warning).toMatch(/app.*sign-in/iu);
+    expect(warning).toMatch(/disable.*sign-in/iu);
+    expect(warning).toMatch(/end .*sessions/iu);
+    expect(warning).toContain("new profile");
+    expect(warning).toContain("refund");
+    expect(warning).not.toMatch(/signs them out|signed out/iu);
+  },
+);
+
+it.each(["people/ines", "people"])(
+  "warns that deletion on /%s signs people out when Pakshi handles sign-in",
+  async (path) => {
+    const warning = await askToDelete(path, "anyone");
+    expect(warning).toMatch(/signs them out|signed out/iu);
+    expect(warning).not.toMatch(/\bapp\b/iu);
+  },
+);
+
 it("requests access for all matching accounts except the unchecked person", async () => {
   const filters = JSON.stringify({ hasAccount: { choices: ["true"] } });
   const people = [

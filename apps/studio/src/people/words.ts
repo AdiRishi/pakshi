@@ -85,6 +85,15 @@ export const words = inLanguages({
 
     copy: "Download personal data",
     fileUnavailable: "A file is unavailable. Try downloading the copy again.",
+    deleteProfile: "Delete Pakshi profile",
+    deleteProfileTitle: (name: string) => `Delete the Pakshi profile for ${name}?`,
+    deleteProfiles: "Delete Pakshi profiles",
+    deleteProfilesConfirm: (count: string) =>
+      count === "1" ? "Delete 1 Pakshi profile" : `Delete ${count} Pakshi profiles`,
+    deleteProfilesTitle: (label: string) => `${label}?`,
+    deleteAppWhy:
+      "The app controls sign-in. First, disable their sign-in and end all their sessions in the app. If a session stays active, their next visit can create a new profile. Deletion is permanent and ends their access through Pakshi.",
+    profileDeleted: (name: string) => `Deleted the Pakshi profile for ${name}`,
     delete: "Delete",
     deleteTitle: (name: string) => `Delete ${name}?`,
     deleteWhy: "This permanently deletes their profile, signs them out and ends their access.",
@@ -237,6 +246,15 @@ export const words = inLanguages({
 
     copy: "Télécharger les données personnelles",
     fileUnavailable: "Un fichier est indisponible. Réessayez de télécharger la copie.",
+    deleteProfile: "Supprimer le profil Pakshi",
+    deleteProfileTitle: (name) => `Supprimer le profil Pakshi ${de(name)} ?`,
+    deleteProfiles: "Supprimer les profils Pakshi",
+    deleteProfilesConfirm: (count) =>
+      count === "1" ? "Supprimer 1 profil Pakshi" : `Supprimer ${count} profils Pakshi`,
+    deleteProfilesTitle: (label) => `${label} ?`,
+    deleteAppWhy:
+      "L’application gère la connexion. Dans l’application, désactivez d’abord la connexion des personnes concernées et fermez toutes leurs sessions. Si une session reste active, la prochaine visite peut créer un nouveau profil. La suppression est définitive et met fin aux accès accordés par Pakshi.",
+    profileDeleted: (name) => `Le profil Pakshi ${de(name)} a été supprimé`,
     delete: "Supprimer",
     deleteTitle: (name) => `Supprimer la fiche ${de(name)} ?`,
     deleteWhy:

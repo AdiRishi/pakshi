@@ -8,7 +8,7 @@ import { useSite } from "../shell/site.ts";
 import { AccessDialog, useParts } from "./access-dialog.tsx";
 import { words as ofGroups } from "./group-words.ts";
 import { ChooseGroup, useGroups } from "./groups.tsx";
-import { useWhatStays } from "./what-stays.ts";
+import { useDeletion } from "./what-stays.ts";
 import { words } from "./words.ts";
 
 interface ManyPeople {
@@ -24,7 +24,7 @@ export function useManyPeople(options: ListNow): ManyPeople {
   const send = useSend(options);
   const parts = useParts();
   const { accounts } = useSite();
-  const whatStays = useWhatStays();
+  const deletion = useDeletion();
   const canSignIn = accounts !== null && accounts.join !== null;
   const textOfGroups = useWords(ofGroups);
   const hasGroups = useGroups().length > 0;
@@ -34,6 +34,7 @@ export function useManyPeople(options: ListNow): ManyPeople {
   return {
     bulkActions: choiceIn(options, (choice) => {
       const count = number(choice.count);
+      const removal = deletion.many(count);
       return [
         {
           label: textOfGroups.join,
@@ -75,23 +76,13 @@ export function useManyPeople(options: ListNow): ManyPeople {
             ]
           : []),
         {
-          label: text.delete,
+          ...removal,
           icon: <Trash2 aria-hidden />,
           onAction: () =>
             send(
-              { call: "accounts.delete", input: {}, label: text.delete, isForGood: true },
+              { call: "accounts.delete", input: {}, label: removal.label, isForGood: true },
               choice,
             ),
-          asks: {
-            kind: "delete",
-            question: text.deleteManyTitle(count),
-            consequence: [
-              canSignIn ? text.deleteManyWhy : text.deleteWhyNoAccount,
-              ...(accounts?.hasMemberships ? [text.membershipsEnd] : []),
-              ...whatStays,
-            ].join(" "),
-            confirm: text.deleteConfirm(count),
-          },
         },
       ];
     }),
