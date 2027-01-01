@@ -12,6 +12,7 @@ import {
   toast,
   useFormat,
   useUi,
+  useNow,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
@@ -22,7 +23,6 @@ import { useHistoryOf } from "../activity/use-history.tsx";
 import { ask } from "../api.ts";
 import { Reference } from "../fields/show.tsx";
 import { nameDay } from "../format/dates.ts";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { backToList } from "../lists/way.ts";
 import { useCan } from "../shell/me.ts";

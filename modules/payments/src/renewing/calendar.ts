@@ -1,5 +1,5 @@
 import type { Period } from "@repo/access";
-import { day } from "@repo/definition/values";
+import { day } from "@repo/definition/time";
 import { rulesOf } from "@repo/invoices/rules";
 import * as Effect from "effect/Effect";
 

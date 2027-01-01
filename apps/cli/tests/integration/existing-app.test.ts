@@ -280,3 +280,11 @@ it("refuses an app that isn't on Cloudflare, and writes nothing", async ({ onTes
   for (const file of ["src/site.ts", "src/pakshi.gen.ts", "pakshi.json"])
     await expect(read(file)).rejects.toThrow("ENOENT");
 });
+
+it("warns when an app's Worker would run without Temporal", async ({ onTestFinished }) => {
+  const { pakshi } = await openApp(onTestFinished, {
+    ...app,
+    "cloudflare.config.ts": config(binding).replace("2026-12-01", "2026-11-30"),
+  });
+  expect((await pakshi("add")).stdout).toContain("Pakshi needs Temporal");
+});

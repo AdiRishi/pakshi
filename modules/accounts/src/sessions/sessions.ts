@@ -1,3 +1,4 @@
+import { epochMillis } from "@repo/definition/time";
 import { Call, Database, deriveKey, isSignedBy, log, rowsOf } from "@repo/module/runtime";
 import type { NewCookie } from "@repo/pages";
 import * as Clock from "effect/Clock";
@@ -49,7 +50,7 @@ export const extendSession = Effect.fnUntraced(function* (
   session: Pick<Session, "token" | "expires_at">,
 ) {
   const now = yield* Clock.currentTimeMillis;
-  if (Date.parse(session.expires_at) - now > sessionLasts - day) return;
+  if (epochMillis(session.expires_at) - now > sessionLasts - day) return;
   const { sql } = yield* Database;
   const { after } = yield* Call;
   after(

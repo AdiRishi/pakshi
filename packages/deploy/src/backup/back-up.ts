@@ -7,6 +7,7 @@ import {
   snapshotPrefix,
 } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
+import { isDay } from "@repo/definition/time";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -228,7 +229,7 @@ export const backUp = Effect.fn("backUp")(
     folder: string,
     night: string | null = null,
   ) {
-    if (night !== null && !/^\d{4}-\d{2}-\d{2}$/u.test(night))
+    if (night !== null && !isDay(night))
       return yield* new BackupFailed({ detail: "Give --night a UTC date such as 2026-12-26." });
     const target = yield* openFolder(folder);
     const at = yield* claimFolder(target, site.from);

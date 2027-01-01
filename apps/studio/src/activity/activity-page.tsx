@@ -1,3 +1,4 @@
+import { epochMillis } from "@repo/definition/time";
 import {
   Button,
   DataTable,
@@ -330,7 +331,7 @@ function useValue() {
     if (typeof value === "boolean") return value ? yes : no;
     if (typeof value === "number") return number(value);
     if (typeof value === "string") return value;
-    if ("$date" in value) return moment(Date.parse(value.$date));
+    if ("$date" in value) return moment(epochMillis(value.$date));
     const [amount, currency] = value.$money;
     return amount === null ? text.hidden : money(amount, currency);
   };

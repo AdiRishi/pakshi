@@ -1,4 +1,5 @@
-import { dayOf, nameOfThing } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
+import { nameOfThing } from "@repo/definition/values";
 import type { EmailRow } from "@repo/definition/wire";
 import { cut, Email } from "@repo/email";
 import { job } from "@repo/module/contract";

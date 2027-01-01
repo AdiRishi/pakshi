@@ -1,4 +1,5 @@
 import type { Where } from "../site/site.ts";
+import { parseInstant } from "../time.ts";
 import type { Json } from "../wire/wire.ts";
 import { isOptional, type FieldDefinition, type Fields } from "./fields.ts";
 import { foldText } from "./fold-text.ts";
@@ -17,8 +18,7 @@ function scalarOf(value: Json | undefined): Scalar | null {
   if (value === true || value === false) return Number(value);
   if (!isObject(value)) return null;
   if (isList(value.$money) && isNumber(value.$money[0])) return value.$money[0];
-  const time = isText(value.$date) ? Date.parse(value.$date) : Number.NaN;
-  return Number.isNaN(time) ? null : time;
+  return isText(value.$date) ? (parseInstant(value.$date) ?? null) : null;
 }
 
 const equals = (value: Json, wanted: Json) =>

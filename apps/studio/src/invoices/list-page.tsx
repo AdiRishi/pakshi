@@ -1,4 +1,4 @@
-import type { Clock } from "@repo/definition/values";
+import type { Clock } from "@repo/definition/time";
 import {
   DataTable,
   Mark,
@@ -45,7 +45,11 @@ interface List extends SavedView {
 const taxYear = "tax_year";
 
 /** What the list asks, from a view that can come out of an old address. */
-function asksFor({ search, filters }: ListView, list: List | undefined, clock: Clock): Narrowed {
+function asksFor(
+  { search, filters }: ListView,
+  list: List | undefined,
+  clock: Required<Clock>,
+): Narrowed {
   const { day, issuer, status } = filters;
   const chosen = (filter: typeof issuer) =>
     (filter && "choices" in filter && filter.choices[0]) || null;

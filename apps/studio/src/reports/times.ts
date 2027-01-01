@@ -1,7 +1,13 @@
-import { dayOf, type Clock } from "@repo/definition/values";
+import {
+  dayOf,
+  type Clock,
+  addDays,
+  firstOfMonth,
+  startOfDay,
+  daysBetween,
+  zoned,
+} from "@repo/definition/time";
 import * as z from "zod/mini";
-
-import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
 
 export const periods = [
   "today",
@@ -32,14 +38,7 @@ export interface TimeAddress {
 export const readTimeAddress = (search: z.input<typeof Address>): TimeAddress =>
   Address.parse(search);
 
-const firstOfMonth = (day: string, months = 0) => {
-  const date = new Date(`${day.slice(0, 7)}-01`);
-  date.setUTCMonth(date.getUTCMonth() + months);
-  return date.toISOString().slice(0, 10);
-};
-const mondayOf = (day: string) => addDays(day, -((new Date(day).getUTCDay() + 6) % 7));
-const daysBetween = (from: string, until: string) =>
-  Math.round((Date.parse(until) - Date.parse(from)) / 86_400_000);
+const mondayOf = (day: string) => addDays(day, 1 - Temporal.PlainDate.from(day).dayOfWeek);
 
 /** The first day of a period, the first one after it, and the first one of the period before. */
 function daysOf(
@@ -79,8 +78,7 @@ const nextStep = (day: string, unit: Unit) => {
   return unit === "week" ? addDays(mondayOf(day), 7) : firstOfMonth(day, 1);
 };
 
-const midnight = (day: string, clock: Clock) =>
-  fromLocalInput(`${day}T00:00`, clock) ?? Date.parse(day);
+const midnight = (day: string, clock: Clock) => startOfDay(day, clock.timeZone);
 
 /** Days counted from one of them, such as -1 and 0 for the day before it. */
 export const daysFrom = (day: string, from: number, until: number, clock: Clock) => ({
@@ -101,11 +99,12 @@ function spanOf(days: string[], until: number, clock: Clock) {
 
 /** Include the current hour, even at midnight. The shop's hours need not start on a UTC hour. */
 function afterHour(day: string, at: number, clock: Clock) {
-  const hour = Number(toLocalInput(at, clock).slice(11, 13)) + 1;
-  return (
-    fromLocalInput(`${day}T${String(hour).padStart(2, "0")}:00`, clock) ??
-    midnight(addDays(day, 1), clock)
-  );
+  const hour = zoned(at, clock.timeZone).hour + 1;
+  if (hour === 24) return midnight(addDays(day, 1), clock);
+  return Temporal.PlainDate.from(day).toZonedDateTime({
+    timeZone: clock.timeZone,
+    plainTime: { hour },
+  }).epochMilliseconds;
 }
 
 /**
@@ -127,7 +126,9 @@ export function timeOf({ time = usual, days: chosen }: TimeAddress, clock: Clock
   // Compare calendar months across years. Otherwise match the day offsets, including a short first week.
   const byMonth = unit === "month" && !chosen && (time === "year" || time === "lastYear");
   const earlier = (day: string) =>
-    byMonth ? before.slice(0, 4) + day.slice(4) : addDays(before, daysBetween(from, day));
+    byMonth
+      ? Temporal.PlainDate.from(day).subtract({ years: 1 }).toString()
+      : addDays(before, daysBetween(from, day));
   const priorLast = earlier(addDays(until, -1));
   const previousEnd =
     isOver || from > today || priorLast >= from

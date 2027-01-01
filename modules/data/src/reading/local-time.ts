@@ -1,3 +1,4 @@
+import { zoned } from "@repo/definition/time";
 interface Range {
   readonly first: number;
   readonly last: number;
@@ -5,7 +6,7 @@ interface Range {
 }
 
 const nanoseconds = 1_000_000;
-/** Two in a year, for longer than anybody plans. After that, the last offset goes on. */
+/** Two in a year, for longer than anybody plans. Keep the generated SQL bounded. */
 const mostChanges = 400;
 
 /**
@@ -13,13 +14,13 @@ const mostChanges = 400;
  * moment in milliseconds as SQL, and none is outside of the range.
  */
 export function offsetIn(value: string, { first, last, timeZone }: Range) {
-  let at: Temporal.ZonedDateTime | null =
-    Temporal.Instant.fromEpochMilliseconds(first).toZonedDateTimeISO(timeZone);
+  let at: Temporal.ZonedDateTime | null = zoned(first, timeZone);
   let offset = at.offsetNanoseconds / nanoseconds;
   const before: string[] = [];
-  while (before.length < mostChanges) {
+  for (;;) {
     at = at.getTimeZoneTransition("next");
     if (!at || at.epochMilliseconds > last) break;
+    if (before.length === mostChanges) return undefined;
     before.push(`WHEN ${value} < ${at.epochMilliseconds} THEN ${offset}`);
     offset = at.offsetNanoseconds / nanoseconds;
   }

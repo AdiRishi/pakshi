@@ -1,7 +1,6 @@
 import { SaidSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
-import { dayOf, firstDayKept } from "@repo/definition/values";
-import { momentOf } from "@repo/fields";
+import { dayOf, firstDayKept, startOfDay } from "@repo/definition/time";
 import { job } from "@repo/module/contract";
 import { Call, Database, isOneOf, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -47,9 +46,7 @@ const readOld = rowsOf(Schema.Struct({ id: Schema.String, created_at: Schema.Int
  */
 function keptSince({ definition: { retain } }: Collection, now: number, timeZone: string) {
   const day = retain === undefined ? undefined : firstDayKept(retain, dayOf(now, timeZone));
-  if (day === undefined) return undefined;
-  // Some clocks skip midnight when summer time begins.
-  return momentOf(`${day}T00:00`, timeZone) ?? momentOf(`${day}T01:00`, timeZone);
+  return day === undefined ? undefined : startOfDay(day, timeZone);
 }
 
 /** Starts the night's deleting for every collection that says how long it keeps its records. */

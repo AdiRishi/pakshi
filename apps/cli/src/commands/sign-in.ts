@@ -1,6 +1,5 @@
 import { OrderRefused } from "@repo/definition/deployment-api";
 import { linkForAccount, openDeploymentApi } from "@repo/deploy";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Schema from "effect/Schema";
@@ -38,7 +37,7 @@ export const signIn = Effect.fnUntraced(function* ({
         ({ name }) => linkForAccount(name, email),
         ({ cloud, params }) => cloud.data.signInLink({ params, payload: { email } }),
       );
-  const until = DateTime.formatIso(DateTime.makeUnsafe(expiresAt));
+  const until = new Date(expiresAt).toISOString();
   return {
     text: `Whoever opens this link signs in on the website as ${email}, without a code. It works once, until ${until}.\n${url}`,
     data: { email, url, expiresAt: until },

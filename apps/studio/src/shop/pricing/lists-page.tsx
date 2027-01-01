@@ -1,9 +1,8 @@
-import { DataTable, Mark, useFormat, type Column, type Tone } from "@repo/ui";
+import { DataTable, Mark, useFormat, type Column, type Tone, useNow } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
-import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { toAddress, toView, withKnownColumns } from "../../lists/address.ts";
 import { usePageNames } from "../../shell/menu.tsx";

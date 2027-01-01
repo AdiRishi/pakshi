@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf, addDays } from "@repo/definition/time";
 import {
   CheckField,
   ChecksField,
@@ -8,14 +8,14 @@ import {
   TextLink,
   useForm,
   useFormat,
+  useNow,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { api } from "../api.ts";
-import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
-import { useNow } from "../format/now.ts";
+import { fromLocalInput, toMomentInput } from "../format/clock.ts";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
 import { shared, type EntryState } from "./draft.ts";
 import type { Standing } from "./online.ts";
@@ -109,7 +109,7 @@ export function PublishDialog({
           ? all.filter((one) => planned.languages.includes(one) || languages.includes(one))
           : languages,
       when: planned
-        ? toLocalInput(planned.at, clock)
+        ? toMomentInput(planned.at, clock)
         : `${addDays(dayOf(now, clock.timeZone), 1)}T09:00`,
       agreed: "",
     },

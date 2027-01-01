@@ -1,4 +1,5 @@
-import { decimalsOf, timeText } from "@repo/definition/values";
+import { timeText } from "@repo/definition/time";
+import { decimalsOf } from "@repo/definition/values";
 import type { WireMoney } from "@repo/definition/wire";
 import { LineChart, useFormat, useUi } from "@repo/ui";
 

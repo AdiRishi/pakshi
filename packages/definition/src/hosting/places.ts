@@ -40,12 +40,10 @@ export const nameOfPlace = (place: Place) =>
 
 /** In hours from UTC, without summer time. */
 function hoursAhead(timeZone: string) {
-  const at = (month: number) => {
-    const day = new Date(Date.UTC(2026, month, 1));
-    const read = (zone: string) => new Date(day.toLocaleString("en-US", { timeZone: zone }));
-    return (read(timeZone).getTime() - read("UTC").getTime()) / 3_600_000;
-  };
-  return Math.min(at(0), at(6));
+  const at = (month: number) =>
+    Temporal.ZonedDateTime.from({ timeZone, year: 2026, month, day: 1 }).offsetNanoseconds /
+    3_600_000_000_000;
+  return Math.min(at(1), at(7));
 }
 
 const southAmerica =

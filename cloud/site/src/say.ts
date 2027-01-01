@@ -1,4 +1,5 @@
 const moment = new Intl.DateTimeFormat("en-GB", {
+  year: "numeric",
   day: "numeric",
   month: "short",
   hour: "2-digit",

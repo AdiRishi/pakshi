@@ -1,4 +1,5 @@
-import { localeFor, type Clock } from "@repo/definition/values";
+import { localeFor, dayOf } from "@repo/definition/time";
+import { useNow } from "@repo/ui";
 import { createContext, use } from "react";
 
 import { ask, type Answer } from "../api.ts";
@@ -20,9 +21,9 @@ export function useSite() {
   return site;
 }
 
-export function useClock(): Clock {
+export function useClock() {
   const { timeZone, languages } = useSite();
-  return { locale: localeFor(useLocale(), languages), timeZone };
+  return { locale: localeFor(useLocale(), languages), timeZone, today: dayOf(useNow(), timeZone) };
 }
 
 /** Gives a function that names the languages of the site for this reader. */

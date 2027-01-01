@@ -6,7 +6,7 @@ import {
   readPlain,
   isOptional,
 } from "@repo/definition";
-import { WireDate } from "@repo/definition/schema";
+import { parseInstant } from "@repo/definition/time";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -24,7 +24,7 @@ const readMoney = Schema.decodeUnknownOption(
     $money: Schema.Tuple([Schema.Finite.check(Schema.makeFilter(isMinorUnits)), Schema.String]),
   }),
 );
-const readDate = Schema.decodeUnknownOption(WireDate);
+const readDate = Schema.decodeUnknownOption(Schema.Struct({ $date: Schema.String }));
 
 /** An amount of the wire in one of these currencies, as it is stored beside its currency. */
 export function toAmount(currencies: readonly string[] | undefined, value: Json) {
@@ -61,8 +61,7 @@ export function toScalar(
       return currency === field.currency ? minorUnits : undefined;
     }
     case "datetime": {
-      const time = Date.parse(Option.getOrUndefined(readDate(value))?.$date ?? "");
-      return Number.isNaN(time) ? undefined : time;
+      return parseInstant(Option.getOrUndefined(readDate(value))?.$date ?? "");
     }
     default: {
       if (field.kind === "text" && field.format === "phone" && Predicate.isString(value))

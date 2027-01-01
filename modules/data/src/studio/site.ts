@@ -106,6 +106,9 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     })),
     collections: theirs.map((collection) => {
       const { definition } = collection;
+      const exclusiveEnds = definition.capacity?.flatMap(({ during }) =>
+        during && definition.fields[during[0]]?.kind === "date" ? [during] : [],
+      );
       const givesAll = neededToSeeAll(release.definition, whole.get(collection.name) ?? collection);
       return {
         name: collection.name,
@@ -125,6 +128,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         filters: filtersFor(collection, seesAmounts(call)),
         todo: definition.todo ?? null,
         views: definition.views ?? [],
+        ...(exclusiveEnds?.length && { exclusiveEnds }),
         moderated: isModerated(collection),
         ...canDo(collection, staff),
         actions: allowedActions(collection, handlers, staff).map(

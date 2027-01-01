@@ -284,10 +284,9 @@ site.on("payment.paid", {
 site.job("remind", {
   cron: "0 9 * * *",
   async run() {
-    const from = site.at(site.today({ days: 1 }), "00:00");
-    const to = site.at(site.today({ days: 2 }), "00:00");
+    const tomorrow = site.today({ days: 1 });
     const bookings = site.system.data.bookings.all({
-      where: { trip: { starts: { gte: from, lt: to } } },
+      where: { trip: { starts: site.dayRange(tomorrow) } },
       include: { trip: true, account: true },
     });
     for await (const { id, trip, account } of bookings)

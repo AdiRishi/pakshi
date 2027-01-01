@@ -1,3 +1,4 @@
+import { readLocal, resolveLocal, parseInstant } from "@repo/definition/time";
 import { rewindSite } from "@repo/deploy";
 import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
@@ -14,7 +15,7 @@ export class TimeRefused extends Schema.TaggedError<TimeRefused, { readonly bran
   "@pakshi/cli/TimeRefused",
 )("TimeRefused", { time: Schema.String }) {
   override get message() {
-    return `"${this.time}" isn't a time in the past. Write it as 2027-03-04T09:00, or with a time zone as 2027-03-04T09:00Z.`;
+    return `"${this.time}" must identify one time in the past. Include Z or an offset, as in 2026-03-04T09:00Z or 2026-03-04T09:00+05:30.`;
   }
 }
 
@@ -41,9 +42,16 @@ const readTime = Effect.fnUntraced(function* ({
   bookmark,
   confirm,
 }: Input & { readonly name: string }) {
-  const at = new Date(time);
-  // An invalid date is not before anything.
-  if (!(at.getTime() < (yield* Clock.currentTimeMillis))) return yield* new TimeRefused({ time });
+  const local = readLocal(time);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const instant = local ? resolveLocal(local, timeZone) : parseInstant(time);
+  if (
+    instant === undefined ||
+    instant >= (yield* Clock.currentTimeMillis) ||
+    (local && instant !== resolveLocal(local, timeZone, "later"))
+  )
+    return yield* new TimeRefused({ time });
+  const at = new Date(instant);
   const what = `discard all changes to ${name} after the restored point, including bookings and payment records`;
   const cutoff =
     bookmark === null
@@ -52,7 +60,7 @@ const readTime = Effect.fnUntraced(function* ({
   const details = `${cutoff}\n${outsideServices}`;
   yield* confirmWith(confirm, {
     site: name,
-    command: `npx pakshi rewind ${time}${bookmark === null ? "" : ` --bookmark ${bookmark}`}`,
+    command: `npx pakshi rewind ${local ? at.toISOString() : time}${bookmark === null ? "" : ` --bookmark ${bookmark}`}`,
     what,
     details,
   });

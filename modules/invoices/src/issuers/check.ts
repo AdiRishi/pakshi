@@ -1,6 +1,7 @@
 import { readPlace } from "@repo/addresses";
 import { countries, placeForm } from "@repo/addresses/world";
 import type { Said } from "@repo/definition/texts";
+import { isTimeZone } from "@repo/definition/time";
 import { Call, Database, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -74,14 +75,6 @@ const checkTaxNumber = Effect.fnUntraced(function* ({ place, taxNumber, collects
     }),
   );
 });
-
-export const isTimeZone = (name: string) => {
-  try {
-    return Boolean(new Intl.DateTimeFormat("en", { timeZone: name }));
-  } catch {
-    return false;
-  }
-};
 
 export const checkIssuer = Effect.fnUntraced(function* (issuer: Issuer, others: readonly Issuer[]) {
   const { place, collects, otherNumbers } = issuer;

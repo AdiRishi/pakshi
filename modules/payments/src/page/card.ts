@@ -1,5 +1,5 @@
 import type { Reader } from "@repo/definition/texts";
-import { minute } from "@repo/definition/values";
+import { minute } from "@repo/definition/time";
 import { Call, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

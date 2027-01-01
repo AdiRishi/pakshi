@@ -1,8 +1,7 @@
 import type { FieldDefinition } from "@repo/definition";
+import { momentOf } from "@repo/definition/time";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
-
-import { momentOf } from "./clock-time.ts";
 
 type Typed = Extract<FieldDefinition, { readonly kind: "number" | "money" | "datetime" }>;
 

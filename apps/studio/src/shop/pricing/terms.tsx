@@ -1,9 +1,9 @@
-import { momentText } from "@repo/definition/values";
+import { momentText } from "@repo/definition/time";
 import { MomentField, SelectField, TextLink, useFormat, type FormField } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { fromLocalInput, timeZoneName, toLocalInput } from "../../format/clock.ts";
+import { fromLocalInput, timeZoneName, toMomentInput } from "../../format/clock.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useMayOpen } from "../../shell/menu.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
@@ -46,7 +46,7 @@ export function useTerms() {
 export function useWallTime() {
   const clock = useClock();
   return {
-    toField: (at: number | null) => (at === null ? null : toLocalInput(at, clock)),
+    toField: (at: number | null) => (at === null ? null : toMomentInput(at, clock)),
     toTime: (shown: string | null) =>
       shown === null ? null : (fromLocalInput(shown, clock) ?? null),
   };

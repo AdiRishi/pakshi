@@ -1,11 +1,11 @@
 import { countries } from "@repo/addresses/world";
 import { readerOf } from "@repo/definition/texts";
+import { isTimeZone } from "@repo/definition/time";
 import type { InputOf } from "@repo/module/contract";
 import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Document, invoices, Kind } from "../contract/index.ts";
-import { isTimeZone } from "../issuers/check.ts";
 import { tidy } from "../issuers/operations.ts";
 import { prefixFor } from "../issuers/series.ts";
 import { documentLine, totalsOf } from "../rules/documents.ts";

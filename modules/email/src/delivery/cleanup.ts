@@ -1,4 +1,4 @@
-import { minute } from "@repo/definition/values";
+import { minute } from "@repo/definition/time";
 import { Bucket, Database, isOneOf, letOthersIn, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

@@ -8,6 +8,7 @@ import {
   variantFacts,
 } from "@repo/definition";
 import { WireDate } from "@repo/definition/schema";
+import { epochMillis } from "@repo/definition/time";
 import { keyOf, textOf } from "@repo/fields";
 import { call } from "@repo/module/contract";
 import { ask, Call, Database, isOneOf, Jobs, letOthersIn, rowsOf } from "@repo/module/runtime";
@@ -185,7 +186,7 @@ const describe = Effect.fnUntraced(function* (
     wordsOf(textOf(row[name] ?? null), language),
   );
   const tags = tagsIn(line);
-  const time = Date.parse(publishedAt.$date);
+  const time = epochMillis(publishedAt.$date);
   const own = new Set([termOf.all, ...words.map(termOf.word), ...tags.map(termOf.tag)]);
   const terms = [
     ...[...own].map((term) => [language, term, time, id] as const),

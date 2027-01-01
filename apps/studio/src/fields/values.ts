@@ -5,6 +5,7 @@ import {
   type FieldDefinition,
   type Fields,
 } from "@repo/definition";
+import { parseInstant } from "@repo/definition/time";
 import { type Json, type StoredFile, type StoredImage } from "@repo/definition/wire";
 import * as z from "zod/mini";
 
@@ -51,8 +52,7 @@ export const readFile = (value: Json | undefined): StoredFile | undefined =>
 const readDateValue = reader(z.object({ $date: z.string() }));
 /** Milliseconds since 1970. */
 export function readMoment(value: Json | undefined) {
-  const time = Date.parse(readDateValue(value)?.$date ?? "");
-  return Number.isNaN(time) ? undefined : time;
+  return parseInstant(readDateValue(value)?.$date ?? "");
 }
 
 export const readMoney = reader(z.object({ $money: z.tuple([z.number(), z.string()]) }));

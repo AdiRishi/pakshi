@@ -4,7 +4,7 @@ import { decimalPlaces, defaultSelection, isBlankText } from "../fields/plain-ru
 import { defaultsOf } from "../fields/translated.ts";
 import { productsCollection } from "../site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
-import { isDay, isTimeOfDay } from "../values/time-of-day.ts";
+import { isDay, isTimeOfDay } from "../time.ts";
 import { findTwice } from "./find.ts";
 import { isName } from "./names.ts";
 

@@ -1,4 +1,5 @@
 import { followCountry } from "@repo/addresses";
+import { startOfDay } from "@repo/definition/time";
 import {
   type BillingMistakes,
   billingSection,
@@ -138,7 +139,7 @@ export const showOffer = Effect.fnUntraced(function* (
           html`<p class="notice">
             ${say("expectedStock", {
               quantity: String(quantity),
-              day: { day: Date.parse(day), timeZone: "UTC" },
+              day: { day: startOfDay(day, "UTC"), timeZone: "UTC" },
             })}
           </p>`,
       )}
@@ -286,7 +287,7 @@ const describeOffer = Effect.fnUntraced(function* (
     ${
       dueOn !== null &&
       html`<p>
-        ${say("payBy", { day: dateText(Date.parse(dueOn), visit.language.locale, "UTC") })}
+        ${say("payBy", { day: dateText(startOfDay(dueOn, "UTC"), visit.language.locale, "UTC") })}
         ${(yield* endsUnpaid(payment)) && say("orderEnds")}
       </p>`
     }

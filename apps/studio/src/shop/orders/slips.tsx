@@ -1,4 +1,5 @@
-import { dayOf, dayText, localeFor, nameOfThing } from "@repo/definition/values";
+import { dayOf, dayText, localeFor } from "@repo/definition/time";
+import { nameOfThing } from "@repo/definition/values";
 import { Printout, Sheet, toast } from "@repo/ui";
 import { useMemo, useState } from "react";
 

@@ -44,3 +44,17 @@ it("distinguishes an exact bookmark when confirming an undo", async ({ onTestFin
   expect(result.stderr).not.toContain("minutes earlier");
   expect(result.stderr).toMatch(/doesn't reverse payments.*messages.*shipments/u);
 });
+
+it("requires a unique local cutoff and pins the confirmed rewind to UTC", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, write } = await openFolder(onTestFinished, { TZ: "Europe/London" });
+  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  await write("pakshi.json", JSON.stringify({ account: "0".repeat(32), name: "shop" }));
+  for (const cutoff of ["2025-02-29T12:15Z", "2025-03-30T01:30", "2025-10-26T01:30"]) {
+    const result = await pakshi("rewind", cutoff, "--json");
+    expect(JSON.parse(result.stdout)).toMatchObject({ error: { code: "TimeRefused" } });
+  }
+  const result = await pakshi("rewind", "2025-07-01T12:15");
+  expect(result.stderr).toContain("rewind 2025-07-01T11:15:00.000Z --confirm shop");
+});

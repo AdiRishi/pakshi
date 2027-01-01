@@ -1,3 +1,13 @@
+import {
+  dayRange,
+  isDay,
+  addDays,
+  dayOf,
+  startOfDay,
+  readLocal,
+  resolveLocal,
+} from "@repo/definition/time";
+
 import { RefusalError } from "./refusal.ts";
 
 let ahead = 0;
@@ -17,33 +27,27 @@ export function now() {
 
 export const isNow = (date: Date) => readings.get(date) === date.getTime();
 
-const zoned = (timeZone: string) =>
-  Temporal.Instant.fromEpochMilliseconds(now().getTime()).toZonedDateTimeISO(timeZone);
-
 /** A date such as "2027-02-14", as the calendar in that time zone says now. */
 export const today = (timeZone: string, { days }: { readonly days: number } = { days: 0 }) =>
-  zoned(timeZone).toPlainDate().add({ days }).toString();
+  addDays(dayOf(now().getTime(), timeZone), days);
 
 /** When a day begins in that time zone. */
-export const startOf = (timeZone: string, day: string) =>
-  new Date(Temporal.PlainDate.from(day).toZonedDateTime(timeZone).epochMilliseconds);
+export const startOf = (timeZone: string, day: string) => new Date(startOfDay(day, timeZone));
+
+export function onDay(timeZone: string, day = today(timeZone)) {
+  if (!isDay(day)) throw invalid(`"${day}" isn't a calendar day.`);
+  const { from, until } = dayRange(day, timeZone);
+  return { gte: new Date(from), lt: new Date(until) };
+}
 
 /** The moment when a clock in that time zone shows this time. */
 export function at(timeZone: string, day: string, time: string) {
-  const shown = readClock(day, time);
-  // The first of two, and for a time that is skipped, one that a clock shows differently.
-  const moment = shown.toZonedDateTime(timeZone, { disambiguation: "earlier" });
-  if (!moment.toPlainDateTime().equals(shown))
+  const shown = readLocal(`${day}T${time}`);
+  if (!shown) throw invalid(`"${day}" and "${time}" aren't a day and a time.`);
+  const moment = resolveLocal(shown, timeZone);
+  if (moment === undefined)
     throw invalid(`The clocks skip ${time} on ${day}. Choose another time.`);
-  return new Date(moment.epochMilliseconds);
-}
-
-function readClock(day: string, time: string) {
-  try {
-    return Temporal.PlainDate.from(day).toPlainDateTime(Temporal.PlainTime.from(time));
-  } catch {
-    throw invalid(`"${day}" and "${time}" aren't a day and a time.`);
-  }
+  return new Date(moment);
 }
 
 const invalid = (message: string) =>

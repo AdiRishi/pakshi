@@ -69,6 +69,7 @@ export const words = inLanguages({
     isNow: (name: string, option: string) => `${name}: ${option}`,
     isMoved: (name: string) => `${name} is moved`,
     undo: "Undo",
+    invalidTime: "Choose a time the clock shows, with the end after the start.",
     calendarCut: (day: string) =>
       `Everything before ${day} is here. The rest is more than a calendar can show.`,
     calendarMore: (count: number) => `${count.toLocaleString("en")} more`,
@@ -247,6 +248,7 @@ export const words = inLanguages({
     isNow: (name, option) => `${name} : ${option}`,
     isMoved: (name) => `${name} est déplacé`,
     undo: "Annuler",
+    invalidTime: "Choisissez une heure qui existe, avec la fin après le début.",
     calendarCut: (day) =>
       `Tout ce qui est avant le ${day} est ici. Le reste est trop pour un calendrier.`,
     calendarMore: (count) => `${count.toLocaleString("fr")} de plus`,

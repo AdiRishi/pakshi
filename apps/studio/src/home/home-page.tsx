@@ -9,13 +9,13 @@ import {
   Section,
   useFormat,
   useUi,
+  useNow,
 } from "@repo/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
 import { ask } from "../api.ts";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { otherOwner, ownerRole, teamQuery } from "../settings/team/data.ts";
 import { recoveryWords } from "../settings/team/recovery-words.ts";

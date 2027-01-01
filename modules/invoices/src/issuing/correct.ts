@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import type { InputOf } from "@repo/module/contract";
 import { Database, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -82,6 +82,7 @@ export const correct = Effect.fn("invoices.correct")(function* ({
         lines: left.map((line) => creditLine(line, document)),
       },
     },
+    now,
     { replacedBy: next.number, suppliedOn },
   );
   const { country, region } =
@@ -118,6 +119,7 @@ export const correct = Effect.fn("invoices.correct")(function* ({
       lines: [first, ...others],
     },
     { issuer },
+    now,
     {
       seller,
       suppliedOn,

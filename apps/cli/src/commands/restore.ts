@@ -1,5 +1,4 @@
 import { restoreSite, setCommands } from "@repo/deploy";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { buildSite } from "../build.ts";
@@ -25,7 +24,7 @@ export const restore = ({ folder }: { readonly folder: string }) =>
     (project) => restoreOnCloud(project, buildSite({ again: true }), folder),
   ).pipe(
     Effect.map(({ address, release, takenAt, missingSecrets, workflows, erasedFiles, missing }) => {
-      const at = DateTime.formatIso(DateTime.makeUnsafe(takenAt));
+      const at = new Date(takenAt).toISOString();
       return {
         text: [
           `${address} has the records and files from ${at}.`,

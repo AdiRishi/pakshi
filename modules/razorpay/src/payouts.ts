@@ -1,3 +1,4 @@
+import { zoned } from "@repo/definition/time";
 import { type Payouts, type Settled, ProviderUnclear } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -35,8 +36,7 @@ function settledIn(line: Line, payout: string, at: number): Settled {
 /** What was in the settlements of each day. https://razorpay.com/docs/api/settlements/fetch-recon */
 export const payouts = (api: RazorpayApi) =>
   Effect.fn("Razorpay.payouts")(function* ({ since }: { readonly since: Date }) {
-    const dayOf = (time: number) =>
-      Temporal.Instant.fromEpochMilliseconds(time).toZonedDateTimeISO("Asia/Kolkata").toPlainDate();
+    const dayOf = (time: number) => zoned(time, "Asia/Kolkata").toPlainDate();
     const today = dayOf(yield* Clock.currentTimeMillis);
     const settled: Settled[] = [];
     let day = dayOf(since.getTime());

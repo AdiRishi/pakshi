@@ -47,7 +47,7 @@ it("notifies only the other administrators when an active administrator recovers
   const notice = messages.find(({ to }) => to === named);
   expect.assert(notice);
   expect(notice.text).toContain(email);
-  expect(notice.text).toMatch(/\d{1,2} \w+, \d{2}:\d{2} UTC/u);
+  expect(notice.text).toMatch(/\d{1,2} \w+ \d{4}, \d{2}:\d{2} UTC/u);
   expect(notice.text).toContain("https://site.test/people");
   expect(notice.text).toContain("People");
   expect(JSON.stringify(messages)).not.toContain(secret);

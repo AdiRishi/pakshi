@@ -147,11 +147,15 @@ export const deliver = Effect.fn("deliver")(
     }
     const failure = Cause.findError(exit.cause);
     const error = failure._tag === "Success" ? failure.success : Cause.squash(failure.failure);
-    const againAt =
+    const requested =
       failure._tag === "Success" && failure.success._tag === "RetryJob"
         ? failure.success.againAt
         : undefined;
     yield* log.error("A job failed", exit.cause);
+    const againAt =
+      requested !== undefined && requested > (yield* Clock.currentTimeMillis)
+        ? requested
+        : undefined;
     const exhausted = (claim?.failures ?? attempts - 1) >= jobRetries;
     const isGone = error instanceof CantRunAgain;
     const terminal = error instanceof Refusal || isGone || (exhausted && againAt === undefined);

@@ -1,28 +1,12 @@
 import { type FieldDefinition, type Fields, isMinorUnits } from "@repo/definition";
+import { momentOf } from "@repo/definition/time";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { fromMinor, type Currency, type Value, type ValueObject } from "@repo/module/site";
 
-import { isRefusal } from "../refusal.ts";
-import { at } from "../time.ts";
 import { languagesIn } from "./languages.ts";
 
 /** One with too many decimals goes on, so that the visitor hears how many there can be. */
 const tooExact = /^-?\d+\.\d*[1-9]$/u;
-
-const withZone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
-
-/** A moment as `toISOString` writes it, or as an input for it does: a time where the business is. */
-function momentOf(text: string, timeZone: string) {
-  if (withZone.test(text)) return new Date(text);
-  const [, day, time] = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?$/u.exec(text) ?? [];
-  if (day === undefined || time === undefined) return text;
-  try {
-    return at(timeZone, day, time);
-  } catch (error) {
-    if (isRefusal(error)) return text;
-    throw error;
-  }
-}
 
 const isText = (value: Value): value is string => typeof value === "string";
 /** Also one without a prototype, as the router's own `params` are. */
@@ -81,8 +65,11 @@ function loosenOne(field: FieldDefinition, value: Value, writer: Writer): Value 
           fromMinor(units, currency as Currency)
         : text;
     }
-    case "datetime":
-      return text ? momentOf(text, writer.timeZone) : null;
+    case "datetime": {
+      if (!text) return null;
+      const time = momentOf(text, writer.timeZone);
+      return time === undefined ? text : new Date(time);
+    }
     default:
       return value;
   }

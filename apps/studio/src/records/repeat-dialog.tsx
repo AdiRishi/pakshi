@@ -1,4 +1,5 @@
 import { labelOf, type Fields } from "@repo/definition";
+import { addDays } from "@repo/definition/time";
 import {
   ChecksField,
   DateField,
@@ -14,7 +15,6 @@ import { useState } from "react";
 
 import { useExplain } from "../errors.ts";
 import type { Values } from "../fields/values.ts";
-import { addDays } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
 import { datesFrom, startsIn, weeksAfter, weeksInYear, type Dates } from "./repeat.ts";

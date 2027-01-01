@@ -1,16 +1,17 @@
 import type { FieldDefinition } from "@repo/definition";
-import { dayOf, type Clock } from "@repo/definition/values";
+import { startOfDay, type Clock as Display, addDays } from "@repo/definition/time";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import type { Column, FilterValue, ListView, OpenDays } from "@repo/ui";
 import * as z from "zod/mini";
 
-import { addDays, fromLocalInput } from "../format/clock.ts";
 import type { Collection } from "../shell/site.ts";
 import { daysOf, isPeriod } from "./periods.ts";
 
+type Clock = Required<Display>;
+
 const Choices = z.object({ choices: z.array(z.string()) });
 const Picked = z.object({ picked: z.array(z.object({ value: z.string(), label: z.string() })) });
-const Range = z.object({ days: z.tuple([z.nullable(z.string()), z.nullable(z.string())]) });
+const Range = z.object({ days: z.tuple([z.nullable(z.iso.date()), z.nullable(z.iso.date())]) });
 const Named = z.object({ period: z.string() });
 const Numbers = z.object({ from: z.nullable(z.number()), to: z.nullable(z.number()) });
 const Filters = z.record(z.string(), z.union([Choices, Picked, Range, Named, Numbers]));
@@ -112,17 +113,16 @@ export const withKnownColumns = (
 type Where = Record<string, Json>;
 
 /** The days that somebody chose for a filter, as they are today. */
-export function daysIn(value: FilterValue | undefined, { timeZone }: Clock): OpenDays {
+export function daysIn(value: FilterValue | undefined, { today }: Clock): OpenDays {
   if (value && "days" in value) return value.days;
   const isNamed = value && "period" in value && isPeriod(value.period);
-  return isNamed ? daysOf(value.period, dayOf(Date.now(), timeZone)) : [null, null];
+  return isNamed ? daysOf(value.period, today) : [null, null];
 }
 
 /** When the days of a filter begin and end, by the clock of the site. */
 export function boundsOf(value: FilterValue, clock: Clock): readonly [Date | null, Date | null] {
   const [from, until] = daysIn(value, clock);
-  const midnight = (day: string) =>
-    new Date(fromLocalInput(`${day}T00:00`, clock) ?? Date.parse(day));
+  const midnight = (day: string) => new Date(startOfDay(day, clock.timeZone));
   return [
     from === null ? null : midnight(from),
     until === null ? null : midnight(addDays(until, 1)),

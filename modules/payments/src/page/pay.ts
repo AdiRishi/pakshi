@@ -1,6 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { write } from "@repo/definition/texts";
-import { minute, isEmailAddress } from "@repo/definition/values";
+import { minute } from "@repo/definition/time";
+import { isEmailAddress } from "@repo/definition/values";
 import { billingIn, billingReview, checkBilling, companyIn } from "@repo/invoices/checkout";
 import { Call, Database } from "@repo/module/runtime";
 import { goOn, html, leave, type NewCookie, show, type Visit, textIn } from "@repo/pages";

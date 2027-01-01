@@ -1,6 +1,5 @@
 import { openBackup } from "@repo/deploy";
 import * as Console from "effect/Console";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 export const outsideServices =
@@ -8,7 +7,7 @@ export const outsideServices =
 
 export const openForRestore = Effect.fnUntraced(function* (folder: string, name: string) {
   const backup = yield* openBackup(folder);
-  const at = DateTime.formatIso(DateTime.makeUnsafe(backup.about.takenAt));
+  const at = new Date(backup.about.takenAt).toISOString();
   yield* Console.error(
     `The UTC cutoff for ${name} is ${at}. Later changes stay on the original site and won't appear in the copy.\n${outsideServices}`,
   );

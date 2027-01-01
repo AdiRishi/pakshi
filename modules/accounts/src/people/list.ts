@@ -1,4 +1,5 @@
 import { foldText, type Permission, permissionOn, type Where } from "@repo/definition";
+import { epochMillis } from "@repo/definition/time";
 import type { Json } from "@repo/definition/wire";
 import {
   foldedIn,
@@ -266,7 +267,7 @@ const showListed = (
   language,
   hasAccount: may_sign_in,
   blockedAt: blocked_at,
-  createdAt: Date.parse(created_at),
+  createdAt: epochMillis(created_at),
   // None of these holds a file.
   values: decode(comparable(all), fields, {
     withPrivate: true,

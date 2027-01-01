@@ -1,4 +1,4 @@
-import { day, hour, minute } from "@repo/definition/values";
+import { day, hour, minute } from "@repo/definition/time";
 import { log, transaction } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";

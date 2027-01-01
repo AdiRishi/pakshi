@@ -1,4 +1,4 @@
-import { hour } from "@repo/definition/values";
+import { hour } from "@repo/definition/time";
 import { call } from "@repo/module/contract";
 import { Jobs, transaction } from "@repo/module/runtime";
 import { closeUnpaid, isSettled } from "@repo/payments";

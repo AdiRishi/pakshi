@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import { CommandPalette, useFormat, type PaletteGroup } from "@repo/ui";
 import { useNavigate, type LinkProps } from "@tanstack/react-router";
 import { Settings2, UserPlus } from "lucide-react";

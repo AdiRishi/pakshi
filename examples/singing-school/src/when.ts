@@ -10,7 +10,7 @@ export const weekdays = [
   "Saturday",
 ] as const;
 
-export const weekdayOf = (day: string) => weekdays[new Date(day).getUTCDay()];
+export const weekdayOf = (day: string) => weekdays[Temporal.PlainDate.from(day).dayOfWeek % 7];
 
 const HOUR = 60 * 60 * 1000;
 
@@ -41,9 +41,7 @@ export const momentIn = (timeZone: string, at: Date) =>
 
 /** The month in Chennai, as "2027-01". */
 export const monthOf = (at: Date) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: CHENNAI, year: "numeric", month: "2-digit" }).format(
-    at,
-  );
+  at.toTemporalInstant().toZonedDateTimeISO(CHENNAI).toPlainDate().toPlainYearMonth().toString();
 
 export function isTimeZone(name: string) {
   try {

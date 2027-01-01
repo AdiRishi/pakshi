@@ -1,11 +1,10 @@
+import { hour } from "@repo/definition/time";
 import { onlyRefusals, Refusal } from "@repo/module/runtime";
 import { readLocalUsageReport } from "@repo/module/usage";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Bindings, isStandalone } from "./bindings.ts";
-
-const hour = 3_600_000;
 
 const read = Effect.fnUntraced(function* (days: number) {
   const now = yield* Clock.currentTimeMillis;

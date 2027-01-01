@@ -1,9 +1,8 @@
-import { LinkList } from "@repo/ui";
+import { LinkList, useNow } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { ask, type Answer } from "../api.ts";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { useCan } from "../shell/me.ts";
 import { useSite } from "../shell/site.ts";

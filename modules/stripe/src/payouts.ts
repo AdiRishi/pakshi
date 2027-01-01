@@ -1,4 +1,4 @@
-import { day } from "@repo/definition/values";
+import { dayOf, day } from "@repo/definition/time";
 import { ProviderUnclear, type Payouts, type Settled } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -14,7 +14,7 @@ const mostAtOnce = 10;
 const failsWithin = 30 * day;
 
 /** Stripe writes a day as its midnight in UTC. */
-const dayOf = (arrival: number) => new Date(arrival * 1000).toISOString().slice(0, 10);
+const arrivalDay = (seconds: number) => dayOf(seconds * 1000, "UTC");
 
 function settledIn(
   { id: payout, arrival_date }: typeof Payout.Type,
@@ -34,7 +34,7 @@ function settledIn(
     amount: ours(amount, code),
     fee: ours(fee, code).minorUnits,
     title: payment === null ? description : null,
-    payout: { id: payout, at: dayOf(arrival_date) },
+    payout: { id: payout, at: arrivalDay(arrival_date) },
   };
 }
 
@@ -104,7 +104,7 @@ export const payouts = (api: StripeApi) =>
           }) => ({
             id,
             amount: ours(amount, currency.toUpperCase()),
-            paidOutAt: dayOf(arrival_date),
+            paidOutAt: arrivalDay(arrival_date),
             at: back ? new Date(back.created * 1000) : null,
             said: failure_message ?? null,
           }),

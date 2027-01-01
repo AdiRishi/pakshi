@@ -1,4 +1,4 @@
-import { day, hour } from "@repo/definition/values";
+import { day, hour } from "@repo/definition/time";
 import { call } from "@repo/module/contract";
 import {
   Call,

@@ -1,3 +1,4 @@
+import { readLocal, resolveLocal, parseInstant, zoned } from "@repo/definition/time";
 import {
   CalendarGrid,
   CalendarHeading,
@@ -181,10 +182,10 @@ function Time({ value, onChange, min, max, label }: TimeFieldProps) {
 
 const partsOf = (value: string | null) => {
   const [day = "", time = ""] = value?.split("T") ?? [];
-  return { day, time };
+  return { day, time: time.slice(0, 5) };
 };
 
-/** A moment as the clock of the site shows it, such as "2026-12-28T18:30", without a time zone. */
+/** A moment as the clock of the site shows it, such as "2026-12-28T18:30", with an optional offset on a repeated hour. */
 export function MomentField(field: FieldProps<string | null>) {
   const { language, timeZone, texts } = useUi();
   // Somebody chooses the day before the time, and a day alone is no moment.
@@ -192,8 +193,25 @@ export function MomentField(field: FieldProps<string | null>) {
   const { hasLeft, onBlur } = useHasLeft();
   const { day, time } = draft.value === field.value ? draft : partsOf(field.value);
 
+  const written = `${day}T${time}`;
+  const saved = parseInstant(field.value ?? "");
+  const local =
+    saved !== undefined && field.value?.startsWith(written)
+      ? zoned(saved, timeZone).toPlainDateTime()
+      : readLocal(written);
+  const first = local && resolveLocal(local, timeZone);
+  const second = local && resolveLocal(local, timeZone, "later");
+  const skipped = Boolean(day && time && first === undefined);
+
   function change(next: { readonly day: string; readonly time: string }) {
     const value = next.day && next.time ? `${next.day}T${next.time}` : null;
+    if (value) {
+      const nextLocal = readLocal(value);
+      if (!nextLocal || resolveLocal(nextLocal, timeZone) === undefined) {
+        setDraft({ ...next, value: field.value });
+        return;
+      }
+    }
     setDraft({ ...next, value });
     field.onChange(value);
   }
@@ -231,7 +249,26 @@ export function MomentField(field: FieldProps<string | null>) {
             onChange={(value) => change({ day, time: value ?? "" })}
           />
         </BaseField>
+        {first !== undefined && second !== undefined && first !== second && (
+          <select
+            aria-label={texts.date.offset(field.label)}
+            className="border-border rounded-md border px-2 py-1"
+            value={saved === second ? second : first}
+            onChange={(event) =>
+              field.onChange(
+                zoned(Number(event.target.value), timeZone).toString({ timeZoneName: "never" }),
+              )
+            }
+          >
+            {[first, second].map((at) => (
+              <option key={at} value={at}>
+                UTC{zoned(at, timeZone).offset}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
+      {skipped && <Unreadable>{texts.date.skipped}</Unreadable>}
       {Boolean(day) !== Boolean(time) && (
         <Unreadable isShown={hasLeft}>
           {day ? texts.date.timeMissing : texts.date.dayMissing}

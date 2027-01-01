@@ -1,4 +1,5 @@
 import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
+import { dayOf } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import {
   amountsOf,
@@ -13,7 +14,6 @@ import { Files } from "@repo/files";
 import { Call, seesAmounts } from "@repo/module/runtime";
 import type { Cell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../../schema/collections.ts";
@@ -89,6 +89,6 @@ function columnFor(name: string, field: FieldDefinition, words: Words): readonly
 /** Such as "Bookings 2027-02-14.csv", with the day on the site's clock. */
 export const sheetName = Effect.fnUntraced(function* (label: string) {
   const { timeZone } = (yield* Call).release.definition;
-  const today = DateTime.makeZonedUnsafe(yield* Clock.currentTimeMillis, { timeZone });
-  return `${label} ${DateTime.formatIsoDate(today)}.csv`;
+  const today = dayOf(yield* Clock.currentTimeMillis, timeZone);
+  return `${label} ${today}.csv`;
 });

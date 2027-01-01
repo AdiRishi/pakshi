@@ -2,13 +2,14 @@ import { addressLines } from "@repo/addresses/world";
 import { type FieldDefinition, labelOf } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
 import {
+  momentOf,
   dayText,
-  decimalsOf,
-  moneyText,
   momentText,
   timeOfDayText,
   type Clock,
-} from "@repo/definition/values";
+  clockTimeOf,
+} from "@repo/definition/time";
+import { decimalsOf, moneyText } from "@repo/definition/values";
 import { linkedPage, type Json, type WireMoney } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -21,7 +22,6 @@ import { keyOf } from "../stored/keys.ts";
 import { textOf } from "../stored/scalars.ts";
 import { Stored, type StoredValue } from "../stored/values.ts";
 import { forVisitors } from "../texts/index.ts";
-import { clockTimeOf } from "./clock-time.ts";
 import { linkedFile } from "./rich-text.ts";
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Stored));
@@ -55,9 +55,14 @@ export function asText(field: FieldDefinition, value: StoredValue, reading: Read
     case "amount":
     case "price":
       return amountsOf(field, value).map(plainAmount).join(", ");
-    case "datetime":
-      // Every spreadsheet reads this as a time.
-      return clockTimeOf(Number(value), timeZone).replace("T", " ");
+    case "datetime": {
+      const time = Number(value);
+      const local = clockTimeOf(time, timeZone);
+      // A repeated minute or a more precise instant needs an offset to survive reimport.
+      return momentOf(local, timeZone) === time
+        ? local.replace("T", " ")
+        : new Date(time).toISOString();
+    }
     case "select":
       return list.map(textOf).join(", ");
     case "reference":

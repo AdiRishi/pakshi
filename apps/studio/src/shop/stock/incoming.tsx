@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { dayOf } from "@repo/definition/time";
 import {
   Button,
   CheckField,
@@ -13,6 +13,7 @@ import {
   TextLink,
   useForm,
   useFormat,
+  useNow,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -20,7 +21,6 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { api, ask, type Answer } from "../../api.ts";
-import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useClock } from "../../shell/site.ts";

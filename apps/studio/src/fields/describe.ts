@@ -1,5 +1,6 @@
 import type { FieldDefinition } from "@repo/definition";
-import { dayText, moneyText, timeOfDayText } from "@repo/definition/values";
+import { dayText, timeOfDayText } from "@repo/definition/time";
+import { moneyText } from "@repo/definition/values";
 import { linkedPage, type Json } from "@repo/definition/wire";
 
 import type { Answer } from "../api.ts";
@@ -90,7 +91,7 @@ export function useDescribe() {
       case "boolean":
         return readBoolean(value) ? text.yes : text.no;
       case "date":
-        return dayText(readText(value) ?? "", locale);
+        return dayText(readText(value) ?? "", locale, clock.today);
       case "time":
         return timeOfDayText(readText(value) ?? "", locale);
       case "datetime": {

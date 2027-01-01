@@ -1,7 +1,6 @@
 import { field } from "pakshi";
 
 import { site } from "../site";
-import { hoursAfter } from "../when";
 
 export const answer = site.action("homework", "answer", {
   label: "Answer",
@@ -33,7 +32,10 @@ export const answer = site.action("homework", "answer", {
 site.job("forget-old-homework", {
   cron: "0 3 * * *",
   async run({ now }) {
-    const yearAgo = hoursAfter(now, -24 * 365);
+    const yearAgo = new Date(
+      now.toTemporalInstant().toZonedDateTimeISO(site.timeZone).subtract({ years: 1 })
+        .epochMilliseconds,
+    );
     for await (const { id } of site.system.data.homework.all({
       where: { createdAt: { lt: yearAgo } },
     }))

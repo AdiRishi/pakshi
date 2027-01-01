@@ -1,3 +1,4 @@
+import { dayOf } from "@repo/definition/time";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -16,6 +17,7 @@ const Serial = Schema.fromJsonString(
     count: Schema.Int,
     id: Schema.String,
     keepUntil: Schema.String,
+    timeZone: Schema.optionalKey(Schema.String),
   }),
 );
 const read = Schema.decodeOption(Serial);
@@ -23,7 +25,7 @@ const write = Schema.encodeSync(Serial);
 
 /** The high water mark contains no customer details and outlives the archived documents. */
 export const reserve = ({
-  issuer: { id: issuerId },
+  issuer: { id: issuerId, timeZone },
   id,
   prefix,
   count,
@@ -32,7 +34,7 @@ export const reserve = ({
 }: Kept) =>
   inBucket(async (bucket) => {
     const key = `${register}${issuerId}/${kind}/${encodeURIComponent(prefix)}`;
-    const value = write({ issuerId, id, prefix, count, kind, keepUntil });
+    const value = write({ issuerId, id, prefix, count, kind, keepUntil, timeZone });
     for (;;) {
       const current = await bucket.get(key);
       if (current) {
@@ -47,7 +49,7 @@ export const reserve = ({
     }
   });
 
-export const restoreSeries = Effect.fnUntraced(function* (key: string, day: string) {
+export const restoreSeries = Effect.fnUntraced(function* (key: string, now: number) {
   const text = yield* inBucket(async (bucket) => (await bucket.get(key))?.text());
   if (!text) return false;
   const known = read(text);
@@ -58,5 +60,8 @@ export const restoreSeries = Effect.fnUntraced(function* (key: string, day: stri
     VALUES (${issuerId}, ${kind}, ${prefix}, ${count + 1})
     ON CONFLICT DO UPDATE SET next = max(next, excluded.next)`;
   const [copy] = yield* sql`SELECT 1 FROM invoices_documents WHERE id = ${id}`;
-  return copy !== undefined || known.value.keepUntil <= day;
+  // Older registers lack a zone. A missing copy is safe only once the day has begun everywhere.
+  return (
+    copy !== undefined || known.value.keepUntil <= dayOf(now, known.value.timeZone ?? "-23:59")
+  );
 });

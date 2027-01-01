@@ -1,4 +1,5 @@
 import type { Reader } from "@repo/definition/texts";
+import { epochMillis } from "@repo/definition/time";
 import { Email } from "@repo/email";
 import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -100,7 +101,7 @@ export const listPasskeys = Effect.fnUntraced(function* (accountId: string) {
   return rows.map(({ id, made, created_at }) => ({
     id,
     ...madeIn(made),
-    createdAt: Date.parse(created_at),
+    createdAt: epochMillis(created_at),
   }));
 });
 

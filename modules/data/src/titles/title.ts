@@ -5,7 +5,7 @@ import {
   type SiteDefinition,
   isOptional,
 } from "@repo/definition";
-import { localeFor, type Clock } from "@repo/definition/values";
+import { localeFor, type Clock } from "@repo/definition/time";
 import { asText, holdsMany, textOf, type Stored, type StoredValue } from "@repo/fields";
 import { Call, Database, isOneOf, mayDo, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";

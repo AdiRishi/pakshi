@@ -511,7 +511,7 @@ it("exports what visitors wrote without letting Excel run it", async () => {
   const [heading, formula, ...rest] = csv.split("\r\n");
   expect(heading).toBe("\uFEFFSent,Your name,Email,People,Arrives,Photo");
   expect(formula).toMatch(
-    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2},"'=HYPERLINK\(""https:\/\/evil\.example"";""Click""\)",a@example\.com,,,$/u,
+    /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}|T\d{2}:\d{2}:\d{2}\.\d{3}Z),"'=HYPERLINK\(""https:\/\/evil\.example"";""Click""\)",a@example\.com,,,$/u,
   );
   expect(rest.join("\r\n")).toMatch(/,"Ravi, and\nfriends",b@example\.com,2,,\r\n$/u);
 });

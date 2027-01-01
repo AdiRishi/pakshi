@@ -1,12 +1,6 @@
+import { firstOfMonth, addDays } from "@repo/definition/time";
 import type { OpenDays } from "@repo/ui";
 
-import { addDays } from "../format/clock.ts";
-
-const firstOfMonth = (day: string, months: number) => {
-  const date = new Date(`${day.slice(0, 7)}-01T00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() + months);
-  return date.toISOString().slice(0, 10);
-};
 const quarterOf = (today: string) => firstOfMonth(today, -((Number(today.slice(5, 7)) - 1) % 3));
 
 /**

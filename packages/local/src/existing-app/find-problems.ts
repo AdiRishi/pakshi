@@ -93,6 +93,19 @@ function* problemsWithWorker(worker: AppWorker, hasWorkflows: boolean): Generato
       says: 'Set PAKSHI.props.door to "site" so the Runtime recognizes the app.',
       change: bindingFor(worker),
     };
+  if (
+    flags.includes("no_temporal") ||
+    (!flags.includes("temporal") && (worker.compatibilityDate ?? "") < "2026-12-01")
+  )
+    yield {
+      file,
+      says: "Pakshi needs Temporal. Remove no_temporal and use a compatibility date of 2026-12-01 or later, or enable temporal.",
+      change: {
+        cf: 'compatibilityDate: "2026-12-31",',
+        json: '"compatibility_date": "2026-12-31"',
+        toml: '# above the first [section]\ncompatibility_date = "2026-12-31"',
+      }[format],
+    };
   if (!flags.includes("nodejs_compat"))
     yield {
       file,

@@ -1,10 +1,9 @@
 import type { Fields } from "@repo/definition";
-import type { Clock } from "@repo/definition/values";
+import { type Clock, addDays, zoned, dayOf } from "@repo/definition/time";
 import { wireDate, type Json } from "@repo/definition/wire";
 import type { StaffRefusal } from "@repo/staff-client";
 
 import { readMoment, readText, type Values } from "../fields/values.ts";
-import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
 import { isSetBySite } from "./use-record-form.ts";
 
 export const weeksInYear = 52;
@@ -12,7 +11,7 @@ export const weeksInYear = 52;
 /** The day of a date or of a moment, on the clock of the site. */
 function dayIn(value: Json | undefined, clock: Clock) {
   const time = readMoment(value);
-  return time === undefined ? (readText(value) ?? "") : toLocalInput(time, clock).slice(0, 10);
+  return time === undefined ? (readText(value) ?? "") : dayOf(time, clock.timeZone);
 }
 
 /** The dates that somebody has filled in, in the order of the fields. */
@@ -56,9 +55,6 @@ export function weeksAfter(day: string, until: string): readonly string[] {
   );
 }
 
-export const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
-
 /** The same values some days later. A class at six stays at six when the clocks change. */
 export const movedBy = (days: number, { moving }: Dates, values: Values, clock: Clock): Values =>
   Object.fromEntries(
@@ -66,9 +62,8 @@ export const movedBy = (days: number, { moving }: Dates, values: Values, clock: 
       if (!moving.includes(name)) return [name, value];
       const time = readMoment(value);
       if (time === undefined) return [name, addDays(readText(value) ?? "", days)];
-      const local = toLocalInput(time, clock);
-      const moved = fromLocalInput(`${addDays(local.slice(0, 10), days)}${local.slice(10)}`, clock);
-      return [name, moved === undefined ? value : wireDate(new Date(moved))];
+      const moved = zoned(time, clock.timeZone).add({ days });
+      return [name, wireDate(new Date(moved.epochMilliseconds))];
     }),
   );
 

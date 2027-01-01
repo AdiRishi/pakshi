@@ -568,7 +568,9 @@ const rewind = Command.make(
   "rewind",
   {
     time: Argument.String("time").pipe(
-      Argument.withDescription("Such as 2027-03-04T09:00, in this computer's time zone"),
+      Argument.withDescription(
+        "Such as 2026-12-26T09:15Z. A local time must occur exactly once on this computer.",
+      ),
     ),
     bookmark: Flag.String("bookmark").pipe(
       Flag.optional,

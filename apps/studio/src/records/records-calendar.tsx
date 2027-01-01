@@ -1,14 +1,13 @@
-import { dayOf, dayText } from "@repo/definition/values";
+import { zoned, startOfDay, dayText, addDays } from "@repo/definition/time";
 import { wireDate } from "@repo/definition/wire";
-import { Calendar, calendarDays, Failed, Notice, useUi, type CalendarEvent } from "@repo/ui";
+import { Calendar, calendarDays, Failed, Notice, useUi, type CalendarEvent, toast } from "@repo/ui";
 import { keepPreviousData, queryOptions, useQueries } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { api, type Question } from "../api.ts";
 import { readMoment, readText } from "../fields/values.ts";
-import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
-import { useNow } from "../format/now.ts";
+import { fromLocalInput, moveToMinute, toLocalInput } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock, type Collection } from "../shell/site.ts";
 import type { Row } from "./columns.tsx";
@@ -64,7 +63,7 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
   const { collection, times, asked, address, onView, linkTo } = props;
   const text = useWords(words);
   const clock = useClock();
-  const now = useNow();
+
   const navigate = useNavigate();
   const { name, label, fields, can } = collection;
   const carry = useCarry(collection);
@@ -72,22 +71,24 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
   const detailsOf = useDetails(collection, times);
   const [start = "", end] = times;
   const isByDay = fields[start]?.kind === "date";
-  const { day = dayOf(now, clock.timeZone) } = address;
+  const { day = clock.today } = address;
+  const exclusive = collection.exclusiveEnds?.some(
+    ([first, last]) => first === start && last === end,
+  );
   const span = isByDay ? "month" : (address.span ?? "week");
 
-  /** On the clock of the site, as the value of the field. */
-  const valueAt = (moment: string) =>
-    isByDay
-      ? moment.slice(0, 10)
-      : wireDate(new Date(fromLocalInput(moment, clock) ?? Date.parse(moment)));
+  const boundary = (date: string) =>
+    isByDay ? date : wireDate(new Date(startOfDay(date, clock.timeZone)));
   const days = calendarDays({ day, span }, language);
-  const from = valueAt(`${days[0] ?? day}T00:00`);
-  const until = valueAt(`${addDays(days.at(-1) ?? day, 1)}T00:00`);
+  const from = boundary(days[0] ?? day);
+  const until = boundary(addDays(days.at(-1) ?? day, 1));
   const found = useQueries({
     queries: [
       { [start]: { gte: from, lt: until } },
       // What goes on has begun before.
-      ...(end === undefined ? [] : [{ [start]: { lt: from }, [end]: { gte: from } }]),
+      ...(end === undefined
+        ? []
+        : [{ [start]: { lt: from }, [end]: exclusive || !isByDay ? { gt: from } : { gte: from } }]),
     ].map((where) => ({
       ...allOf({ ...asked, where: { ...asked.where, ...where }, orderBy: [[start, "asc"]] }),
       placeholderData: keepPreviousData,
@@ -108,20 +109,37 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
   const more = (inside?.total ?? 0) - (inside?.items.length ?? 0) + all.length - rows.length;
   const titles = found.flatMap(({ data }) => data?.titles ?? []);
 
-  const anHourAfter = (moment: string) =>
-    toLocalInput((fromLocalInput(moment, clock) ?? 0) + 3_600_000, clock);
   const eventOf = (row: Row): CalendarEvent[] => {
     const begins = momentIn(row, start);
     if (!begins) return [];
     const ends = momentIn(row, end);
     const [detail] = detailsOf(row, titles);
+    const from = readMoment(row.values[start]);
+    const until = end && readMoment(row.values[end]);
+    const crossesChange =
+      from !== undefined &&
+      typeof until === "number" &&
+      zoned(from, clock.timeZone).offset !== zoned(until, clock.timeZone).offset;
+    const last = ends && ends > begins ? ends : begins;
     const lasts = isByDay
       ? {
           start: `${begins}T00:00`,
-          // The last day counts too.
-          end: `${addDays(ends && ends > begins ? ends : begins, 1)}T00:00`,
+          end: `${exclusive && last > begins ? last : addDays(last, 1)}T00:00`,
         }
-      : { start: begins, end: ends && ends > begins ? ends : anHourAfter(begins) };
+      : {
+          start: begins,
+          end:
+            ends && ends > begins
+              ? ends
+              : Temporal.PlainDateTime.from(begins)
+                  .add({
+                    minutes:
+                      from !== undefined && typeof until === "number" && until > from
+                        ? Math.ceil((until - from) / 60000)
+                        : 60,
+                  })
+                  .toString({ smallestUnit: "minute" }),
+        };
     return [
       {
         id: row.id,
@@ -129,23 +147,39 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
         ...lasts,
         ...(detail && { detail }),
         ...(row.isWaiting && { tone: "waiting" }),
-        isFixed: !canWith(collection, row).change,
+        isFixed: crossesChange || !canWith(collection, row).change,
       },
     ];
   };
   const canChange =
     canInList(collection).change &&
     times.every((field) => fields[field] && !isSetBySite(fields[field]));
-  const valuesAt = (at: Pick<CalendarEvent, "start" | "end">) => ({
-    [start]: valueAt(at.start),
-    // The end of a whole day is the midnight after it.
-    ...(end !== undefined && { [end]: isByDay ? valueAt(at.start) : valueAt(at.end) }),
-  });
-  /** A record without an end gets none, unless somebody has stretched it. */
-  const movedTo = (row: Row, event: CalendarEvent, to: Pick<CalendarEvent, "start" | "end">) => {
-    const isStretched = to.start === event.start && to.end !== event.end;
-    const hasEnd = end !== undefined && readMoment(row.values[end]) !== undefined;
-    return hasEnd || isStretched ? valuesAt(to) : { [start]: valueAt(to.start) };
+  const valuesAt = (at: Pick<CalendarEvent, "start" | "end">, row?: Row, stretched = false) => {
+    if (isByDay) {
+      const day = at.start.slice(0, 10);
+      return {
+        [start]: day,
+        ...(end !== undefined && { [end]: exclusive ? addDays(day, 1) : day }),
+      };
+    }
+    const read = (field: string, local: string) => {
+      const original = row && readMoment(row.values[field]);
+      return original === undefined
+        ? fromLocalInput(local, clock)
+        : moveToMinute(original, local, clock);
+    };
+    const first = read(start, at.start);
+    const saveEnd =
+      end !== undefined && (!row || stretched || readMoment(row.values[end]) !== undefined);
+    const last = saveEnd ? read(end, at.end) : undefined;
+    if (first === undefined || (saveEnd && (last === undefined || last <= first))) {
+      toast.error(text.invalidTime);
+      return undefined;
+    }
+    return {
+      [start]: wireDate(new Date(first)),
+      ...(saveEnd && last !== undefined && { [end]: wireDate(new Date(last)) }),
+    };
   };
 
   const error = found.find((query) => query.error && !query.data)?.error;
@@ -184,7 +218,7 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
             },
           ]}
         >
-          {text.calendarCut(dayText(cutDay, language))}
+          {text.calendarCut(dayText(cutDay, language, clock.today))}
         </Notice>
       )}
       <Calendar
@@ -199,15 +233,20 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
           !isByDay && {
             onMove: async (event, to) => {
               const row = rows.find(({ id }) => id === event.id);
-              if (row) await carry(row, movedTo(row, event, to), text.isMoved(event.title));
+              if (!row) return;
+              const stretched = to.start === event.start && to.end !== event.end;
+              const values = valuesAt(to, row, stretched);
+              if (values) await carry(row, values, text.isMoved(event.title));
             },
           })}
         {...(can.create && {
           onAdd: (at) => {
+            const values = valuesAt(at);
+            if (!values) return;
             navigate({
               to: "/records/$collection/new",
               params: { collection: name },
-              search: { values: valuesAt(at) },
+              search: { values },
             }).catch(reportError);
           },
         })}

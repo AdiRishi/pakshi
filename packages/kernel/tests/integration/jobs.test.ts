@@ -703,3 +703,14 @@ it(
     expect(yield* problems).toEqual([]);
   }),
 );
+
+it(
+  "delays the next attempt when the provider deadline has already passed",
+  withQueue(function* () {
+    yield* TestClock.setTime(1000);
+    yield* notify("Mira");
+    const limited = doing(confirm, () => new RetryJob({ message: "Daily limit", againAt: 999 }));
+    yield* runTaken(yield* takeOne, dispatcherOf([], [limited]).run);
+    expect(yield* take).toHaveLength(0);
+  }),
+);

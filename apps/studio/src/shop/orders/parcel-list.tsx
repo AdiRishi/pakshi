@@ -7,6 +7,7 @@ import {
   TextLink,
   toast,
   useFormat,
+  useNow,
 } from "@repo/ui";
 import {
   CircleHelp,
@@ -23,7 +24,6 @@ import {
 import { useState } from "react";
 
 import { Anchor } from "../../components/anchor.tsx";
-import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";

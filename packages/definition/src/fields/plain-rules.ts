@@ -1,4 +1,4 @@
-import { isDay, isTimeOfDay } from "../values/time-of-day.ts";
+import { isDay, isTimeOfDay } from "../time.ts";
 import { fitsFormat } from "../values/written.ts";
 import type { Json } from "../wire/wire.ts";
 import type { FieldDefinition } from "./fields-schema.ts";

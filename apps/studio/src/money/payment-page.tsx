@@ -1,5 +1,5 @@
 import { labelOf } from "@repo/definition";
-import { dayOf, dayText } from "@repo/definition/values";
+import { dayOf, dayText } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 import {
@@ -310,8 +310,8 @@ function Details({ payment, person }: { payment: Payment; person: string | null 
   const { language } = useUi();
   const money = useMoney();
   const ofPeriod = useWords(ofPayment);
-  const { locale, timeZone } = useClock();
-  const dayOfTime = (time: number) => dayText(dayOf(time, timeZone), locale);
+  const { locale, timeZone, today } = useClock();
+  const dayOfTime = (time: number) => dayText(dayOf(time, timeZone), locale, today);
   const { creates, subscription, credit, period } = payment;
   const { titles, opened } = useNames(
     [...(payment.for ? [payment.for] : []), ...creates],
@@ -321,7 +321,7 @@ function Details({ payment, person }: { payment: Payment; person: string | null 
     <Facts
       items={[
         [text.who, <Buyer key="buyer" buyer={payment.buyer} accountId={person} />],
-        [ofByHand.due, payment.dueOn && dayText(payment.dueOn, locale)],
+        [ofByHand.due, payment.dueOn && dayText(payment.dueOn, locale, today)],
         [text.what, payment.for && <Records records={[payment.for]} titles={titles} />],
         [text.created, creates.length > 0 && <Records records={creates} titles={titles} />],
         [text.opens, opened.length > 0 && new Intl.ListFormat(language).format(opened)],

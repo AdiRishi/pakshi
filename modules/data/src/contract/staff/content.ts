@@ -1,4 +1,4 @@
-import { isDay } from "@repo/definition/values";
+import { isDay } from "@repo/definition/time";
 import { contract, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 

@@ -935,3 +935,21 @@ it("keeps an unusable registration out of buyer copies and looks up the original
   await site.settle();
   expect(await (await site.open(invoice.url)).text()).toContain(`IRN-${invoice.id}`);
 });
+
+it("keeps the invoice available until the issuer reaches its first deletable day", async () => {
+  const site = await openSite({ definition: { ...definition, timeZone: "Australia/Sydney" } });
+  await site.saveIssuer({ timeZone: "Asia/Kolkata" });
+  const invoice = await site.issue(orderOf("one"));
+  assert.isNotNull(invoice);
+  await site.settle();
+  expect(await site.ask("invoices.get", { id: invoice.id }, site.asStaff)).toMatchObject({
+    keepUntil: "2034-12-26",
+  });
+  expect((await site.open(invoice.url)).status).toBe(200);
+  site.clock.now = Date.parse("2034-12-25T03:20:00+11:00");
+  await site.tick();
+  expect((await site.open(invoice.url)).status).toBe(200);
+  site.clock.now = Date.parse("2034-12-26T03:20:00+11:00");
+  await site.tick();
+  expect((await site.open(invoice.url)).status).toBe(200);
+});

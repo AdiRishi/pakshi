@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { day } from "@repo/definition/values";
+import { day } from "@repo/definition/time";
 import type { EmailPart } from "@repo/definition/wire";
 import { Bucket, Call, Database, releaseIdentity, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

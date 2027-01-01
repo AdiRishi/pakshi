@@ -1,17 +1,14 @@
-import { dayOf } from "@repo/definition/values";
+import { addDays } from "@repo/definition/time";
 import { DateField, FormDialog, toast, useForm } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../../api.ts";
-import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useClock } from "../../shell/site.ts";
 import { refreshShopAndMoney, type Membership } from "../data.ts";
 import { useBuyerName } from "../names.ts";
 import { words } from "./words.ts";
-
-const day = 86_400_000;
 
 interface PauseProps {
   membership: Membership;
@@ -22,8 +19,7 @@ interface PauseProps {
 export function Pause({ membership: { id, title, buyer }, onClose }: PauseProps) {
   const text = useWords(words);
   const client = useQueryClient();
-  const { timeZone } = useClock();
-  const now = useNow();
+  const { today } = useClock();
   const name = useBuyerName()(buyer);
   const form = useForm<{ until: string | null }>({
     saved: { until: null },
@@ -51,8 +47,8 @@ export function Pause({ membership: { id, title, buyer }, onClose }: PauseProps)
       <DateField
         label={text.until}
         hint={text.untilHint}
-        min={dayOf(now + day, timeZone)}
-        max={dayOf(now + 365 * day, timeZone)}
+        min={addDays(today, 1)}
+        max={Temporal.PlainDate.from(today).add({ years: 1 }).toString()}
         {...form.field("until")}
       />
     </FormDialog>

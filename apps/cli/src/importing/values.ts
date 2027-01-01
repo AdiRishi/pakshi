@@ -1,13 +1,7 @@
 import { type FieldDefinition, type Fields, productsCollection } from "@repo/definition";
-import {
-  decimalsOf,
-  isDay,
-  isEmailAddress,
-  isTimeOfDay,
-  readDecimal,
-} from "@repo/definition/values";
+import { dayOf, startOfDay, isDay, isTimeOfDay, momentOf } from "@repo/definition/time";
+import { decimalsOf, isEmailAddress, readDecimal } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
-import { momentOf } from "@repo/fields";
 import { readHtml } from "@repo/formatted-text";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -80,11 +74,9 @@ function fileIn(source: string) {
 /** A time such as "2019-05-04T09:30". Without an offset it is what a clock on the site shows. */
 export function readTime(text: string, timeZone: string) {
   const written = text.trim().replace(" ", "T");
-  if (/^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/u.test(written)) {
-    const moment = Date.parse(written);
-    return Number.isNaN(moment) ? undefined : moment;
-  }
-  return momentOf(/^\d{4}-\d{2}-\d{2}$/u.test(written) ? `${written}T00:00` : written, timeZone);
+  if (!isDay(written)) return momentOf(written, timeZone);
+  const start = startOfDay(written, timeZone);
+  return dayOf(start, timeZone) === written ? start : undefined;
 }
 
 /** Turns the values of a file into what the Runtime takes, and reports everything that is wrong. */

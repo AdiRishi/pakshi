@@ -1,6 +1,7 @@
 import type { Place } from "@repo/addresses";
 import { addressLines } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
+import { epochMillis } from "@repo/definition/time";
 import { moneyText } from "@repo/definition/values";
 import type { EmailPart } from "@repo/definition/wire";
 import { Call, Database, defineEmail, mayDo } from "@repo/module/runtime";
@@ -494,7 +495,7 @@ export const draftLink = defineEmail({
     name: asha.name,
     things: asha.things.map((thing) => ({ ...thing, quoted_waiting: 0, quoted_comes_on: null })),
     url: "https://site.example/pay",
-    until: Date.parse("2027-03-10T09:40:00Z"),
+    until: epochMillis("2027-03-10T09:40:00Z"),
     timeZone: "Europe/London",
     total: 12000,
     amount: 3000,

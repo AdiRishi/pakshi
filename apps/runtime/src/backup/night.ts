@@ -6,15 +6,13 @@ import {
   nights,
   ownFolder,
 } from "@repo/definition/hosting";
+import { addDays } from "@repo/definition/time";
 
 import { copyPage, discardSnapshot, startSnapshot } from "./snapshot.ts";
 import { backupSource, wantedFiles } from "./source.ts";
 
-const oneDay = 86_400_000;
-
 async function expire(bucket: R2Bucket, day: string) {
-  const before =
-    nights + new Date(Date.parse(day) - (keptNights - 1) * oneDay).toISOString().slice(0, 10);
+  const before = nights + addDays(day, 1 - keptNights);
   const { objects, truncated } = await bucket.list({ prefix: nights });
   const keys = objects.map((file) => file.key).filter((key) => key < before);
   if (keys.length) await bucket.delete(keys);

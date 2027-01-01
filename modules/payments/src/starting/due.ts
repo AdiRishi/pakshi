@@ -1,4 +1,4 @@
-import { dayOf, hour, isDay } from "@repo/definition/values";
+import { dayRange, addDays, dayOf, hour, isDay } from "@repo/definition/time";
 import { staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -20,18 +20,19 @@ const usual = 14;
 export const readDue = Effect.fnUntraced(function* (day: string | null) {
   const timeZone = yield* siteTimeZone;
   const now = yield* Clock.currentTimeMillis;
-  const today = Temporal.PlainDate.from(dayOf(now, timeZone));
-  const latest = today.add({ years: 1 }).toString();
-  const dueOn = day ?? today.add({ days: usual }).toString();
-  if (!isDay(dueOn) || dueOn < today.toString() || dueOn > latest)
+  const today = dayOf(now, timeZone);
+  const latest = Temporal.PlainDate.from(today).add({ years: 1 }).toString();
+  const dueOn = day ?? addDays(today, usual);
+  if (!isDay(dueOn) || dueOn < today || dueOn > latest)
     return yield* staffRefusal("invalid", forStaff.said("due.day"), { fields: ["due"] });
   const last = Temporal.PlainDate.from(dueOn);
-  const at = (date: Temporal.PlainDate, plainTime: string) =>
-    date.toZonedDateTime({ timeZone, plainTime }).epochMilliseconds;
   return {
     dueOn,
-    remindAt: dueOn === today.toString() ? null : at(last, "09:00"),
-    ends: at(last.add({ days: 1 }), "00:00"),
+    remindAt:
+      dueOn === today
+        ? null
+        : last.toZonedDateTime({ timeZone, plainTime: "09:00" }).epochMilliseconds,
+    ends: dayRange(dueOn, timeZone).until,
   };
 });
 

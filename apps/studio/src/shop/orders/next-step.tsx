@@ -1,9 +1,8 @@
-import { dayOf } from "@repo/definition/values";
-import { Button, NextStep, Section, toast, useFormat, useUi } from "@repo/ui";
+import { dayOf } from "@repo/definition/time";
+import { Button, NextStep, Section, toast, useFormat, useUi, useNow } from "@repo/ui";
 import { Copy, HandHelping, PackageCheck } from "lucide-react";
 import { useState } from "react";
 
-import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import type { Payment } from "../../money/data.ts";
 import { MayBePaid } from "../../money/may-be-paid.tsx";

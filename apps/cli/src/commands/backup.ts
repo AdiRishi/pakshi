@@ -1,5 +1,4 @@
 import { backUp, openToBackUp, type KnownError, type SiteToBackUp } from "@repo/deploy";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { openProjectToBackUp } from "../cloud/backup.ts";
@@ -23,7 +22,7 @@ const copy = Effect.fnUntraced(function* <E extends KnownError, R, CopyE extends
     folder,
     night,
   );
-  const at = DateTime.formatIso(DateTime.makeUnsafe(takenAt));
+  const at = new Date(takenAt).toISOString();
   const names = [...secrets.site, ...secrets.runtime];
   return {
     text: [

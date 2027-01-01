@@ -1,4 +1,4 @@
-import { dayOf, dayText, timeOfDayText } from "@repo/definition/values";
+import { dayOf, dayText, timeOfDayText } from "@repo/definition/time";
 import { addDays, addMonths, firstDayOfWeek } from "@ui-sdk/core/date";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { ReactElement } from "react";
@@ -147,9 +147,10 @@ export interface DaysProps extends CalendarProps {
 
 /** What a screen reader says about an event, such as "Choir, Tue, 29 Dec, 18:30 to 20:00". */
 export function useEventText(isByDay = false) {
-  const { language, texts } = useUi();
+  const { language, texts, timeZone } = useUi();
+  const today = dayOf(useNow(), timeZone);
   return ({ title, start, end, detail }: Omit<CalendarEvent, "id">) => {
-    const day = (moment: string) => dayText(moment.slice(0, 10), language);
+    const day = (moment: string) => dayText(moment.slice(0, 10), language, today);
     const time = (moment: string) => timeOfDayText(moment.slice(11, 16), language);
     // An event that ends at midnight belongs to the day before.
     const isOneDay = end <= momentOf(start.slice(0, 10), 24 * 60);

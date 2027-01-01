@@ -71,6 +71,8 @@ export const french: UiTexts = {
     timeOf: (label) => `${label} : heure`,
     unreadable: "Vous ne pouvez pas choisir ce jour.",
     timeMissing: "Ajoutez une heure.",
+    skipped: "Cette heure n’existe pas ce jour-là. Choisissez une autre heure.",
+    offset: (label) => `${label}: Décalage UTC`,
     dayMissing: "Ajoutez un jour.",
     empty: "Vide",
   },
