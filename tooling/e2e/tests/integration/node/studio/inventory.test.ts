@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import { it } from "vitest";
 
 import { addJumper, messagesOn, openPage, openStudio, order, settle, staff } from "./school";
@@ -14,6 +14,21 @@ async function openCount(page: Page) {
   await page.getByRole("link", { name: "Count stock" }).click();
   await expect(page.getByRole("heading", { name: "Count stock", level: 1 })).toBeVisible();
 }
+
+async function openWithLateAvailability(page: Page, item: Locator) {
+  const availability = Promise.withResolvers<Route>();
+  let held = false;
+  await page.route("**/staff/call", (route) => {
+    if (held || !route.request().postData()?.includes('"stock.of"')) return route.continue();
+    held = true;
+    availability.resolve(route);
+  });
+  await item.click();
+  const request = await availability.promise;
+  const response = await request.fetch();
+  return () => request.fulfill({ response });
+}
+
 const choose = async (within: Page | Locator, page: Page, field: string, option: string) => {
   await within.getByRole("combobox", { name: field }).click();
   await page.getByRole("option", { name: option }).click();
@@ -155,17 +170,48 @@ it("opens a second warehouse, fills it with a transfer and sells a set from both
 
   await openInventory(page);
   await page.getByRole("radio", { name: "Not counted" }).click();
-  await page.getByRole("link", { name: "Gift box" }).click();
+  const reply = await openWithLateAvailability(page, page.getByRole("link", { name: "Gift box" }));
   await page.getByRole("button", { name: "Count: Bristol warehouse" }).click();
   const count = page.getByRole("dialog", { name: "Adjust stock" });
   await count.getByRole("textbox", { name: "Counted" }).fill("5");
   await count.getByRole("button", { name: "Save count" }).click();
+  const bristol = page
+    .getByRole("row", { includeHidden: true })
+    .filter({ hasText: "Bristol warehouse" });
+  await expect(bristol).toContainText("5");
+  await reply();
   await expect(count).toBeHidden();
   await expect(page.getByRole("list", { name: "Sold as" })).toContainText("2 can be sold");
   expect(await staff.call("stock.of", { products: [set] })).toMatchObject([
     { variant: kit, sellable: 2 },
     { sellable: 0 },
   ]);
+});
+
+it("shows the new availability after going back while a count saves", async () => {
+  await addJumper("Wool coat", 5);
+  await settle();
+  const page = await openStudio();
+  await openInventory(page);
+  const item = page.getByRole("link", { name: "Wool coat, S" });
+  const reply = await openWithLateAvailability(page, item);
+  const saving = Promise.withResolvers<Route>();
+  await page.route("**/staff/call", (route) => {
+    if (!route.request().postData()?.includes('"stock.count_level"')) return route.continue();
+    saving.resolve(route);
+  });
+  await page.getByRole("button", { name: "Adjust stock" }).click();
+  const count = page.getByRole("dialog", { name: "Adjust stock" });
+  await count.getByRole("textbox", { name: "Counted" }).fill("8");
+  await count.getByRole("button", { name: "Save count" }).click();
+  const request = await saving.promise;
+  await page.goBack();
+  await expect(item).toBeVisible();
+  await request.continue();
+  await saved(page);
+  await reply();
+  await item.click();
+  await expect(page.getByRole("list", { name: "Sold as" })).toContainText("8 can be sold");
 });
 
 it("offers pickup at a warehouse that already sends orders", async () => {

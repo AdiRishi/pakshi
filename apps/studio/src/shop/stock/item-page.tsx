@@ -36,6 +36,7 @@ import { itemQuery, useLocations, type Item } from "./items.ts";
 import { Available, ItemMark, numbersOf, OnHand } from "./numbers.tsx";
 import { Recipe } from "./recipe.tsx";
 import { TransferList } from "./transfers-page.tsx";
+import { useStock } from "./use-stock.ts";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/inventory/$item");
@@ -74,11 +75,7 @@ function ItemOf({ item }: { item: Item }) {
   const locations = useLocations();
   const [counting, setCounting] = useState<string>();
   const products = [...new Set(item.variants.map(({ product }) => product))];
-  const { data: stocks = [] } = useQuery({
-    ...ask("stock.of", { products }),
-    ...followsSales,
-    enabled: products.length > 0,
-  });
+  const { stocks } = useStock(products);
   const sold = stocks.filter(({ variant }) =>
     item.variants.some((user) => user.variant === variant),
   );
