@@ -12,7 +12,7 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/recursive": "5.3.1",
+    "@fontsource-variable/recursive": "6.0.2",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "pakshi": "workspace:*",

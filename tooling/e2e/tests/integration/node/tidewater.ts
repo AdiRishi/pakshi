@@ -6,7 +6,7 @@ import { copySite, startDev, workerName } from "./dev-server";
 export async function openTidewater() {
   const app = await copySite("tooling/e2e/app", "tooling/e2e");
   const name = workerName(app, "tidewater");
-  for (const file of ["pakshi.json", "wrangler.jsonc"]) {
+  for (const file of ["pakshi.json", "cloudflare.config.ts"]) {
     const path = join(app, file);
     const config = await readFile(path, "utf8");
     await writeFile(path, config.replaceAll('"tidewater', `"${name}`));

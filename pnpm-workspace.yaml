@@ -14,22 +14,22 @@ catalog:
   "@distilled.cloud/cloudflare": 1.0.0-rc.25
   "@distilled.cloud/core": 1.0.0-rc.25
   image-size: 2.4.0
-  "@tiptap/core": 3.35.3
-  "@tiptap/extension-table": 3.35.3
-  "@tiptap/pm": 3.35.3
-  "@tiptap/react": 3.35.3
-  "@tiptap/starter-kit": 3.35.3
+  "@tiptap/core": 3.35.4
+  "@tiptap/extension-table": 3.35.4
+  "@tiptap/pm": 3.35.4
+  "@tiptap/react": 3.35.4
+  "@tiptap/starter-kit": 3.35.4
   "@base-ui/react": 1.10.0
-  "@tanstack/charts": 1.6.1
+  "@tanstack/charts": 1.7.2
   "@tanstack/react-form": 1.33.6
-  "@tanstack/react-query": 5.108.9
-  "@fontsource-variable/inter": 5.3.2
-  "i18next": 27.2.16
-  "react-i18next": 18.0.4
-  "lucide-react": 1.95.0
+  "@tanstack/react-query": 5.109.0
+  "@fontsource-variable/inter": 6.0.2
+  "i18next": 27.2.17
+  "react-i18next": 18.0.5
+  "lucide-react": 1.98.0
   "@better-auth/utils": 0.5.3
-  "better-auth": 1.7.31
-  "@better-auth/passkey": 1.7.31
+  "better-auth": 1.7.32
+  "@better-auth/passkey": 1.7.32
   "clsx": 2.1.1
   "@cloudflare/config": 1.3.1
   "@cloudflare/vite-plugin": 2.2.3
@@ -38,62 +38,53 @@ catalog:
   "@testing-library/react": 16.3.3
   jsdom: 31.3.0
   libphonenumber-js: 1.13.19
-  "@fontsource-variable/dm-sans": 5.3.1
-  "@fontsource-variable/instrument-sans": 5.3.1
-  "@fontsource-variable/schibsted-grotesk": 5.3.1
   cf: 1.4.0
-  esbuild: 0.28.2
-  zod: 4.6.6
+  zod: 4.6.7
   # Take the one that has the same Miniflare as the Vite plugin. Otherwise each site installs the
   # Workers runtime twice, which is 150 MB.
   "@cloudflare/vitest-plugin": 1.13.2
   "@cloudflare/workers-types": 5.20261229.1
-  "@effect/platform-bun": 4.2.1
-  "@effect/platform-cloudflare": 4.2.1
-  "@effect/platform-node": 4.2.1
-  "@effect/platform-node-shared": 4.2.1
-  "@effect/sql-d1": 4.2.1
-  "@effect/sql-sqlite-do": 4.2.1
-  "@effect/tsgo": 0.79.0
-  "@effect/vitest": 4.2.1
-  "@manypkg/get-packages": 3.1.0
-  "@oxlint/plugins": 1.98.0
+  "@effect/platform-bun": 4.2.3
+  "@effect/platform-cloudflare": 4.2.3
+  "@effect/platform-node": 4.2.3
+  "@effect/platform-node-shared": 4.2.3
+  "@effect/sql-d1": 4.2.3
+  "@effect/sql-sqlite-do": 4.2.3
+  "@effect/tsgo": 0.81.1
+  "@effect/vitest": 4.2.3
+  "@oxlint/plugins": 1.100.0
   "@playwright/test": 1.66.1
   "@tailwindcss/vite": 4.3.5
-  "@tanstack/react-router": 1.171.0
-  "@tanstack/react-start": 1.170.1
+  "@tanstack/react-router": 1.172.1
+  "@tanstack/react-start": 1.170.3
   "@tanstack/react-table": 9.3.8
-  "@tanstack/router-generator": 1.169.1
+  "@tanstack/router-generator": 1.169.3
   "@types/node": 26.6.12
   "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
-  "@vitejs/plugin-react": 6.1.1
+  "@vitejs/plugin-react": 6.4.0
   blume: 2.3.2
-  effect: 4.2.1
+  effect: 4.2.3
   miniflare: 5.20261217.1
   node-diff3: 4.0.0
   lightningcss: 1.33.0
   postcss: 8.5.35
-  knip: 6.58.0
-  marked: 18.4.4
-  mime: 4.1.2
+  knip: 6.59.0
+  marked: 18.4.5
   parse5: 8.1.1
-  oxc-resolver: 11.25.0
-  oxfmt: 0.83.0
+  oxc-resolver: 11.25.1
+  oxfmt: 0.85.0
   oxlint-tsgolint: 7.1.2000
-  oxlint: 1.98.0
+  oxlint: 1.100.0
   react-dom: 19.3.1
   react: 19.3.1
-  react-email: 6.11.23
-  sharp: 0.35.6
+  react-email: 6.11.24
   tailwindcss: 4.3.5
-  tsdown: 0.23.11
-  tldts: 7.6.10
-  turbo: 2.11.17
+  tsdown: 0.23.13
+  turbo: 2.11.19
   typescript: 7.1.2
   uqr: 0.1.3
   vite: 8.4.6
-  vite-plugin-singlefile: 2.3.4
   vitest: 5.1.2
   workerd: 1.20261229.1
 
@@ -130,4 +121,4 @@ patchedDependencies:
   "@distilled.cloud/cloudflare@1.0.0-rc.25": patches/@distilled.cloud__cloudflare@1.0.0-rc.25.patch
   # Start retains entire syntax trees through Babel's path cache. Remove when
   # its compiler releases them after concurrent transforms finish.
-  "@tanstack/start-plugin-core@1.173.1": patches/@tanstack__start-plugin-core@1.173.1.patch
+  "@tanstack/start-plugin-core@1.173.3": patches/@tanstack__start-plugin-core@1.173.3.patch

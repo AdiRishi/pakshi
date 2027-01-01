@@ -8,6 +8,7 @@
     "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p app"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@distilled.cloud/cloudflare": "catalog:",
     "@example/booking": "workspace:*",
@@ -32,10 +33,10 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "cloudflare-vite-plugin-1": "npm:@cloudflare/vite-plugin@1.72.4",
+    "cf": "catalog:",
     "create-pakshi": "workspace:*",
     "effect": "catalog:",
-    "hono": "5.0.5",
+    "hono": "5.0.7",
     "miniflare": "catalog:",
     "pakshi": "workspace:*",
     "react": "catalog:",

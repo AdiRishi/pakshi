@@ -1,0 +1,22 @@
+diff --git a/dist/esm/start-compiler/compiler.js b/dist/esm/start-compiler/compiler.js
+index a180677..9445223 100644
+--- a/dist/esm/start-compiler/compiler.js
++++ b/dist/esm/start-compiler/compiler.js
+@@ -529,7 +529,16 @@ var StartCompiler = class {
+ 		}
+ 		return discoveredImporters;
+ 	}
+-	async compile({ code, id, parserFilename, detectedKinds, warn }) {
++	activeCompiles = 0;
++	async compile(options) {
++		this.activeCompiles++;
++		try {
++			return await this.compileModule(options);
++		} finally {
++			if (--this.activeCompiles === 0) babel.traverse.cache.clear();
++		}
++	}
++	async compileModule({ code, id, parserFilename, detectedKinds, warn }) {
+ 		if (!this.initialized) await this.init();
+ 		const fileKinds = detectedKinds ? new Set([...detectedKinds].filter((k) => this.validLookupKinds.has(k))) : this.validLookupKinds;
+ 		const astTransformPlugins = this.getAstTransformPluginsForCode(code);

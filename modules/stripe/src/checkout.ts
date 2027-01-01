@@ -196,12 +196,10 @@ export function checkouts(api: StripeApi) {
       if (!session)
         return { state: "failed", reason: { because: "nobody_paid", said: null } } as const;
       if (session.status === "open")
-        yield* (
-          api
-            .post(`checkout/sessions/${session.id}/expire`, Schema.Struct({ id: Schema.String }))
-            // The buyer was faster, and the next look says so.
-            .pipe(Effect.catchTag("StripeDeclined", () => Effect.void))
-        );
+        yield* api
+          .post(`checkout/sessions/${session.id}/expire`, Schema.Struct({ id: Schema.String }))
+          // The buyer was faster, and the next look says so.
+          .pipe(Effect.catchTag("StripeDeclined", () => Effect.void));
       return standingOf(checkout, yield* read(session.id, checkout));
     }),
   };

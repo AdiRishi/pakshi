@@ -27,7 +27,7 @@
       "entry": [
         "scripts/*.ts",
         "earlier/built/*.js",
-        "app/vite.config.ts",
+        "app/{cloudflare,vite}.config.ts",
         "app/src/{worker.ts,router.tsx}",
         "app/src/{handlers,routes}/*"
       ]
