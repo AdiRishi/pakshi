@@ -1,7 +1,7 @@
-import type { UsageOwner } from "@repo/cloud-projects";
+import type { SearchRequest, SearchEdit, UsageOwner } from "@repo/cloud-projects";
 import { day, minute } from "@repo/definition/time";
 import { Database } from "@repo/module/runtime";
-import { recordPrice, recordUsage } from "@repo/module/usage";
+import { recordPrice, recordSearchStart, recordUsage } from "@repo/module/usage";
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -281,4 +281,237 @@ it("prices another site meter without counting a preview or a day before ownersh
       latestCompleted: { total: 90, coverage: "partial", estimate: null },
     },
   ]);
+});
+
+const admin = { accountId: crypto.randomUUID(), grant: crypto.randomUUID() };
+const other = { ...owner, projectId: crypto.randomUUID() };
+const sites = [owner, other];
+const authorized = async () => true;
+const controls = (request: SearchRequest, inventory = sites) =>
+  update.searchAllowances(admin, inventory, request, authorized);
+
+async function setLimits(edit: SearchEdit, inventory = sites) {
+  const current = await controls({ kind: "read" }, inventory);
+  expect.assert(current.kind === "current");
+  const review = await controls(
+    {
+      kind: "review",
+      revision: current.revision,
+      edit,
+      reason: "Peak sale",
+    },
+    inventory,
+  );
+  expect.assert(review.kind === "review");
+  const apply = () => controls({ kind: "apply", token: review.token }, inventory);
+  const result = await apply();
+  expect(result).toMatchObject({ kind: "applied", revision: current.revision + 1 });
+  expect(await apply()).toEqual(result);
+}
+
+it("admits just one site to the last installation page and keeps the charge after a lost reply", async () => {
+  const starts = bind(async () => {
+    throw new Error("Provider lost the page");
+  });
+  await register(owner);
+  await register(other);
+  await setLimits({ kind: "defaults", installation: 1, organization: 2, site: 1 });
+  const results = await Promise.allSettled(
+    sites.map(async ({ projectId }) => service(projectId).search(query, midnight + 2000)),
+  );
+  expect(results).toContainEqual({ status: "fulfilled", value: null });
+  expect(results.filter(({ status }) => status === "rejected")).toHaveLength(1);
+  expect(starts).toHaveLength(1);
+  await expect(
+    runInDurableObject(installation(), (_, state) => state.abort("Restart")),
+  ).rejects.toThrow("Restart");
+  expect(await search()).toBeNull();
+  expect(await controls({ kind: "read" })).toMatchObject({
+    revision: 1,
+    installation: { used: 1, refused: 2, remaining: 0 },
+    sites: [{ remaining: 0 }, { remaining: 0 }],
+  });
+  expect(starts).toHaveLength(1);
+});
+
+it("keeps the site and installation spend on a move and leaves the previous pool exhausted", async () => {
+  const starts = bind(async () => page);
+  await register(owner);
+  await register(other);
+  await setLimits({ kind: "defaults", installation: 2, organization: 1, site: 1 });
+  expect(await search()).toEqual(page);
+  expect(await service(other.projectId).search(query, midnight + 2000)).toBeNull();
+  await update.updateUsageOwner(owner, move);
+  expect(await search()).toBeNull();
+  const next = {
+    ...owner,
+    organizationId: move.organizationId,
+    ownership: move.ownership,
+    since: new Date(midnight + 1),
+  };
+  await update.updateUsageOwner(next, { kind: "finish", version: move.version });
+  vi.mocked(Date.now).mockReturnValue(midnight + 1);
+  const moved = [next, other];
+  expect(await search()).toBeNull();
+  expect(await controls({ kind: "read" }, moved)).toMatchObject({
+    installation: { used: 1, remaining: 1 },
+    sites: [
+      { site: { used: 1 }, organization: { used: 0 }, remaining: 0 },
+      { site: { used: 0 }, organization: { used: 1 }, remaining: 0 },
+    ],
+  });
+  await setLimits(
+    { kind: "exception", projectId: owner.projectId, limit: 3, expires: null },
+    moved,
+  );
+  expect(await search()).toEqual(page);
+  await setLimits({ kind: "defaults", installation: 2, organization: 5, site: 4 }, moved);
+  expect(await search()).toBeNull();
+  expect(await controls({ kind: "read" }, moved)).toMatchObject({
+    installation: { used: 2, remaining: 0 },
+    sites: [{ site: { remaining: 1 }, remaining: 0 }, { remaining: 0 }],
+  });
+  const back = {
+    ...move,
+    organizationId: owner.organizationId,
+    ownership: 3,
+    version: crypto.randomUUID(),
+  };
+  await update.updateUsageOwner(next, back);
+  const returned = { ...owner, ownership: 3, since: new Date(midnight + 2) };
+  await update.updateUsageOwner(returned, { kind: "finish", version: back.version });
+  vi.mocked(Date.now).mockReturnValue(midnight + 2);
+  await setLimits({ kind: "defaults", installation: 3, organization: 1, site: 4 }, [
+    returned,
+    other,
+  ]);
+  expect(await search()).toBeNull();
+  expect(starts).toHaveLength(2);
+});
+
+it("carries daily totals into the first policy, expires a grant and resets at UTC month start", async () => {
+  const starts = bind(async () => page);
+  await register(owner);
+  await runInDurableObject(installation(), (_, state) => {
+    recordSearchStart(state.storage.sql, midnight, {
+      scope: {
+        installation: "try",
+        projectId: owner.projectId,
+        organizationId: owner.organizationId,
+        ownership: 0,
+        previewId: null,
+      },
+      since: owner.since.getTime(),
+    });
+  });
+  await setLimits({ kind: "defaults", installation: 5, organization: 4, site: 1 });
+  expect(await search()).toBeNull();
+  await setLimits({
+    kind: "exception",
+    projectId: owner.projectId,
+    limit: null,
+    expires: midnight + 1,
+  });
+  expect(await search()).toEqual(page);
+  vi.mocked(Date.now).mockReturnValue(midnight + 1);
+  expect(await search()).toBeNull();
+  const february = Date.UTC(2040, 1, 1);
+  expect(await controls({ kind: "read" })).toMatchObject({
+    until: february,
+    policy: { exceptions: [] },
+    installation: { used: 2, refused: 2 },
+    sites: [{ site: { used: 2, remaining: 0 }, organization: { used: 2 } }, { remaining: 1 }],
+  });
+  vi.mocked(Date.now).mockReturnValue(february);
+  expect(await search()).toEqual(page);
+  expect(await controls({ kind: "read" })).toMatchObject({
+    until: Date.UTC(2040, 2, 1),
+    installation: { used: 1, refused: 0 },
+    sites: [{ remaining: 0 }, { remaining: 1 }],
+  });
+  expect(starts).toHaveLength(2);
+});
+
+it("rolls back a start when usage storage fails before dispatch", async () => {
+  const starts = bind(async () => page);
+  await register(owner);
+  await setLimits({ kind: "defaults", installation: 1, organization: null, site: null });
+  await runInDurableObject(installation(), (_, state) => {
+    state.storage.sql.exec("ALTER TABLE pakshi_usage RENAME TO unavailable");
+  });
+  await expect(search()).rejects.toThrow("pakshi_usage");
+  expect(starts).toEqual([]);
+  await runInDurableObject(installation(), (_, state) => {
+    state.storage.sql.exec("ALTER TABLE unavailable RENAME TO pakshi_usage");
+  });
+  expect(await search()).toEqual(page);
+  expect(await search()).toBeNull();
+  expect(starts).toHaveLength(1);
+});
+
+it("rejects a review after a new exhaustion, transfer or revision, and checks undo again", async () => {
+  bind(async () => page);
+  await register(owner);
+  const request = {
+    kind: "review",
+    reason: "Sale",
+    revision: 0,
+    edit: { kind: "defaults", site: 1, organization: null, installation: null },
+  } as const;
+  const review = await controls(request);
+  expect.assert(review.kind === "review");
+  expect(await search()).toEqual(page);
+  expect(await controls({ kind: "apply", token: review.token })).toEqual({ kind: "stale" });
+  const next = await controls(request);
+  expect.assert(next.kind === "review");
+  const apply = { kind: "apply", token: next.token } as const;
+  expect(await controls(apply, [{ ...owner, ownership: 1 }, other])).toEqual({ kind: "stale" });
+  const second = { accountId: crypto.randomUUID(), grant: crypto.randomUUID() };
+  expect(await update.searchAllowances(second, sites, apply, authorized)).toEqual({
+    kind: "stale",
+  });
+  const concurrent = await update.searchAllowances(second, sites, request, authorized);
+  expect.assert(concurrent.kind === "review");
+  expect(await controls(apply)).toEqual({ kind: "applied", revision: 1 });
+  expect(
+    await update.searchAllowances(
+      second,
+      sites,
+      { kind: "apply", token: concurrent.token },
+      authorized,
+    ),
+  ).toEqual({ kind: "stale" });
+  expect(await search()).toBeNull();
+  await setLimits({ kind: "undo" });
+  expect(await controls(apply)).toEqual({ kind: "applied", revision: 1 });
+  expect(await controls({ kind: "read" })).toMatchObject({
+    revision: 2,
+    history: [{ edit: { kind: "undo" } }, { reason: "Sale", accountId: admin.accountId }],
+    installation: { used: 1, refused: 1 },
+  });
+  expect(await search()).toEqual(page);
+});
+
+it("invalidates an outstanding review when the host pauses a transfer or the UTC month ends", async () => {
+  await register(owner);
+  const review = async () => {
+    const result = await controls({
+      kind: "review",
+      revision: 0,
+      reason: "Limit requests",
+      edit: { kind: "defaults", site: 1, organization: 1, installation: 2 },
+    });
+    expect.assert(result.kind === "review");
+    return () => controls({ kind: "apply", token: result.token });
+  };
+  const apply = await review();
+  await update.updateUsageOwner(owner, move);
+  expect(await apply()).toEqual({ kind: "stale" });
+  await update.updateUsageOwner(owner, { kind: "finish", version: move.version });
+  const february = Date.UTC(2040, 1, 1);
+  vi.mocked(Date.now).mockReturnValue(february - 1);
+  const next = await review();
+  vi.mocked(Date.now).mockReturnValue(february);
+  expect(await next()).toEqual({ kind: "stale" });
+  expect(await controls({ kind: "read" })).toMatchObject({ revision: 0, history: [] });
 });

@@ -49,6 +49,7 @@ import { type Outcome, outcomeOf } from "./outcome.ts";
 import { Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
 import { findMoment, rewind } from "./rewind.ts";
+import type { SearchControl } from "./search-allowances.ts";
 import {
   completeSecrets,
   deleteSecret,
@@ -59,6 +60,16 @@ import {
 import { askGit, type ChangedFile, checkSource, findChanges, openSource } from "./source.ts";
 import type { UsageControl } from "./usage.ts";
 
+export {
+  SearchAdministrator,
+  SearchSites,
+  SearchRequest,
+  type SearchEdit,
+  type SearchChange,
+  type SearchResult,
+  type SearchPolicy,
+  type SearchReport,
+} from "./search-allowances.ts";
 export { UsageOwner, UsageChange, usageArguments, usagePageSize } from "./usage.ts";
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export { Wanted, type Wish } from "./deploy/step.ts";
@@ -310,6 +321,7 @@ export const openEngine = (settings: EngineSettings) =>
 
 /** What the Cloud site's binding to the engine can do. */
 export type Engine = Omit<ReturnType<typeof openEngine>, "findUpload"> &
+  SearchControl &
   UsageControl & {
     /** Takes one file of a build that was offered, if it is what the build says. */
     readonly uploadFile: (

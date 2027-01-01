@@ -1,3 +1,4 @@
+import type { SyncKvStorage } from "@cloudflare/workers-types";
 import { type Engine, openEngine, type OwnRuntime } from "@repo/cloud-projects";
 import type { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { bindingsOver } from "@repo/cloud-projects/testing/bindings";
@@ -7,6 +8,7 @@ import type * as Clock from "effect/Clock";
 
 import { guard } from "../src/door.ts";
 import { activeOwner, type Assignment, changeOwner } from "../src/ownership.ts";
+import { manageSearch, searchMonth } from "../src/search-allowances.ts";
 
 type Settings = Awaited<ReturnType<typeof serveFakeCloud>>["engine"] & {
   readonly clock?: Clock.Clock;
@@ -40,7 +42,21 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
   });
   const owners = new Map<string, Assignment>();
   const now = () => settings.clock?.currentTimeMillisUnsafe() ?? Date.now();
+  const records = new Map<string, string>();
+  const store: Pick<SyncKvStorage, "get" | "put"> = {
+    get(key) {
+      const value = records.get(key);
+      return value === undefined ? undefined : JSON.parse(value);
+    },
+    put(key, value) {
+      records.set(key, JSON.stringify(value));
+    },
+  };
   const methods: Engine = {
+    async searchAllowances(administrator, sites, request, authorize) {
+      if (!(await authorize())) return { kind: "stale" };
+      return manageSearch(searchMonth(store, now()), administrator, sites, request);
+    },
     ...engine,
     async updateUsageOwner(owner, change) {
       const next = changeOwner(owners.get(owner.projectId), owner, change, now());

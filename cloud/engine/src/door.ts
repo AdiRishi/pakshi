@@ -1,7 +1,16 @@
 import { Commit } from "@repo/cloud-contract";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
-import { type Engine, UsageOwner, UsageChange, usageArguments, Wanted } from "@repo/cloud-projects";
+import {
+  type Engine,
+  SearchAdministrator,
+  SearchSites,
+  SearchRequest,
+  UsageOwner,
+  UsageChange,
+  usageArguments,
+  Wanted,
+} from "@repo/cloud-projects";
 import { BuildId, BuildManifest, FileHash, SecretName } from "@repo/deploy/shared";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -63,6 +72,7 @@ const door = {
   suspendUnassigned: [Id],
   pausedTransfers: [],
   readSiteUsage: usageArguments,
+  searchAllowances: [SearchAdministrator, SearchSites, SearchRequest, Callback],
   planDeployment: [Project, BuildManifest, Version],
   findLeftBehind: [Project, BuildId],
   offerBuild: [Project, BuildManifest, Schema.Array(BuildId)],

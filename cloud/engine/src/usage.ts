@@ -1,4 +1,4 @@
-import type { UsageChange, UsageOwner } from "@repo/cloud-projects";
+import type { Engine, UsageChange, UsageOwner } from "@repo/cloud-projects";
 import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
 import { Database } from "@repo/module/runtime";
@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 
 import type { Bindings } from "./bindings.ts";
 import { activeOwner, type Assignment, changeOwner } from "./ownership.ts";
+import { admitSearch, manageSearch, openSearchMonth } from "./search-allowances.ts";
 
 interface SearchProps {
   readonly projectId: string;
@@ -100,20 +101,42 @@ export class InstallationUsage extends DurableObject<Bindings> {
     return Array.from(moves, ([, move]) => move).filter(({ at }) => at <= before);
   }
 
-  async search({ projectId, index }: SearchProps, input: AiSearchSearchRequest, deadline: number) {
-    const { kv, sql } = this.ctx.storage;
-    const assignment = kv.get<Assignment>(projectId);
+  async searchAllowances(
+    ...[administrator, sites, request, authorize]: Parameters<Engine["searchAllowances"]>
+  ) {
+    if (!(await authorize())) return { kind: "stale" } as const;
+    const { storage } = this.ctx;
     const at = Date.now();
-    if (assignment?.state !== "active" || at < assignment.owner.since.getTime() || !(at < deadline))
-      return null;
-    const { owner } = assignment;
-    const instance = this.env.INDEXES.get(index);
-    // No await between checking ownership, starting the page and recording it. A reply can outlive a move.
-    recordSearchStart(sql, at, {
-      scope: scopeOf(this.env.INSTALLATION.prefix, owner),
-      since: owner.since.getTime(),
+    return storage.transactionSync(() => {
+      const month = openSearchMonth(storage, this.env.INSTALLATION.prefix, at);
+      return manageSearch(month, administrator, sites, request);
     });
-    return instance.search(input);
+  }
+
+  async search({ projectId, index }: SearchProps, input: AiSearchSearchRequest, deadline: number) {
+    const { storage } = this.ctx;
+    const installation = this.env.INSTALLATION.prefix;
+    const at = Date.now();
+    const instance = storage.transactionSync(() => {
+      const assignment = storage.kv.get<Assignment>(projectId);
+      if (
+        assignment?.state !== "active" ||
+        at < assignment.owner.since.getTime() ||
+        !(at < deadline)
+      )
+        return null;
+      const { owner } = assignment;
+      const month = openSearchMonth(storage, installation, at);
+      if (!admitSearch(month, owner)) return null;
+      const indexInstance = this.env.INDEXES.get(index);
+      recordSearchStart(storage.sql, at, {
+        scope: scopeOf(installation, owner),
+        since: owner.since.getTime(),
+      });
+      return indexInstance;
+    });
+    // Start once, outside the transaction. A lost reply remains charged to this owner.
+    return instance ? instance.search(input) : null;
   }
 
   async readSiteUsage(owners: readonly UsageOwner[], days: number) {
