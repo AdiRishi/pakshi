@@ -11,7 +11,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 import type { Bindings, SiteWorker } from "./bindings.ts";
 import { directory, isPreviewName, offlineAnswer, type ProjectProps } from "./names.ts";
 import { previewIsOpen, siteOf } from "./project-workers.ts";
-import { usageOf } from "./usage.ts";
+import { ended, usageOf } from "./usage.ts";
 
 interface WorkflowProps extends ProjectProps {
   /** A project's previews share one allowance, separate from production. */
@@ -32,20 +32,24 @@ const allowance = ({ project, previewOf }: WorkflowProps) =>
 
 class Run extends RpcTarget {
   readonly #run: WorkflowInstance;
+  readonly #restarted: () => Promise<boolean>;
   readonly #restart: (options: WorkflowInstanceRestartOptions) => Promise<void>;
 
   constructor(
     run: WorkflowInstance,
+    restarted: () => Promise<boolean>,
     restart: (options: WorkflowInstanceRestartOptions) => Promise<void>,
   ) {
     super();
     this.#run = run;
+    this.#restarted = restarted;
     this.#restart = restart;
   }
 
   async status() {
     const { status } = await this.#run.status();
-    return { status };
+    if (ended.has(status) || status === "unknown") return { status };
+    return { status, restarted: await this.#restarted() };
   }
 
   async restart(options: WorkflowInstanceRestartOptions) {
@@ -69,11 +73,16 @@ export class Workflows extends WorkerEntrypoint<Bindings, WorkflowProps> {
 
   async get(id: string) {
     const { project } = this.ctx.props;
-    const run = await this.env.WORKFLOWS.get(idOf(project, id));
-    return new Run(run, async (restart) => {
-      const usage = usageOf(this.env, allowance(this.ctx.props));
-      await usage.submit({ ...this.ctx.props, id, restart });
-    });
+    const instance = idOf(project, id);
+    const run = await this.env.WORKFLOWS.get(instance);
+    const usage = usageOf(this.env, allowance(this.ctx.props));
+    return new Run(
+      run,
+      () => usage.restarted(instance),
+      async (restart) => {
+        await usage.submit({ ...this.ctx.props, id, restart });
+      },
+    );
   }
 }
 

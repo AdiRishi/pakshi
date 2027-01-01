@@ -89,7 +89,7 @@ it("defers a restart and charges the next attempt after the limit reopens", asyn
   await (await env.WORKFLOWS.get("walks_again")).terminate();
   const run = await exports.Workflows({ props: { project: "walks" } }).get("again");
   await env.BUILDS.put("walks/live/paused", "1");
-  await run.restart({});
+  expect(await run.restart({}).catch(String)).toContain("restart");
   expect(await run.status()).toEqual({ status: "terminated" });
   expect(await slots()).toHaveLength(0);
   await env.BUILDS.delete("walks/live/paused");
@@ -97,5 +97,70 @@ it("defers a restart and charges the next attempt after the limit reopens", asyn
   const [slot] = await slots();
   expect.assert(slot);
   expect(await (await env.BUILDS.get(slot.key))?.text()).toBe("walks/live/restart");
-  expect(await run.status()).not.toEqual({ status: "terminated" });
+  expect(await run.status()).toMatchObject({ restarted: true });
+});
+
+it("keeps a rejected restart visible to Studio until another attempt succeeds", async () => {
+  const usage = env.USAGE.getByName("walks");
+  await runInDurableObject(usage, async (_, state) => {
+    let status: InstanceStatus["status"] = "errored";
+    let ready = false;
+    const provider = {
+      createBatch: (batch: WorkflowBatchCreateOptions<ProjectRun>) =>
+        env.WORKFLOWS.createBatch(batch),
+      async get() {
+        return {
+          async status() {
+            return { status };
+          },
+          async restart() {
+            if (!ready) throw new Error("Provider refused to restart");
+            status = "running";
+          },
+        };
+      },
+    };
+    const object = new Usage(state, { ...env, WORKFLOWS: provider });
+    const restart = () => object.submit({ project: "walks", id: "again", restart: {} });
+    await expect(restart()).rejects.toThrow("restart");
+    await object.alarm();
+    expect(await slots()).toHaveLength(0);
+    ready = true;
+    await restart();
+    expect(status).toBe("running");
+    expect(await slots()).toHaveLength(1);
+  });
+});
+
+it("holds the place after a lost restart reply until the original ID confirms the run resumed", async () => {
+  const usage = env.USAGE.getByName("walks");
+  await runInDurableObject(usage, async (_, state) => {
+    let status: InstanceStatus["status"] = "unknown";
+    const object = new Usage(state, {
+      ...env,
+      WORKFLOWS: {
+        createBatch: (batch) => env.WORKFLOWS.createBatch(batch),
+        async get() {
+          return {
+            async status() {
+              return { status };
+            },
+            async restart() {
+              throw new Error("Lost restart acknowledgement");
+            },
+          };
+        },
+      },
+    });
+    const restart = () => object.submit({ project: "walks", id: "lost", restart: {} });
+    await expect(restart()).rejects.toThrow("restart");
+    const held = await slots();
+    expect(held).toHaveLength(1);
+    await object.alarm();
+    await expect(restart()).rejects.toThrow("pending");
+    status = "waiting";
+    await object.alarm();
+    expect(object.restarted("walks_lost")).toBe(true);
+    expect((await slots()).map(({ key }) => key)).toEqual(held.map(({ key }) => key));
+  });
 });

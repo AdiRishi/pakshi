@@ -308,8 +308,8 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         // SAFETY: It is what the site itself told the Runtime when the run failed.
         const { id, from } = call as { readonly id: string; readonly from: StepPlace | null };
         const failed = await workflowsOf(currentContext()).get(id);
-        const { status } = await failed.status();
-        if (status === "complete") return null;
+        const { status, restarted } = await failed.status();
+        if (status === "complete" || restarted) return null;
         if (status !== "errored") throw new Error(`Workflow "${name}" is ${status}.`);
         const restart = failed.restart(from ? { from } : {});
         await Promise.all([restart, currentContext().workflowAttempt?.(true)]);

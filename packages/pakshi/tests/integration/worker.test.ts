@@ -551,3 +551,27 @@ it("keeps a standalone workflow when an older Runtime cannot record the attempt"
     restart: false,
   });
 });
+
+it("keeps a pending staff restart until the host confirms the workflow resumed", async () => {
+  const site = makeSite();
+  inHandlers(() => site.workflow("reminder", { input: {}, async run() {} }));
+  let resumed = false;
+  const { handle } = openSite(site, {
+    workflows: {
+      ...workflowQueue().workflows,
+      async get() {
+        return {
+          status: async () =>
+            resumed ? { status: "waiting", restarted: true } : { status: "errored" },
+          async restart() {
+            throw new Error("The workflow restart has not been confirmed.");
+          },
+        };
+      },
+    },
+  });
+  const retry = () => handle("workflow:reminder", { id: "appointment", from: null });
+  expect(await retry()).toEqual({ failed: "The workflow restart has not been confirmed." });
+  resumed = true;
+  expect(await retry()).toEqual({ ok: null });
+});

@@ -19,16 +19,21 @@ type Start =
 type Run = {
   id: string;
   token: string | null;
-  state: "waiting" | "starting" | "running" | "ending";
+  state: "waiting" | "starting" | "running" | "restarted" | "ending";
   request: string | null;
 };
 
-const ended: ReadonlySet<InstanceStatus["status"]> = new Set(["complete", "errored", "terminated"]);
+export const ended: ReadonlySet<InstanceStatus["status"]> = new Set([
+  "complete",
+  "errored",
+  "terminated",
+]);
 const mostWaiting = 2_000;
 const batch = 50;
 
 type Services = Pick<Bindings, "DIRECTORY" | "BUILDS" | "WORKFLOW_USAGE"> & {
-  readonly WORKFLOWS: Pick<Bindings["WORKFLOWS"], "get"> & {
+  readonly WORKFLOWS: {
+    get(id: string): Promise<Pick<WorkflowInstance, "status" | "restart">>;
     createBatch(batch: WorkflowBatchCreateOptions<ProjectRun>): Promise<WorkflowBatchCreateResult>;
   };
 };
@@ -65,6 +70,10 @@ export class Usage extends DurableObject<Services> {
     return this.#sql.exec<Run>("SELECT * FROM runs WHERE id = ?", id).toArray()[0];
   }
 
+  restarted(id: string) {
+    return this.#run(id)?.state === "restarted";
+  }
+
   async submit(request: Start) {
     const { project, id: local, previewOf } = request;
     const id = project + "_" + local;
@@ -74,10 +83,8 @@ export class Usage extends DurableObject<Services> {
     const known = this.#run(id);
     if (known && "restart" in request) {
       if (known.state === "ending") await this.#release(known);
-      if (known.state === "running") {
-        await this.#check(known);
-        if (this.#run(id)?.state === "running") throw new Error("This workflow is still active.");
-      }
+      if (known.state === "running" || known.state === "restarted") await this.#check(known);
+      if (this.#run(id)) throw new Error("The workflow restart is still pending or active.");
     }
     if (this.#run(id)) return [];
     if (
@@ -92,7 +99,13 @@ export class Usage extends DurableObject<Services> {
       JSON.stringify(request),
     );
     await this.#wake(minute);
-    return this.#start(id, request);
+    const errors = await this.#start(id, request);
+    // Studio clears the failed job only when the provider confirms the restart.
+    if ("restart" in request && !this.restarted(id))
+      throw new Error(
+        "The workflow restart has not been confirmed. Check its status before retrying.",
+      );
+    return errors;
   }
 
   async #start(id: string, request: Start) {
@@ -139,7 +152,7 @@ export class Usage extends DurableObject<Services> {
         await this.#check({ id, token, state: "starting", request: null });
         return result.errors.map(({ code, message }) => ({ code, message }));
       }
-      this.#running(id, token);
+      this.#running(id, token, "restart" in request);
       return [];
     } catch {
       // Admission failures stay queued. A lost provider reply stays charged until reconciliation.
@@ -162,9 +175,10 @@ export class Usage extends DurableObject<Services> {
     }
   }
 
-  #running(id: string, token: string | null) {
+  #running(id: string, token: string | null, restart: boolean) {
     this.#sql.exec(
-      "UPDATE runs SET state = 'running', request = NULL WHERE id = ? AND token IS ? AND state = 'starting'",
+      "UPDATE runs SET state = ?, request = NULL WHERE id = ? AND token IS ? AND state = 'starting'",
+      restart ? "restarted" : "running",
       id,
       token,
     );
@@ -195,19 +209,15 @@ export class Usage extends DurableObject<Services> {
       if (!(error instanceof Error && isForgottenRun(error))) return;
       status = "missing";
     }
-    if (
-      status === "missing" &&
-      run.state === "starting" &&
-      run.request &&
-      !("restart" in JSON.parse(run.request))
-    ) {
+    const restart = run.request !== null && "restart" in JSON.parse(run.request);
+    if (status === "missing" && run.state === "starting" && !restart && run.request) {
       this.#sql.exec(
         "UPDATE runs SET state = 'waiting' WHERE id = ? AND token IS ? AND state = 'starting'",
         id,
         token,
       );
     } else if (status === "missing" || ended.has(status)) await this.#release(run);
-    else if (status !== "unknown") this.#running(id, token);
+    else if (status !== "unknown" && run.state === "starting") this.#running(id, token, restart);
   }
 
   async #wake(delay: number) {
@@ -225,14 +235,18 @@ export class Usage extends DurableObject<Services> {
       this.#sql.exec<Run>("SELECT * FROM runs WHERE " + where + " LIMIT ?", batch).toArray();
     const uncertain = read("state IN ('ending','starting') ORDER BY rowid");
     const waiting = read("state = 'waiting' ORDER BY rowid");
-    const active = read("state = 'running' ORDER BY random()");
+    const active = read("state IN ('running','restarted') ORDER BY random()");
     for (const run of [...uncertain, ...active, ...waiting]) {
       if (this.#busy.has(run.id)) continue;
       if (run.state === "ending") await this.#release(run).catch(() => this.#wake(minute));
       else if (run.state !== "waiting") await this.#check(run).catch(() => this.#wake(minute));
       else if (run.request) await this.#start(run.id, JSON.parse(run.request));
     }
-    if (this.#sql.exec("SELECT 1 FROM runs WHERE state <> 'running' LIMIT 1").toArray().length)
+    if (
+      this.#sql
+        .exec("SELECT 1 FROM runs WHERE state NOT IN ('running','restarted') LIMIT 1")
+        .toArray().length
+    )
       await this.#wake(minute);
     else if (
       this.#sql.exec("SELECT 1 FROM runs LIMIT 1").toArray().length ||
