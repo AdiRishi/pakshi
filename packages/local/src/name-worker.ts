@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
-import { namesBeside, observability, workflowClass } from "@repo/definition/hosting";
+import { namesBeside, workerObservability, workflowClass } from "@repo/definition/hosting";
 
 import { readOwnSite } from "./own-site.ts";
 
@@ -29,12 +29,7 @@ export async function nameWorker(
   await change("workers/default/worker.config.json", {
     name,
     ...(domain !== null && !domain.endsWith(".workers.dev") && { domains: [domain] }),
-    observability: {
-      enabled: observability.enabled,
-      redactQueryString: observability.redact_query_string,
-      logs: { enabled: observability.logs.enabled, invocationLogs: false },
-      traces: observability.traces,
-    },
+    observability: workerObservability,
     env: {
       ASSETS: { type: "assets" },
       PAKSHI: { type: "worker", worker: names.runtime, props: { door: "site" } },
