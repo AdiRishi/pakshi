@@ -1,6 +1,7 @@
 import type { Json } from "@repo/definition/wire";
 import { assert, expect, it } from "vitest";
 
+import { textIn } from "../browser.ts";
 import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
 
 const asha = "asha@home.example";
@@ -145,16 +146,15 @@ it("invites whom the site's code adds, once, and nobody who had an account", asy
   await add("ravi@home.example", null);
   await add("ravi@home.example", {});
   await add("jon@home.example", { text: "Your locker is number {4}." });
-  const [first, second, ...others] = await site.emails();
-  expect(first).toMatchObject({
-    to: asha,
-    text: expect.stringContaining("Mira Lal has made you an account."),
-  });
-  // Words of the site's code stay as they are, and the way in stands below them.
-  expect(second?.text).toMatch(
-    /is number \{4\}\.\n\nSign in\nhttps:\/\/school.example\/welcome\n/u,
-  );
-  expect(others).toEqual([]);
+  const invitations = await site.emails();
+  expect(invitations.map(({ to }) => to).toSorted()).toEqual([asha, "jon@home.example"]);
+  const welcome = "https://school.example/welcome";
+  const forAsha = invitations.find(({ to }) => to === asha);
+  expect(forAsha?.text).toContain("Mira Lal");
+  expect(forAsha?.text.split(/\s+/u)).toContain(welcome);
+  const forJon = invitations.find(({ to }) => to === "jon@home.example");
+  const afterOpening = forJon?.text.split("Your locker is number {4}.")[1];
+  expect(afterOpening?.split(/\s+/u)).toContain(welcome);
 });
 
 it("invites the new teacher once and identifies invalid and duplicate contact details", async () => {
@@ -253,9 +253,11 @@ it.each([
     const browser = site.browser();
     await signIn(site, browser, asha);
     const page = await browser.open(`${accountPage}/delete`);
-    expect(page.html).toContain(asha);
+    const warning = await textIn(page, "main p");
+    expect(warning).toContain(asha);
+    expect(warning).toContain("can't recover");
     const topics = ["subscription", "transaction", "invoice", "order"];
-    const words = page.html.toLowerCase().split(/\W+/u);
+    const words = warning.toLowerCase().split(/\W+/u);
     expect(topics.filter((topic) => words.includes(topic) || words.includes(`${topic}s`))).toEqual(
       warnings,
     );

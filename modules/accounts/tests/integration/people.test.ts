@@ -117,20 +117,21 @@ it("lets nobody in on an invited site whom staff only wrote down, until they inv
   const tier = { kind: "text", visitor: "read" } as const;
   const site = await openSite({ accounts: { join: "invited", fields: { school, tier } } });
   const id = await addCaller(site);
-  await signIn(site, site.browser(), ines);
-  expect((await site.emails()).map(({ subject }) => subject)).toEqual([
-    "Signing in to Tom & <Asha>",
-  ]);
+  const browser = site.browser();
+  await signIn(site, browser, ines);
+  expect(visitorOf(browser).session).toBeNull();
+  expect(await site.currentId(visitorOf(browser))).toBeNull();
+  expect(await site.codeFor(ines)).toBe("");
+  expect(await site.emails()).toMatchObject([{ to: ines, subject: "Signing in to Tom & <Asha>" }]);
 
   // The site asks them for their school, and nobody but staff can say the tier.
   const refused = await site.ask("accounts.invite", { id });
   expect(refused).toMatchObject({ refused: { problems: [{ path: "tier" }] } });
   await change(site, id, { tier: "Gold", language: "fr" });
-  await site.ask("accounts.invite", { id });
-  expect((await site.emails()).at(-1)).toMatchObject({
-    to: ines,
-    subject: "Vous avez un compte chez Tom & <Asha>",
-  });
+  await site.call("accounts.invite", { id });
+  expect(await site.emails(1)).toMatchObject([
+    { to: ines, subject: "Vous avez un compte chez Tom & <Asha>" },
+  ]);
   expect(await site.events()).toMatchObject([
     {
       name: "account.created",

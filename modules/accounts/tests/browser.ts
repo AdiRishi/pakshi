@@ -29,6 +29,19 @@ const signs = new Map([
 const unescaped = (text: string) =>
   text.replaceAll(/&(?:lt|gt|quot|#39|amp);/gu, (sign) => signs.get(sign) ?? sign);
 
+export async function textIn({ html }: Page, selector: string) {
+  let text = "";
+  await new HTMLRewriter()
+    .on(selector, {
+      text(chunk) {
+        text += chunk.text;
+      },
+    })
+    .transform(new Response(html))
+    .text();
+  return unescaped(text).replaceAll(/\s+/gu, " ").trim();
+}
+
 async function readForms(html: string) {
   const forms: Form[] = [];
   await new HTMLRewriter()
