@@ -742,12 +742,12 @@ it("returns a provider debit that settles after cancellation without reopening a
   const { site, bank, asha, join } = await openScheduledSchool();
   const plan = await join();
   bank.payments.set(april, { state: "processing" });
-  await site.advanceTo(april - 60_000);
+  await site.advanceTo(april);
   await site.call("payments.cancel", { id: plan.id }, { visitor: asha.visitor });
   await site.settleDown();
   expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
+  expect(bank.refunds.size).toBe(0);
   bank.payments.set(april, paid);
-  await site.advanceTo(april);
   await notify(site, { id: plan.id });
   await site.settleDown();
   expect([...bank.refunds.values()]).toMatchObject([
