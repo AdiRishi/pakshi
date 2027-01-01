@@ -73,6 +73,29 @@ describe("one household", () => {
     expect((await family.read()).guests).toMatchObject([{ wedding: null }, { allergies: "Milk" }]);
   });
 
+  it("refuses the whole reply if a guest has moved to a different household", async () => {
+    const family = await invite("Patils", 2);
+    const { version, guests } = await family.read();
+    const second = guests[1];
+    expect.assert(second);
+    await guest.run(async () => {
+      const other = await site.system.data.households.create({ name: "Kumars" });
+      await site.system.data.guests.update(second.id, { householdId: other.id });
+    });
+
+    const answer = await guest.run(() =>
+      sendAnswers({
+        token: family.token,
+        version,
+        song: "Our song",
+        guests: guests.map(({ id, version }) => ({ guestId: id, version, ...yes })),
+      }),
+    );
+    expect(answer).toMatchObject({ code: "condition" });
+    expect(await family.read()).toMatchObject({ song: null, guests: [{ wedding: null }] });
+    expect(await family.answer()).toMatchObject({ ok: true });
+  });
+
   it("can't answer for another household", async () => {
     const mine = await invite("Kowalskis", 1);
     const other = await invite("Frasers", 1);

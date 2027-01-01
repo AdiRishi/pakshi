@@ -87,6 +87,7 @@ export async function saveAnswers({
     readGuests(household.id),
   ]);
   if (site.today() > replyUntil) return "closed";
+  if (given.length !== guests.length) return "condition";
 
   const invitedTo = invitedParts(household.invitedTo);
   const replies = guests.flatMap(({ id, age, tableId }) => {
