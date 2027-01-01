@@ -1,3 +1,4 @@
+import { hour } from "@repo/definition/time";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -7,11 +8,12 @@ import * as Schema from "effect/Schema";
 import type { files } from "../contract/index.ts";
 import { checkFile, cleanName } from "../storing/checks.ts";
 import { Storage } from "../storing/storage.ts";
+import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findUpload, keepUploads, noUpload, partsOf } from "./find.ts";
 import { mostFor, mostMb, partBytes, sizeOf } from "./parts.ts";
 
-const readLeft = rowsOf(Schema.Struct({ id: Schema.String }));
+const readLeft = rowsOf(Schema.Struct({ id: Schema.String, state: Schema.String }));
 
 /** Starts an upload, or finds the one that the same person left with the same file. */
 export const startUpload = Effect.fn("files.startUpload")(function* (
@@ -28,18 +30,22 @@ export const startUpload = Effect.fn("files.startUpload")(function* (
   );
   const name = cleanName(input.name);
   const staff = (yield* Call).staff?.id ?? null;
-  const [left] = yield* readLeft(sql`SELECT id FROM files_uploads
+  const now = yield* Clock.currentTimeMillis;
+  const [left] = yield* readLeft(sql`SELECT id, state FROM files_uploads
     WHERE staff_id = ${staff} AND name = ${name} AND type = ${type} AND bytes = ${bytes}
       AND modified = ${modified} AND is_image = ${Number(image)}
-      AND started_at > ${(yield* Clock.currentTimeMillis) - keepUploads}
+      AND state != 'aborting' AND started_at > ${now - keepUploads}
+      AND (state != 'opening' OR started_at > ${now - hour})
     ORDER BY started_at DESC LIMIT 1`);
   if (left) {
+    if (left.state === "opening")
+      return yield* staffRefusal("condition", forVisitors.said("file.unavailable"));
+    if (left.state === "prior") yield* findUpload(left.id);
     const arrived = yield* partsOf(left.id);
     return { id: left.id, partBytes, arrived: arrived.map(({ partNumber }) => partNumber) };
   }
   const id = crypto.randomUUID();
-  const upload = yield* storage.startParts(id);
-  // If this fails, R2 forgets the empty upload by itself after a week.
+  // Claim the resume key before waiting on the host. No parts can arrive until the row is ready.
   yield* sql`INSERT INTO files_uploads ${sql.insert({
     id,
     staff_id: staff,
@@ -48,9 +54,22 @@ export const startUpload = Effect.fn("files.startUpload")(function* (
     bytes,
     modified,
     is_image: Number(image),
-    r2_upload: upload,
-    started_at: yield* Clock.currentTimeMillis,
+    r2_upload: "",
+    started_at: now,
+    state: "opening",
   })}`;
+  yield* Effect.gen(function* () {
+    yield* storage.reserve(id, bytes);
+    const upload = yield* storage.startParts(id);
+    yield* sql`UPDATE files_uploads SET r2_upload = ${upload}, state = 'ready' WHERE id = ${id}`;
+  }).pipe(
+    Effect.onError(() =>
+      Effect.gen(function* () {
+        yield* Effect.orDie(sql`DELETE FROM files_uploads WHERE id = ${id}`);
+        yield* storage.release(id);
+      }),
+    ),
+  );
   return { id, partBytes, arrived: [] };
 });
 

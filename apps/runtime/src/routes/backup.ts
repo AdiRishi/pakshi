@@ -19,6 +19,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { backupSource, supportedBy, wantedFiles } from "../backup/source.ts";
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { modulesFor } from "../modules.ts";
+import { fileAccounting } from "../storage-usage.ts";
 
 const about = Effect.gen(function* () {
   const { storage } = yield* SiteObject;
@@ -66,11 +67,29 @@ const write = Effect.fnUntraced(function* (
   if (key.startsWith(ownFolder))
     return yield* new OrderRefused({ refused: `No file of a site can be called ${key}.` });
   const { body } = yield* Effect.orDie(HttpServerRequest.toWeb(request));
-  const { FILES } = yield* Bindings;
+  const bound = yield* Bindings;
+  const { FILES } = bound;
   const unconfirmed = () =>
     new OrderRefused({
       refused: `Could not verify the upload of ${key}. Check the backup and retry the restore.`,
     });
+  const original = key.startsWith("files/") && !key.slice(6).includes("/") ? key.slice(6) : null;
+  const accounting = original ? fileAccounting(bound) : null;
+  if (original && accounting) {
+    const existing = yield* Effect.promise(() => FILES.head(key));
+    if (existing) return receipt(existing);
+    const bytes = Number(request.headers["content-length"]);
+    if (!Number.isSafeInteger(bytes) || bytes <= 0) return yield* unconfirmed();
+    const result = yield* Effect.tryPromise({
+      try: () => accounting.reserve(original, bytes),
+      catch: unconfirmed,
+    });
+    if (result !== "reserved")
+      return yield* new OrderRefused({
+        refused:
+          "Could not reserve storage for the restored file. Check the destination's limits and retry.",
+      });
+  }
   const created = yield* Effect.tryPromise({
     try: () => FILES.put(key, body, { sha256, onlyIf: { etagDoesNotMatch: "*" } }),
     catch: unconfirmed,
@@ -78,6 +97,8 @@ const write = Effect.fnUntraced(function* (
   // R2 may have accepted an earlier attempt whose reply was lost.
   const stored = created ?? (yield* Effect.promise(() => FILES.head(key)));
   if (!stored) return yield* unconfirmed();
+  if (original && accounting)
+    yield* Effect.tryPromise(() => accounting.retain(original, stored.size)).pipe(Effect.ignore);
   return receipt(stored);
 });
 

@@ -546,3 +546,99 @@ it("refuses an impossible size before opening a multipart upload", async () => {
     site.staff(staff).call("files.start_upload", { ...start, bytes: -1 }),
   ).rejects.toMatchObject({ code: "invalid" });
 });
+
+it("keeps both versions charged through recovery and a failed bucket deletion", async () => {
+  const retained = new Map<string, number>();
+  const site = await openSite({
+    async reserve(id, bytes) {
+      if (retained.size >= 2) return "full";
+      retained.set(id, bytes);
+      return "reserved";
+    },
+    async retain(id, bytes) {
+      retained.set(id, bytes);
+    },
+    async release(ids) {
+      for (const id of ids) retained.delete(id);
+    },
+  });
+  const editor = site.browser({ staff });
+  const first = await editor.save(new File(["dawn"], "hours.txt"), document);
+  await site.keep(first);
+  const second = await editor.save(new File(["sunset"], "hours.txt"), document);
+  await site.replace(first, second);
+  await site.bringBack(first, first);
+  await site.delete([first]);
+  site.setTime("2027-05-09T09:59:59Z");
+  await site.cleanUp();
+  await expect(editor.save(song, document)).rejects.toMatchObject({ code: "condition" });
+  site.setTime("2027-05-09T10:00:00Z");
+  site.unavailable.add("delete");
+  await expect(site.cleanUp()).rejects.toThrow("R2 unavailable");
+  expect([...retained]).toEqual([
+    [first, 4],
+    [second, 6],
+  ]);
+  site.unavailable.delete("delete");
+  await site.cleanUp();
+  expect(retained.size).toBe(0);
+  expect(await editor.save(song, document)).toBeTruthy();
+});
+
+it("keeps partial uploads charged until cleanup can confirm an interrupted abort", async () => {
+  const pending = new Set<string>();
+  const site = await openSite({
+    async reserve(id) {
+      if (pending.size) return "full";
+      pending.add(id);
+      return "reserved";
+    },
+    async retain() {},
+    async release(ids) {
+      for (const id of ids) pending.delete(id);
+    },
+  });
+  const { call, put } = site.staff(staff);
+  const { id } = await call("files.start_upload", start);
+  await put(id, song);
+  site.unavailable.add("head");
+  await expect(call("files.cancel_upload", { id })).rejects.toThrow("R2 unavailable");
+  await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "not_found" });
+  await expect(call("files.start_upload", start)).rejects.toMatchObject({ code: "condition" });
+  site.unavailable.delete("head");
+  await site.cleanUp();
+  const fresh = await call("files.start_upload", start);
+  expect(fresh.id).not.toBe(id);
+});
+
+it("releases the camera details removed from a multipart photo", async () => {
+  const photo = await phonePhoto("nest at 51.4778, -0.0014");
+  let reserved = 0;
+  let retained = 0;
+  const site = await openSite({
+    async reserve(_, bytes) {
+      reserved += bytes;
+      return "reserved";
+    },
+    async retain(_, bytes) {
+      reserved = 0;
+      retained = bytes;
+    },
+    async release() {},
+  });
+  const { call, put } = site.staff(staff);
+  const { id } = await call("files.start_upload", {
+    ...start,
+    name: photo.name,
+    type: photo.type,
+    bytes: photo.size,
+    accepts: { ...start.accepts, image: true },
+  });
+  expect(reserved).toBe(photo.size);
+  await put(id, photo);
+  const file = await call("files.finish_upload", { id });
+  expect(reserved).toBe(0);
+  expect(retained).toBeLessThan(photo.size);
+  expect(retained).toBe((await env.FILES.head("files/" + id))?.size);
+  expect(file.bytes).toBe(retained);
+});

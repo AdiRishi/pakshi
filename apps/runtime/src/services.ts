@@ -43,6 +43,7 @@ import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
 import { Releases } from "./release-access.ts";
 import { pretendProviders, previewSite } from "./simulation/index.ts";
+import { fileAccounting } from "./storage-usage.ts";
 import { verifier } from "./turnstile.ts";
 import { meteredVisits } from "./visits-usage.ts";
 import { online, wholeErrors } from "./watching.ts";
@@ -142,7 +143,11 @@ export const servicesOf = (options: Options) => {
     ),
     Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret: key }))),
     Layer.provideMerge(
-      emailServiceLayer.pipe(Layer.provideMerge(filesLayer({ bucket: FILES, secret: key }))),
+      emailServiceLayer.pipe(
+        Layer.provideMerge(
+          filesLayer({ bucket: FILES, secret: key, accounting: fileAccounting(bound) }),
+        ),
+      ),
     ),
     Layer.provideMerge(
       Layer.mergeAll(

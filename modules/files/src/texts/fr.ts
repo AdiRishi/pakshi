@@ -3,6 +3,9 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "file.full":
+    "Espace insuffisant pour ce fichier. Essayez un fichier plus petit ou demandez plus d’espace au propriétaire du site.",
+  "file.unavailable": "Impossible de vérifier l’espace disponible. Réessayez plus tard.",
   "file.empty": "Ce fichier est vide.",
   "file.tooLarge": "Ce fichier dépasse {size} Mo.",
   "file.tooLargeAtOnce": "Ce fichier est trop lourd pour arriver en une fois.",

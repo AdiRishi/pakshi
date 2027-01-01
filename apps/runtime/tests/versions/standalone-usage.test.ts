@@ -301,3 +301,35 @@ it("reports a standalone provider attempt and acceptance without the console or 
     ]),
   });
 });
+
+it("counts actual originals, pending uploads, variants, nightly copies and SQLite separately", async () => {
+  Object.assign(env, { VERSION: version });
+  await openSite(school);
+  const owner = await openAsOwner();
+  const accepts = { image: false, types: null, maxMb: null };
+  const original = await owner.upload(new File(["rain"], "rain.txt", { type: "text/plain" }), {
+    accepts,
+  });
+  await owner.call("files.start_upload", {
+    name: "song.mp3",
+    type: "audio/mpeg",
+    bytes: 80,
+    modified: 1,
+    accepts,
+  });
+  await env.FILES.put("files/" + original.id + "/320", "two");
+  await env.FILES.put("pakshi/backups/2040-01-01.json", "night");
+  await env.FILES.put("invoices/record.pdf", "independent");
+  const report = await owner.call("staff.usage", { days: 1 });
+  const sizes = Object.fromEntries(
+    report.meters.map(({ meter, today }) => [meter, "current" in today && today.current]),
+  );
+  expect(sizes).toMatchObject({
+    "files.stored": 4,
+    "files.reserved": 80,
+    "files.variants": 3,
+    "backups.stored": 5,
+  });
+  expect(sizes["database.stored"]).toBeGreaterThan(0);
+  expect(sizes).not.toHaveProperty("builds.stored");
+});

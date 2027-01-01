@@ -1,4 +1,5 @@
 import { keepObjects } from "@repo/definition/hosting";
+import { hour } from "@repo/definition/time";
 import { job } from "@repo/module/contract";
 import { Database, isOneOf, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -50,7 +51,8 @@ export const cleanUp = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
   yield* transaction(forgetOld(now));
   const left = yield* readUploads(sql`SELECT id, r2_upload FROM files_uploads
-    WHERE started_at <= ${now - keepUploads} LIMIT ${atATime}`);
+    WHERE state = 'aborting' OR (state = 'opening' AND started_at <= ${now - hour})
+      OR started_at <= ${now - keepUploads} LIMIT ${atATime}`);
   yield* Effect.forEach(left, ({ id, r2_upload }) => dropUpload(id, r2_upload), { discard: true });
   if (left.length === atATime) {
     const next = yield* (yield* Jobs).save(cleanUpJob, {}, { key: "soon" });
