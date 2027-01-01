@@ -87,7 +87,7 @@ it.each(["taken offline", "deleted"] as const)(
     await outside({ records: records.filter(({ type }) => type === "TXT") });
     await tree.visitor.run(connect);
     await outside({ hostnames: "active" });
-    await tree.visitor.run(async () => {
+    const dataGoesAt = await tree.visitor.run(async () => {
       const batch = site.system.batch.bind(site.system);
       using saving = vi.spyOn(site.system, "batch");
       saving.mockImplementation(async (write, options) => {
@@ -97,12 +97,18 @@ it.each(["taken offline", "deleted"] as const)(
         }
         return batch(write, options);
       });
-      await (how === "deleted" ? deleteProject(project) : takeOffline(project, ""));
+      if (how === "deleted") return await deleteProject(project);
+      await takeOffline(project, "");
+      return null;
     });
     // The domain change can still hold the deployment lease when the next run starts.
     await local.advance("6 minutes");
     expect(await tree.page()).toBeNull();
-    expect((await tree.status()).address).toBe(`https://${hostname}`);
+    expect(await tree.status()).toMatchObject({
+      address: `https://${hostname}`,
+      dataGoesAt,
+      takenOffline: how === "deleted" ? null : { by: "pear@example.com" },
+    });
   },
 );
 

@@ -113,12 +113,17 @@ it("never puts a site online with half of a backup", async () => {
   const backup = await shopBackup();
   const { params, ask } = willa;
   const source = willa.saved(await willa.upload("one"));
+  const photo = async () => {
+    const { url, headers } = await ask((cloud) => cloud.data.openBackupDoor({ params }));
+    return fetch(`${url}/deploy/file?key=files%2Fa`, { headers });
+  };
   const start = async (backup: string) => {
     await ask((cloud) => cloud.data.startRestore({ params, payload: { ...source, backup } }));
     await local.advance("0 minutes");
   };
   await start(backup);
   await transfer(willa, true);
+  expect((await photo()).status).toBe(410);
   expect(await bookings(willa)).toEqual(original);
   expect(await willa.page()).toBeNull();
   // A newer backup is refused, because some of the first one is there.
@@ -139,6 +144,9 @@ it("never puts a site online with half of a backup", async () => {
   await ask((cloud) => cloud.data.finishRestore({ params, payload: { ...source, backup } }));
   await local.advance("0 minutes");
   expect(await willa.page()).toBe("one");
+  const restored = await photo();
+  expect(restored.status).toBe(200);
+  expect(await restored.text()).toBe("photo");
   expect(await bookings(willa)).toEqual(original);
 });
 
