@@ -31,3 +31,52 @@ it("names the chosen branch and class in an enquiry email when both have the ID 
   expect(email?.text).toContain("Leeds Dock");
   expect(email?.text).toContain("Evening pottery");
 });
+
+it("names a course and a studio in the email as visitors see them, not as staff are changing them", async () => {
+  const site = await openSite(
+    siteOf(
+      {
+        courses: collection("content", { title: { kind: "text", translated: true } }),
+        studios: collection("records", { name: text }, { moderated: true }),
+        enquiries: collection(
+          "form",
+          {
+            courseId: { kind: "reference", to: "courses" },
+            studioId: { kind: "reference", to: "studios" },
+          },
+          { notify: ["desk@site.example"] },
+        ),
+      },
+      { languages: ["en", "fr"], email: { from: "hello@site.example" } },
+    ),
+  );
+  const course = { collection: "courses", id: "pottery" };
+  const write = (language: string, title: string, revision: string | null) =>
+    site.staff("content.save_draft", {
+      ...course,
+      language,
+      values: { title },
+      seo: null,
+      revision,
+    });
+  const { revision } = await write("fr", "Poterie du soir", null);
+  const published = await site.staff("content.publish", {
+    ...course,
+    languages: ["fr"],
+    revision,
+  });
+  await write("en", "Unannounced glaze week", published.revision);
+  const studio = { collection: "studios", id: "dock" };
+  await site.write([creating("studios", { name: "Dock Studio" }, "dock")]);
+  await site.staff("records.approve", studio);
+  await site.update("studios", "dock", { name: "Unapproved Studio" });
+
+  const sent = await site.submit("enquiries", { courseId: "pottery", studioId: "dock" });
+  expect(await sent.json()).toMatchObject({ sent: true });
+  await site.settle();
+  const [email] = site.emails;
+  expect.soft(email?.subject).toContain("Poterie du soir");
+  expect.soft(email?.text).toContain("Poterie du soir");
+  expect.soft(email?.text).toContain("Dock Studio");
+  expect.soft(`${email?.subject} ${email?.text}`).not.toMatch(/Unannounced|Unapproved/u);
+});

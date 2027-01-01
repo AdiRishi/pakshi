@@ -29,8 +29,9 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
 import { columnsOf, readSaved, type SavedRow, storedIn } from "../reading/rows.ts";
-import { Collections } from "../schema/collections.ts";
-import type { Collection, ShownCollection } from "../schema/layout.ts";
+import { seenIn } from "../reading/scope.ts";
+import { Collections, type ShownCollections } from "../schema/collections.ts";
+import { type Collection, forStaffOf, type ShownCollection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
@@ -80,7 +81,20 @@ function withoutPrivate({ fields, definition, ...collection }: ShownCollection):
   };
 }
 
+/** An email can go to an address outside the team, so it has nothing that visitors can't see yet. */
+const publishedCollections = Effect.gen(function* () {
+  const [language] = (yield* Call).release.definition.languages;
+  const all = yield* Effect.forEach(yield* Collections.forStaff, ([name, collection]) =>
+    Effect.map(
+      seenIn(collection, { language, fallback: true }),
+      (seen) => [name, forStaffOf(seen)] as const,
+    ),
+  );
+  return new Map(all);
+});
+
 interface Told {
+  readonly collections: ShownCollections;
   readonly collection: ShownCollection;
   readonly row: SavedRow;
   readonly hasMore: boolean;
@@ -92,7 +106,7 @@ interface Told {
  * at once. An amount is named and not told to somebody who sees none in Studio either.
  */
 const describe = Effect.fnUntraced(function* (
-  { collection, row, hasMore, withAmounts }: Told,
+  { collections, collection, row, hasMore, withAmounts }: Told,
   reader: Reader,
 ) {
   const { name, definition } = collection;
@@ -100,7 +114,6 @@ const describe = Effect.fnUntraced(function* (
   const clock = clockOf(reader.locale, site);
   const say = forStaff.in(reader);
   const stored = storedIn(collection, row);
-  const collections = yield* Collections.forStaff;
   const titles = yield* titlesOf(
     collections,
     referencesIn(definition.fields, stored),
@@ -173,8 +186,7 @@ export const notify = Effect.fn("data.notify")(function* ({
 }: typeof notifyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
   yield* findForm(name);
-  const collections = yield* Collections.forStaff;
-  const form = collections.get(name);
+  const form = (yield* Collections.forStaff).get(name);
   // Staff see nothing of it in Studio either.
   if (!form) return;
   const settings = yield* settingsOf(name);
@@ -183,6 +195,7 @@ export const notify = Effect.fn("data.notify")(function* ({
   const collection = withoutPrivate(form);
   const hasMore = hasPrivate(sentByVisitors(form.definition.fields));
   const { languages } = (yield* Call).release.definition;
+  const collections = yield* publishedCollections;
   const column = yield* titleColumn(collections, collection, "e", languages[0]);
   const [row] = yield* readSaved(
     sql.unsafe(
@@ -195,7 +208,7 @@ export const notify = Effect.fn("data.notify")(function* ({
   if (!row) return;
   const { release } = yield* Call;
   const noticesWith = Effect.fnUntraced(function* (withAmounts: boolean) {
-    const told = { collection, row, hasMore, withAmounts };
+    const told = { collections, collection, row, hasMore, withAmounts };
     return yield* Effect.all(yield* forEachStudioLanguage((reader) => describe(told, reader)));
   });
   const notices = yield* noticesWith(true);

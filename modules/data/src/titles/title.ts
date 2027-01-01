@@ -24,6 +24,7 @@ import {
   type StoredField,
 } from "../schema/layout.ts";
 import { literal } from "../schema/text.ts";
+import { isThere } from "../writing/steps.ts";
 import { people, type Reference } from "./references.ts";
 
 /** What names an entry. */
@@ -182,9 +183,14 @@ export const titleOfValues = (
     ([title = ""]) => title,
   );
 
-/** What to read titles from: the drafts of content, because staff know an entry by those. */
+/**
+ * What to read titles from: the drafts of content, because staff know an entry by those. One of
+ * `seenIn` stays as visitors see it.
+ */
 export const titleSource = (collection: ShownCollection, language: string, which?: WhichDrafts) =>
-  isContent(collection.definition) ? draftsOf(collection, language, which) : collection;
+  isContent(collection.definition) && collection.readIn === undefined
+    ? draftsOf(collection, language, which)
+    : collection;
 
 /** Rows with the `titleColumn` of a collection, as `titleReader` takes it. */
 export const readTitles = rowsOf(
@@ -218,7 +224,7 @@ export const titlesOf = Effect.fnUntraced(function* (
       const access = linkedSelection(collection, "e", yield* Call);
       const rows = yield* readTitles(sql`SELECT e.id, ${title} AS title
         FROM ${sql.literal(source.source)} e
-        WHERE ${isOneOf(sql, "e.id", ids)} AND e.deleted_at IS NULL AND ${sql.unsafe(access.text, access.values)}`);
+        WHERE ${isOneOf(sql, "e.id", ids)} AND ${sql.literal(isThere(collection, "e"))} AND ${sql.unsafe(access.text, access.values)}`);
       const read = titleReader(collections, collection, clock);
       return rows.map((row) => ({ collection: to, id: row.id, title: read(row.title) }));
     }),
