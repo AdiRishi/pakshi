@@ -1,5 +1,4 @@
 export { undone } from "./importing/records.ts";
-export { copyEntry } from "./publishing/copy-entry.ts";
 export { draftsWithItem } from "./publishing/drafts-with-item.ts";
 export { deleteEntry } from "./publishing/delete-entry.ts";
 export { saveDraft } from "./publishing/save-draft.ts";
@@ -11,4 +10,5 @@ export { readPublished } from "./reading/published.ts";
 export { chooseLanguage } from "./reading/scope.ts";
 export { orRefuse, refusalOf, refuseIf } from "./refusals.ts";
 export { Collections } from "./schema/collections.ts";
-export { thingOf } from "./studio/thing.ts";
+export { copyOfEntry } from "./studio/entries/copy.ts";
+export { copiedEntryThing } from "./studio/thing.ts";

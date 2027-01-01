@@ -1,6 +1,15 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { ask, checkPerson, Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
+import {
+  ask,
+  checkPerson,
+  Database,
+  type Evidence,
+  hash,
+  recordedAfter,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import { approveOrderRefund, prepareRefund, refundActions, refundOutcomes } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
@@ -138,12 +147,19 @@ export const reviewRefund = Effect.fn("orders.reviewRefund")(function* (input: R
   };
 });
 
-const already = Effect.fnUntraced(function* (id: string, once: string, intent: string) {
+/** The refund that staff approved. It says nothing yet about the transfer at the bank. */
+const refundEvidence = Effect.fnUntraced(function* (id: string, once: string, intent: string) {
   const { sql } = yield* Database;
-  const [saved] = yield* readRefunds(sql`SELECT * FROM shop_refunds WHERE id=${once}`);
-  if (!saved) return false;
-  if (saved.order_id !== id || saved.intent !== intent) return yield* repeated;
-  return true;
+  return {
+    other: forStaff.said("return.doneBefore"),
+    find: Effect.map(
+      readRefunds(sql`SELECT * FROM shop_refunds WHERE id=${once}`),
+      ([saved]) => saved && (saved.order_id === id && saved.intent === intent ? "same" : "other"),
+    ),
+  } satisfies Evidence<unknown, unknown>;
+});
+const isRefunded = Effect.fnUntraced(function* (id: string, once: string, intent: string) {
+  return (yield* (yield* refundEvidence(id, once, intent)).find) !== undefined;
 });
 
 const reserve = Effect.fnUntraced(function* (
@@ -243,16 +259,16 @@ export const approveRefund = Effect.fn("orders.approveRefund")(function* (
   yield* canRefund;
   const { id, once, seen } = input;
   const intent = yield* hash(JSON.stringify([id, input.for, seen]));
-  if (yield* already(id, once, intent)) return { id: once };
-  const checked = yield* reviewOrder(input);
-  yield* transaction(
-    Effect.gen(function* () {
-      if (yield* already(id, once, intent)) return;
+  yield* recordedAfter({
+    evidence: yield* refundEvidence(id, once, intent),
+    repeat: Effect.void,
+    prepare: reviewOrder(input),
+    perform: Effect.fnUntraced(function* (checked) {
       if (checked.seen !== seen) return yield* orderChanged;
       if (input.for.kind === "return") yield* claimReturn(id, input.for.inspection, "refund");
       yield* reserveChecked(id, once, intent, checked);
     }),
-  );
+  });
   return { id: once };
 });
 
@@ -269,7 +285,7 @@ export const reserveExchangeRefund = Effect.fnUntraced(function* (
     checked.reason.amount !== amount
   )
     return yield* orderChanged;
-  if (yield* already(id, once, checked.seen)) return yield* repeated;
+  if (yield* isRefunded(id, once, checked.seen)) return yield* repeated;
   yield* reserveChecked(id, once, checked.seen, checked);
 });
 
@@ -335,7 +351,7 @@ export const reserveCombined = Effect.fnUntraced(function* (
   const [row] = yield* readReturns(
     sql`SELECT * FROM shop_returns WHERE order_id=${order.id} AND id=${once}`,
   );
-  if (!row || (yield* already(order.id, once, once))) return yield* repeated;
+  if (!row || (yield* isRefunded(order.id, once, once))) return yield* repeated;
   const reason = {
     kind: "combined",
     inspection: once,

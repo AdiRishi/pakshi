@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import type { stock } from "../contract/stock.ts";
 import { heldByOthers } from "../orders/held.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { alreadyApplied } from "./actions.ts";
+import { stockOnce } from "./actions.ts";
 import { itemSupply } from "./free.ts";
 
 export const reserve = Effect.fn("stock.reserve")(function* ({
@@ -17,27 +17,26 @@ export const reserve = Effect.fn("stock.reserve")(function* ({
 }: InputOf<typeof stock, "reserve">) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  if (
-    yield* alreadyApplied(id, [
-      "reserve",
-      until,
-      lines.map(({ variant, units }) => [variant, units]),
-    ])
-  )
-    return;
-  if (until <= now) return yield* staffRefusal("invalid", forStaff.said("stock.future"));
-  const variants = [...new Set(lines.map((line) => line.variant))];
-  const known = yield* sql`SELECT id FROM shop_variants WHERE ${isOneOf(sql, "id", variants)}`;
-  if (known.length !== variants.length)
-    return yield* staffRefusal("not_found", forStaff.said("stock.noVariants"));
-  const by = (yield* Call).staff?.name ?? null;
-  yield* sql`INSERT INTO shop_reservations(id,item,units,until,at,by)
+  return yield* stockOnce(
+    id,
+    ["reserve", until, lines.map(({ variant, units }) => [variant, units])],
+    Effect.gen(function* () {
+      if (until <= now) return yield* staffRefusal("invalid", forStaff.said("stock.future"));
+      const variants = [...new Set(lines.map((line) => line.variant))];
+      const known = yield* sql`SELECT id FROM shop_variants WHERE ${isOneOf(sql, "id", variants)}`;
+      if (known.length !== variants.length)
+        return yield* staffRefusal("not_found", forStaff.said("stock.noVariants"));
+      const by = (yield* Call).staff?.name ?? null;
+      yield* sql`INSERT INTO shop_reservations(id,item,units,until,at,by)
     SELECT ${id},c.item,sum((value->>'units')*c.units),${until},${now},${by}
     FROM json_each(${JSON.stringify(lines)}) JOIN shop_components c ON c.variant=value->>'variant'
     GROUP BY c.item`;
-  const [short] = yield* sql`SELECT 1 FROM shop_reservations r JOIN shop_items i ON i.id=r.item
+      const [short] = yield* sql`SELECT 1 FROM shop_reservations r JOIN shop_items i ON i.id=r.item
     WHERE r.id=${id} AND ${yield* itemSupply}<${yield* heldByOthers("stock", "i.id", null)} LIMIT 1`;
-  if (short) return yield* staffRefusal("full", forStaff.said("stock.notEnough"));
+      if (short) return yield* staffRefusal("full", forStaff.said("stock.notEnough"));
+    }),
+    Effect.void,
+  );
 });
 
 export const release = Effect.fn("stock.release")(function* ({

@@ -22,7 +22,7 @@ import { wordsIn } from "./sheets/columns.ts";
 const deleted = forStaff.said("log.deleted");
 
 /** One entry or record for the activity log, also a deleted one that can still come back. */
-export const thingOf = Effect.fnUntraced(function* ({ collection: name, id }: EntryName) {
+const thingOf = Effect.fnUntraced(function* ({ collection: name, id }: EntryName) {
   const collections = yield* Collections.forStaff;
   const collection = collections.get(name);
   if (!collection) return null;
@@ -185,6 +185,15 @@ export const entryThing: ReadThing<ThingServices> = Effect.fnUntraced(function* 
   const action =
     collection && actionsOn(collection, handlers).find((one) => one.name === name.action);
   return { ...thing, note: action?.label ?? name.action };
+});
+
+const readCopy = Schema.decodeUnknownOption(
+  Schema.Struct({ collection: Schema.String, copy: Schema.String }),
+);
+/** The new entry, which is there only afterwards. */
+export const copiedEntryThing: ReadThing<ThingServices> = Effect.fnUntraced(function* (input) {
+  const made = Option.getOrUndefined(readCopy(input));
+  return made ? yield* thingOf({ collection: made.collection, id: made.copy }) : null;
 });
 
 const readCollection = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.String }));

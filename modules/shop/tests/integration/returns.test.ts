@@ -54,7 +54,7 @@ it("inspects each unit once even when another parcel holds the same variant", as
   await shop.staff("orders.inspect_return", request);
   await expect(
     shop.staff("orders.inspect_return", { ...request, parcel: 2 }),
-  ).rejects.toMatchObject({ code: "condition" });
+  ).rejects.toMatchObject({ code: "condition", earlier: "saved" });
   await expect(
     shop.staff("orders.inspect_return", {
       ...request,
@@ -546,6 +546,16 @@ it("checks goodwill consent against the original payment and leaves all items wi
   await expect(
     shop.staff("orders.approve_refund", { ...approval, once: "stale" }, verified),
   ).rejects.toMatchObject({ code: "condition" });
+  // A second review after a lost answer approves something else under the same key.
+  const again = await shop.staff("orders.review_refund", input, verified);
+  await expect(
+    shop.staff("orders.approve_refund", { ...approval, seen: again.seen }, verified),
+  ).rejects.toMatchObject({ code: "condition", earlier: "saved" });
+  const refusal = await shop
+    .staff("orders.approve_refund", approval, clerk)
+    .catch((error) => error);
+  expect(refusal).toMatchObject({ code: "not_allowed" });
+  expect(refusal.earlier).toBeUndefined();
   await shop.settle();
   expect(await shop.refunds()).toMatchObject([{ minorUnits: 1000 }]);
   expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
@@ -821,4 +831,20 @@ it("keeps the receipt and tax penny with each sibling exchange", async () => {
     { net: pounds(5003) },
     { net: pounds(5002) },
   ]);
+});
+
+it("answers a retry as saved when the first approval commits while the bank keeps the retry waiting", async () => {
+  const { shop, id, balance } = await twoParcels();
+  const input = { id, for: { kind: "goodwill", payment: balance, amount: pounds(9000) } } as const;
+  const { seen } = await shop.staff("orders.review_refund", input, verified);
+  const approve = () =>
+    shop.staff("orders.approve_refund", { ...input, seen, once: "all" }, verified);
+  let first: Promise<{ id: string }> | undefined;
+  shop.duringNextBankRequest(async () => {
+    first = approve();
+    await first;
+  });
+  expect(await approve()).toEqual({ id: "all" });
+  expect(await first).toEqual({ id: "all" });
+  expect(await shop.staff("orders.refunds", { id })).toMatchObject([{ amount: pounds(9000) }]);
 });

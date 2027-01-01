@@ -7,6 +7,7 @@ import type { Module, Pages } from "../module.ts";
 import type { HookAnswer } from "./hook.ts";
 import type { RetryJob, Work as JobWork } from "./job.ts";
 import type { AnyOperation, AnyOperations, Contract } from "./operation.ts";
+import { keeping } from "./recorded.ts";
 import { runnable, checkedHandler } from "./run.ts";
 
 type Handler<One extends AnyOperation, Services> = (
@@ -102,12 +103,26 @@ export function defineModule<Name extends string, Services>(
 ): Defined<Services> {
   const all = Record.map(
     operations,
-    ({ says, who, reads, inPreview, waits, logging, many, ...schemas }, name) => ({
-      about: { says, who, reads, inPreview, waits, logging, ...(many && { many }) },
-      schemas,
-      ...runnable(`${id}.${name}`, schemas, handlers[name]),
-      runValues: checkedHandler(schemas.input, handlers[name]),
-    }),
+    ({ says, who, reads, inPreview, waits, logging, many, recorded, ...schemas }, name) => {
+      const operation = `${id}.${name}`;
+      const handler =
+        recorded === undefined ? handlers[name] : keeping(operation, recorded, handlers[name]);
+      return {
+        about: {
+          says,
+          who,
+          reads,
+          inPreview,
+          waits,
+          logging,
+          ...(many && { many }),
+          ...(recorded !== undefined && { recorded }),
+        },
+        schemas,
+        ...runnable(operation, schemas, handler),
+        runValues: checkedHandler(schemas.input, handler),
+      };
+    },
   );
   return { ...rest, id, operations: Object.values(all), work: jobs ?? [] };
 }

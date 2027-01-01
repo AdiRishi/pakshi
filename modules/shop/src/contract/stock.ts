@@ -154,6 +154,7 @@ export const stock = contract("stock", {
       input: { id: once, until: Schema.Int, lines: things },
       who: editing,
       output: Schema.Void,
+      recorded: "id",
     }),
     release: operation({
       says: "Release a business reservation early. Checkout holds belong to the order.",
@@ -183,6 +184,7 @@ export const stock = contract("stock", {
       input: { id: once, from: Name, to: Name, lines: Components, note },
       who: editing,
       output: Schema.Void,
+      recorded: "id",
     }),
     receive_transfer: operation({
       says: "Record this receipt once. Only received pieces go onto the shelf. Leave outstanding pieces in transit or record them as damaged or missing.",
@@ -194,6 +196,7 @@ export const stock = contract("stock", {
       },
       who: editing,
       output: Schema.Void,
+      recorded: "once",
     }),
     transfers: operation({
       says: "Read open transfers, or include completed transfers by ID or stock item. Set closed for the last 100 completed ones.",
@@ -223,6 +226,7 @@ export const stock = contract("stock", {
       who: editing,
       input: { name: Name, once },
       output: Schema.Struct({ id: Name }),
+      recorded: "once",
     }),
     item: operation({
       says: "Read this stock item, each location's physical count and the variants using it. Commitments and checkout holds draw from main first, then location ID.",
@@ -270,12 +274,14 @@ export const stock = contract("stock", {
       },
       who: editing,
       output: Schema.Void,
+      recorded: "once",
     }),
     count_level: operation({
       says: "Set the physical count of one item at one location. A stale level revision refuses the count.",
       who: editing,
       input: { once, item: Name, location: Name, revision: NonNegative, units: NonNegative, note },
       output: Schema.Void,
+      recorded: "once",
     }),
     components: operation({
       says: "Read the stock items needed for one unit of the variant.",
@@ -298,10 +304,11 @@ export const stock = contract("stock", {
       reads: true,
     }),
     save_location: operation({
-      says: "Use revision zero to add a location. Pickup requires an address. The main location stays active.",
-      input: Location.fields,
+      says: "Use revision zero to add a location. Pickup requires an address. The main location stays active. Retry with the same once key and details. That answers what was saved first, even if somebody has changed the location since.",
+      input: { ...Location.fields, once: Schema.optionalKey(once) },
       output: Location,
       who: { business: true, staff: { can: "settings.edit" } },
+      recorded: "once",
     }),
     of: operation({
       says: "The stock of all variants of some products, in the order that the product has them. One that was never published or counted isn't in it.",
@@ -356,6 +363,7 @@ export const stock = contract("stock", {
       output: Schema.Void,
       who: editing,
       thing: "expected",
+      recorded: "id",
     }),
     reschedule: operation({
       says: "Change the expected day. Staff who fulfil orders can email the buyers whose wait changes.",
@@ -375,6 +383,7 @@ export const stock = contract("stock", {
       output: Schema.Void,
       who: editing,
       thing: "expected",
+      recorded: "once",
     }),
     set_warnings: operation({
       says: "Warn when fewer than this many units are free. Set the usual number for the shop, exceptions for up to 100 variants, or both. Clear an exception with null.",
@@ -394,6 +403,7 @@ export const stock = contract("stock", {
       output: Schema.Void,
       who: editing,
       ...ofStock,
+      recorded: "once",
     }),
     receive: operation({
       says: "Puts things on the shelf that came in. It counts for a variant that nobody had counted before too.",
@@ -401,6 +411,7 @@ export const stock = contract("stock", {
       output: Schema.Void,
       who: editing,
       ...ofStock,
+      recorded: "once",
     }),
     take_out: operation({
       says: "Takes things off the shelf that nobody can send any more. It is refused with `condition` if there are fewer.",
@@ -408,6 +419,7 @@ export const stock = contract("stock", {
       output: Schema.Void,
       who: editing,
       ...ofStock,
+      recorded: "once",
     }),
     history: operation({
       says: "Why there are as many of a variant as there are, the latest change first.",

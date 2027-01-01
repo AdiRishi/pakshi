@@ -157,11 +157,6 @@ export const words = inLanguages({
     duplicate: "Duplicate",
     copyInterrupted: "Copy interrupted",
     copyRetry: "You can resume this copy. If you stop, any saved draft stays in the list.",
-    copyChanged: "The copy has changed",
-    copyChangedWhy:
-      "Studio kept the changes. Open the copy to check which translations still need work.",
-    stayHere: "Stay here",
-    openCopy: "Open copy",
     stopCopy: "Stop copying",
     isDuplicate: "This is the copy. Nobody sees it until you publish it.",
 
@@ -411,11 +406,6 @@ export const words = inLanguages({
     copyInterrupted: "Copie interrompue",
     copyRetry:
       "Vous pouvez reprendre cette copie. Si vous arrêtez, le brouillon reste dans la liste s'il a été enregistré.",
-    copyChanged: "La copie a été modifiée",
-    copyChangedWhy:
-      "Studio a conservé les modifications. Ouvrez la copie pour vérifier les traductions à terminer.",
-    stayHere: "Rester ici",
-    openCopy: "Ouvrir la copie",
     stopCopy: "Arrêter la copie",
     isDuplicate: "Voici la copie. Personne ne la voit avant que vous la publiiez.",
 

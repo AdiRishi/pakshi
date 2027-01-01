@@ -1,10 +1,9 @@
-import type { Fields } from "@repo/definition";
+import { isSetBySite, type Fields } from "@repo/definition";
 import { type Clock, addDays, zoned, dayOf } from "@repo/definition/time";
 import { wireDate, type Json } from "@repo/definition/wire";
 import type { StaffRefusal } from "@repo/staff-client";
 
 import { readMoment, readText, type Values } from "../fields/values.ts";
-import { isSetBySite } from "./use-record-form.ts";
 
 export const weeksInYear = 52;
 

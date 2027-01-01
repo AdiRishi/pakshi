@@ -1,4 +1,3 @@
-import { StaffRefusal } from "@repo/staff-client";
 import {
   FormDialog,
   Mark,
@@ -11,11 +10,11 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
+import { useRecorded, useRefusalWords } from "../../mutations/use-recorded.ts";
 import { works, type Shelved } from "./entries.ts";
-import { levelAt, readItem, useLocations, wasRecorded, type Item } from "./items.ts";
+import { levelAt, readItem, useLocations, type Item } from "./items.ts";
 import { words } from "./words.ts";
 
 interface AdjustProps {
@@ -32,7 +31,8 @@ export function Adjust({ item, location, close }: AdjustProps) {
   const locations = useLocations();
   /** What somebody looks at while they count, also when a colleague changes it meanwhile. */
   const [seen, setSeen] = useState(item);
-  const [once, setOnce] = useState(() => crypto.randomUUID());
+  const { decision, settled } = useRecorded(refreshShopAndMoney);
+  const explain = useRefusalWords();
   const form = useForm<{
     location: string | null;
     work: Shelved | null;
@@ -44,42 +44,46 @@ export function Adjust({ item, location, close }: AdjustProps) {
     save: async ({ location: at, work, units, note: typed }) => {
       if (at === null || work === null || units === null) return undefined;
       const note = typed.trim() || null;
-      try {
-        if (work === "count")
-          await api.call("stock.count_level", {
-            once,
-            item: item.id,
-            location: at,
-            revision: levelAt(seen, at)?.revision ?? 0,
-            units,
-            note,
-          });
-        else
-          await api.call("stock.adjust", {
-            once,
-            location: at,
-            reason: work,
-            lines: [{ item: item.id, units }],
-            note,
-          });
-      } catch (error) {
-        if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
-        const isRecorded = await wasRecorded(client, item.id, once);
-        const now = await readItem(client, item.id);
-        setSeen(now);
-        // The shop has answered, so what they save next is another change.
-        setOnce(crypto.randomUUID());
-        await refreshShopAndMoney(client);
-        const shelf = levelAt(now, at);
-        const shown = shelf?.isCounted ? number(shelf.onShelf ?? 0) : text.uncounted;
-        if (isRecorded) {
-          form.change("units", null);
-          return { problem: text.savedBefore(shown) };
-        }
-        return { problem: work === "count" ? text.isOther(shown) : error.message };
+      const outcome =
+        work === "count"
+          ? await decision.send("stock.count_level", (once) => ({
+              once,
+              item: item.id,
+              location: at,
+              revision: levelAt(seen, at)?.revision ?? 0,
+              units,
+              note,
+            }))
+          : await decision.send("stock.adjust", (once) => ({
+              once,
+              location: at,
+              reason: work,
+              lines: [{ item: item.id, units }],
+              note,
+            }));
+      if (outcome.status === "unanswered" || outcome.status === "busy") return settled(outcome);
+      const refreshing = refreshShopAndMoney(client);
+      if (outcome.status === "saved") {
+        await refreshing;
+        return undefined;
       }
-      await refreshShopAndMoney(client);
-      return undefined;
+      const { refusal } = outcome;
+      if (outcome.status === "refused" && refusal.code !== "condition") return settled(outcome);
+      // The shop has said what became of their number, also if it can't say now what is there.
+      const now = await readItem(client, item.id).catch(() => undefined);
+      if (now) setSeen(now);
+      const shelf = now && levelAt(now, at);
+      const shown = now && (shelf?.isCounted ? number(shelf.onShelf ?? 0) : text.uncounted);
+      if (outcome.status === "saved_earlier") {
+        form.change("units", null);
+        return { problem: text.savedBefore(shown) };
+      }
+      return {
+        problem: explain({
+          ...outcome,
+          message: work === "count" ? text.isOther(shown) : refusal.message,
+        }),
+      };
     },
   });
   const { work, units } = form.values;

@@ -88,7 +88,7 @@ it("does not leave an unpriced duplicate when copying prices fails", async () =>
     "CREATE TRIGGER fail_price BEFORE INSERT ON shop_prices BEGIN SELECT RAISE(ABORT, 'no room'); END",
   );
   await expect(shop.staff("shop.copy_product", { product: jumper.id, copy })).rejects.toThrow(
-    /no room/u,
+    /goods\.copied/u,
   );
   await shop.rows("DROP TRIGGER fail_price");
   await shop.staff("shop.copy_product", { product: jumper.id, copy });

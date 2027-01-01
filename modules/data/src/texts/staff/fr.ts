@@ -25,10 +25,13 @@ export const fr = translation<typeof en>()({
     "Le contrôle du site web ne répond pas, donc rien n'a été enregistré. Réessayez dans un instant. Si cela continue, prévenez la personne qui s'occupe du site web.",
   collectionGone: "Cette partie du site n'existe plus.",
   filterGone: "On ne peut plus chercher avec ce filtre. Retirez-le.",
+  "copy.other":
+    "Autre chose a déjà été enregistré sous cet identifiant. Dupliquez à nouveau l'entrée.",
   "deleted.justNow": "Quelqu'un vient de le supprimer.",
   "deleted.over": "La suppression date de plus de 30 jours, ou c'est déjà rétabli.",
   "did.content.ask_review": "A demandé une relecture de {thing}",
   "did.content.bring_back": "A rétabli {thing}",
+  "did.content.copy": "A fait une copie, {thing}",
   "did.content.delete": "A supprimé {thing}",
   "did.content.discard": "A annulé les modifications du brouillon de {thing}",
   "did.content.free_address": "A libéré une ancienne adresse de {thing}",

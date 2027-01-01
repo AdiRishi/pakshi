@@ -91,7 +91,7 @@ export const openVersion = Effect.fn("content.open_version")(function* ({
 });
 
 /** What a draft says in each language of the site, with the titles of what it points at. */
-const describeDraft = Effect.fnUntraced(function* (
+export const describeDraft = Effect.fnUntraced(function* (
   collection: Collection,
   draft: Draft,
   languages?: readonly string[],

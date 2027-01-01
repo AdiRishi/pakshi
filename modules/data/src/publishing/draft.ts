@@ -220,6 +220,8 @@ export const writeInto = Effect.fnUntraced(function* (
   before: Draft,
   written: Writing,
   source: Pick<Entry, "live" | "planned"> | { readonly generated: Set<string> } | undefined,
+  /** Where else the amounts stand that they bring and don't see, such as in the original of a copy. */
+  elsewhere: readonly Stored[] = [],
 ) {
   const { name, definition } = collection;
   const language = yield* chooseLanguage(written.language);
@@ -247,7 +249,7 @@ export const writeInto = Effect.fnUntraced(function* (
     withKnown(fields, written.values, was, same, aligned),
     was,
     importing ? undefined : yield* replaceableLinks(fields, was),
-    others,
+    [...others, ...elsewhere],
   );
   const { stored, problems } = yield* encode(fields, values, { aligned, generated });
   yield* refuseProblems(name, problems);

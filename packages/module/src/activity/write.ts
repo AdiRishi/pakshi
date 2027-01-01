@@ -14,6 +14,7 @@ import type { Failure } from "../calls/failure.ts";
 import { Database } from "../database/database.ts";
 import { forgetFailures } from "../jobs/forget.ts";
 import { log as failures } from "../log/work.ts";
+import { Recording } from "../operations/recorded.ts";
 import { alongside, Pending } from "./alongside.ts";
 import { forHistory } from "./records.ts";
 import { KeptValue, type Logging, Named, type ReadThing, type Thing } from "./thing.ts";
@@ -196,9 +197,18 @@ export const withLine = <Services, R>(
       lineFor({ operation, did: thing?.did ?? did, thing, together }),
     );
     const pending = alongside([...lines.map(({ statement }) => statement), ...marks]);
-    const answer = yield* work.pipe(Effect.provideService(Pending, pending));
+    const recording: Recording = {};
+    const answer = yield* work.pipe(
+      Effect.provideService(Pending, pending),
+      Effect.provideService(Recording, recording),
+    );
     const hasFailed = !("ok" in answer);
     if (hasFailed && !pending.isSaved()) return answer;
+    if (recording.outcome === "repeated" && !pending.isSaved()) {
+      // The line stands where it was done. Only the work on many still waits for its marks.
+      if (marks.length) yield* (yield* Database).batch(marks);
+      return answer;
+    }
     if (!pending.isSaved()) yield* pending.saveNow;
     const after = log === "download" ? before : yield* look("ok" in answer ? answer.ok : undefined);
     const finished = lines.map(({ id }, index) => ({

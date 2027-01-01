@@ -50,6 +50,11 @@ export interface WireRefusal {
   /** The `name` of the rule in `capacity` that is full. */
   readonly rule?: string;
   readonly fields?: readonly string[];
+  /**
+   * An earlier submission of this decision was saved with other content, and this one wasn't. Without
+   * it, nothing is known of earlier ones: one that got no answer can still arrive and be saved.
+   */
+  readonly earlier?: "saved";
   /** One for each mistake in what somebody filled in. */
   readonly problems?: readonly WireProblem[];
 }

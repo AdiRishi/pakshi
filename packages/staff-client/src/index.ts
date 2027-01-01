@@ -9,4 +9,11 @@ export {
 } from "./client.ts";
 export type { StaffCall } from "./contracts.ts";
 export { StaffCallFailed, StaffRefusal, UploadCanceled } from "./errors.ts";
+export {
+  decide,
+  type Decision,
+  type DecisionKey,
+  type Outcome,
+  type RecordedCall,
+} from "./recovery.ts";
 export type { UploadOptions } from "./upload.ts";

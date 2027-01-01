@@ -53,6 +53,7 @@ export const claimOperations = {
     output: saved,
     who,
     thing: "order",
+    recorded: "once",
   }),
   exchange_choices: operation({
     says: "List replacement variants in this buyer's market for each inspected line.",
@@ -96,5 +97,6 @@ export const claimOperations = {
     who,
     waits: true,
     thing: "order",
+    recorded: "once",
   }),
 };

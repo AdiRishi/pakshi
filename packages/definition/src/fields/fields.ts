@@ -33,6 +33,12 @@ export const referenceKey = (name: string, to: string, many = false) =>
 export const isOptional = (field: FieldDefinition) =>
   "optional" in field && field.optional === true;
 
+/** What staff only read: the site's own code sets it, or Pakshi makes it. */
+export const isSetBySite = (field: FieldDefinition) =>
+  field.kind === "privateLink" ||
+  field.kind === "slug" ||
+  ("staff" in field && field.staff === "read");
+
 /** Whether reads leave it out until the site's code asks for it with `withPrivate`. */
 export const isPrivate = (field: FieldDefinition) => "private" in field && field.private === true;
 

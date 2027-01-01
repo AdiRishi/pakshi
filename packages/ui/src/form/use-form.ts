@@ -63,6 +63,11 @@ export interface Form<Values> extends FormHandle {
   readonly values: Values;
   readonly field: <Name extends FieldName<Values>>(name: Name) => FormField<Values[Name]>;
   readonly change: <Name extends FieldName<Values>>(name: Name, value: Values[Name]) => void;
+  /**
+   * Takes these values for saved, such as those of an earlier try whose answer got lost. What somebody
+   * typed since stays, and still has to be saved.
+   */
+  readonly accept: (values: Values) => void;
   /** The mistake at a part of a field, such as `lines.2.price`. */
   readonly mistakeAt: (path: `${FieldName<Values>}.${string}`) => string | undefined;
 }
@@ -72,7 +77,7 @@ interface Draft<Values> {
   /** What was stored when somebody began to change each field. */
   readonly before: Partial<Values>;
   /** An accepted save counts as stored until the page refreshes. */
-  readonly sent?: { readonly values: Values; readonly over: Values };
+  readonly sent?: { readonly values: Values; readonly over: Values } | undefined;
   /** Edits that may already be stored, even though the reply was lost. */
   readonly unconfirmed?: Partial<Values>;
 }
@@ -182,10 +187,16 @@ export function useForm<Values extends object>({
     setRefused({ count: 0 });
   }
 
+  function accept(values: Values, sent?: Draft<Values>["sent"]) {
+    const now = draft.state.values.edits;
+    reset({ edits: pick(now, (name) => !isSame(now[name], values[name])), before: values, sent });
+  }
+
   return {
     id: draft.formId,
     values,
     change,
+    accept: (earlier) => accept(earlier),
     hasChanges: editCount > 0,
     isSaving,
     isReceiving: false,
@@ -220,12 +231,7 @@ export function useForm<Values extends object>({
           draft.setFieldValue("unconfirmed", (now) => ({ ...changes, ...now }));
           return refuse({ problem: explain(toError(thrown)) });
         }
-        const now = draft.state.values.edits;
-        reset({
-          edits: pick(now, (name) => !isSame(now[name], values[name])),
-          before: values,
-          sent: { values, over: saved },
-        });
+        accept(values, { values, over: saved });
         savedSuccessfully = true;
       });
       return savedSuccessfully;

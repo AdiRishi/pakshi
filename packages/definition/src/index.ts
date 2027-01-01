@@ -12,6 +12,7 @@ export {
   changeWithin,
   isEmailDestination,
   isOptional,
+  isSetBySite,
   isPrivate,
   nameInSql,
   openFields,

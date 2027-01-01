@@ -579,6 +579,18 @@ export const content = contract("content", {
       thing: "entry",
       waits: true,
     }),
+    /**
+     * `copy` is from `crypto.randomUUID()` and becomes the ID of the new entry. The same copy of the
+     * same revision again makes no second one, and leaves what somebody has written in it since.
+     */
+    copy: operation({
+      says: "Duplicates a draft as a new entry that nobody has published, with its translations and, for a product, its prices. What the site sets itself stays behind, and so do its address and what search engines get.",
+      input: { ...entry, revision, copy: Schema.NonEmptyString },
+      output: Schema.Struct({ id: Schema.String }),
+      who: { staff: editing },
+      thing: "copied_entry",
+      recorded: "copy",
+    }),
     /** `in_use` names what needs it. */
     delete: operation({
       says: "Takes an entry away from the site and the list. It is kept for 30 days.",

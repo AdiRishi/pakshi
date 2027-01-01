@@ -78,6 +78,7 @@ import { oldAddressThing } from "./studio/old-addresses.ts";
 import { chooseRecords } from "./studio/records/list.ts";
 import {
   collectionThing,
+  copiedEntryThing,
   draftThing,
   entryThing,
   reportThing,
@@ -258,6 +259,7 @@ export const dataModule: Module<Services> = {
   emails: [formEmail],
   things: {
     entry: entryThing,
+    copied_entry: copiedEntryThing,
     draft: draftThing,
     collection: collectionThing,
     form: formThing,

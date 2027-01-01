@@ -1,4 +1,3 @@
-import { StaffRefusal } from "@repo/staff-client";
 import {
   CheckField,
   Facts,
@@ -12,11 +11,11 @@ import {
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useState } from "react";
 
-import { api, ask } from "../../api.ts";
+import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
+import { useRecorded, useRefusalWords } from "../../mutations/use-recorded.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { followsSales } from "../data.ts";
@@ -118,13 +117,8 @@ function useReceipt(transfer: Transfer) {
   const text = useWords(words);
   const { number } = useFormat();
   const client = useQueryClient();
-  const [once, setOnce] = useState(() => crypto.randomUUID());
-  /** How many were on the way before the first try, whose answer can get lost. */
-  const [before, setBefore] = useState<number>();
-  const answered = () => {
-    setOnce(crypto.randomUUID());
-    setBefore(undefined);
-  };
+  const { decision, settled } = useRecorded(refreshShopAndMoney);
+  const explain = useRefusalWords();
   const waiting = waitingIn(transfer);
   const form = useForm<{ receipt: Receipt; isAll: boolean; note: string }>({
     saved: { receipt: nothing, isAll: false, note: "" },
@@ -140,33 +134,30 @@ function useReceipt(transfer: Transfer) {
       ),
     }),
     save: async ({ receipt, isAll, note }) => {
-      const started = before ?? totalsOf(transfer).remaining;
-      setBefore(started);
-      try {
-        await api.call("stock.receive_transfer", {
-          id: transfer.id,
-          once,
-          lines: linesOf(waiting, receipt, isAll),
-          note: note.trim() || null,
-        });
-      } catch (error) {
-        if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
+      const before = totalsOf(transfer).remaining;
+      const outcome = await decision.send("stock.receive_transfer", (once) => ({
+        id: transfer.id,
+        once,
+        lines: linesOf(waiting, receipt, isAll),
+        note: note.trim() || null,
+      }));
+      if (outcome.status === "unanswered") throw outcome.error;
+      await refreshShopAndMoney(client);
+      if (outcome.status === "saved_earlier") {
+        form.change("receipt", nothing);
+        return { problem: text.receivedEarlier };
+      }
+      if (outcome.status === "refused" && outcome.refusal.code === "condition") {
         const [now] = await client.query({
           ...ask("stock.transfers", { id: transfer.id }),
           staleTime: 0,
         });
-        answered();
-        await refreshShopAndMoney(client);
-        // Another receipt arrived, from a colleague or from an earlier try whose answer got lost.
-        if (now && totalsOf(now).remaining !== started) {
+        if (now && totalsOf(now).remaining !== before) {
           form.change("receipt", nothing);
-          return { problem: text.receivedMeanwhile };
+          return { problem: explain({ ...outcome, message: text.receivedMeanwhile }) };
         }
-        return { problem: error.message };
       }
-      answered();
-      await refreshShopAndMoney(client);
-      return undefined;
+      return settled(outcome);
     },
   });
   return form;

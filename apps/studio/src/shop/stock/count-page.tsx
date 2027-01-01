@@ -1,3 +1,4 @@
+import { decide, type Decision } from "@repo/staff-client";
 import {
   DataTable,
   FieldRow,
@@ -15,12 +16,14 @@ import {
 } from "@repo/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { api, ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { backToList } from "../../lists/way.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
+import { useRefusalWords } from "../../mutations/use-recorded.ts";
+import { words as mutationWords } from "../../mutations/words.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import { followsSales } from "../data.ts";
@@ -37,7 +40,7 @@ import {
   type Work,
 } from "./entries.ts";
 import { inventoryWay } from "./inventory-page.tsx";
-import { levelAt, mostItems, readItem, useLocations, wasRecorded, type Item } from "./items.ts";
+import { levelAt, mostItems, readItem, useLocations, type Item } from "./items.ts";
 import { OnHand } from "./numbers.tsx";
 import { words } from "./words.ts";
 
@@ -214,36 +217,63 @@ function Shelf({
   const text = useWords(words);
   const { number } = useFormat();
   const { explain } = useUi();
+  const explainRefusal = useRefusalWords();
+  const { busy } = useWords(mutationWords);
   const client = useQueryClient();
   const { rows = [], table, answeredSearch } = useRows(ids, location);
   /** What is wrong with single rows. The form only knows that some are. */
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
 
-  const send = async ({ item, units, revision, once }: Filled, note: string | null) =>
-    work === "count"
-      ? api.call("stock.count_level", { once, item, location, revision, units, note })
-      : api.call("stock.adjust", { once, location, reason: work, lines: [{ item, units }], note });
+  /**
+   * One for each item. It stays when its number leaves the form, because one without an answer can
+   * still arrive, and the next number for that item must not be added to it. Once all is saved and the
+   * page shows the stock of now, whatever they type is another decision.
+   */
+  const decisions = useRef(new Map<string, Decision<void>>());
+
+  async function send({ item, units, revision }: Filled, note: string | null) {
+    const decision = decisions.current.get(item) ?? decide(api);
+    decisions.current.set(item, decision);
+    return work === "count"
+      ? decision.send("stock.count_level", (once) => ({
+          once,
+          item,
+          location,
+          revision,
+          units,
+          note,
+        }))
+      : decision.send("stock.adjust", (once) => ({
+          once,
+          location,
+          reason: work,
+          lines: [{ item, units }],
+          note,
+        }));
+  }
 
   const form = useForm<Written>({
     saved: { entries: {}, note: "" },
     save: async ({ entries, note }) => {
       const written = filledIn(work, entries);
-      const { done, refused, stopped } = await saveEntries(written, {
-        send: (entry) => send(entry, note.trim() || null),
-        wasRecorded: ({ item, once }) => wasRecorded(client, item, once),
-      });
+      const { done, refused, stopped } = await saveEntries(written, (entry) =>
+        send(entry, note.trim() || null),
+      );
       await refreshShopAndMoney(client);
       if (!refused.length && stopped === undefined) return undefined;
 
       const settled = new Set(done);
       const wrong: Record<string, string> = {};
-      for (const { item, message, isRecorded } of refused) {
+      for (const { item, message, isRecorded, isUnsure } of refused) {
         // What they counted before somebody else did says nothing about the shelf now.
         if (work === "count" || isRecorded) settled.add(item);
-        const level = levelAt(await readItem(client, item), location);
-        const now = level?.isCounted ? number(level.onShelf ?? 0) : text.uncounted;
-        wrong[item] =
-          work === "count" ? text.isOther(now) : isRecorded ? text.savedBefore(now) : message;
+        // The shop has said what became of the number, also if it can't say now what is there.
+        const now = await readItem(client, item).catch(() => undefined);
+        const level = now && levelAt(now, location);
+        const shown = now && (level?.isCounted ? number(level.onShelf ?? 0) : text.uncounted);
+        wrong[item] = isRecorded
+          ? text.savedBefore(shown)
+          : explainRefusal({ isUnsure, message: work === "count" ? text.isOther(shown) : message });
       }
       setProblems(wrong);
       form.change(
@@ -251,7 +281,8 @@ function Shelf({
         Object.fromEntries(Object.entries(entries).filter(([item]) => !settled.has(item))),
       );
       const saved = done.length ? `${text.savedSome(done.length)} ` : "";
-      const why = stopped === undefined ? text.lookAgain : `${explain(stopped)} ${text.restStays}`;
+      const reason = stopped === "busy" ? busy : stopped && explain(stopped);
+      const why = reason === undefined ? text.lookAgain : `${reason} ${text.restStays}`;
       return { problem: `${saved}${why}` };
     },
   });
@@ -333,7 +364,10 @@ function Shelf({
         submit: text.save(written.length, number(written.length)),
         note: text.saveWhy,
         done: text.saved,
-        onSaved: form.reset,
+        onSaved: () => {
+          decisions.current.clear();
+          form.reset();
+        },
       }}
     >
       <Form form={form}>

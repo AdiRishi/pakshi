@@ -20,12 +20,13 @@ import { api, ask, type Answer, type Question } from "../../../api.ts";
 import { useWords } from "../../../i18n/words.ts";
 import { useMoney } from "../../../money/names.ts";
 import { SecondStep } from "../../../money/second-step.tsx";
+import { useSettled } from "../../../mutations/use-recorded.ts";
 import type { Order } from "../../data.ts";
 import { useThings } from "../../things.ts";
 import type { Parcel } from "../parcel-list.tsx";
-import { useOrderCall } from "../use-order-call.ts";
+import type { OrderDecision } from "../use-order-call.ts";
 import { nameOf } from "../use-queue.ts";
-import type { Funding, Inspection } from "./options.ts";
+import { isAboutOrder, toReview, type Funding, type Inspection } from "./options.ts";
 import { Amount, Approval, Split } from "./refund.tsx";
 import { words } from "./words.ts";
 
@@ -33,19 +34,36 @@ interface ExchangeProps {
   order: Order;
   inspection: Inspection;
   funding: Funding;
+  deciding: OrderDecision<Selection>;
 }
 
 export function Exchange(props: ExchangeProps) {
   const { order, inspection } = props;
-  const query = useQuery(
-    ask("orders.exchange_choices", { id: order.id, inspection: inspection.id }),
+  const query = useQuery({
+    ...ask("orders.exchange_choices", { id: order.id, inspection: inspection.id }),
+    // Whoever comes back to this step may have lost the right to it.
+    staleTime: 0,
+  });
+  const choices = toReview(query, props.deciding.unanswered.at(-1)?.choices);
+  return (
+    <Loaded from={choices}>
+      {(found) => (
+        <Choices
+          {...props}
+          choices={found}
+          readAgain={async () => {
+            await query.refetch();
+          }}
+        />
+      )}
+    </Loaded>
   );
-  return <Loaded from={query}>{(choices) => <Choices {...props} choices={choices} />}</Loaded>;
 }
 
-interface Selection {
-  request: Question<"orders.review_exchange">;
-  review: Answer<"orders.review_exchange">;
+export interface Selection {
+  readonly request: Question<"orders.review_exchange">;
+  readonly review: Answer<"orders.review_exchange">;
+  readonly choices: Answer<"orders.exchange_choices">;
 }
 
 function Choices({
@@ -53,14 +71,31 @@ function Choices({
   inspection,
   funding,
   choices,
-}: ExchangeProps & { choices: Answer<"orders.exchange_choices"> }) {
+  deciding,
+  readAgain,
+}: ExchangeProps & {
+  choices: Answer<"orders.exchange_choices">;
+  readAgain: () => Promise<void>;
+}) {
   const text = useWords(words);
   const money = useMoney();
   const { texts } = useUi();
   const navigate = useNavigate();
-  const call = useOrderCall();
+  const settled = useSettled();
   const [connect, setConnect] = useState(false);
-  const [selected, setSelected] = useState<Selection>();
+  const [selected, setSelected] = useState(() => deciding.interrupted);
+  /** Asks for the terms of now. Whoever may not see them any longer keeps no older ones either. */
+  async function review(request: Selection["request"]) {
+    try {
+      return await api.call("orders.review_exchange", request);
+    } catch (error) {
+      if (error instanceof StaffRefusal && error.code === "not_allowed") {
+        setSelected(undefined);
+        await readAgain();
+      }
+      throw error;
+    }
+  }
   const form = useForm<{ items: Record<string, string | null> }>({
     saved: { items: {} },
     check: ({ items }) =>
@@ -76,11 +111,16 @@ function Choices({
         items: choices.map(({ line }) => ({ line, variant: items[line] ?? "" })),
       };
       try {
-        const review = await api.call("orders.review_exchange", request);
-        setSelected({ request, review });
+        setSelected({ request, review: await review(request), choices });
       } catch (error) {
-        if (!(error instanceof StaffRefusal && error.code === "second_step")) throw error;
-        setConnect(true);
+        if (!(error instanceof StaffRefusal)) throw error;
+        const sent = deciding.unanswered.at(-1);
+        if (error.code === "second_step") setConnect(true);
+        else if (isAboutOrder(error) && sent) {
+          // It can be the one without an answer that is in the way, so they can ask about that again.
+          toast.warning(error.message);
+          setSelected(sent);
+        } else throw error;
       }
     },
   });
@@ -115,8 +155,8 @@ function Choices({
         </StepForm>
       </Section>
     );
-  const { request, review } = selected;
-  const { returned, replacement, difference, parts, seen } = review;
+  const { request } = selected;
+  const { returned, replacement, difference, parts, seen } = selected.review;
   const [amount, currency] = difference.$money;
   const consequence =
     amount > 0
@@ -131,8 +171,9 @@ function Choices({
         title={text.reviewExchange}
         action={{ label: text.select, onAction: () => setSelected(undefined) }}
       >
-        {choices.map(({ line, quantity, variants }) => {
-          const variant = variants.find((one) => one.variant === form.values.items[line]);
+        {selected.choices.map(({ line, quantity, variants }) => {
+          const sent = request.items.find((one) => one.line === line);
+          const variant = variants.find((one) => one.variant === sent?.variant);
           return (
             variant && (
               <strong key={line}>
@@ -148,17 +189,34 @@ function Choices({
         </Amount>
         <Approval
           needsPerson={{ kind: amount < 0 ? "refund" : "send", consequence }}
-          reviewAgain={() => setSelected(undefined)}
+          reviewAgain={async () =>
+            setSelected({
+              ...selected,
+              review: await review(request),
+            })
+          }
           submit={text.confirmExchange}
-          save={async (once) => {
-            const replacement = await call("orders.exchange", { ...request, once, seen });
-            toast.success(text.exchanged);
-            await navigate({
-              to: "/orders/$order",
-              params: { order: replacement.id },
-              replace: true,
-            });
-          }}
+          save={() =>
+            deciding.run(
+              (decision) =>
+                decision.send("orders.exchange", (once) => ({ ...request, once, seen }), selected),
+              async (outcome) => {
+                if (outcome.status !== "saved" && outcome.status !== "saved_earlier")
+                  return settled(outcome);
+                if (!deciding.isShown()) return undefined;
+                if (outcome.status === "saved") toast.success(text.exchanged);
+                else toast.warning(outcome.refusal.message);
+                await navigate({
+                  to: "/orders/$order",
+                  params: {
+                    order: outcome.status === "saved" ? outcome.value.id : nameOf(order),
+                  },
+                  replace: true,
+                });
+                return undefined;
+              },
+            )
+          }
         >
           <p>{consequence}</p>
         </Approval>
@@ -167,35 +225,61 @@ function Choices({
   );
 }
 
+/** A replacement as staff sent it, for a retry after they went to another step. */
+export interface Replaced {
+  readonly values: { street: string; reason: Question<"orders.replace">["reason"] | null };
+  readonly revision: number;
+}
+
 interface ReplacementProps {
   order: Order;
   parcel: Parcel;
   address: NonNullable<Order["address"]>;
+  deciding: OrderDecision<Replaced>;
 }
 
-export function Replacement({ order, parcel, address }: ReplacementProps) {
+export function Replacement({ order, parcel, address, deciding }: ReplacementProps) {
   const text = useWords(words);
-  const call = useOrderCall();
+  const settled = useSettled();
   const navigate = useNavigate();
   const describe = useThings();
-  const [once] = useState(() => crypto.randomUUID());
-  const [revision] = useState(order.revision);
+  const [before] = useState(() => deciding.interrupted);
+  const [revision] = useState(before?.revision ?? order.revision);
   const lost = parcel.state === "lost";
-  const form = useForm<{ street: string; reason: Question<"orders.replace">["reason"] | null }>({
-    saved: { reason: lost ? "lost" : null, street: address.line1 },
+  const form = useForm<Replaced["values"]>({
+    saved: before?.values ?? { reason: lost ? "lost" : null, street: address.line1 },
     required: ["street", "reason"],
-    save: async ({ street, reason }) => {
-      if (!reason) return;
-      await call("orders.replace", {
-        id: order.id,
-        parcel: parcel.number,
-        revision,
-        street: street.trim(),
-        reason,
-        once,
-      });
-      toast.success(text.replacedParcel(parcel.number));
-      await navigate({ to: "/orders/$order", params: { order: nameOf(order) }, replace: true });
+    save: async (values) => {
+      const { street, reason } = values;
+      if (!reason) return undefined;
+      return deciding.run(
+        (decision) =>
+          decision.send(
+            "orders.replace",
+            (once) => ({
+              id: order.id,
+              parcel: parcel.number,
+              revision,
+              street: street.trim(),
+              reason,
+              once,
+            }),
+            { values, revision },
+          ),
+        async (outcome) => {
+          if (outcome.status !== "saved" && outcome.status !== "saved_earlier")
+            return settled(outcome);
+          if (!deciding.isShown()) return undefined;
+          if (outcome.status === "saved") toast.success(text.replacedParcel(parcel.number));
+          else toast.warning(outcome.refusal.message);
+          await navigate({
+            to: "/orders/$order",
+            params: { order: nameOf(order) },
+            replace: true,
+          });
+          return undefined;
+        },
+      );
     },
   });
   return (

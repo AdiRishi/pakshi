@@ -54,6 +54,13 @@ export interface AboutOperation {
   readonly logging: Logging;
   /** Staff can also do it to many at once. */
   readonly many?: Many;
+  /**
+   * The input that names one decision, such as "once". The handler does its work in `recorded`, so the
+   * same submission again gives the first answer and changes nothing. One with other content is refused,
+   * and the refusal says that the earlier one was saved. Without this, nobody may send it again by
+   * themselves after an answer that got lost.
+   */
+  readonly recorded?: string;
 }
 
 /** One thing that a module does, for the site's code, for Studio and for agents. */
@@ -62,7 +69,9 @@ export interface Operation<
   Output extends Schema.Top,
   Allowed extends Who,
   Reads extends boolean = boolean,
+  Recorded extends string = string,
 > extends AboutOperation {
+  readonly recorded?: Recorded;
   readonly reads: Reads;
   readonly input: Schema.Struct<Input>;
   readonly output: Output;
@@ -87,23 +96,31 @@ interface Parts<Input extends Schema.Struct.Fields, Output extends Schema.Top> {
   /** Without it, only to one at a time. */
   readonly many?: Many;
 }
+/** What only reads has nothing to record. */
+type Recording<Input, Reads, Recorded> = {
+  readonly recorded?: Reads extends true ? never : Recorded & keyof Input;
+};
 
 export function operation<
   const Input extends Schema.Struct.Fields,
   Output extends Schema.Top,
   const Allowed extends Who,
   Reads extends boolean = false,
+  const Recorded extends string = never,
 >(
-  parts: Parts<Input, Output> & { readonly who: Allowed; readonly reads?: Reads },
-): Operation<Input, Output, Allowed, NoInfer<Reads>>;
+  parts: Parts<Input, Output> &
+    Recording<Input, Reads, Recorded> & { readonly who: Allowed; readonly reads?: Reads },
+): Operation<Input, Output, Allowed, NoInfer<Reads>, NoInfer<Recorded>>;
 /** Only the business may ask. */
 export function operation<
   const Input extends Schema.Struct.Fields,
   Output extends Schema.Top,
   Reads extends boolean = false,
+  const Recorded extends string = never,
 >(
-  parts: Parts<Input, Output> & { readonly who?: never; readonly reads?: Reads },
-): Operation<Input, Output, {}, NoInfer<Reads>>;
+  parts: Parts<Input, Output> &
+    Recording<Input, Reads, Recorded> & { readonly who?: never; readonly reads?: Reads },
+): Operation<Input, Output, {}, NoInfer<Reads>, NoInfer<Recorded>>;
 export function operation<Input extends Schema.Struct.Fields, Output extends Schema.Top>({
   says,
   input,
@@ -115,7 +132,11 @@ export function operation<Input extends Schema.Struct.Fields, Output extends Sch
   log = reads ? "never" : "change",
   thing,
   many,
-}: Parts<Input, Output> & { readonly who?: Who }): Operation<Input, Output, Who> {
+  recorded,
+}: Parts<Input, Output> & {
+  readonly who?: Who;
+  readonly recorded?: string;
+}): Operation<Input, Output, Who> {
   return {
     says,
     input: Schema.Struct(input),
@@ -126,6 +147,7 @@ export function operation<Input extends Schema.Struct.Fields, Output extends Sch
     waits,
     logging: { log, ...(thing !== undefined && { thing }) },
     ...(many && { many }),
+    ...(recorded !== undefined && { recorded }),
   };
 }
 
@@ -179,6 +201,8 @@ type Named<One> =
           readonly _tag: `${Id}.${Name}`;
           readonly payloadSchema: Operations[Name]["input"];
           readonly successSchema: Operations[Name]["output"];
+          /** The input that names a decision, or `never` if the operation records none. */
+          readonly recorded: NonNullable<Operations[Name]["recorded"]>;
         };
       }[keyof Operations & string]
     : never;

@@ -1,4 +1,3 @@
-import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
   Empty,
@@ -18,9 +17,9 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useState, type ReactElement } from "react";
 
-import { api, ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
+import { useRecorded } from "../../mutations/use-recorded.ts";
 import { useMayOpen } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import {
@@ -100,6 +99,7 @@ function TransferForm({ back, chosen, locations, from }: TransferFormProps) {
   const navigate = useNavigate();
   /** Names this transfer, so that saving it again after a lost answer sends the pieces once. */
   const [id] = useState(() => crypto.randomUUID());
+  const { decision, settled } = useRecorded(refreshShopAndMoney, id);
   const [picked, setPicked] = useState<ReadonlyMap<string, Item>>(new Map());
   const search = useItemSearch((items) =>
     setPicked((now) => new Map([...now, ...items.map((item) => [item.id, item] as const)])),
@@ -128,24 +128,20 @@ function TransferForm({ back, chosen, locations, from }: TransferFormProps) {
     }),
     save: async ({ from: origin, to, lines, note }) => {
       if (origin === null || to === null) return undefined;
-      try {
-        await api.call("stock.transfer", {
-          id,
-          from: origin,
-          to,
-          lines: lines.flatMap(({ item, units }) => (units ? [{ item, units }] : [])),
-          note: note.trim() || null,
-        });
-      } catch (error) {
-        if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
-        const [sent] = await client.query({ ...ask("stock.transfers", { id }), staleTime: 0 });
-        await refreshShopAndMoney(client);
-        if (!sent) return { problem: error.message };
-        // The answer to the first try got lost, and they changed something since.
+      const outcome = await decision.send("stock.transfer", (key) => ({
+        id: key,
+        from: origin,
+        to,
+        lines: lines.flatMap(({ item, units }) => (units ? [{ item, units }] : [])),
+        note: note.trim() || null,
+      }));
+      if (outcome.status !== "unanswered") await refreshShopAndMoney(client);
+      // The answer to the first try got lost, and they changed something since.
+      if (outcome.status === "saved_earlier") {
         toast.warning(text.sentBefore);
+        return undefined;
       }
-      await refreshShopAndMoney(client);
-      return undefined;
+      return settled(outcome);
     },
   });
   const { lines } = form.values;

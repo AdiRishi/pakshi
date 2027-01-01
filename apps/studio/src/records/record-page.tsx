@@ -1,4 +1,4 @@
-import { labelOf, type FieldDefinition } from "@repo/definition";
+import { isSetBySite, labelOf, type FieldDefinition } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Facts,
@@ -49,7 +49,7 @@ import { RepeatRecord } from "./repeat-record.tsx";
 import { datesIn } from "./repeat.ts";
 import { useSiteActions } from "./site-actions.tsx";
 import { isLost } from "./use-attempt.ts";
-import { changeable, editable, isSetBySite, startsOf, useRecordForm } from "./use-record-form.ts";
+import { changeable, editable, startsOf, useRecordForm } from "./use-record-form.ts";
 import { useSavedRecord } from "./use-saved-record.ts";
 import { words } from "./words.ts";
 

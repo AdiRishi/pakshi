@@ -1,4 +1,4 @@
-import { copyEntry, thingOf } from "@repo/data";
+import { copiedEntryThing, copyOfEntry, openDraft } from "@repo/data";
 import { drafts } from "@repo/data/contract";
 import { productsCollection } from "@repo/definition";
 import { ask, Call, type ReadThing, transaction } from "@repo/module/runtime";
@@ -26,29 +26,39 @@ const variantsInDraft = Effect.fnUntraced(function* (product: string) {
   return (variants ?? []).map(({ id }) => id);
 });
 
+interface Copied {
+  readonly collection: string;
+  readonly id: string;
+  readonly copy: string;
+  readonly items: readonly (readonly [from: string, to: string])[];
+}
 /** Its variants are new, so they are counted by themselves. They cost what those of the original do. */
+export const pricesOfCopy = Effect.fnUntraced(function* ({ collection, id, copy, items }: Copied) {
+  if (collection !== productsCollection) return;
+  const variants = new Set(yield* variantsInDraft(id));
+  yield* copyPrices(
+    copy,
+    items.filter(([from]) => variants.has(from)),
+  );
+});
+
+/** A Studio that was open during an update still asks for this. `content.copy` took its place. */
 export const copyProduct = Effect.fnUntraced(function* ({
   product,
   copy,
 }: StaffInput<"shop.copy_product">) {
-  yield* copyEntry({ collection: productsCollection, id: product }, { id: copy });
-  const originals = yield* variantsInDraft(product);
-  const copies = yield* variantsInDraft(copy);
-  yield* copyPrices(
-    copy,
-    originals.flatMap((from, place) => {
-      const to = copies[place];
-      return to === undefined ? [] : [[from, to] as const];
-    }),
-  );
+  const [language] = (yield* Call).release.definition.languages;
+  const original = { collection: productsCollection, id: product };
+  const { revision } = yield* openDraft(original, language);
+  yield* copyOfEntry({ ...original, revision, copy });
   return null;
 }, transaction);
 
 const readCopy = Schema.decodeUnknownOption(Schema.Struct({ copy: Schema.String }));
 export const copiedProductThing: ReadThing<
-  Exclude<Effect.Services<ReturnType<typeof thingOf>>, Call>
+  Exclude<Effect.Services<ReturnType<typeof copiedEntryThing>>, Call>
 > = (input) =>
-  thingOf({
+  copiedEntryThing({
     collection: productsCollection,
-    id: Option.getOrElse(readCopy(input), () => ({ copy: "" })).copy,
+    copy: Option.getOrElse(readCopy(input), () => ({ copy: "" })).copy,
   });

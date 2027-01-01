@@ -72,6 +72,8 @@ const en = {
   "stock.gone":
     "Some of these were sent in the meantime, or there are fewer. Look at the number again.",
   "stock.changed": "Someone counted this item while you were working. Check the new number.",
+  "stock.locationOnce":
+    "An earlier save of this location worked, with other details. Here is how it stands now.",
   "stock.otherOnce": "This was saved already, with other numbers. Look at the history.",
   "stock.twice": "Two of these numbers are for the same thing. Leave one out.",
   "stock.noVariant": "No product in the shop has a variant {id}.",
@@ -156,6 +158,8 @@ const fr = translation<typeof en>()({
   "stock.gone":
     "Certains ont été envoyés entre-temps, ou il y en a moins. Vérifiez à nouveau le nombre.",
   "stock.changed": "Quelqu'un a compté cet article entre-temps. Vérifiez le nouveau nombre.",
+  "stock.locationOnce":
+    "Un enregistrement précédent de ce site a réussi, avec d'autres informations. Voici ce qui est enregistré maintenant.",
   "stock.otherOnce": "C'est déjà enregistré, avec d'autres nombres. Regardez l'historique.",
   "stock.twice": "Deux de ces nombres sont pour le même article. Retirez-en un.",
   "stock.noVariant": "Aucun article de la boutique n'a de variante {id}.",

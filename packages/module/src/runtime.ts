@@ -99,6 +99,7 @@ export { defineModule } from "./operations/define-module.ts";
 export { answerTo } from "./operations/hook.ts";
 export { ModuleFailed } from "./operations/module-failed.ts";
 export { doing, RetryJob } from "./operations/job.ts";
+export { type Evidence, recorded, recordedAfter } from "./operations/recorded.ts";
 export { ask, Modules, tell } from "./operations/modules.ts";
 export { forReader, Refusal, staffRefusal, type Problem } from "./refusal.ts";
 export {

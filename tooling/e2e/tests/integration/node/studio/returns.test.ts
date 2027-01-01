@@ -1,7 +1,19 @@
 import { expect, type Route } from "@playwright/test";
 import { beforeEach, it } from "vitest";
 
-import { addJumper, millStreet, openStudio, order, pay, settle, staff } from "./school";
+import {
+  addJumper,
+  delayRequest,
+  holdReply,
+  loseReply,
+  messagesOn,
+  millStreet,
+  openStudio,
+  order,
+  pay,
+  settle,
+  staff,
+} from "./school";
 
 beforeEach(async () => {
   await staff.call("invoices.save_issuer", {
@@ -101,12 +113,11 @@ it("records both shirts before staff approve a refund against the deposit and ba
   });
 
   await page.reload();
-  await page.route("**/staff/call", async (route) => {
-    if (!route.request().postData()?.includes('"orders.approve_refund"')) return route.continue();
-    await route.fetch();
-    return route.abort("connectionreset");
-  });
-  await page.getByRole("button", { name: "Refund £60.00" }).press("Enter");
+  await loseReply(page, "orders.approve_refund");
+  const refund = page.getByRole("button", { name: "Refund £60.00" });
+  await refund.press("Enter");
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+  await refund.press("Enter");
   await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Check status: Balance" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Retry|Refund) £/u })).toHaveCount(0);
@@ -374,4 +385,266 @@ it("keeps a colleague's corrected condition when retrying a lost carrier report"
     parcels: [{ state: "back", decided: null, things: [{ unfit: 0 }, { unfit: 0 }] }],
     returns: [],
   });
+});
+
+it("doesn't call a parcel reported when a lost inspection has already taken it back", async () => {
+  const { id, number, shipShirts } = await paidOrder();
+  await shipShirts();
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/orders/${number}/returns?step=carrier`, page.url()).href);
+  await page
+    .getByRole("radio", { name: "Cancel these items and return sellable units to stock" })
+    .click();
+  await loseReply(page, "orders.inspect_return");
+  const save = page.getByRole("button", { name: "Save inspection" });
+  await save.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+
+  await page.getByRole("combobox", { name: /Condition .* Oxford shirt, M/u }).click();
+  await page.getByRole("option", { name: "Damaged, set aside" }).click();
+  await page.getByRole("radio", { name: "Record the condition" }).click();
+  await save.click();
+  await expect(page.getByRole("alert").first()).toContainText(/changed|decided/u);
+  await expect(page).toHaveURL(/returns/u);
+  expect((await staff.call("orders.get", { order: id })).returns).toMatchObject([
+    { things: [{ restock: true }, { restock: true }] },
+  ]);
+});
+
+it("doesn't refund goodwill twice when staff review it again after a lost reply", async () => {
+  const { id, number, shipShirts } = await paidOrder();
+  await shipShirts();
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/orders/${number}/returns?step=goodwill`, page.url()).href);
+  await page.getByRole("radio", { name: /Balance/u }).click();
+  const amount = page.getByRole("textbox", { name: "Refund amount" });
+  await amount.fill("10");
+  await page.getByRole("button", { name: "Review refund" }).click();
+  await loseReply(page, "orders.approve_refund");
+  await page.getByRole("button", { name: "Refund £10.00" }).click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+
+  await page.getByRole("button", { name: "Change refund amount" }).click();
+  await page.getByRole("radio", { name: /Balance/u }).click();
+  await amount.fill("15");
+  await page.getByRole("button", { name: "Review refund" }).click();
+  await page.getByRole("button", { name: "Refund £15.00" }).click();
+  await expect(messagesOn(page).getByText(/Your first try worked/u)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  expect(await staff.call("orders.refunds", { id })).toMatchObject([
+    { amount: { $money: [1000, "GBP"] } },
+  ]);
+});
+
+/** Two parcels came back and were inspected: the shirts for £60, and then the coat for £60. */
+async function twoReturns() {
+  const { id, number, balance, shipShirts } = await paidOrder();
+  await shipShirts();
+  await staff.call("orders.send", { id, tracking: "Coat" });
+  const sent = (await staff.call("orders.get", { order: id })).parcels;
+  for (const { number: parcel, things } of sent)
+    await staff.call("orders.inspect_return", {
+      id,
+      once: `parcel-${parcel}`,
+      revision: (await staff.call("orders.get", { order: id })).revision,
+      parcel,
+      from: "buyer",
+      things: things.map(({ line, quantity }) => ({ line, quantity, restock: true })),
+    });
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/orders/${number}/returns`, page.url()).href);
+  const review = page.getByRole("link", { name: "Review refund" });
+  await expect(review).toHaveCount(2);
+  const approve = page.getByRole("button", { name: "Refund £60.00" });
+  const refunded = async () =>
+    (await staff.call("orders.refunds", { id }))
+      .map(({ inspection }) => inspection)
+      .toSorted((one, other) => String(one).localeCompare(String(other)));
+  return { page, id, balance: balance.id, review, approve, refunded };
+}
+
+it("refunds a second return while the first approval has no answer, and then settles the first", async () => {
+  const { page, review, approve, refunded } = await twoReturns();
+  await loseReply(page, "orders.approve_refund");
+  const first = new URL(
+    (await review.first().getAttribute("href")) ?? "",
+    page.url(),
+  ).searchParams.get("inspection");
+  await review.first().click();
+  await approve.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+  expect(await refunded()).toEqual([first]);
+
+  await page.getByRole("link", { name: "Return or refund" }).first().click();
+  const other = page.locator(`a[href*="step=refund"]:not([href*="${first}"])`);
+  await loseReply(page, "orders.approve_refund", { before: true });
+  await other.click();
+  await approve.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+  expect(await refunded()).toEqual([first]);
+
+  // Each of them still knows its own approval.
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`inspection=${first}`, "u"));
+  await expect(page.getByText(/An earlier try got no answer/u)).toBeVisible();
+  await page.goForward();
+  await page.goForward();
+  await approve.click();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  await expect(messagesOn(page).getByText(/Your first try worked/u)).toBeHidden();
+  expect(await refunded()).toEqual(["parcel-1", "parcel-2"]);
+});
+
+it("settles an approval after another review was refused, without a second refund", async () => {
+  const { page, review, approve, refunded } = await twoReturns();
+  await loseReply(page, "orders.approve_refund");
+  await review.first().click();
+  await approve.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+  await page.getByRole("button", { name: "Review again" }).click();
+  await expect(messagesOn(page).getByText(/changed this order/u)).toBeVisible();
+  await page.getByRole("link", { name: "Return or refund" }).first().click();
+  await page.goBack();
+  await approve.click();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  expect(await refunded()).toHaveLength(1);
+});
+
+it("settles a lost exchange later, and hides it from somebody who may not exchange any longer", async () => {
+  const { page } = await twoReturns();
+  const overview = page.getByRole("link", { name: "Return or refund" }).first();
+  const confirm = page.getByRole("button", { name: "Confirm exchange" });
+  await page.getByRole("link", { name: "Exchange items" }).last().click();
+  await page.getByRole("combobox", { name: "1 × Field coat, M" }).click();
+  await page.getByRole("option", { name: /Field coat, S/u }).click();
+  await page.getByRole("button", { name: "Review exchange" }).click();
+  await loseReply(page, "orders.exchange");
+  await confirm.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+
+  await overview.click();
+  await page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes('"call":"orders.exchange_choices"')
+      ? route.fulfill({
+          json: {
+            refused: { _tag: "Refusal", code: "not_allowed", message: "Your role can't do this." },
+          },
+        })
+      : route.fallback(),
+  );
+  await page.goBack();
+  await expect(page.getByText("Your role can't do this.")).toBeVisible();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByText(/Field coat, S/u)).toBeHidden();
+
+  await page.unrouteAll();
+  await overview.click();
+  await page.goBack();
+  await expect(page.getByText("1 × Field coat, S")).toBeVisible();
+  await confirm.click();
+  await expect(messagesOn(page).getByText("Exchange confirmed")).toBeVisible();
+  const { items } = await staff.call("orders.list", {
+    show: "all",
+    search: null,
+    cursor: null,
+    limit: 10,
+  });
+  expect(items).toHaveLength(2);
+});
+
+it("reviews a return again after the order changed, and refuses the delayed approval", async () => {
+  const { page, id, balance, review, approve, refunded } = await twoReturns();
+  const arrive = await delayRequest(page, "orders.approve_refund");
+  await review.first().click();
+  await approve.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+
+  const goodwill = {
+    id,
+    for: { kind: "goodwill", payment: balance, amount: { $money: [1000, "GBP"] } },
+  } as const;
+  const { seen } = await staff.call("orders.review_refund", goodwill);
+  await staff.call("orders.approve_refund", { ...goodwill, seen, once: "goodwill" });
+  await settle();
+  await approve.click();
+  await expect(page.getByText(/An earlier try got no answer/u)).toBeVisible();
+  await page.getByRole("button", { name: "Review again" }).click();
+  await expect(page.getByText(/An earlier try got no answer/u)).toBeHidden();
+  await page.getByRole("button", { name: /^Refund £/u }).click();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  expect(await arrive()).toMatchObject({ refused: { code: "condition", earlier: "saved" } });
+  expect(await refunded()).toHaveLength(2);
+});
+
+it("keeps an approval without an answer open when staff close the question for a code", async () => {
+  const { page, review, approve, refunded } = await twoReturns();
+  await loseReply(page, "orders.approve_refund");
+  await review.first().click();
+  await approve.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+
+  // The owner of a local site needs no code, so this stands for the door of a deployed one.
+  await page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes('"call":"orders.approve_refund"')
+      ? route.fulfill({
+          json: {
+            refused: {
+              _tag: "Refusal",
+              code: "second_step",
+              message: "Enter the code from your app.",
+              fields: ["code"],
+            },
+          },
+        })
+      : route.fallback(),
+  );
+  await approve.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText(/An earlier try got no answer/u)).toBeVisible();
+  await page.unrouteAll();
+  await approve.click();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  expect(await refunded()).toHaveLength(1);
+});
+
+it("stays at the return that staff went on to when an earlier approval is answered", async () => {
+  const { page, review, approve, refunded } = await twoReturns();
+  const held = holdReply(page, "orders.approve_refund");
+  await review.first().click();
+  await approve.click();
+  const release = await held;
+  await page.getByRole("link", { name: "Return or refund" }).first().click();
+  await review.last().click();
+  await expect(approve).toBeEnabled();
+  const there = page.url();
+  const refreshed = page.waitForResponse((response) =>
+    Boolean(response.request().postData()?.includes('"call":"orders.get"')),
+  );
+  await release();
+  await settle();
+  await expect.poll(refunded).toHaveLength(1);
+  await refreshed;
+  await expect(approve).toBeEnabled();
+  expect(page.url()).toBe(there);
+});
+
+it("cancels a lost parcel once when the reply to its refund is lost", async () => {
+  const { id, number, shipShirts } = await paidOrder();
+  await shipShirts();
+  await staff.call("orders.report", { id, parcel: 1, state: "lost" });
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/orders/${number}`, page.url()).href);
+  await page.getByRole("button", { name: "Cancel these items…" }).click();
+  const dialog = page.getByRole("dialog");
+  const refund = dialog.getByRole("button", { name: /^Refund/u });
+  await loseReply(page, "orders.cancel_parcel_and_refund");
+  await refund.click();
+  await expect(dialog).toContainText("Check your connection");
+  // The courier finds the parcel, so what is known of its things changes.
+  await staff.call("orders.report", { id, parcel: 1, state: "back", unfit: [] });
+  await refund.click();
+  await expect(dialog).toBeHidden();
+  expect(await staff.call("orders.refunds", { id })).toHaveLength(1);
+  expect((await staff.call("orders.get", { order: id })).returns).toHaveLength(1);
 });

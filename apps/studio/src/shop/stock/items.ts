@@ -67,12 +67,3 @@ export function useItemSearch(onFound?: (items: readonly Item[]) => void): Searc
 
 export const levelAt = ({ levels }: Pick<Item, "levels">, location: string) =>
   levels.find((level) => level.location === location);
-
-/** Whether an earlier try with this key reached the shop, although its answer got lost. */
-export async function wasRecorded(client: QueryClient, item: string, once: string) {
-  const { items } = await client.query({
-    ...ask("stock.history", { item, cursor: null }),
-    staleTime: 0,
-  });
-  return items.some(({ source }) => source === once);
-}

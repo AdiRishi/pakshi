@@ -46,14 +46,18 @@ export function useCounting(
   const save = useMutation({
     mutationFn: async () => {
       for (const batch of batchesOf(counts, inDoubt.current, withPrices ? 1000 : undefined)) {
+        const isRetry = inDoubt.current === batch;
         inDoubt.current = batch;
         try {
           if (withPrices) await withPrices(batch);
           else await api.call("stock.count", batch);
         } catch (error) {
           if (error instanceof StaffRefusal) {
-            inDoubt.current = undefined;
-            if (error.code === "condition") await askAgain(batch);
+            const isStale = error.code === "condition";
+            // At most one count is saved for the revision that they saw, so after this refusal the next
+            // one needs no answer about the last. Any other refusal leaves that in doubt.
+            if (!isRetry || isStale) inDoubt.current = undefined;
+            if (isStale) await askAgain(batch);
           }
           throw error;
         }

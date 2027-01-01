@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import type { stock } from "../contract/stock.ts";
 import { carryOut } from "../orders/carry-out.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { alreadyApplied } from "./actions.ts";
+import { stockOnce } from "./actions.ts";
 import { moveStock } from "./change.ts";
 import { activeLocation, stockItem } from "./levels.ts";
 
@@ -25,47 +25,44 @@ export const transfer = Effect.fn("stock.transfer")(function* ({
 }: InputOf<typeof stock, "transfer">) {
   const { sql } = yield* Database;
   yield* checkLines(lines);
-  if (
-    yield* alreadyApplied(id, [
-      "transfer",
-      from,
-      to,
-      lines.map(({ item, units }) => [item, units]),
-      note,
-    ])
-  )
-    return;
-  if (from === to) return yield* staffRefusal("invalid", forStaff.said("stock.sameLocation"));
-  yield* activeLocation(from);
-  yield* activeLocation(to);
-  for (const { item, units } of lines) {
-    const record = yield* stockItem(item);
-    const source = record.levels.find((level) => level.location === from);
-    if (
-      !source ||
-      source.available === null ||
-      source.available < units ||
-      record.free === null ||
-      record.free - record.held < units
-    )
-      return yield* staffRefusal("condition", forStaff.said("stock.notFree"));
-  }
-  const row = {
+  return yield* stockOnce(
     id,
-    origin: from,
-    destination: to,
-    note: note ?? null,
-    at: yield* Clock.currentTimeMillis,
-    by: (yield* Call).staff?.name ?? null,
-  };
-  yield* sql`INSERT INTO shop_transfers ${sql.insert(row)}`;
-  yield* sql`INSERT INTO shop_transfer_lines(transfer,item,units)
+    ["transfer", from, to, lines.map(({ item, units }) => [item, units]), note],
+    Effect.gen(function* () {
+      if (from === to) return yield* staffRefusal("invalid", forStaff.said("stock.sameLocation"));
+      yield* activeLocation(from);
+      yield* activeLocation(to);
+      for (const { item, units } of lines) {
+        const record = yield* stockItem(item);
+        const source = record.levels.find((level) => level.location === from);
+        if (
+          !source ||
+          source.available === null ||
+          source.available < units ||
+          record.free === null ||
+          record.free - record.held < units
+        )
+          return yield* staffRefusal("condition", forStaff.said("stock.notFree"));
+      }
+      const row = {
+        id,
+        origin: from,
+        destination: to,
+        note: note ?? null,
+        at: yield* Clock.currentTimeMillis,
+        by: (yield* Call).staff?.name ?? null,
+      };
+      yield* sql`INSERT INTO shop_transfers ${sql.insert(row)}`;
+      yield* sql`INSERT INTO shop_transfer_lines(transfer,item,units)
     SELECT ${id},value->>'item',value->>'units' FROM json_each(${JSON.stringify(lines)})`;
-  yield* carryOut(
-    yield* moveStock(
-      lines.map(({ item, units }) => ({ variant: item, units: -units })),
-      { reason: "transfer_out", location: from, once: id, note },
-    ),
+      yield* carryOut(
+        yield* moveStock(
+          lines.map(({ item, units }) => ({ variant: item, units: -units })),
+          { reason: "transfer_out", location: from, once: id, note },
+        ),
+      );
+    }),
+    Effect.void,
   );
 });
 
@@ -78,32 +75,35 @@ export const receiveTransfer = Effect.fn("stock.receiveTransfer")(function* ({
 }: InputOf<typeof stock, "receive_transfer">) {
   const { sql } = yield* Database;
   yield* checkLines(lines);
-  if (
-    yield* alreadyApplied(once, [
+  return yield* stockOnce(
+    once,
+    [
       "receipt",
       id,
       lines.map(({ item, received, damaged, missing }) => [item, received, damaged, missing]),
       note,
-    ])
-  )
-    return;
-  const [transfer] = yield* readDestination(
-    sql`SELECT destination FROM shop_transfers WHERE id=${id}`,
-  );
-  if (!transfer) return yield* staffRefusal("not_found", forStaff.said("stock.noTransfer"));
-  for (const { item, received, damaged, missing } of lines) {
-    const total = received + damaged + missing;
-    if (!total) return yield* staffRefusal("invalid", forStaff.said("stock.noPieces"));
-    const [updated] = yield* sql`UPDATE shop_transfer_lines SET received=received+${received},
+    ],
+    Effect.gen(function* () {
+      const [transfer] = yield* readDestination(
+        sql`SELECT destination FROM shop_transfers WHERE id=${id}`,
+      );
+      if (!transfer) return yield* staffRefusal("not_found", forStaff.said("stock.noTransfer"));
+      for (const { item, received, damaged, missing } of lines) {
+        const total = received + damaged + missing;
+        if (!total) return yield* staffRefusal("invalid", forStaff.said("stock.noPieces"));
+        const [updated] = yield* sql`UPDATE shop_transfer_lines SET received=received+${received},
       damaged=damaged+${damaged}, missing=missing+${missing}
       WHERE transfer=${id} AND item=${item} AND remaining>=${total} RETURNING item`;
-    if (!updated) return yield* staffRefusal("condition", forStaff.said("stock.tooMany"));
-  }
-  yield* carryOut(
-    yield* moveStock(
-      lines.map(({ item, received }) => ({ variant: item, units: received })),
-      { reason: "transfer_in", source: id, once, location: transfer.destination, note },
-    ),
+        if (!updated) return yield* staffRefusal("condition", forStaff.said("stock.tooMany"));
+      }
+      yield* carryOut(
+        yield* moveStock(
+          lines.map(({ item, received }) => ({ variant: item, units: received })),
+          { reason: "transfer_in", source: id, once, location: transfer.destination, note },
+        ),
+      );
+    }),
+    Effect.void,
   );
 });
 
