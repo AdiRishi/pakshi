@@ -141,15 +141,19 @@ export const deliver = Effect.fn("email.deliver")(
     if (!queued) return;
     if (queued.uncertain) return yield* hold;
     const now = yield* Clock.currentTimeMillis;
-    const skip = Effect.fnUntraced(function* (now: number) {
-      yield* sql`UPDATE email_deliveries SET skipped_at = ${now} WHERE id = ${id}`;
+    const pending = sql`NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
+      AND state IN ('accepted', 'captured', 'sending', 'uncertain'))`;
+    const skip = (at: number) => sql`UPDATE email_deliveries SET skipped_at = ${at}
+      WHERE id = ${id} AND skipped_at IS NULL AND ${pending}`;
+    const expired = Effect.fnUntraced(function* (at: number) {
+      yield* skip(at);
       return yield* new Refusal({
         code: "invalid",
         message: site.email ? "The email has expired." : "This site no longer sends email.",
         says: forStaff.said(site.email ? "tooLate" : "stopped"),
       });
     });
-    if (!site.email || (until !== null && now >= until)) return yield* skip(now);
+    if (!site.email || (until !== null && now >= until)) return yield* expired(now);
     const delivery = yield* Delivery;
     const provider = yield* delivery.state;
     if (provider === "missing")
@@ -157,14 +161,10 @@ export const deliver = Effect.fn("email.deliver")(
     const composed = yield* Effect.promise(() => composeEmail(letter, queued.brand));
     const from = senderOf(site.email.from, queued.brand.name);
     const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
-    const pending = sql`NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
-      AND state IN ('accepted', 'captured', 'sending', 'uncertain'))`;
-    const skip = sql`UPDATE email_deliveries SET skipped_at = ${yield* Clock.currentTimeMillis}
-      WHERE id = ${id} AND ${pending}`;
     if (staffPermission) {
       const readers = yield* (yield* StaffAddresses).list(staffPermission, to).pipe(Effect.orDie);
       if (!readers.length) {
-        yield* skip;
+        yield* skip(yield* Clock.currentTimeMillis);
         return;
       }
     }
@@ -172,12 +172,12 @@ export const deliver = Effect.fn("email.deliver")(
       approvedAccountId !== undefined &&
       !(yield* stillAllowed({ email: to, accountId: approvedAccountId }))
     ) {
-      yield* skip;
+      yield* skip(yield* Clock.currentTimeMillis);
       return;
     }
     // A lost response or an interrupted worker cannot prove that the provider rejected this attempt.
     const at = yield* Clock.currentTimeMillis;
-    if (until !== null && at >= until) return yield* skip(at);
+    if (until !== null && at >= until) return yield* expired(at);
     const [attempt] = yield* readAttempt(sql`INSERT INTO email_attempts
       (delivery, sender, updated_at, state, missing_files)
       SELECT ${id}, ${from.address}, ${at}, 'sending',

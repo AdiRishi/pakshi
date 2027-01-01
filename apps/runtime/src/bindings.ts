@@ -78,6 +78,16 @@ export function modeOf({ SIMULATED }: Bound) {
   return "live";
 }
 
+// Cloudflare can supply precision below milliseconds. Only the presence of an instant matters.
+const isTimestamp = (value: string) => {
+  try {
+    Temporal.Instant.from(value);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const workerMetadata = Schema.is(
   Schema.Struct({ id: Schema.NonEmptyString, tag: Schema.String, timestamp: Schema.String }),
 );
@@ -93,7 +103,7 @@ export function isStandalone(bound: DeploymentBindings) {
     !bound.CANDIDATE &&
     workerMetadata(version) &&
     !("search" in version) &&
-    Number.isFinite(Date.parse(version.timestamp))
+    isTimestamp(version.timestamp)
   );
 }
 

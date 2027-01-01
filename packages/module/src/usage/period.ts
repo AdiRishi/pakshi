@@ -1,3 +1,5 @@
+import { day } from "@repo/definition/time";
+
 import type { measurements, Meter } from "./catalog.ts";
 import { nonnegative } from "./values.ts";
 
@@ -45,7 +47,7 @@ export function hostedUsage(
   };
 }
 
-export const day = 86_400_000;
+/** Usage windows follow UTC. Every full day here has the same duration. */
 export const midnightOf = (time: number) => time - (time % day);
 export const midnightAfter = (time: number) => midnightOf(time) + day;
 
