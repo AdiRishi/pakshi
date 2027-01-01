@@ -3,12 +3,15 @@ import { assert, expect, it } from "vitest";
 
 import { orderSongbook, payForSongbook, stockSongbooks } from "../support/orders.ts";
 import {
+  advanceTo,
   askAsSite,
   openAsColleague,
   openAsOwner,
   openSite,
   settle,
+  signInAgain,
   siteOf,
+  sleepUntil,
   withApp,
 } from "../support/studio.ts";
 
@@ -120,6 +123,97 @@ it("lets payment readers prepare corrections but requires recording permission a
     number: fixed.number,
     buyer,
   });
+});
+
+it("lets staff issue a missing invoice and its credit after the site slept for months", async () => {
+  await openSite(
+    siteOf({
+      payments: { currencies: { INR: "razorpay" }, tax: { name: "GST", percent: 18 } },
+      handlers: {
+        events: [{ event: "payment.paid", name: "broken" }],
+        jobs: [],
+        actions: [],
+        reports: [],
+        workflows: [],
+      },
+    }),
+  );
+  const owner = await openAsOwner();
+  const place = {
+    line1: "14 Johari Bazar Road",
+    line2: "",
+    city: "Jaipur",
+    region: "RJ",
+    postcode: "302003",
+    country: "IN",
+  };
+  const issuer = {
+    ...change.issuer,
+    place,
+    taxNumberName: "GSTIN",
+    taxNumber: "08AABCR1234M1Z5",
+    keepsFor: 8,
+  };
+  // India allows 16 characters, so only one more number fits.
+  const { id } = await owner.call("invoices.save_issuer", {
+    id: null,
+    issuer: { ...issuer, invoiceFormat: "MUSICROOM-" },
+    next: { invoice: 999_999, credit_note: null },
+  });
+  const sell = async (once: string) => {
+    const { id: payment } = await owner.call("money.ask", {
+      title: "Voice workshop",
+      amount: { $money: [118_000, "INR"] },
+      buyer: { name: "Asha", email: null },
+      language: null,
+      due: null,
+      sends: false,
+      once,
+    });
+    await owner.call("money.record", {
+      payment,
+      way: "cash",
+      day: new Date().toISOString().slice(0, 10),
+      buyer: { name: "Asha", place, withheld: true },
+    });
+    return payment;
+  };
+  await sell("first");
+  const payment = await sell("second");
+  const failed = async () =>
+    (await owner.call("attention.list", {})).flatMap(({ title, failedJobs }) =>
+      failedJobs ? [{ title, ids: failedJobs.ids }] : [],
+    );
+  const day = 86_400_000;
+  await advanceTo(Date.now() + day);
+  const missing = "A buyer hasn't got an invoice or credit note";
+  expect((await failed()).map(({ title }) => title).toSorted()).toEqual([
+    '"broken" failed',
+    missing,
+  ]);
+  await sleepUntil(Date.now() + 70 * day);
+  await signInAgain(owner);
+  expect(await failed()).toMatchObject([{ title: missing }]);
+
+  const verified = await withApp(owner);
+  const { seen, left } = await owner.call("money.prepare_refund", { payment, left: null });
+  const refund = { payment, amount: left, keep: true, left, seen, once: "refund" };
+  await verified.call("money.refund", refund);
+  await settle();
+  await owner.call("invoices.save_issuer", {
+    id,
+    issuer: { ...issuer, invoiceFormat: "MUSIC-" },
+    next: { invoice: null, credit_note: null },
+  });
+  const about = { source: "payments", sourceId: payment };
+  expect(await owner.call("invoices.about", about)).toEqual([]);
+  for (const { title, ids } of await failed())
+    if (title === missing) await owner.call("jobs.run_again", { ids });
+  await settle();
+  expect(await owner.call("invoices.about", about)).toMatchObject([
+    { number: "MUSIC-0001" },
+    { number: "CN-0001", corrects: ["MUSIC-0001"] },
+  ]);
 });
 
 it("asks an order editor for a code before replacing a Shop invoice", async () => {

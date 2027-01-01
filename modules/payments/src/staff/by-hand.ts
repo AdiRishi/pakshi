@@ -320,7 +320,7 @@ export const askForMoney = Effect.fnUntraced(function* ({
       const { payments } = yield* Books;
       yield* payments.update(started.id, { dueOn, remindAt: sends ? remindAt : null });
       if (sends && remindAt !== null) yield* doAt(remindJob, started.id, remindAt);
-      if (sends) yield* announce("asked", [started.id], { payment: started.id });
+      if (sends) yield* announce({ _tag: "asked" }, [started.id], { payment: started.id });
     }),
   );
   return started;

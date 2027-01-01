@@ -158,7 +158,7 @@ const warn = Effect.fnUntraced(function* (one: Subscription) {
   const { note } = yield* Books;
   const about = { subscription: one.id };
   yield* saveSubscription(one.id, { warns: false });
-  yield* announce("charge_soon", [one.id, one.paidUntil], about);
+  yield* announce({ _tag: "charge_soon" }, [one.id, one.paidUntil], about);
   yield* note(about, { _tag: "warned" });
 });
 
@@ -176,7 +176,7 @@ const remind = Effect.fnUntraced(function* (one: Subscription) {
   const about = { payment: payment.id, subscription: one.id };
   yield* requestPayment({ payment, isNew }, "open");
   yield* saveSubscription(one.id, { nextPayment: payment.id, reminders });
-  yield* announce("to_pay", [payment.id, reminders], about, { first: reminders === 1 });
+  yield* announce({ _tag: "to_pay" }, [payment.id, reminders], about);
   yield* note(about, { _tag: "link_sent" });
 });
 

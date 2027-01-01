@@ -1,5 +1,13 @@
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, isOneOf, Jobs, staffRefusal, transaction } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  isOneOf,
+  Jobs,
+  rowsOf,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -137,7 +145,7 @@ const goOnAt = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, wanted: 
     ON CONFLICT DO UPDATE SET next = excluded.next`;
 });
 
-const Issued = Schema.Struct({ id: Schema.String });
+const readIssued = rowsOf(Schema.Struct({ id: Schema.String }));
 
 /**
  * The same business as it issued documents before, if staff write it down again: after they took it
@@ -148,10 +156,7 @@ const findFormer = Effect.fnUntraced(function* (
   others: readonly Issuer[],
 ) {
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Issued,
-    execute: () => sql`SELECT issuer_id AS id FROM invoices_documents
+  const [former] = yield* readIssued(sql`SELECT issuer_id AS id FROM invoices_documents
       WHERE content ->> '$.issuer.legalName' = ${legalName}
         AND content ->> '$.issuer.taxNumber' = ${taxNumber}
         AND NOT ${isOneOf(
@@ -159,9 +164,8 @@ const findFormer = Effect.fnUntraced(function* (
           "issuer_id",
           others.map(({ id }) => id),
         )}
-      ORDER BY issued_at DESC LIMIT 1`,
-  });
-  return (yield* read())[0]?.id;
+      ORDER BY issued_at DESC LIMIT 1`);
+  return former?.id;
 });
 
 const save = Effect.fnUntraced(function* ({

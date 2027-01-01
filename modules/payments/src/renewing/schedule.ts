@@ -209,7 +209,7 @@ const finishSchedule = Effect.fnUntraced(function* (one: Subscription, expired: 
   if (one.state !== "active" || one.replacedBy !== null) return;
   if (expired) return yield* endNow(one, "payment_failed");
   if (one.renews) yield* stopRenewing(one);
-  yield* announce("cancelled", [id, "provider"], { subscription: id });
+  yield* announce({ _tag: "cancelled" }, [id, "provider"], { subscription: id });
 });
 
 const applyObservation = Effect.fnUntraced(function* (
@@ -253,10 +253,8 @@ const applyObservation = Effect.fnUntraced(function* (
     const about = { subscription: id };
     yield* subscriptions.update(id, { failedAt: now });
     yield* note(about, { _tag: "not_paid", reason: { because: "declined", said: null } });
-    yield* announce("payment_failed", [id, one.paidUntil], about, {
-      first: true,
-      due: one.paidUntil,
-    });
+    const failed = { _tag: "payment_failed", first: true, due: one.paidUntil } as const;
+    yield* announce(failed, [id, one.paidUntil], about);
   }
   yield* matchPlan(id);
   const unpaid = one.failedAt !== null || invoice?.state === "retrying";

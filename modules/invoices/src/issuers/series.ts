@@ -1,4 +1,4 @@
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -7,6 +7,7 @@ import type { Issuer, IssuerForm, Kind } from "../contract/index.ts";
 import { numberOf, prefixOf } from "../rules/series.ts";
 
 const Next = Schema.Struct({ next: Schema.Int });
+const readNext = rowsOf(Next);
 
 export const prefixFor = (issuer: IssuerForm, kind: Kind, day: string) =>
   prefixOf(kind === "invoice" ? issuer.invoiceFormat : issuer.creditFormat, day, issuer.yearStarts);
@@ -46,13 +47,8 @@ export function canMeet(one: string, other: string) {
 export const nextNumber = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, day: string) {
   const { sql } = yield* Database;
   const prefix = prefixFor(issuer, kind, day);
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Next,
-    execute: () => sql`SELECT next FROM invoices_series
-      WHERE issuer_id = ${issuer.id} AND kind = ${kind} AND prefix = ${prefix}`,
-  });
-  const [found] = yield* read();
+  const [found] = yield* readNext(sql`SELECT next FROM invoices_series
+      WHERE issuer_id = ${issuer.id} AND kind = ${kind} AND prefix = ${prefix}`);
   const count = found?.next ?? 1;
   return { number: numberOf(prefix, count, issuer.width), count, hasBegun: found !== undefined };
 });

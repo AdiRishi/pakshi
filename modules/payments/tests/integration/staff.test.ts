@@ -144,6 +144,19 @@ it("finds payments by buyer name, title, amount or ID and filters bills and refu
   expect(await find(email, "refunded")).toMatchObject({ items: [], nextCursor: null });
 });
 
+it("finds an amount only in the currency that staff typed", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const pounds = await asha.buy({ title: "A class", amount: 1250 });
+  const rupees = await asha.buy({ title: "A lesson", amount: 1250, currency: "INR" });
+  const find = async (search: string) =>
+    (await site.staff("money.payments", { ...all, search })).items.map(({ id }) => id).toSorted();
+  expect(await find("12.50 GBP")).toEqual([pounds]);
+  expect(await find("inr 12.50")).toEqual([rupees]);
+  expect(await find("12.50")).toEqual([pounds, rupees].toSorted());
+  expect(await find("£12.50")).toEqual([pounds, rupees].toSorted());
+});
+
 it("keeps every paid sale when a page ends between two equal prices", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");

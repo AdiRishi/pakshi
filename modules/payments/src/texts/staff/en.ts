@@ -170,6 +170,8 @@ export const en = {
   "alert.compare_by_hand":
     "A backup was put back, and {provider} can't say what was paid since {day}. Compare its list with the one here.",
   payments: "Payments",
+  "job.document": "A buyer hasn't got an invoice or credit note",
+  "job.documentAdvice": "Check who issues invoices in Settings, then try again.",
   "job.unfinished": "Something about a payment isn't finished",
   "job.advice": "No money is lost. If it stays here, check the keys of the payment provider.",
   gone: "This isn't here any more.",

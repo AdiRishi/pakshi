@@ -2,14 +2,14 @@ import { Email } from "@repo/email";
 import { invoices } from "@repo/invoices/contract";
 import { documentLine, type TaxEntry } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
-import { ask, Database, readerFor, rowsOf } from "@repo/module/runtime";
+import { ask, Database, Jobs, readerFor, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
-import { doAt, lateDocumentJob } from "../jobs.ts";
+import { doAt, documentJob, lateDocumentJob } from "../jobs.ts";
 import { isTestAccount } from "../provider-tools/account.ts";
 import { personOf } from "../starting/people.ts";
 import { announce } from "./announce.ts";
@@ -131,10 +131,12 @@ export const creditNoteFor = Effect.fnUntraced(function* (
   // Whoever sold the goods writes their documents.
   if (payment.goods !== null) return null;
   const { sql } = yield* Books;
-  const [first] = yield* sql`SELECT 1 FROM payments_news
-    WHERE payment_id = ${payment.id} AND what = 'paid' AND told_at IS NULL`;
-  // Nobody has told of the payment itself yet, so its invoice comes first.
-  if (first) yield* invoiceFor(payment);
+  const { outstanding } = yield* Jobs;
+  const [missing] = yield* sql`SELECT 1 FROM payments_news
+    WHERE payment_id = ${payment.id} AND what = 'paid'
+      AND (told_at IS NULL OR id IN (${outstanding(documentJob)}))`;
+  // Its invoice comes first if that still waits or has failed. Staff can have dismissed it.
+  if (missing) yield* invoiceFor(payment);
   return yield* issue(payment, {
     once: creditNoteName(news),
     kind: "credit_note",
@@ -165,7 +167,9 @@ export const sendIfLate = Effect.fnUntraced(function* ({
     // The credit may be refused even when the replacement is accepted.
     if (kind === "invoice") {
       const correction = once.slice(prefix.length, -":invoice".length);
-      yield* announce("invoice_corrected", [correction], { payment: sourceId }, { correction });
+      yield* announce({ _tag: "invoice_corrected", correction }, [correction], {
+        payment: sourceId,
+      });
     } else if (wasDeferred) {
       yield* doAt(lateDocumentJob, once);
       return { sends: true };

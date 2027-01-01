@@ -60,6 +60,6 @@ export const finish = Effect.fnUntraced(function* (one: Subscription) {
     yield* saveSubscription(old.id, { replacedBy: null, renews: false });
   yield* endAccess(one, because);
   if (goes.length && record) yield* ask(records, "remove", { records: [record] });
-  yield* announce("ended", [one.id], about, { removed: removed.map((name) => ({ ...name })) });
+  yield* announce({ _tag: "ended", removed }, [one.id], about);
   yield* note(about, { _tag: "over", because });
 }, transaction);

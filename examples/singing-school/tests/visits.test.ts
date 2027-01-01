@@ -31,6 +31,24 @@ it("keeps the price of an open booking when the teacher publishes a new one", as
   expect(next?.amount.text).toBe("£15.00");
 });
 
+it("keeps the singer's name on the booking and out of the payment", async () => {
+  const day = "2026-12-19";
+  const visit = await publishClass("Saturday voices", day);
+  await openHours(day, "10:00", "10:45");
+  const parent = await student("devi");
+  await local.pay(placeAfter(await parent.run(() => book({ ...visit, who: "Kavin", timeZone }))));
+  const alone = { starts: inChennai(day, "10:00"), who: "Kavin", timeZone };
+  await local.pay(placeAfter(await parent.run(() => bookAlone(alone))));
+
+  const room = await parent.run(() => openRoom({}));
+  expect(room.visits).toMatchObject([{ who: "Kavin" }, { who: "Kavin" }]);
+  const payments = await parent.run(() => Array.fromAsync(site.payments.all()));
+  expect(payments.map(({ title }) => title)).toEqual([
+    expect.stringMatching(/^Saturday voices, Saturday/u),
+    expect.stringMatching(/^A lesson alone, Friday/u),
+  ]);
+});
+
 it("confirms the last place only for the family that won the hold and paid", async () => {
   const evening = await publishClass("Evening voices", "2026-12-04");
   await local.publish("classes", { places: 3 }, { id: evening.classId });

@@ -486,6 +486,21 @@ it("expires the buyer link after the configured nine years and removes the files
   expect(await site.files()).toEqual([]);
 });
 
+it("forgets every expired invoice in one night, however many were issued that day", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  for (let order = 1; order <= 101; order += 1) await site.issue(orderOf(`order-${order}`));
+  await site.settle();
+  expect(await site.files()).toHaveLength(202);
+  await site.tick();
+  site.clock.now = epochMillis("2034-12-26T09:00:00Z");
+  await site.tick();
+  expect((await site.ask("invoices.list", all, site.asStaff)).items).toEqual([]);
+  site.clock.now = epochMillis("2035-01-03T09:00:00Z");
+  await site.tick();
+  expect(await site.files()).toEqual([]);
+});
+
 it("holds a rejected submission and keeps the rejection after restore", async () => {
   const site = await openSite({ registers: true });
   await site.saveIssuer();

@@ -13,7 +13,6 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Zip from "effect/encoding/Zip";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import * as Stream from "effect/Stream";
 
 import type { invoices } from "../contract/index.ts";
@@ -38,25 +37,22 @@ const worksFor = 3_600_000;
 
 type Chosen = InputOf<typeof invoices, "download">["chosen"];
 
-const Found = Schema.Struct({ id: Schema.String });
+const readFound = rowsOf(Schema.Struct({ id: Schema.String }));
 
 // One extra row distinguishes an oversized selection from one exactly at the limit.
 export const findChosen = Effect.fnUntraced(function* (chosen: Chosen) {
   const { sql } = yield* Database;
   const { text, values } = "ids" in chosen ? { text: "1", values: [] } : yield* matching(chosen);
   const named = JSON.stringify("ids" in chosen ? chosen.ids : chosen.except);
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Found,
-    execute: () =>
-      sql.unsafe<object>(
-        `SELECT id FROM invoices_documents WHERE ${text}
+  const found = yield* readFound(
+    sql.unsafe<object>(
+      `SELECT id FROM invoices_documents WHERE ${text}
           AND id ${"ids" in chosen ? "IN" : "NOT IN"} (SELECT value FROM json_each(?))
           ORDER BY issued_at, rowid LIMIT ${most + 1}`,
-        [...values, named],
-      ),
-  });
-  return (yield* read()).map(({ id }) => id);
+      [...values, named],
+    ),
+  );
+  return found.map(({ id }) => id);
 });
 
 export const downloadAddress = Effect.fnUntraced(function* ({

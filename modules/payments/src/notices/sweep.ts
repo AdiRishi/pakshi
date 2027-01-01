@@ -1,6 +1,6 @@
 import { records } from "@repo/data/contract";
 import { day } from "@repo/definition/time";
-import { ask, Call, rowsOf, transaction, log } from "@repo/module/runtime";
+import { ask, Call, Jobs, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -9,6 +9,7 @@ import { Books } from "../books/books.ts";
 import { recordFor } from "../books/rows.ts";
 import {
   doAt,
+  documentJob,
   newsJob,
   noticeJob,
   remindJob,
@@ -67,7 +68,10 @@ export const sweep = Effect.gen(function* () {
   yield* cancelUnpaid;
   yield* lookAtMoved;
   yield* forgetCards;
-  yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}`;
+  // An invoice or credit note is made from its news, so that stays as long as the job does.
+  const { outstanding } = yield* Jobs;
+  yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}
+    AND id NOT IN (${outstanding(documentJob)})`;
 });
 
 const closeForgotten = Effect.gen(function* () {

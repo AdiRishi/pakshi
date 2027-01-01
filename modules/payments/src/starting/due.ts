@@ -50,5 +50,5 @@ export const remindOfBill = Effect.fnUntraced(function* (id: string) {
     return;
   }
   yield* payments.update(id, { remindAt: null });
-  if (isWanted) yield* announce("bill_due", [id, dueOn], { payment: id });
+  if (isWanted) yield* announce({ _tag: "bill_due" }, [id, dueOn], { payment: id });
 }, transaction);

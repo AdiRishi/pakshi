@@ -4,7 +4,6 @@ import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { type Kept, saveKept } from "../issuing/kept.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -22,18 +21,13 @@ const readFiles = rowsOf(Schema.Struct({ key: Schema.String, bytes: Schema.Int }
 /** Never runs. It is only there for staff to read. */
 export const sameNumberJob = job("invoices.same_number", { number: Schema.String });
 
-const Clash = Schema.Struct({ id: Schema.String });
+const readClash = rowsOf(Schema.Struct({ id: Schema.String }));
 
 /** Another document that has the number of this one, or was asked for under the same name. */
 const findClash = Effect.fnUntraced(function* ({ once, document }: Kept) {
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Clash,
-    execute: () => sql`SELECT id FROM invoices_documents
-      WHERE once = ${once} OR number = ${document.number}`,
-  });
-  return yield* read();
+  return yield* readClash(sql`SELECT id FROM invoices_documents
+      WHERE once = ${once} OR number = ${document.number}`);
 });
 
 /** Lists the archived versions and PDFs with their sizes. */

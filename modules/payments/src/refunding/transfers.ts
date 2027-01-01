@@ -49,14 +49,8 @@ export const confirmDashboard = Effect.fnUntraced(function* (payment: string, re
     const [first] = shares;
     if (!first) continue;
     const { at, currency } = first;
-    yield* announce(
-      "transfer",
-      [payment, reference, approval],
-      { payment },
-      {
-        transfer: { approval, reference, amount: totalOf(shares), currency, at },
-      },
-    );
+    const transfer = { approval, reference, amount: totalOf(shares), currency, at };
+    yield* announce({ _tag: "transfer", transfer }, [payment, reference, approval], { payment });
   }
 });
 

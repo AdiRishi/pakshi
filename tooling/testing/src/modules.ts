@@ -399,7 +399,12 @@ async function startModules<Services, E>(
     advanceTo,
     /** Starts what the clock would start now, and does it. */
     tick: async () => {
-      await during(tick(modules.flatMap((one) => one.schedules?.(live.definition) ?? [])));
+      await during(
+        tick(
+          modules.flatMap((one) => one.schedules?.(live.definition) ?? []),
+          modules.flatMap(({ keepsFailures = [] }) => keepsFailures),
+        ),
+      );
       await settle();
     },
     /** Answers a browser with the handler of some routes, which has the services of `context`. */

@@ -10,6 +10,8 @@ import type { WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
 import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
+import { attentionModule, tick } from "@repo/kernel";
+import type { attention, jobs } from "@repo/kernel/contract";
 import { contract, type InputOf, type OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
 import {
@@ -305,6 +307,7 @@ export async function openSite({
       invoicesModule,
       module,
       ...(seller ? [seller] : []),
+      attentionModule([module]),
     ],
     layer: accessServiceLayer.pipe(
       Layer.provideMerge(Collections.layer),
@@ -371,6 +374,8 @@ export async function openSite({
       has("access.has", { collection, id, accountId }),
     /** Asks as Mira, unless it is somebody else. */
     staff: opened.asking<OperationsOf<typeof staffMoney>>(),
+    /** What Studio's first page shows her, and her buttons for jobs that were given up. */
+    home: opened.asking<OperationsOf<typeof attention | typeof jobs>>(),
     /** The owner sets the keys of another merchant account. */
     useAccount: (name: string) => {
       account = name;
@@ -411,6 +416,11 @@ export async function openSite({
     advance: (time: number) => advanceTo(clock.now + time),
     hourly,
     settleDown: settle,
+    /** What the clock does by itself, which also forgets failures that are a month old. */
+    tick: async () => {
+      await during(tick(module.schedules?.(site) ?? [], module.keepsFailures));
+      await settle();
+    },
     fetchPage,
     /** Copies the site's database, and gives back what puts the copy in its place. */
     backUp: () => opened.backUp(["pretend_bank"]),

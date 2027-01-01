@@ -31,12 +31,18 @@ export const paymentOf = Effect.fnUntraced(function* (id: string) {
   return (yield* (yield* Books).payments.one(id)) ?? (yield* missing());
 });
 
-/** Finds "£12.50" and "12,50 EUR" in the currencies of the site. */
+const currencyCodes = new Set(Intl.supportedValuesOf("currency"));
+
+/** Finds "£12.50" in each currency of the site, and "12,50 EUR" only in euros. */
 const costs = Effect.fnUntraced(function* (typed: string) {
   const { sql } = yield* Books;
   const { payments } = (yield* Call).release.definition;
   const number = typed.replaceAll(/\p{Sc}|\p{L}/gu, "").trim();
-  return Object.keys(payments?.currencies ?? {}).flatMap((currency) => {
+  const named = (typed.toUpperCase().match(/\p{L}+/gu) ?? []).filter((code) =>
+    currencyCodes.has(code),
+  );
+  const currencies = named.length ? named : Object.keys(payments?.currencies ?? {});
+  return currencies.flatMap((currency) => {
     const amount = readDecimal(number, decimalsOf(currency))?.units;
     return amount === undefined ? [] : [sql`(currency = ${currency} AND amount = ${amount})`];
   });

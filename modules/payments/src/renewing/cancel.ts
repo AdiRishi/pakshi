@@ -27,7 +27,8 @@ export const cancelRenewal = Effect.fnUntraced(function* (
   if (one.state !== "active" && one.state !== "waiting") return;
   const about = { subscription: one.id };
   yield* stopRenewing(one);
-  if (one.scheduleCheck === null) yield* announce("cancelled", [one.id, one.version], about);
+  if (one.scheduleCheck === null)
+    yield* announce({ _tag: "cancelled" }, [one.id, one.version], about);
   yield* note(about, why);
 }, transaction);
 

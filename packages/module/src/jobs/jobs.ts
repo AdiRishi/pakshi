@@ -104,6 +104,11 @@ export class Jobs extends Context.Service<
       job: { readonly _tag: string },
       timing: { readonly key: string },
     ) => Statement<object>;
+    /**
+     * Selects the key of each job of a kind that isn't done, also of those that only staff can start
+     * again. Keep what such a job reads for as long as its key is here.
+     */
+    readonly outstanding: (job: { readonly _tag: string }) => Statement<object>;
     /** Starts jobs again that were given up. One that waits under the same key is newer, and stays. */
     readonly runAgain: (ids: readonly string[]) => Effect.Effect<void, RuleBroken | SqlError>;
   }
@@ -206,6 +211,11 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin, versions }: Jobs
     }),
     forgetFailure: (job, { key }) =>
       sql`DELETE FROM pakshi_jobs_failed WHERE id = ${jobId(job, key)}`,
+    outstanding: (job) => {
+      const key = sql`substr(id, ${jobId(job, "").length + 1})`;
+      return sql`SELECT ${key} FROM pakshi_jobs WHERE name = ${job._tag}
+        UNION SELECT ${key} FROM pakshi_jobs_failed WHERE name = ${job._tag} AND can_run_again = 1`;
+    },
     runAgain: Effect.fnUntraced(function* (ids) {
       const these = isOneOf(sql, "id", ids);
       yield* batch([

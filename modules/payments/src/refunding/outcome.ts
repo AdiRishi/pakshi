@@ -160,16 +160,16 @@ export const record = Effect.fnUntraced(function* (
       VALUES (${row.name}, ${row.id}, ${gave.minorUnits}, ${gave.currency}, ${at})
       ON CONFLICT (reference) DO NOTHING
       RETURNING (SELECT approval FROM payments_refund_requests WHERE id = ${row.request}) AS approval`);
-    if (saved)
-      yield* announce("transfer", [row.name], about, {
-        transfer: {
-          approval: saved.approval,
-          reference: row.name,
-          amount: gave.minorUnits,
-          currency: gave.currency,
-          at,
-        },
-      });
+    if (saved) {
+      const transfer = {
+        approval: saved.approval,
+        reference: row.name,
+        amount: gave.minorUnits,
+        currency: gave.currency,
+        at,
+      };
+      yield* announce({ _tag: "transfer", transfer }, [row.name], about);
+    }
   }
   const doneAt = row.state === "done" ? row.doneAt : at;
   yield* refunds.update(row.id, {

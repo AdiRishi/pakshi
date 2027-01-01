@@ -616,6 +616,36 @@ it("recovers a confirmation if storage fails while committing its refusal", () =
     });
   }));
 
+it(
+  "forgets failures after 30 days, except of jobs that staff have to settle",
+  withQueue(function* () {
+    const jobs = yield* Jobs;
+    const certificate = job("classes.certificate", { student: Schema.String });
+    yield* jobs.giveUp(confirm, { student: "Ana" }, failed("ana"));
+    yield* jobs.giveUp(certificate, { student: "Ben" }, failed("ben"));
+    yield* jobs.giveUp(confirm, { student: "Mira" }, failed("mira"));
+    const { sql } = yield* Database;
+    // A restore leaves a delivery like this until somebody has checked it.
+    yield* sql`UPDATE pakshi_jobs_failed SET status = 'unconfirmed' WHERE payload ->> 'student' = 'Mira'`;
+    const left = Effect.map(listGivenUp, (all) => all.map(({ what, count }) => [what, count]));
+
+    yield* TestClock.adjust("29 days");
+    yield* tick([], [certificate]);
+    expect(yield* left).toEqual(
+      expect.arrayContaining([
+        ["classes.confirm", 2],
+        ["classes.certificate", 1],
+      ]),
+    );
+    yield* TestClock.adjust("70 days");
+    yield* tick([], [certificate]);
+    expect(yield* left).toEqual([
+      ["classes.certificate", 1],
+      ["classes.confirm", 1],
+    ]);
+  }),
+);
+
 const daily = {
   name: "reminder",
   job: confirm._tag,

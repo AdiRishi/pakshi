@@ -119,7 +119,7 @@ export const deliver = Effect.fnUntraced(function* (
       subscriptionId,
     });
     yield* note(about, { _tag: "starts_later" });
-    return yield* announce("starts_later", [payment.id], about);
+    return yield* announce({ _tag: "starts_later" }, [payment.id], about);
   }
   yield* payments.update(payment.id, {
     ...buyerIn(payment),
@@ -134,7 +134,7 @@ export const deliver = Effect.fnUntraced(function* (
   });
   yield* askOrder(payment.goods);
   yield* note(about, { _tag: arrived ? "arrived" : "nothing_to_pay" });
-  yield* announce("paid", [payment.id], about);
+  yield* announce({ _tag: "paid" }, [payment.id], about);
 }, transaction);
 
 /**
@@ -312,12 +312,9 @@ export const refundAtOnce = Effect.fnUntraced(function* (
     yield* savePart(refund);
     yield* refunds.insert(refund);
     yield* doAt(sendRefundJob, id);
-    yield* announce("came_too_late", [attempt.id], about, {
-      approval,
-      amount,
-      terms: attempt.terms,
-      to: attempt.payer?.email ?? null,
-    });
+    const { terms, payer } = attempt;
+    const late = { approval, amount, terms, to: payer?.email ?? null };
+    yield* announce({ _tag: "came_too_late", ...late }, [attempt.id], about);
   }
   if (wasExpected) yield* freePlaces(payment);
   yield* note(about, { _tag: "unusable", because });
