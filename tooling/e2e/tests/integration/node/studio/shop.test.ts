@@ -753,6 +753,137 @@ it("keeps each colour's prices when a second size goes on sale", async ({ onTest
   await expect(page.getByRole("heading", { level: 1, name: "Scarf, Long, Rust" })).toBeVisible();
 });
 
+it("keeps comma-containing colours and finishes separate when offering a style again", async () => {
+  const page = await openStudio();
+  await openPage(page, "Products", "All products");
+  await page.getByRole("link", { name: "New product" }).first().click();
+  await page.getByLabel("Name", { exact: true }).fill("Glazed bowl");
+  const add = page.getByRole("button", { name: "Add sizes or colours" });
+  await add.click();
+  await page.getByRole("menuitem", { name: "Colour" }).click();
+  await page.keyboard.type("Blue, Grey");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Blue");
+  await page.keyboard.press("Enter");
+  await add.click();
+  await page.getByRole("menuitem", { name: "Something else" }).click();
+  await page.keyboard.type("Finish");
+  await page.keyboard.press("Enter");
+  await paste(page.getByLabel("Add to Finish"), "Matte\nGrey, Matte");
+  const first = '"Blue, Grey", Matte';
+  const second = 'Blue, "Grey, Matte"';
+  await page.getByLabel(`${first}, Price`, { exact: true }).fill("16");
+  await page.getByLabel(`${second}, Price`, { exact: true }).fill("25");
+  await page.getByLabel(`${second}, In stock`).fill("5");
+  const remove = async () => {
+    await page.getByRole("button", { name: `More about ${second}` }).click();
+    await page.getByRole("menuitem", { name: `Don't offer ${second}` }).click();
+  };
+  await remove();
+  await messagesOn(page).getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByLabel(`${second}, In stock`)).toHaveValue("5");
+  await remove();
+  await page.getByRole("button", { name: `Offer ${second}` }).press("Enter");
+  await expect(page.getByLabel(`${first}, Price`, { exact: true })).toHaveValue("16.00");
+  await expect(page.getByLabel(`${second}, In stock`)).toHaveValue("");
+});
+
+it("offers one of 10,000 combinations on a phone and keeps it after reopening the draft", async () => {
+  const variants = Array.from({ length: 20 }, (_, at) => ({
+    id: crypto.randomUUID(),
+    options: [
+      { name: "Colour", value: `Colour ${at % 10}` },
+      { name: "Finish", value: `Finish ${(at + Math.floor(at / 10)) % 10}` },
+      { name: "Size", value: `Size ${at % 10}` },
+      { name: "Material", value: `Material ${at % 10}` },
+    ],
+  }));
+  await staff.call("content.save_draft", {
+    collection: "shop/products",
+    id: crypto.randomUUID(),
+    revision: null,
+    seo: null,
+    language: "en-GB",
+    values: { title: "Made to order", variants },
+  });
+  const page = await openStudio(phone);
+  await openPage(page, "Products", "All products");
+  await page.getByRole("link", { name: "Made to order", exact: true }).click();
+  const offer = page.getByRole("button", { name: "Offer this combination" });
+  const choose = async (name: string, value: number) => {
+    await page.getByRole("combobox", { name, exact: true }).click();
+    await page.getByRole("option", { name: `${name} ${value}`, exact: true }).click();
+  };
+  await choose("Colour", 9);
+  await choose("Finish", 0);
+  await choose("Size", 9);
+  await expect(offer).toBeDisabled();
+  await choose("Material", 9);
+  await expect(page.getByText("Already offered")).toBeVisible();
+  await expect(offer).toBeDisabled();
+  await choose("Material", 8);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
+  await offer.press("Enter");
+  await expect(offer).toBeDisabled();
+  const price = page.getByLabel("Colour 9, Finish 0, Size 9, Material 8, Price", { exact: true });
+  await expect(price).toBeVisible();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(price).toBeVisible();
+});
+
+it("distinguishes the same two finishes on a draft and a published product in Edit prices", async () => {
+  const style = (colour: string, finish: string) => ({
+    id: crypto.randomUUID(),
+    options: [
+      { name: "Colour", value: colour },
+      { name: "Finish", value: finish },
+    ],
+  });
+  const products = ["Bowl", "Jug"].map((title) => ({
+    id: crypto.randomUUID(),
+    title,
+    matte: style("Blue, Grey", "Matte"),
+    greyMatte: style("Blue", "Grey, Matte"),
+  }));
+  for (const { id, title, matte, greyMatte } of products) {
+    const entry = { id, collection: "shop/products" };
+    const variants = [matte, greyMatte];
+    const { revision } = await staff.call("content.save_draft", {
+      ...entry,
+      language: "en-GB",
+      revision: null,
+      seo: null,
+      values: { title, variants },
+    });
+    await staff.call("shop.set_prices", {
+      changes: variants.map(({ id: variant }) => ({
+        product: id,
+        variant,
+        price: { from: null, to: { $money: [1800, "GBP"] } },
+      })),
+    });
+    if (title === "Bowl")
+      await staff.call("content.publish", { ...entry, languages: ["en-GB"], revision });
+  }
+
+  const page = await openStudio();
+  await openPage(page, "Products", "All products");
+  await page.getByRole("button", { name: "Edit prices" }).click();
+  for (const { title } of products) {
+    await page.getByLabel(`${title}, "Blue, Grey", Matte, Price`, { exact: true }).fill("21");
+    await page.getByLabel(`${title}, Blue, "Grey, Matte", Price`, { exact: true }).fill("25");
+  }
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+  const saved = await staff.call("shop.prices", { products: products.map(({ id }) => id) });
+  const prices = new Map(saved.map(({ variant, price }) => [variant, price?.$money]));
+  for (const { matte, greyMatte } of products) {
+    expect(prices.get(matte.id)).toEqual([2100, "GBP"]);
+    expect(prices.get(greyMatte.id)).toEqual([2500, "GBP"]);
+  }
+});
+
 it("sets prices for several products in the list without republishing them", async () => {
   const first = await addJumper("Shetland jumper", 4);
   const second = await addJumper("Fair Isle jumper", 5);

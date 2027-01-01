@@ -1,5 +1,5 @@
 import type { OpenedCheckout } from "pakshi";
-import { ActionForm, Time, useQuery } from "pakshi/react";
+import { ActionForm, Time, useQuery, variantLabel } from "pakshi/react";
 import { Fragment, useState, type ChangeEvent, type ComponentProps } from "react";
 
 import { openCheckout, placeOrder } from "./checkout-actions";
@@ -195,7 +195,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                         className="me-3 size-12 rounded-lg object-cover align-middle"
                       />
                     )}
-                    {[title, ...Object.values(options)].join(", ")}
+                    {variantLabel(options, title)}
                   </>
                 }
                 help={[quantity > 1 && `× ${quantity}`, note].filter(Boolean).join(", ")}
@@ -519,8 +519,8 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                   comesOn && (
                     <p className={notice} key={index}>
                       <span>
-                        {[title, ...Object.values(options)].join(", ")} × {waiting}.{" "}
-                        {words.expected} <Time value={comesOn} />.
+                        {variantLabel(options, title)} × {waiting}. {words.expected}{" "}
+                        <Time value={comesOn} />.
                       </span>
                     </p>
                   ),

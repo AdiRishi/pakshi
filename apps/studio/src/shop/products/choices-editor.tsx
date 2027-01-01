@@ -12,6 +12,8 @@ import { ChoiceValue } from "./choice-value.tsx";
 import { words } from "./variant-words.ts";
 import { addValue, removeChoice, removeValue, renameChoice, type Choice } from "./variants.ts";
 
+const separator = /[;\n]/u;
+
 type How = (variants: readonly Item[]) => readonly Item[];
 interface ChoicesEditorProps {
   choices: readonly Choice[];
@@ -114,18 +116,17 @@ function OneChoice({
     if (isNew) (nameInput.current?.value ? input : nameInput).current?.focus();
   }, [isNew]);
 
-  /** Takes "S, M, L" as three. */
   function add(more: string) {
     if (!name) return;
     const all = more
-      .split(/[,;\n]/u)
+      .split(separator)
       .map((one) => one.trim())
       .filter(Boolean);
     setText("");
     if (all.length) onChange((now) => all.reduce((made, one) => addValue(made, name, one), now));
   }
   function press(event: KeyboardEvent) {
-    if (event.key !== "Enter" && event.key !== ",") return;
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
     add(text);
   }
@@ -184,7 +185,7 @@ function OneChoice({
           onBlur={() => add(text)}
           onPaste={(event) => {
             const pasted = event.clipboardData.getData("text");
-            if (!/[,;\n]/u.test(pasted)) return;
+            if (!separator.test(pasted)) return;
             event.preventDefault();
             add(pasted);
           }}

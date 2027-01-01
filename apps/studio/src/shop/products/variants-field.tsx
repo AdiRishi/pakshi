@@ -2,10 +2,10 @@ import type { Fields } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
 import { Section, SelectField, toast } from "@repo/ui";
 import clsx from "clsx";
-import { Ellipsis, Infinity as Endless, Plus, X } from "lucide-react";
+import { Ellipsis, Infinity as Endless, X } from "lucide-react";
 import { useId, useState } from "react";
 
-import { Button, IconButton } from "../../components/button.tsx";
+import { IconButton } from "../../components/button.tsx";
 import { Segments } from "../../components/choices.tsx";
 import { goDownTheColumn } from "../../components/down-the-column.ts";
 import { controlClass } from "../../components/field.tsx";
@@ -27,16 +27,16 @@ import { words } from "../words.ts";
 import { words as availabilityWords } from "./availability-words.ts";
 import { ChoicesEditor } from "./choices-editor.tsx";
 import { useNumbers, type Numbers } from "./numbers.tsx";
+import { OfferVariant } from "./offer-variant.tsx";
 import { TaxKindField } from "./tax-kind-field.tsx";
 import { words as variantWords } from "./variant-words.ts";
 import {
   addMissing,
-  choicesOf,
   addedTo,
-  missingIn,
   nameOfVariant,
   restore,
   sameOptions,
+  variantGrid,
 } from "./variants.ts";
 
 const columns = ["price", "stock", "sku", "barcode"] as const;
@@ -94,13 +94,13 @@ export function VariantsField({
     });
   }
 
-  const table = { ...props, variants, change, changeWithUndo };
+  const grid = variantGrid(variants);
   const [only, ...others] = variants;
   return (
     <Group {...frame} help={undefined}>
       <div className="grid gap-5">
         <ChoicesEditor
-          choices={choicesOf(variants)}
+          choices={grid.choices}
           variants={variants}
           pictures={readItems(pictures).flatMap(({ image }) => readImage(image) ?? [])}
           onChange={change}
@@ -124,7 +124,16 @@ export function VariantsField({
           />
         ) : (
           <>
-            <VariantTable {...table} />
+            <VariantTable
+              path={props.path}
+              variants={variants}
+              change={change}
+              changeWithUndo={changeWithUndo}
+            />
+            <OfferVariant
+              grid={grid}
+              onOffer={(options) => change((now) => addMissing(now, options))}
+            />
             <ForAll
               fields={field.fields}
               variants={variants}
@@ -380,7 +389,7 @@ function RowMenu({
   return <CountMenu {...{ name, stock, counting, isEndless }}>{items}</CountMenu>;
 }
 
-interface VariantTableProps extends Omit<VariantsFieldProps, "pictures"> {
+interface VariantTableProps extends Pick<VariantsFieldProps, "path" | "variants" | "change"> {
   changeWithUndo: (title: string, how: How) => void;
 }
 
@@ -404,7 +413,6 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
     !seesPrices && numbers && "@2xl:grid-cols-[minmax(0,1fr)_4.5rem_7rem_8rem_2.75rem]",
     !seesPrices && !numbers && "@2xl:grid-cols-[minmax(0,1fr)_7rem_8rem_2.75rem]",
   );
-  const missing = missingIn(variants);
   const cellClass = (column: ColumnName) => clsx(column !== shown && "hidden @2xl:block");
 
   const set = (name: ColumnName, next: Change, id: string) =>
@@ -481,24 +489,6 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
           ))}
         </ul>
       </div>
-      {missing.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-muted-foreground">{labels.notOffered}</span>
-          {missing.map((options) => {
-            const name = options.map(({ value }) => value).join(", ");
-            return (
-              <Button
-                key={name}
-                icon={<Plus aria-hidden />}
-                aria-label={labels.offer(name)}
-                onClick={() => change((now) => addMissing(now, options))}
-              >
-                {name}
-              </Button>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }

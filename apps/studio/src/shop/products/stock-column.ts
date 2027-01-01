@@ -1,3 +1,4 @@
+import { variantLabel } from "@repo/definition/values";
 import { useFormat, type Column } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
@@ -37,7 +38,7 @@ export function useStockColumn<Row extends { readonly id: string }>(
       ? text.leftNotMany(left, number(gone.length))
       : text.leftNotAll(
           left,
-          gone.map(({ options }) => Object.values(options).join(", ")),
+          gone.map(({ options }) => variantLabel(options)),
         );
   };
   return canCount ? [{ name: "stock", label: text.stock, cell }] : [];

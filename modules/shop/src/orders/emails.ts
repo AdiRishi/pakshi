@@ -2,7 +2,7 @@ import type { Place } from "@repo/addresses";
 import { addressLines } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
 import { epochMillis } from "@repo/definition/time";
-import { moneyText } from "@repo/definition/values";
+import { moneyText, variantLabel } from "@repo/definition/values";
 import type { EmailPart } from "@repo/definition/wire";
 import { Call, Database, defineEmail, mayDo, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -149,7 +149,7 @@ const lastOrder = <News, Services>(
 const thingsOf = ({ things }: Pick<OrderNews, "things">) => ({
   things: things.map(({ title, options, quantity }) => ({
     title: quantity > 1 ? `${title} × ${quantity}` : title,
-    detail: Object.values(options).join(", "),
+    detail: variantLabel(options),
   })),
 });
 

@@ -92,7 +92,7 @@ function Home() {
 
 ```tsx title="src/routes/products.$slug.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { ActionForm, Image, RichText, Time } from "pakshi/react";
+import { ActionForm, Image, RichText, Time, variantLabel } from "pakshi/react";
 import { add, product } from "../pages";
 
 export const Route = createFileRoute("/products/$slug")({
@@ -121,7 +121,7 @@ function Product() {
                 </p>
               )}
               <button disabled={!size.inStock || form.pending}>
-                {Object.values(size.options).join(", ")} {size.price.text}
+                {variantLabel(size.options)} {size.price.text}
                 {size.inStock ? " Add to cart" : " Sold out"}
               </button>
               {form.refused && <p role="alert">{form.refused.message}</p>}

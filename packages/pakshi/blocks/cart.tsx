@@ -1,5 +1,5 @@
 import type { Cart as Bag } from "pakshi";
-import { ActionForm, Time, useAction } from "pakshi/react";
+import { ActionForm, Time, useAction, variantLabel } from "pakshi/react";
 import { useState } from "react";
 
 import { applyCode, restoreItem, setQuantity, startCheckout } from "./cart-actions";
@@ -27,7 +27,7 @@ const words = {
 
 type Line = Bag["lines"][number];
 const nameOf = (line: Line) =>
-  [line.title, ...Object.values(line.options), line.note].filter(Boolean).join(", ");
+  [variantLabel(line.options, line.title), line.note].filter(Boolean).join(", ");
 
 /** Pass the result of openCart() from your page loader. */
 export function Cart({ cart }: { readonly cart: Bag }) {
@@ -69,7 +69,7 @@ export function Cart({ cart }: { readonly cart: Bag }) {
               )}
               <div className="min-w-28 flex-1">
                 <strong>{line.title}</strong>
-                <div className="text-sm">{Object.values(line.options).join(", ")}</div>
+                <div className="text-sm">{variantLabel(line.options)}</div>
                 {line.note && <div>{line.note}</div>}
                 {line.comesOn && (
                   <div>
