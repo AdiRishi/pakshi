@@ -143,8 +143,13 @@ it("keeps a rehearsal booking until staff confirm the right singer", async () =>
     code: "condition",
     message: "Check the singer on this booking.",
   });
-  expect(await owner.call("records.open", booking)).toMatchObject({ record: { title: "Asha" } });
+  expect(await owner.call("records.open", booking)).toMatchObject({
+    record: { title: "Asha", deletedAt: null },
+  });
   expect(await cancel("Asha")).toEqual({ message: "Rehearsal cancelled." });
+  expect(await owner.call("records.open", booking)).toMatchObject({
+    record: { deletedAt: expect.any(Number) },
+  });
 });
 
 it("keeps site booking rights separate from rehearsal bookings in reports and downloads", async () => {
