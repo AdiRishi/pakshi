@@ -379,7 +379,14 @@ export const answerStaff = <Services, Version>(
       // An action can change access itself. Its acknowledgement does not return the rows it read.
       const records =
         scopedOperations.has(call) && (reading.has(call) || member.accessRevision === undefined);
-      if (custom || records || call === "find.everything") yield* checkDelivery(member);
+      if (
+        custom ||
+        records ||
+        call === "find.everything" ||
+        call === "studio.audience_choices" ||
+        (call === "studio.open" && member.accessRevision !== undefined)
+      )
+        yield* checkDelivery(member);
       return result;
     });
     return yield* work.pipe(

@@ -19,9 +19,11 @@ export interface AudienceReader {
   readonly references: readonly Reference[];
 }
 
-function publicField(field: FieldDefinition): FieldDefinition | undefined {
-  if (!isForStaff(field) || field.kind === "privateLink" || ("private" in field && field.private))
-    return undefined;
+export const isPublicInput = (field: FieldDefinition) =>
+  isForStaff(field) && field.kind !== "privateLink" && !("private" in field && field.private);
+
+export function publicField(field: FieldDefinition): FieldDefinition | undefined {
+  if (!isPublicInput(field)) return undefined;
   return changeWithin(field, publicFields);
 }
 
@@ -57,20 +59,27 @@ export function audienceAccess({ staff, audience, references }: AudienceReader):
   };
 }
 
+export function canReadAudienceSource(
+  source: Collection,
+  audience: AudienceReader["audience"],
+  staff: Staff,
+) {
+  return (
+    (source.definition.made === "records" || source.definition.made === "form") &&
+    isForStaff(source.definition) &&
+    ownerOf(source.name).extension === ownerOf(audience.name).extension &&
+    (audience.kind === "custom" || source.name === audience.collection) &&
+    mayWork(staff, audienceNeeds(source, audience), source.staffScope?.directory)
+  );
+}
+
 export const audienceSource = Effect.fnUntraced(function* (
   name: string,
   audience: AudienceReader["audience"],
   staff: Staff,
 ) {
   const source = (yield* Collections.all).get(name);
-  if (
-    !source ||
-    (source.definition.made !== "records" && source.definition.made !== "form") ||
-    !isForStaff(source.definition) ||
-    ownerOf(source.name).extension !== ownerOf(audience.name).extension ||
-    (audience.kind === "collection" && source.name !== audience.collection) ||
-    !mayWork(staff, audienceNeeds(source, audience), source.staffScope?.directory)
-  )
+  if (!source || !canReadAudienceSource(source, audience, staff))
     return yield* new Refusal({
       code: "not_allowed",
       message: "This audience cannot read that collection.",

@@ -317,7 +317,7 @@ it("checks references in a default block inside an omitted group", async () => {
     values: { "request_id:reference:requests": "drama" },
   };
   const document = { type: "doc", content: [{ type: "block", attrs }] };
-  const { select, opened } = await school({
+  const { select, opened, ask, admin } = await school({
     ...readers,
     input: {
       details: {
@@ -334,6 +334,8 @@ it("checks references in a default block inside an omitted group", async () => {
   });
   await expect(select()).rejects.toMatchObject(denied);
   expect(opened).toEqual([]);
+  await admin("staff.save_role", { id: "desk", label: "Desk", can: ["settings.edit"] });
+  expect(await ask("studio.open", {})).toMatchObject({ ok: { audiences: [] } });
 });
 
 it("requires a named custom grant on the same assignment as the selected record", async () => {
@@ -350,4 +352,87 @@ it("requires a named custom grant on the same assignment as the selected record"
     kind: "custom",
     recipients: [],
   });
+});
+
+it("offers only declared inputs and their jointly authorized choices, even in a group", async () => {
+  const input = {
+    choice: {
+      kind: "group",
+      fields: {
+        branch: { kind: "reference", to: "branches" },
+        request: { kind: "reference", to: "requests" },
+      },
+    },
+  } as const;
+  const { ask, admin, assign } = await school({ ...notices, input });
+  const choices = (to: string) =>
+    ask("studio.audience_choices", { audience: "notices", to, language: "en", search: null });
+  expect(await ask("studio.open", {})).toMatchObject({ ok: { audiences: [] } });
+  await admin("staff.save_role", {
+    id: "desk",
+    label: "Desk",
+    can: ["settings.edit", "notices.read"],
+  });
+  expect(await ask("studio.open", {})).toMatchObject({
+    ok: { audiences: [{ name: "notices", label: "Notices", input }] },
+  });
+  expect(await choices("branches")).toEqual({ ok: [{ id: "syd", title: "Sydney" }] });
+  expect(await choices("requests")).toEqual({
+    ok: [
+      { id: "music", title: "Sydney music" },
+      { id: "art", title: "Sydney art" },
+    ],
+  });
+  expect(await choices("notices")).toMatchObject({ refused: denied });
+  await admin("staff.save_role", {
+    id: "coordinator",
+    label: "Coordinator",
+    can: ["requests.approve"],
+  });
+  await assign("ana", [{ ...sydney, role: "coordinator" }, perth]);
+  expect(await ask("studio.open", {})).toMatchObject({ ok: { audiences: [] } });
+  expect(await choices("branches")).toMatchObject({ refused: denied });
+});
+
+it("withholds an audience with a private nested default even from an authorized sender", async () => {
+  const { ask, admin } = await school({
+    ...readers,
+    input: {
+      details: {
+        kind: "group",
+        fields: { code: { kind: "text", private: true, default: "secret" } },
+      },
+    },
+  });
+  await admin("staff.save_role", { id: "desk", label: "Desk", can: ["settings.edit"] });
+  expect(await ask("studio.open", {})).toMatchObject({ ok: { audiences: [] } });
+});
+
+it("withholds choices if access changes before the browser receives the titles", async () => {
+  let picking = false;
+  const { ask, admin, addLessons } = await school(
+    { ...notices, input: { request: { kind: "reference", to: "requests" } } },
+    (storage) =>
+      watched(storage, {
+        after({ rowsRead }) {
+          if (!picking || rowsRead < 50) return;
+          picking = false;
+          storage.sql.exec("UPDATE staff_setup SET access_revision = 'revoked'");
+          storage.sql.exec(
+            "DELETE FROM staff_assignments WHERE staff_id = 'ana' AND target = 'syd'",
+          );
+        },
+      }),
+  );
+  await admin("staff.save_role", { id: "desk", label: "Desk", can: ["settings.edit"] });
+  await addLessons(60);
+  picking = true;
+  expect(
+    await ask("studio.audience_choices", {
+      audience: "notices",
+      to: "requests",
+      language: "en",
+      search: null,
+    }),
+  ).toMatchObject({ refused: { code: "condition" } });
 });

@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import { actionsOn } from "../actions/actions.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { isOnline } from "../publishing/summary.ts";
-import { chooseLanguage, sourceFor, staffSelection } from "../reading/scope.ts";
-import { Collections } from "../schema/collections.ts";
+import { chooseLanguage, type Condition, sourceFor, staffSelection } from "../reading/scope.ts";
+import { Collections, type ShownCollections } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection, type ShownCollection } from "../schema/layout.ts";
 import { pointsInto } from "../titles/references.ts";
 import {
@@ -33,8 +33,6 @@ export const chooseFrom = Effect.fnUntraced(function* (
   target: ShownCollection,
   { language: asked, search, isDraftFine, directory }: Choosing,
 ) {
-  const { sql } = yield* Database;
-  const clock = yield* readersClock;
   const collections = yield* Collections.forStaff;
   const language = yield* chooseLanguage(asked);
   const source = titleSource(target, language);
@@ -47,17 +45,48 @@ export const chooseFrom = Effect.fnUntraced(function* (
   const access = directory
     ? staffSelection(directory.from, { directoryId: "e.id", live: true }, staff, directory.needs)
     : staffSelection(target, "e", staff);
+  return yield* matchingTitles({
+    collections,
+    source,
+    language,
+    search,
+    titleOnly: !!directory,
+    access: { text: `${there} AND ${access.text}`, values: access.values },
+  });
+});
+
+export const matchingTitles = Effect.fnUntraced(function* ({
+  collections,
+  source,
+  language,
+  search,
+  titleOnly,
+  access,
+}: {
+  collections: ShownCollections;
+  source: ShownCollection;
+  language: string;
+  search: string | null;
+  titleOnly: boolean;
+  access: Condition;
+}) {
+  const { sql } = yield* Database;
+  const clock = yield* readersClock;
   const title = yield* titleColumn(collections, source, "e", language);
-  const found = yield* searchFor(collections, source, language, search, !!directory);
-  const newest = isContent(target.definition) ? "updated_at" : "created_at";
+  const found = yield* searchFor(collections, source, language, search, titleOnly);
+  const newest = source.isDrafts
+    ? "updated_at"
+    : isContent(source.definition)
+      ? "published_at"
+      : "created_at";
   const rows = yield* readTitles(
     sql.unsafe(
       `SELECT e.id, ${title.text} AS title FROM ${sourceFor(source, found)} e
-      WHERE ${there} AND ${access.text} AND ${found.text} ORDER BY e.${newest} DESC LIMIT 50`,
+      WHERE ${access.text} AND ${found.text} ORDER BY e.${newest} DESC LIMIT 50`,
       [...title.values, ...access.values, ...found.values],
     ),
   );
-  const read = titleReader(collections, target, clock);
+  const read = titleReader(collections, source, clock);
   return rows.map(({ id, title }) => ({ id, title: read(title) }));
 });
 

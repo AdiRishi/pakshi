@@ -81,6 +81,26 @@ it("previews only eligible unique guests without saving the selection or sending
   });
 });
 
+it("shows senders only the audience label, name and inputs they can use", async () => {
+  const { owner } = await rehearsal();
+  const desk = await openAsColleague(owner, "Harper", "desk");
+  const role = createStaffClient({ send: owner.send, asRole: () => "desk" });
+  const manager = await openAsColleague(owner, "Jo", "manager");
+  const writer = await openAsColleague(owner, "Pat", "writer");
+  const friends = {
+    name: "friends",
+    label: "Friends",
+    input: { day: { kind: "text" }, hall: { kind: "text" } },
+  };
+  expect((await desk.call("studio.open", {})).audiences).toEqual([
+    { name: "guests", label: "Guests", input: {} },
+    friends,
+  ]);
+  expect((await manager.call("studio.open", {})).audiences).toEqual([friends]);
+  expect((await writer.call("studio.open", {})).audiences).toEqual([]);
+  expect((await role.call("studio.open", {})).audiences).toEqual([]);
+});
+
 it("requires settings, the audience grant and source access outside role preview", async () => {
   const { owner, guests } = await rehearsal();
   const role = createStaffClient({ send: owner.send, asRole: () => "desk" });

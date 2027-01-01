@@ -12,6 +12,7 @@ import {
   checkSecondStep,
   Database,
   mayDo,
+  mayWork,
   Refusal,
   type Staff,
 } from "@repo/module/runtime";
@@ -25,44 +26,59 @@ import {
   audienceSource,
 } from "../reading/audience.ts";
 import { staffSelection } from "../reading/scope.ts";
-import { Collections } from "../schema/collections.ts";
+import { Collections, type ShownCollections } from "../schema/collections.ts";
 import { people, referencesIn } from "../titles/references.ts";
 import { readFields, showFields } from "./fill-in.ts";
 
-const unavailable = () =>
+export const unavailableInput = () =>
   new Refusal({ code: "not_allowed", message: "This audience input isn't available." });
 
+export function audienceTarget(
+  collections: ShownCollections,
+  reader: AudienceReader,
+  name: string,
+) {
+  const { audience, staff } = reader;
+  const target = collections.get(name);
+  if (!target || ownerOf(name).extension !== ownerOf(audience.name).extension) return;
+  const source = audience.kind === "collection" ? collections.get(audience.collection) : undefined;
+  // A source assignment can name its directory target without opening the whole directory.
+  if (source?.staffScope?.directory === name) {
+    const allowed = staffSelection(
+      source,
+      { directoryId: "e.id" },
+      staff,
+      audienceNeeds(source, audience),
+    );
+    return { target, allowed };
+  }
+  const needs = target.staffScope ? audienceNeeds(target, audience) : permissionOn(name, "read");
+  if (!mayWork(staff, needs, target.staffScope?.directory)) return;
+  return { target, allowed: audienceAccess(reader)(target, "e") };
+}
+
 export const checkAudienceReferences = Effect.fnUntraced(function* (reader: AudienceReader) {
-  const { staff, audience, references } = reader;
+  const { staff, references } = reader;
   if (!references.length) return;
   const { sql } = yield* Database;
   const collections = yield* Collections.forStaff;
-  const source = audience.kind === "collection" ? collections.get(audience.collection) : undefined;
-  const access = audienceAccess(reader);
   for (const [name, group] of Map.groupBy(references, ({ to }) => to)) {
     const ids = group.map(({ id }) => id);
     if (name === people) {
-      if (!mayDo(staff, "people.read")) return yield* unavailable();
+      if (!mayDo(staff, "people.read")) return yield* unavailableInput();
       const known = yield* (yield* Accounts)
         .titles(ids)
         .pipe(Effect.updateService(Call, (call) => ({ ...call, ...asStaff(staff) })));
-      if (ids.some((id) => !known.has(id))) return yield* unavailable();
+      if (ids.some((id) => !known.has(id))) return yield* unavailableInput();
       continue;
     }
-    const target = collections.get(name);
-    if (!target || ownerOf(name).extension !== ownerOf(audience.name).extension)
-      return yield* unavailable();
-    // A source assignment can name its directory target without opening the whole directory.
-    const directory = source?.staffScope?.directory === name;
-    if (!directory && !target.staffScope && !mayDo(staff, permissionOn(name, "read")))
-      return yield* unavailable();
-    const allowed = directory
-      ? staffSelection(source, { directoryId: "e.id" }, staff, audienceNeeds(source, audience))
-      : access(target, "e");
+    const choice = audienceTarget(collections, reader, name);
+    if (!choice) return yield* unavailableInput();
+    const { target, allowed } = choice;
     const missing = yield* sql`SELECT 1 FROM json_each(${JSON.stringify(ids)}) asked
       WHERE NOT EXISTS (SELECT 1 FROM ${sql(target.approved?.table ?? target.table)} e
         WHERE e.id = asked.value AND ${sql.unsafe(allowed.text, allowed.values)}) LIMIT 1`;
-    if (missing.length) return yield* unavailable();
+    if (missing.length) return yield* unavailableInput();
   }
 });
 
