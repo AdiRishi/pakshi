@@ -10,7 +10,9 @@ import {
   type BackupAction,
   type Night,
   activatePath,
+  createRewinding,
   deployPath,
+  rewindingTable,
   siteObjectName,
   staffCallPath,
   staffSignInPath,
@@ -18,7 +20,7 @@ import {
   studioOriginPath,
   versionHeaderName,
 } from "@repo/definition/hosting";
-import { createRewinding, rewindingTable } from "@repo/definition/hosting";
+import { minute } from "@repo/definition/time";
 import { newSecret } from "@repo/definition/values";
 import { withStoredBody } from "@repo/files/runtime";
 import { answerBroken, requestIdOf } from "@repo/module/host";
@@ -153,7 +155,6 @@ interface ShellBound extends SearchBindings {
 }
 
 const aSecond = 1000;
-const aMinute = 60_000;
 /** Together ten minutes, and Cloudflare lets an alarm work for fifteen. */
 const [mostTries, pauseBetweenTries] = [60, 10_000];
 /** How long the bucket may take to give the note. */
@@ -443,7 +444,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
      * counts for nothing.
      */
     #wakeAt(time: number) {
-      const isComing = this.#wakesAt > Date.now() - aMinute;
+      const isComing = this.#wakesAt > Date.now() - minute;
       const at = soonest(time);
       if (time === Infinity || (isComing && this.#wakesAt <= at)) return;
       this.#wakesAt = at;
@@ -484,7 +485,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
     async #comeAgain() {
       for (let tries = 0; ; tries += 1)
         try {
-          return await this.ctx.storage.setAlarm(Date.now() + aMinute);
+          return await this.ctx.storage.setAlarm(Date.now() + minute);
         } catch (error) {
           if (tries === mostTries) throw error;
           await scheduler.wait(pauseBetweenTries);
