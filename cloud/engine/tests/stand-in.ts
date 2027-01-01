@@ -84,6 +84,7 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
         .map((owner) => ({
           projectId: owner.projectId,
           search: search.forSite(owner),
+          previewChecks: [],
           report: {
             currency: "USD",
             restoredAt: null,

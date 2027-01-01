@@ -50,3 +50,51 @@ it("reports only the current owner's outcomes in the hosted dashboard", async ()
     await exports.default.readSiteUsage([{ ...owner, organizationId: crypto.randomUUID() }], 1),
   ).toEqual([]);
 });
+
+it("keeps each preview's outcomes out of production and the next owner's usage", async () => {
+  const owner = {
+    projectId: crypto.randomUUID(),
+    organizationId: crypto.randomUUID(),
+    ownership: 0,
+    since: new Date(Date.now() - 1000),
+  };
+  const engine = exports.default;
+  await engine.updateUsageOwner(owner, { kind: "register" });
+  const record = (previewId: string) =>
+    exports
+      .HostedTurnstile({
+        props: { projectId: owner.projectId, name: "p--" + previewId, previewId },
+      })
+      .record("form", "verified");
+  await record("review");
+  await record("review");
+  await record("draft");
+  const [site] = await engine.readSiteUsage([owner], 7);
+  expect(site).toMatchObject({
+    report: { meters: [] },
+    previewChecks: [
+      { previewId: "draft", meter: "turnstile.form.verified", total: 1 },
+      { previewId: "review", meter: "turnstile.form.verified", total: 2 },
+    ],
+  });
+  const move = {
+    kind: "pause",
+    version: crypto.randomUUID(),
+    organizationId: crypto.randomUUID(),
+    ownership: 1,
+  } as const;
+  const after = await engine.updateUsageOwner(owner, move);
+  expect.assert(after !== null);
+  expect(await engine.readSiteUsage([owner], 7)).toEqual([]);
+  const buyer = {
+    projectId: owner.projectId,
+    organizationId: move.organizationId,
+    ownership: move.ownership,
+    since: new Date(after),
+  };
+  await engine.updateUsageOwner(buyer, { kind: "finish", version: move.version });
+  expect(await engine.readSiteUsage([owner], 7)).toEqual([]);
+  expect(await engine.readSiteUsage([buyer], 7)).toMatchObject([
+    { previewChecks: [], report: { meters: [] } },
+  ]);
+});

@@ -261,6 +261,19 @@ function Measurements({
         })
       : [],
   );
+  const previews = items.flatMap(({ name, report }) =>
+    report
+      ? Array.from(
+          Map.groupBy(report.previewChecks, (row) => row.previewId),
+          ([previewId, checks]) => ({
+            name,
+            previewId,
+            checks,
+            range: dates.formatRange(Math.max(report.since, report.latest), report.readAt),
+          }),
+        )
+      : [],
+  );
   const groups = Map.groupBy(measured, ({ meter }) => meter.meter);
   const empty = Map.groupBy(
     items.filter(({ report }) => !report?.meters.length),
@@ -341,6 +354,26 @@ function Measurements({
           </Section>
         );
       })}
+      {previews.length > 0 && (
+        <Section title={text.previewChecks} description={text.previewPeriod}>
+          <Rows label={text.previewChecks}>
+            {previews.map(({ name, previewId, checks, range }) => (
+              <Row
+                key={name + ":" + previewId}
+                title={single ? previewId : name + " · " + previewId}
+                detail={range}
+              >
+                <Facts
+                  items={checks.map(({ meter, label, total }) => [
+                    text.labels.get(meter) ?? label,
+                    total.toLocaleString(language),
+                  ])}
+                />
+              </Row>
+            ))}
+          </Rows>
+        </Section>
+      )}
       <Section title={text.how}>
         <p>{text.attempts}</p>
         <p>{text.gaps}</p>

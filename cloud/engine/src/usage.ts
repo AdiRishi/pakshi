@@ -3,6 +3,8 @@ import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
 import { Database, type Submission, type Verification } from "@repo/module/runtime";
 import {
+  measurements,
+  type Meter,
   readHostedUsageReport,
   readUsage,
   recordRequest,
@@ -239,7 +241,22 @@ export class InstallationUsage extends DurableObject<Bindings> {
           scope: scopeOf(installation, owner),
           since: owner.since.getTime(),
         });
-        results.push({ projectId: owner.projectId, report, search });
+        const previewChecks = storage.sql
+          .exec<{ previewId: string; meter: Meter; total: number }>(
+            `SELECT preview AS previewId, meter, sum(quantity) AS total FROM pakshi_usage
+             WHERE installation = ? AND project = ? AND organization = ? AND ownership = ?
+               AND preview != '' AND producer = 'turnstile' AND since >= ? AND since < ?
+             GROUP BY preview, meter ORDER BY preview, meter`,
+            installation,
+            owner.projectId,
+            owner.organizationId,
+            owner.ownership,
+            Math.max(owner.since.getTime(), report.latestCompleted.since),
+            report.today.until,
+          )
+          .toArray()
+          .map((row) => ({ ...row, label: measurements[row.meter].label }));
+        results.push({ projectId: owner.projectId, report, search, previewChecks });
       }
       return results;
     });

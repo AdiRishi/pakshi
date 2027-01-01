@@ -93,6 +93,8 @@ Review the target, resources and [production settings](#check-production-setting
 4. Give the standalone deployment token **Turnstile Sites Write** on the target account. For Pakshi Cloud, [check the Engine token](./host.mdx#update-the-installation). Run `npx pakshi deploy --dry-run`. Review the listed forms, actions, sign-in paths and hosts. Write `turnstile: true` directly in the exported action for build discovery. For dynamic declarations or your own HTTP routes, enable the site setting too.
 5. After deployment, try every hostname, including a preview if you use one. Check **Usage** for verified, rejected, expired or reused, unavailable and rate-limited checks. A verification result says nothing about whether the site saved a record. For unavailable checks, confirm the widget, host and secret before retrying.
 
+On Pakshi Cloud, **Turnstile in previews** shows recorded checks for each dedicated preview. Counts include the selected number of full UTC days and today so far, under the current owner. Live usage excludes these checks.
+
 A standalone site uses one Managed widget. Its workers.dev address takes one of ten hostname slots. Free an unused slot before adding an eleventh hostname. After rotating a secret, redeploy during [Cloudflare's overlap period](https://developers.cloudflare.com/turnstile/troubleshooting/rotate-secret-key/). Confirm a successful check before revoking the old secret.
 
 If you manage the Runtime deployment yourself, bind `PAKSHI_WIDGET` to the public sitekey and `PAKSHI_WIDGET_SECRET` to the secret on the Runtime only. Set `PAKSHI_WIDGET_HOSTS` to the exact active hostnames separated by commas, without spaces. It defaults to the hostname of `SITE_ADDRESS`. Never give the site Worker a widget secret.
