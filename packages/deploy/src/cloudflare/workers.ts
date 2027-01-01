@@ -1,5 +1,5 @@
 import * as Workers from "@distilled.cloud/cloudflare/workers";
-import { type VersionBinding, observability } from "@repo/definition/hosting";
+import { type VersionBinding, workerObservability } from "@repo/definition/hosting";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
@@ -12,13 +12,6 @@ import { CloudflareError } from "./errors.ts";
 import { provision, removeResource } from "./provision.ts";
 
 const permission = "Workers Scripts: Edit";
-
-export const workerObservability = {
-  enabled: observability.enabled,
-  redactQueryString: observability.redact_query_string,
-  logs: { enabled: observability.logs.enabled, invocationLogs: observability.logs.invocation_logs },
-  traces: observability.traces,
-};
 
 const Worker = Schema.Struct({
   name: Schema.String,

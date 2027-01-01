@@ -188,6 +188,7 @@ function watchDefinition(
       if (read === "reconnect") return reconnectSite(server, when === "restart");
       server.watcher.add([...read.sources]);
       sourcesOfModules = new Set(read.sources);
+      if (read.problem) throw read.problem;
       if (refusal !== undefined) client.hot.send({ type: "full-reload" });
       refusal = undefined;
     });

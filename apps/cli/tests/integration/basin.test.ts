@@ -50,7 +50,10 @@ it("previews independent Basin installations for a host and a standalone site wi
       pipeline: "create",
       reports: "create",
     },
-    command: `pakshi basin apply --account ${accountId} --host club --confirm ${worker}`,
+    command: `npx @pakshi/cli basin apply --account ${accountId} --host club --confirm ${worker}`,
+    details: expect.stringContaining(
+      `CLOUDFLARE_ACCOUNT_ID=${accountId} npx @pakshi/cli host --name club --visits-worker pakshi-host-club-reports`,
+    ),
   });
   expect(await plan("--site")).toMatchObject({
     worker: "pakshi-site-club-state",

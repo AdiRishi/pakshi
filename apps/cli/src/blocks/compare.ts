@@ -20,7 +20,16 @@ export const readBlocks = Effect.gen(function* () {
   return { copied, shipped };
 });
 
+interface Behind {
+  readonly here: string;
+  readonly recorded: string;
+}
+
 const inLines = (text: string) => text.replaceAll("\r\n", "\n");
+
+/** An entry belongs to its file alone. With a whole file of entries from before, newer blocks would lose theirs. */
+export const describeBehind = (path: string, { here, recorded }: Behind) =>
+  `${path} is from pakshi ${here}, and its entry in pakshi.blocks.json is from ${recorded}, so a merge took only one of them. Find the commit that the file came from with \`git log -- ${path}\`, and show its entries with \`git show <commit>:pakshi.blocks.json\`. Under "files" in yours, replace only the entry "${path}" with the one from there, and leave the others. Then run \`npx pakshi update\`. If you kept the older text on purpose, write ${recorded} into its first line instead.`;
 
 /** How each copied file of a site compares with the package that the site has now. */
 export const compareBlocks = Effect.gen(function* () {
@@ -43,8 +52,11 @@ export const compareBlocks = Effect.gen(function* () {
         isNews: mine !== null && isNews,
         isChanged: mine !== null && inLines(mine) !== original,
         isMarked: mine !== null && isMarked(mine),
-        /** A merge took a newer record than the file, so nothing would bring what lies between. */
-        isBehind: Boolean(here && recorded) && isOlder(here ?? "", recorded ?? ""),
+        /**
+         * Both versions if the file is older than its record. A merge in Git took only one of them, and an
+         * update would take what changed between the two for something that the site took out.
+         */
+        behind: here && recorded && isOlder(here, recorded) ? { here, recorded } : null,
       };
     }),
   );

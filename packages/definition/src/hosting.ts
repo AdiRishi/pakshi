@@ -63,6 +63,7 @@ export {
   jobRetries,
   namesBeside,
   observability,
+  workerObservability,
   requestHeaderName,
   studioAssets,
   workflowClass,

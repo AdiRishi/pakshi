@@ -49,12 +49,7 @@ export {
   findSearchInstances,
   listSearchInstances,
 } from "./cloudflare/search.ts";
-export {
-  bindingForUpload,
-  codeUpdate,
-  type NewBinding,
-  workerObservability,
-} from "./cloudflare/workers.ts";
+export { bindingForUpload, codeUpdate, type NewBinding } from "./cloudflare/workers.ts";
 export { Failures, failuresIn, LogLine, type LogOfSite, requestIn } from "./failures.ts";
 export { Progress, report } from "./progress.ts";
 export {

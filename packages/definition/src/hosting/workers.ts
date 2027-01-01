@@ -20,6 +20,14 @@ export const observability = {
   traces: { enabled: false },
 };
 
+/** The same for Cloudflare's API and its Build Output, which have other names for it than Wrangler. */
+export const workerObservability = {
+  enabled: observability.enabled,
+  redactQueryString: observability.redact_query_string,
+  logs: { enabled: observability.logs.enabled, invocationLogs: observability.logs.invocation_logs },
+  traces: observability.traces,
+};
+
 /** What Pakshi reads from VERSION, either Worker metadata or JSON set by Pakshi Cloud. */
 export type VersionBinding = {
   readonly id: string;

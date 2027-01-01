@@ -9,11 +9,10 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Stdio from "effect/Stdio";
 
 import { consoleAddress, loginFile, requestFile } from "../cloud/login-file.ts";
 import { deployKey, openWithLogin, separateHome, talkingToCloud } from "../cloud/site.ts";
-import { type Answer, AsJson } from "../output.ts";
+import { type Answer, canAsk } from "../output.ts";
 import { configuredConsole, linkProject } from "../project.ts";
 
 export const link = Effect.fnUntraced(function* ({ project }: { readonly project: string }) {
@@ -109,8 +108,7 @@ export const login = Effect.fnUntraced(
     const instruction = target
       ? `Open this link to choose access to ${target.project} only. Use a separate home directory with no other login or deploy key.`
       : "Open this link to let this computer use your Pakshi Cloud account.";
-    const stdio = yield* Stdio.Stdio;
-    if ((yield* AsJson) || !(yield* stdio.stdinIsTerminal))
+    if (!(yield* canAsk))
       return {
         text: `${instruction} Within ten minutes, run \`npx pakshi login <code>\` with the code on the page.\n${url}`,
         data: { url },

@@ -3,6 +3,7 @@ import { Flag, GlobalFlag } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
+import * as Stdio from "effect/Stdio";
 import { QuitError } from "effect/Terminal";
 
 export const AsJson = GlobalFlag.Setting("json")({
@@ -10,6 +11,11 @@ export const AsJson = GlobalFlag.Setting("json")({
     Flag.withDefault(false),
     Flag.withDescription("Print one JSON object instead of sentences"),
   ),
+});
+
+/** Whether a person is there to answer a question. A program that asks for JSON can't. */
+export const canAsk = Effect.gen(function* () {
+  return !(yield* AsJson) && (yield* (yield* Stdio.Stdio).stdinIsTerminal);
 });
 
 /** What a command answers: sentences for a person, and the same as data for a program. */

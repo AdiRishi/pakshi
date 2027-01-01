@@ -16,6 +16,7 @@ import { deploymentCalls, runtimeAsker } from "@repo/deploy/shared";
 import { freePort, runtimeWorker, simulatedRuntime } from "@repo/local";
 import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
+import { accountId } from "@repo/testing/cloudflare";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import type * as Layer from "effect/Layer";
@@ -116,6 +117,7 @@ async function openSchool(onTestFinished: OnFinish, definition = school) {
     headers: Effect.succeed({ Authorization: `Bearer ${await runtime.deployerKey()}` }),
   };
   return {
+    url,
     guest: createStaffClient({
       send: (path, init) => fetch(new URL(path, url), { ...init, headers: { Origin: url } }),
     }),
@@ -354,6 +356,53 @@ it("shows the cutoff and excluded changes even if restore cannot verify the sour
   expect(result.stderr).toContain("stay on the original site");
   expect(result.stderr).toContain("won't appear in the copy");
   expect(result.stderr).toMatch(/doesn't reverse payments.*messages.*shipments/u);
+});
+
+it("names the workflows whose waiting runs stay out of a backup to a program too", async ({
+  onTestFinished,
+}) => {
+  const { handlers } = school;
+  const source = await registeredSchool(onTestFinished, {
+    ...school,
+    handlers: { ...handlers, workflows: [{ name: "remind", input: {} }] },
+  });
+  const night = await source.night();
+  const folder = await openFolder(onTestFinished, { NODE_OPTIONS: "--import ./account.mjs" });
+  await writeBuildScript(folder, "");
+  await folder.write("pakshi.json", JSON.stringify({ account: accountId, name: "school" }));
+  await folder.write(
+    "account.mjs",
+    `
+    import { fakeAccount } from "${import.meta.resolve("@repo/testing/cloudflare")}";
+    const account = fakeAccount();
+    process.env.CLOUDFLARE_API_TOKEN = account.token;
+    account.buckets.add("school-files");
+    for (const name of ["school", "school-runtime"]) {
+      const id = crypto.randomUUID();
+      account.workers.set(name, {
+        name, tags: ["pakshi:school"], subdomain: { enabled: true, previews_enabled: false },
+        versions: [{ id, annotations: { "workers/tag": "build=school secrets=0 release=1" },
+          main_module: "index.js", compatibility_date: "2026-12-01",
+          bindings: [{ type: "durable_object_namespace", name: "OBJECT", class_name: "SiteObject", namespace_id: "${accountId}" }] }],
+        deployments: [[{ version_id: id, percentage: 100 }]],
+      });
+    }
+    const send = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      if (url.hostname !== "school-runtime.try.workers.dev") return account.fetch(request);
+      const local = new Request(new URL(url.pathname + url.search, "${source.url}"), request);
+      local.headers.set("Authorization", "Bearer ${await source.runtime.deployerKey()}");
+      return send(local);
+    };
+  `,
+  );
+  const result = await folder.pakshi("backup", "copy", "--night", night, "--json");
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    folder: "copy",
+    workflowsWithoutRuns: ["remind"],
+  });
 });
 
 it("blocks a pre-setup backup after acceptance and keeps setup closed on an ownerless copy", async ({

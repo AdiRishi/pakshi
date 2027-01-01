@@ -6,15 +6,16 @@ import { restoreOnCloud } from "../cloud/restore.ts";
 import { openForRestore } from "../recovery.ts";
 import { missingFiles, readRestoreSource } from "../restore-source.ts";
 import { readRuntime } from "../runtime.ts";
-import { withSiteOrProject } from "../with-site.ts";
+import { withDeployableSite } from "../with-site.ts";
 import { waitingWorkflows } from "../workflows.ts";
 
 export const restore = ({ folder }: { readonly folder: string }) =>
-  withSiteOrProject(
+  withDeployableSite(
     Effect.fnUntraced(function* ({ name, visitors = null, services = {}, visitsWorker = null }) {
+      // Before the build, which takes long, so that a wrong folder shows at once.
+      const backup = yield* openForRestore(folder, name);
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: true });
-      const backup = yield* openForRestore(folder, name);
       return yield* restoreSite(
         { name, visitors, build, runtime, services, visitsWorker },
         backup,
@@ -42,6 +43,7 @@ export const restore = ({ folder }: { readonly folder: string }) =>
           missingSecrets,
           erasedFiles,
           missing,
+          workflowsWithoutRuns: workflows,
           sourceProblem: null,
         },
       };

@@ -1,4 +1,4 @@
-import { Account, Cloudflare, Progress } from "@repo/deploy";
+import { Account, Cloudflare, OwnTool, Progress } from "@repo/deploy";
 import type { KnownError } from "@repo/deploy";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -43,6 +43,17 @@ export const withSiteOrProject = <A, E, R, A2, E2 extends KnownError, R2>(
       if (!("origin" in site)) return yield* inAccount(site, own(site));
       return yield* onProject(site, onCloud);
     }),
+  );
+
+/** For a command that can create the site's Workers, which the owner's own tool does for some sites. */
+export const withDeployableSite = <A, E, R, A2, E2 extends KnownError, R2>(
+  own: (site: OwnSite) => Work<A, E, R>,
+  onCloud: (project: CloudProject) => Effect.Effect<A2, E2, R2 | HttpClient>,
+) =>
+  withSiteOrProject(
+    (site): Work<A, E | OwnTool, R> =>
+      site.ownTool ? new OwnTool({ site: site.name }) : own(site),
+    onCloud,
   );
 
 class NotOnCloud extends Schema.TaggedError<NotOnCloud, { readonly brand: unique symbol }>(

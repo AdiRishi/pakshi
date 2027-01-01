@@ -54,7 +54,7 @@ export class NotReadable extends Schema.TaggedError<NotReadable, { readonly bran
   "@pakshi/cli/NotReadable",
 )("NotReadable", { file: Schema.String }) {
   override get message() {
-    return `${this.file} can't be read. After a merge with a conflict in it, take the older version of the whole file and run \`npx pakshi update\`. Otherwise get it back from an earlier commit. Nothing was changed.`;
+    return `${this.file} can't be read. If Git marked a conflict, keep the blocks and file entries for everything still in the site. For each conflicting path, use the entry from the same commit as the file you kept. Otherwise restore the last readable copy that matches your files. Then run \`npx pakshi update\`. Nothing was changed.`;
   }
 }
 

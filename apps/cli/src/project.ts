@@ -9,11 +9,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Stdio from "effect/Stdio";
 
 import { consoleAddress, loginFile } from "./cloud/login-file.ts";
 import { deployKey, openWithLogin, talkingToCloud } from "./cloud/site.ts";
-import { AsJson } from "./output.ts";
+import { canAsk } from "./output.ts";
 
 const file = "pakshi.json";
 
@@ -73,10 +72,6 @@ export const ManifestFile = Schema.Struct({
 });
 
 export type Manifest = typeof ManifestFile.Type;
-
-const canAsk = Effect.gen(function* () {
-  return !(yield* AsJson) && (yield* (yield* Stdio.Stdio).stdinIsTerminal);
-});
 
 const askForOwnSite = Effect.fnUntraced(function* (packageName: string) {
   const accounts = yield* listAccounts;
@@ -202,6 +197,8 @@ export const stageProject = Effect.fnUntraced(function* (site: Project, source: 
 });
 
 const askForProject = Effect.fnUntraced(function* (packageName: string) {
+  // Only a project on Pakshi Cloud has such a key, and a key can't say for which one it is.
+  if (Option.isSome(yield* deployKey)) return yield* chooseProject();
   const login = yield* loginFile.optional;
   if (login?.grant)
     return yield* new Refused({

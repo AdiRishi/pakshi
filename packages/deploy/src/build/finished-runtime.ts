@@ -5,13 +5,14 @@ import {
   type Place,
   places,
   workerCompatibility,
+  workerObservability,
 } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import { workerObservability } from "../cloudflare/workers.ts";
 import { namesOf } from "../site/finding/names.ts";
+import { siteObjectClass } from "../site/versions/bindings.ts";
 import { type RuntimeBuild, runtimeModules, runtimeScript } from "./runtime-build.ts";
 
 interface Settings {
@@ -27,7 +28,6 @@ interface Settings {
 }
 
 const visitsSite = (name: string) => `external-${name}`;
-const siteObject = "SiteObject";
 const output = ".cloudflare/output/v1";
 const worker = `${output}/workers/default`;
 
@@ -52,7 +52,7 @@ function buildOutput(
     ...(domain !== null && { domains: [domain], workersDev: false }),
     observability: workerObservability,
     env: {
-      OBJECT: { type: "durable-object", worker: names.runtime, exportName: siteObject },
+      OBJECT: { type: "durable-object", worker: names.runtime, exportName: siteObjectClass },
       FILES: { type: "r2", name: names.bucket },
       BACKUPS: {
         type: "workflow",
@@ -78,7 +78,7 @@ function buildOutput(
       ...(hasSearch && { AI_SEARCH: { type: "ai-search", name: names.searchIndex } }),
     },
     exports: {
-      [siteObject]: { type: "durable-object", storage: "sqlite" },
+      [siteObjectClass]: { type: "durable-object", storage: "sqlite" },
       [backupClass]: { type: "workflow", name: names.backups },
     },
     manifest: { type: "partial", mainModule: "worker.js", modules: {} },
@@ -121,8 +121,8 @@ function wranglerConfig({
     }),
     assets: { directory: `../${worker}/assets`, binding: "ASSETS", run_worker_first: true },
     observability,
-    durable_objects: { bindings: [{ name: "OBJECT", class_name: siteObject }] },
-    exports: { [siteObject]: { type: "durable-object", storage: "sqlite" } },
+    durable_objects: { bindings: [{ name: "OBJECT", class_name: siteObjectClass }] },
+    exports: { [siteObjectClass]: { type: "durable-object", storage: "sqlite" } },
     workflows: [{ binding: "BACKUPS", name: names.backups, class_name: backupClass }],
     r2_buckets: [{ binding: "FILES", bucket_name: names.bucket }],
     images: { binding: "IMAGES" },

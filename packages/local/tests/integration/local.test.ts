@@ -10,7 +10,10 @@ const address = "http://localhost:3000";
 async function start(
   { onTestFinished }: TestContext,
   options: Partial<
-    Pick<Parameters<typeof startLocalRuntime>[0], "address" | "port" | "site" | "studioFiles">
+    Pick<
+      Parameters<typeof startLocalRuntime>[0],
+      "added" | "address" | "port" | "site" | "studioFiles"
+    >
   > = {},
 ) {
   const runtime = await startLocalRuntime({
@@ -27,6 +30,17 @@ it("leaves the site's port available when Studio used it on the last run", async
   const port = await freePort();
   const runtime = await start(context, { address: `http://localhost:${port}`, port });
   expect(new URL(runtime.studio).port).not.toBe(String(port));
+});
+
+it("leaves no server behind when workerd refuses a module, so a command can end", async (context) => {
+  const servers = () =>
+    process.getActiveResourcesInfo().filter((name) => name === "TCPServerWrap").length;
+  const before = servers();
+  // Node runs this while it loads a file, and workerd only while it answers a request.
+  await expect(start(context, { added: "export default crypto.randomUUID();" })).rejects.toThrow(
+    "failed to start",
+  );
+  expect(servers()).toBe(before);
 });
 
 it("accepts sign-in only after activation and delivers branded mail locally", async (context) => {

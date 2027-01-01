@@ -1,9 +1,9 @@
 import * as Dispatch from "@distilled.cloud/cloudflare/workers-for-platforms";
+import { workerObservability } from "@repo/definition/hosting";
 import {
   Account,
   type ApiCall,
   bindingForUpload,
-  workerObservability,
   call,
   Cloudflare,
   codeUpdate,

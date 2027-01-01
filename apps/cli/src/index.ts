@@ -6,6 +6,7 @@ import { usageDays } from "@repo/definition/wire";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { version } from "../package.json" with { type: "json" };
 import { operations } from "./infra/contract.ts";
@@ -357,6 +358,7 @@ const failures = Command.make(
       ),
     ),
     limit: Flag.Int("limit").pipe(
+      Flag.withSchema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
       Flag.withDefault(20),
       Flag.withDescription("How many to show, from the newest. Without it, 20"),
     ),

@@ -1,6 +1,9 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 
 import { writeBuildScript, openFolder } from "../run-command.ts";
+
+const buildThatLeavesOutput =
+  'import { writeFileSync } from "node:fs"; writeFileSync("output", "built");';
 
 it("says what to do outside a site's folder, in words and as JSON", async ({ onTestFinished }) => {
   const { pakshi } = await openFolder(onTestFinished);
@@ -37,10 +40,7 @@ it("refuses to bind a site on Pakshi Cloud to another Worker, before it builds a
 }) => {
   const folder = await openFolder(onTestFinished);
   const { pakshi, write, read } = folder;
-  await writeBuildScript(
-    folder,
-    'import { writeFileSync } from "node:fs"; writeFileSync("output", "built");',
-  );
+  await writeBuildScript(folder, buildThatLeavesOutput);
   await write(
     "pakshi.json",
     JSON.stringify({
@@ -55,6 +55,61 @@ it("refuses to bind a site on Pakshi Cloud to another Worker, before it builds a
     code: 1,
     stderr: expect.stringContaining("can't be bound to other Workers"),
   });
+});
+
+it("asks for the project, not for a Cloudflare token, when CI has a deploy key and no pakshi.json", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, write } = await openFolder(onTestFinished, {
+    PAKSHI_CLOUD: "https://console.example",
+    PAKSHI_DEPLOY_KEY: "ci",
+  });
+  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  const { code, stderr } = await pakshi("deploy");
+  expect(code).toBe(1);
+  expect(stderr).toContain("pakshi.json");
+  expect(stderr).not.toContain("CLOUDFLARE_API_TOKEN");
+});
+
+it.each([
+  { command: "restore", args: ["../backup"] },
+  { command: "secret set", args: ["STRIPE_SECRET_KEY"] },
+])(
+  "leaves $command to the owner's own tool before that tool has uploaded anything",
+  async ({ command, args }) => {
+    const folder = await openFolder(onTestFinished);
+    await writeBuildScript(folder, buildThatLeavesOutput);
+    await folder.write(
+      "pakshi.json",
+      JSON.stringify({ account: "0".repeat(32), name: "shop", ownTool: true }),
+    );
+    const result = await folder.pakshi(...command.split(" "), ...args, "--json");
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({ error: { code: "OwnTool" } });
+    await expect(folder.read("output")).rejects.toThrow("ENOENT");
+  },
+);
+
+it("names a missing backup before it builds the site", async ({ onTestFinished }) => {
+  const folder = await openFolder(onTestFinished);
+  await writeBuildScript(folder, buildThatLeavesOutput);
+  await folder.write("pakshi.json", JSON.stringify({ account: "0".repeat(32), name: "shop" }));
+  const result = await folder.pakshi("restore", "backup-of-monday", "--json");
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    error: { message: expect.stringContaining("backup-of-monday") },
+  });
+  await expect(folder.read("output")).rejects.toThrow("ENOENT");
+});
+
+it("refuses a limit that would report no failures", async ({ onTestFinished }) => {
+  const { pakshi, write } = await openFolder(onTestFinished);
+  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  await write("pakshi.json", JSON.stringify({ account: "0".repeat(32), name: "shop" }));
+  const none = await pakshi("failures", "--limit", "0");
+  expect(none.code).toBe(1);
+  expect(none.stdout + none.stderr).toContain("--limit");
+  expect((await pakshi("failures", "--limit", "1")).stderr).toContain("CLOUDFLARE_API_TOKEN");
 });
 
 it("asks where to sign in before it shares the name of this computer", async ({

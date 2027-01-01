@@ -10,7 +10,7 @@ import { findBuild } from "../build.ts";
 import { describeLive } from "../cloud/deploy.ts";
 import { matchesRevision, waitUntilDone } from "../cloud/wait.ts";
 import { confirmWith } from "../confirm.ts";
-import { withSiteOrProject } from "../with-site.ts";
+import { withDeployableSite, withSiteOrProject } from "../with-site.ts";
 
 export class SecretRefused extends Schema.TaggedError<
   SecretRefused,
@@ -32,7 +32,7 @@ const readValue = Effect.fnUntraced(function* (name: string) {
     : Redacted.make((yield* Stream.mkString(Stream.decodeText(stdio.stdin))).trim());
   if (!Redacted.value(value))
     return yield* new SecretRefused({
-      message: `${name} got no value. Type it when asked, or pipe it in: pakshi secret set ${name} < file`,
+      message: `${name} got no value. Type it when asked, or pipe it in: npx pakshi secret set ${name} < file`,
     });
   return value;
 });
@@ -50,7 +50,7 @@ export const setSecret = Effect.fnUntraced(function* ({ name }: Named) {
     text: `Saved ${name} for ${readerIn(reader)}.`,
     data: { name, reader },
   });
-  return yield* withSiteOrProject(
+  return yield* withDeployableSite(
     Effect.fnUntraced(function* (site) {
       const { definition } = yield* findBuild;
       const value = yield* readValue(name);

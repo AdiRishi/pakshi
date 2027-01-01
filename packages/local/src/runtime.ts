@@ -305,7 +305,11 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     ...(storage && { resourcePersistencePath: storage }),
     workers,
   });
-  await miniflare.ready;
+  await miniflare.ready.catch(async (cause: unknown) => {
+    // Its own server would go on listening, and the process could never end. It fails with the same error.
+    await miniflare.dispose().catch(() => {});
+    throw cause;
+  });
   const [sitesDoor, sitesAsker] = await Promise.all([
     miniflare.getWorker(door),
     miniflare.getWorker(asker),

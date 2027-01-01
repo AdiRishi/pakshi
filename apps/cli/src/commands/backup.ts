@@ -33,7 +33,15 @@ const copy = Effect.fnUntraced(function* <E extends KnownError, R, CopyE extends
       ...waitingWorkflows(workflows),
       ...(names.length ? [`Keep these somewhere else: ${names.join(", ")}.`] : []),
     ].join("\n"),
-    data: { folder, takenAt: at, files, missing, erasedFiles, secrets: names },
+    data: {
+      folder,
+      takenAt: at,
+      files,
+      missing,
+      erasedFiles,
+      secrets: names,
+      workflowsWithoutRuns: workflows,
+    },
   } satisfies Answer;
 });
 

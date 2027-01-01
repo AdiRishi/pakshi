@@ -241,6 +241,9 @@ function convertValue(
     case "privateLink":
       report(path, "is made by Pakshi. Leave it out.");
       return undefined;
+    default:
+      // `undefined` is a valid answer, so a kind without a case would be dropped without a report.
+      return field satisfies never;
   }
 }
 
