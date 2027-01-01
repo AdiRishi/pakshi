@@ -24,7 +24,7 @@ npx pakshi add
 
 The SDK has React and TanStack Router peer dependencies. If TypeScript checks their declarations, install `@types/react@19` as a development dependency. The routes below need no JSX, React renderer, or browser bundle.
 
-Keep the Worker name and entry. Add `nodejs_compat` and append the printed `PAKSHI` service to your other bindings. Use the Runtime's default export with `props.door` set to `"site"`. Run `npx pakshi generate` after any existing build steps that write source and before bundling the Worker.
+Keep the Worker name and entry. Pakshi needs native Temporal. Set the compatibility date to `2026-12-01` or later or enable the `temporal` flag. Remove `no_temporal` if present. Add `nodejs_compat` and append the printed `PAKSHI` service to your other bindings. Use the Runtime's default export with `props.door` set to `"site"`. Run `npx pakshi generate` after any existing build steps that write source and before bundling the Worker.
 
 For a Worker named `surf-radio`, the merged file can look like this.
 
@@ -32,7 +32,7 @@ For a Worker named `surf-radio`, the merged file can look like this.
 {
   "name": "surf-radio",
   "main": "src/worker.ts",
-  "compatibility_date": "2026-12-01",
+  "compatibility_date": "2026-12-31",
   "compatibility_flags": ["nodejs_compat"],
   "services": [
     { "binding": "PAKSHI", "service": "surf-radio-runtime", "props": { "door": "site" } }

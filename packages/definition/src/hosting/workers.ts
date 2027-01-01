@@ -1,6 +1,6 @@
 /** How Cloudflare runs both Workers, on a developer's computer and when they are deployed. */
 export const workerCompatibility = {
-  compatibilityDate: "2026-12-01",
+  compatibilityDate: "2026-12-31",
   /**
    * With the second one, the site's code and a webhook can call another Worker of the same account at
    * its public address.

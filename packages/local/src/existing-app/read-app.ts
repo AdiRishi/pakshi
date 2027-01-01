@@ -12,6 +12,7 @@ interface WranglerConfig {
   readonly main?: string | undefined;
   readonly account_id?: string | undefined;
   readonly pages_build_output_dir?: string | undefined;
+  readonly compatibility_date?: string;
   readonly compatibility_flags?: readonly string[];
   readonly dev: { readonly port?: number | undefined };
   readonly placement?: object | undefined;
@@ -65,6 +66,7 @@ export interface AppWorker {
   readonly account: string | null;
   /** The file of the Worker, or a module of its framework. `null` if nobody has named one. */
   readonly entry: string | null;
+  readonly compatibilityDate: string | undefined;
   readonly flags: readonly string[];
   readonly isPages: boolean;
   readonly isPlaced: boolean;
@@ -117,6 +119,7 @@ async function fromWrangler(root: string, file: string): Promise<AppWorker> {
     name: config.name ?? "",
     account: config.account_id ?? null,
     entry: main === undefined ? null : pathIn(root, main),
+    compatibilityDate: config.compatibility_date,
     flags: config.compatibility_flags ?? [],
     isPages: config.pages_build_output_dir !== undefined,
     isPlaced: config.placement !== undefined,
@@ -150,6 +153,7 @@ async function fromCloudflareConfig(root: string, file: string): Promise<AppWork
     name,
     account: accountId ?? null,
     entry: entrypoint === undefined ? null : entrypoint.replace(/^\.\//u, ""),
+    compatibilityDate: worker.compatibilityDate,
     flags: compatibilityFlags,
     isPages: false,
     isPlaced: placement !== undefined,
