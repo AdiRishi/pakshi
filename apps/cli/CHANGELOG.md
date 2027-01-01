@@ -1,5 +1,13 @@
 # @pakshi/cli
 
+## 0.1.0-alpha.9
+
+### Patch Changes
+
+- Inventory says that units are held for checkouts or draft orders. Before, it described the units in an unsent draft as being paid for. ([#1030](https://github.com/AdiRishi/pakshi/pull/1030))
+- Studio waits for the currency of another market before you can edit its promotions and price lists. Typing an amount while the page was still loading could save ¥2,500 instead of ¥25. ([#1030](https://github.com/AdiRishi/pakshi/pull/1030))
+- Someone invited to become a Studio owner can now cancel the required authenticator setup and return to it on the same page. Studio shows "Accept ownership" only after they connect the app. If more than ten minutes pass after they sign in, the page asks them to sign in again so they can still accept. ([#1031](https://github.com/AdiRishi/pakshi/pull/1031))
+
 ## 0.1.0-alpha.8
 
 ### Patch Changes
