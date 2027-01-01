@@ -97,6 +97,8 @@ A provider lets Pakshi use a company it doesn't support yet. Import the function
 | Courier             | `defineCourier`         | `shop.couriers`                     |
 | Tax calculation     | `defineTaxProvider`     | `shop.taxProviders`                 |
 
+For tax, registering the calculator makes it available in Studio. Under **Tax calculator for each country**, select it and choose **Save** for each destination country that should use it. Until then checkout keeps using the current calculator.
+
 The provider's code runs in the site Worker and needs no approval from an installation operator. The owner stores its keys with `npx pakshi secret set NAME`. If the provider has an ID, never change it. Saved payments, invoices and bookings refer to it.
 
 The types in `@pakshi/module` say what each answer means. Report a refusal only when the company confirms it. If a reply gets lost, follow the type's rule for an unknown result, so that a retry can't charge or send twice.
