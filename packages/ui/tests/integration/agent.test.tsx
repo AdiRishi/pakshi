@@ -217,8 +217,8 @@ test("an agent can find the named page and calendar controls", async () => {
   const lesson = {
     id: "choir",
     title: "Choir",
-    start: "2026-12-29T18:30",
-    end: "2026-12-29T20:00",
+    start: "2020-12-29T18:30",
+    end: "2020-12-29T20:00",
   };
   const calendar = {
     label: "Lessons",
@@ -253,8 +253,8 @@ test("an agent can find the named page and calendar controls", async () => {
         <Disclosure title="Quote" isOpen={false} onOpenChange={() => {}}>
           My father knew the vat by its smell.
         </Disclosure>
-        <Calendar {...calendar} view={{ day: "2026-12-29", span: "week" }} />
-        <Calendar {...calendar} view={{ day: "2026-12-29", span: "month" }} />
+        <Calendar {...calendar} view={{ day: "2020-12-29", span: "week" }} />
+        <Calendar {...calendar} view={{ day: "2020-12-29", span: "month" }} />
       </Page>
     </Shell>,
   );
@@ -284,7 +284,7 @@ test("an agent can find the named page and calendar controls", async () => {
       "Add",
       "Previous month",
       "Next month",
-      "Tue 29 Dec",
+      "Tue, 29 Dec 2020",
       expect.stringMatching(/^Choir.*18:30/u),
     ]),
   );

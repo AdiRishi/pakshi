@@ -133,14 +133,14 @@ function openEvent() {
   };
   let article = opened(
     state,
-    { title: "Class", day: "2027-04-29" },
-    { title: "Cours", day: "2027-04-29" },
+    { title: "Class", day: "2021-04-29" },
+    { title: "Cours", day: "2021-04-29" },
   );
   let online: Answer<"content.online"> = {
     languages: article.languages.map((row) => ({
       ...row,
       actions: row.language === "fr" ? ["confirm"] : [],
-      values: { ...row.values, day: "2027-04-15" },
+      values: { ...row.values, day: "2021-04-15" },
     })),
     titles: [],
   };
@@ -192,7 +192,7 @@ function openEvent() {
     },
     resume: resume.resolve,
     publishNewDay: () => {
-      const day = "2027-05-20";
+      const day = "2021-05-20";
       article = opened(
         { ...state, revision: "9", updatedAt: 9, changed: [] },
         { title: "Class", day },
@@ -213,7 +213,7 @@ const waitForAction = () =>
 
 async function choosePublishedDay() {
   fireEvent.click(await screen.findByRole("button", { name: confirm.label }, { timeout: 4000 }));
-  fireEvent.click(screen.getByRole("button", { name: /15.*2027/u }));
+  fireEvent.click(screen.getByRole("button", { name: /15.*2021/u }));
 }
 
 it("offers the published day and sends it with the selected translation and revision", async () => {
@@ -226,7 +226,7 @@ it("offers the published day and sends it with the selected translation and revi
     action: "confirm",
     revision: "7",
     language: "fr",
-    input: { day: "2027-04-15" },
+    input: { day: "2021-04-15" },
   });
 });
 
@@ -261,7 +261,7 @@ it("keeps the chosen published day through the editor's own draft save", async (
   resume();
   await waitForAction();
   fireEvent.click(screen.getByRole("button", { name: confirm.label }));
-  expect(await sent).toMatchObject({ revision: "8", language: "fr", input: { day: "2027-04-15" } });
+  expect(await sent).toMatchObject({ revision: "8", language: "fr", input: { day: "2021-04-15" } });
 });
 
 it("requires a new choice after a colleague moves the published event", async () => {
@@ -269,12 +269,12 @@ it("requires a new choice after a colleague moves the published event", async ()
   await choosePublishedDay();
   publishNewDay();
   fireEvent.click(screen.getByRole("button", { name: confirm.label }));
-  await screen.findByDisplayValue(/20.*2027/u);
+  await screen.findByDisplayValue(/20.*2021/u);
   expect(screen.queryByRole("button", { name: confirm.label })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await waitForAction();
   fireEvent.click(screen.getByRole("button", { name: confirm.label }));
-  expect(screen.getByRole("button", { name: /20.*2027/u })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /20.*2021/u })).toBeTruthy();
   expect(screen.getByRole("textbox", { name: /Visit day/u })).toHaveProperty("value", "");
 });
 
