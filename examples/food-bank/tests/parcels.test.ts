@@ -87,3 +87,28 @@ it("shows volunteers only the parcels of today", async () => {
   const { id } = await refer({ day: "2027-01-05" });
   await expect(ravi.run(() => openPacking({ id }))).rejects.toMatchObject({ isNotFound: true });
 });
+
+it("checks the family's latest restrictions before taking anything off the shelves", async () => {
+  const nuts = await addFood("Nut bars", [{ left: 3 }], { perParcel: 1, contains: ["Nuts"] });
+  const pears = await addFood("Pears", [{ left: 4 }], { perParcel: 2 });
+  const { id } = await refer();
+  const read = () => ravi.run(() => openPacking({ id }));
+  const { foods } = await read();
+  const contents = foods
+    .filter((food) => food.id === nuts || food.id === pears)
+    .map(({ id: foodId, suggested }) => ({ foodId, quantity: suggested }));
+  await run(() => site.system.data.referrals.update(id, { cannotEat: ["Nuts"] }));
+
+  expect(await ravi.run(() => pack({ id, contents }))).toMatchObject({ code: "unsuitable" });
+  expect(await read()).toMatchObject({ status: "To pack", packed: [], cannotEat: ["Nuts"] });
+  expect(await countLeft(nuts)).toEqual([3]);
+  expect(await countLeft(pears)).toEqual([4]);
+
+  const corrected = [{ foodId: pears, quantity: 2 }];
+  expect(await ravi.run(() => pack({ id, contents: corrected }))).toMatchObject({ ok: true });
+  expect(await read()).toMatchObject({
+    status: "Packed",
+    packed: [{ food: "Pears", quantity: 2 }],
+  });
+  expect(await countLeft(pears)).toEqual([2]);
+});

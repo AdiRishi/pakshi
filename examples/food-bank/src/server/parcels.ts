@@ -109,17 +109,22 @@ interface Packing {
 /** Takes the food out of the stock and marks the parcel as packed, or does neither. */
 export async function packParcel(
   packing: Packing,
-  refuse: (code: "condition" | "short", why?: string) => never,
+  refuse: (code: "condition" | "short" | "unsuitable", why?: string) => never,
 ): Promise<void> {
   const { id, contents, packedBy } = packing;
-  const { status } = await findToday(id);
-  if (status !== "To pack") refuse("condition");
+  const referral = await findToday(id);
+  if (referral.status !== "To pack") refuse("condition");
 
-  const quantities = new Map(contents.map(({ foodId, quantity }) => [foodId, quantity]));
+  const stock = new Map((await readStock()).map((food) => [food.id, food]));
   const items: { lotId: string; food: string; quantity: number }[] = [];
   const short: string[] = [];
-  for (const { id: foodId, name, here, lots } of await readStock()) {
-    const quantity = quantities.get(foodId) ?? 0;
+  for (const { foodId, quantity } of contents) {
+    const food = stock.get(foodId);
+    if (!food) return refuse("condition");
+    stock.delete(foodId); // Each food can appear only once on the packing list.
+    const { name, here, lots } = food;
+    const reason = findReasonAgainst(food, referral);
+    if (reason) refuse("unsuitable", `Remove ${name}. ${reason}. Check the box before saving.`);
     if (here < quantity) short.push(here ? `only ${here} of ${name}` : `no ${name}`);
     for (const taken of takeOldest(lots, quantity)) items.push({ ...taken, food: name });
   }
@@ -131,11 +136,7 @@ export async function packParcel(
 
   try {
     await site.system.batch((data) => {
-      data.referrals.update(
-        id,
-        { status: "Packed", items, packedBy },
-        { if: { status: "To pack" } },
-      );
+      data.referrals.update(referral, { status: "Packed", items, packedBy });
       for (const { lotId, quantity } of items)
         data.lots.update(lotId, { left: { add: -quantity } });
     });

@@ -11,7 +11,7 @@ site.action("referrals", "plan", {
   when: { status: { in: [waiting, "Cancelled"] } },
   async run({ record, staff }) {
     const check = `${record.check ?? ""} ${staff.name} said yes.`.trim();
-    await site.system.data.referrals.update(record.id, { status: "To pack", check, answer: null });
+    await site.system.data.referrals.update(record, { status: "To pack", check, answer: null });
     return "It is planned.";
   },
 });
@@ -25,8 +25,8 @@ site.action("referrals", "move", {
     // A parcel that came back is still packed, unless staff put its food back.
     const unpacked = record.status === waiting ? waiting : "To pack";
     const status = record.items?.length ? "Packed" : unpacked;
-    if (record.by === collects) await site.system.data.referrals.update(record.id, { day, status });
-    else await withVan((by) => site.system.data.referrals.update(record.id, { day, by, status }));
+    if (record.by === collects) await site.system.data.referrals.update(record, { day, status });
+    else await withVan((by) => site.system.data.referrals.update(record, { day, by, status }));
     return "Moved.";
   },
 });
@@ -36,7 +36,7 @@ site.action("referrals", "handed-over", {
   needs: "referrals.edit",
   when: { status: { in: ["Packed", "Nobody home", "Didn't come"] } },
   async run({ record }) {
-    await site.system.data.referrals.update(record.id, { status: "Handed over" });
+    await site.system.data.referrals.update(record, { status: "Handed over" });
     return "Marked as handed over.";
   },
 });
@@ -58,7 +58,7 @@ site.action("referrals", "cancel", {
   when: { status: { in: [waiting, "To pack"] } },
   input: { answer: field.text({ label: "What should the partner read?", maxLength: 200 }) },
   async run({ record, input: { answer } }) {
-    await site.system.data.referrals.update(record.id, { status: "Cancelled", answer });
+    await site.system.data.referrals.update(record, { status: "Cancelled", answer });
     return "Cancelled. The partner sees your answer in their list.";
   },
 });
