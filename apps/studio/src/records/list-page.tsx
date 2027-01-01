@@ -243,7 +243,8 @@ function Records({ collection, team }: { collection: Collection; team: TeamViews
           ? []
           : [
               {
-                label: text.download,
+                // A calendar shows some days, and the file has all of them.
+                label: look === "calendar" ? text.downloadAllDays : text.download,
                 icon: <Download aria-hidden />,
                 onAction: async () => {
                   const file = await api.call("records.export", asked);

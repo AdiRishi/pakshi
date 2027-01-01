@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import type { ManyAsked } from "@repo/module/contract";
 import { it } from "vitest";
 
@@ -1427,6 +1427,32 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
   await expect(moved).toBeFocused();
   const { record } = await staff.call("records.open", { collection: "lessons", id: "drums" });
   expect(record.values["startsAt"]).toEqual({ $date: "2021-03-02T10:35:00.000Z" });
+});
+
+it("shows no free days of a week until both of its questions are answered", async () => {
+  await addLesson("cello", "Priya", "2021-05-12");
+  const page = await openStudio();
+  const main = page.getByRole("main");
+  const week = main.getByRole("region", { name: "Lessons" });
+  const waits = week.getByRole("status", { name: "Loading" });
+  const day = week.getByRole("list").first();
+  await page.goto(new URL("/studio/records/lessons?day=2021-05-05", page.url()).href);
+  await expect(day).toBeVisible();
+
+  const held: Route[] = [];
+  await page.route("**/staff/call", async (route) => {
+    if (route.request().postData()?.includes('"records.list"')) held.push(route);
+    else await route.continue();
+  });
+  await week.getByRole("button", { name: "Next week" }).click();
+  await expect(waits).toBeAttached();
+  await expect(day).toHaveCount(0);
+  await expect.poll(() => held.length).toBe(2);
+  await held[0]?.continue();
+  await expect(waits).toBeAttached();
+  await held[1]?.continue();
+  await expect(week.getByLabel(/^Priya, /u)).toBeVisible();
+  await expect(waits).toHaveCount(0);
 });
 
 it("says when the lesson calendar may lack bookings, and shows them on retry", async () => {
