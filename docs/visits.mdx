@@ -1,9 +1,9 @@
 ---
-title: "Check visits and page views in Studio"
-description: "Follow a link to the clinic's opening hours. Check that Studio shows two page views in one visit."
+title: "Explore visits and events in Studio"
+description: "Follow a link to the clinic's opening hours. Check the two page views and save an event dashboard in Studio."
 ---
 
-Production sites count visits only after an operator connects the reporting Worker. Local development and hosted previews keep separate samples in memory. You can check the report without a Basin account. All staff can read the report.
+Production sites count visits only after an operator connects the reporting Worker. Local development and hosted previews keep separate samples in memory. You can check the report without a Basin account. All staff can read the traffic summary. Event reports require `website.analytics`.
 
 ## Give the reader a second page
 
@@ -85,7 +85,7 @@ Open `/?utm_campaign=spring` in a new tab. The document view records `spring` be
 
 For a custom event in a server action, call `await site.track("appointment.requested", { service: "clinic" })`. The site's `analytics.events` determines the event names, properties and permitted choices. Keep names, addresses and free text out of the definition. Use `site.emit` separately for work that must run.
 
-A click on **Send** records an attempt. The Runtime records `form.submitted` once it saves a visitor's form. Shop records `order.paid` the first time payment covers the order. The event includes the order ID, currency and amount in minor units. For cash orders, Shop reports the cash collected across the parcels that settled the order, including any rounding. If cancelling a refused parcel settles the order, the event keeps the payment date. Check the order for later corrections and refunds. These events never increase the page or visit totals. **Visits** still shows traffic only.
+A click on **Send** records an attempt. The Runtime records `form.submitted` once it saves a visitor's form. Shop records `order.paid` the first time payment covers the order. The event includes the order ID, currency and amount in minor units. For cash orders, Shop reports the cash collected across the parcels that settled the order, including any rounding. If cancelling a refused parcel settles the order, the event keeps the payment date. Check the order for later corrections and refunds. These events never increase the page or visit totals. Open **Explore events** in **Visits** to see them.
 
 ## Ask before connecting visits
 
@@ -94,6 +94,29 @@ By default, reporting keeps no browser identifier. To offer history across visit
 Import `setAnalyticsConsent` from `pakshi/react`. When the visitor agrees, call `await setAnalyticsConsent("allow")` in the browser. To withdraw, call `await setAnalyticsConsent("withdraw")`. Wait for the request to succeed before confirming a change. If it fails, offer a retry. Permission for an outside statistics script is separate.
 
 Consent starts a new history with a site cookie that lasts 90 days. A verified sign-in can connect earlier events in that history. Signing out separates future visits on a shared device. Withdrawal clears the cookie and invalidates the history for future events. It leaves earlier rows in reporting. A shared browser cannot prove who used it. Never use reporting to grant access or confirm a sale.
+
+## Save an event dashboard
+
+Owners and the default manager role can explore events and change shared dashboards. Grant `website.analytics` only to [roles](./roles.mdx) trusted with **site-wide** event data. It covers every form and campaign on the site, even when staff can open only selected records. Payment amounts also require `payments.read`.
+
+1. Open **Visits** and choose **Explore events**. Start with **All events**. Look for `page.view` and `link.click` after following **Opening hours**.
+2. Choose up to 92 days in **Dates**. The site's calendar includes both days. The report can look back through the current month and the 25 full months before it.
+3. Choose **Edit report**. Set **Event** to `link.click` and **Group by** to **Target, form or custom name**. Choose **Apply**. Look for `opening-hours`.
+4. Choose **Add report**. Set **Event** to `custom.appointment.requested`. Group by **Property · service**. To count only clinic appointments, filter by the same property and enter `clinic`. Only a call to `site.track` records this event.
+5. Enter a **Dashboard name** and choose **Save dashboard**. Reopen it under **Dashboard** to change the dates, name or reports. **Discard** undoes unsaved edits. Each site can save 20 dashboards with up to six reports each.
+
+The event menu combines the current definitions with events found during those dates. Filters match one value exactly. A dashboard saves its dates and questions. It runs them again when you open it. **Refresh** picks up late events. If a read fails, retry before you draw conclusions. An incomplete period can miss events, even when some counts appear. If the report is too large, shorten the period.
+
+## Follow a referral
+
+Include both Monday and Friday in **Dates**. To follow a course sale, choose **Add report** and select a report type.
+
+- **Funnel** counts histories that reach up to six steps in order. Start with `page.view` filtered by campaign `spring`. Choose `account.signed_in` next and `order.paid` last. Each history counts once at each step. Events at the same instant cannot advance two steps.
+- **Journeys** groups paths after the first matching event. It shows up to eight events including the first. A day offset counts calendar days after the start. Paths omit account, browser and order IDs.
+- **Attribution** credits each selected event to the first earlier campaign or referring site in its history within these dates. Choose `order.paid` and **Campaign**. Check **Unattributed** for payments without a known earlier campaign. Keep each currency separate. Use the order for refunds and adjustments.
+- **Retention** groups histories by the day they first meet the starting condition in this period. Choose `page.view`, then `order.paid`, and enter `4` days. Friday must have ended and be in the period. **Returned** counts Monday histories with a Friday payment. **Eligible** counts all Monday histories that met the starting condition.
+
+These connections require consent. Anonymous activity without a history still counts in **Event counts**. A verified account can connect consenting browser histories in the selected dates. Missing identifiers never connect events. A site that manages its own sessions can identify an account on its next event without a separate Pakshi sign-in event.
 
 ## Connect production reporting
 

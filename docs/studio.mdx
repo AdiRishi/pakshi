@@ -196,6 +196,12 @@ export async function signIn(email: string, password: string, getCode: () => Pro
   return staff.call("staff.me", {});
 }
 
+export function countEvents(first: string, last: string) {
+  return staff.call("visits.explore", {
+    query: { first, last, cards: [{ kind: "counts", match: {}, by: "event" }] },
+  });
+}
+
 export async function openBooking(id: string) {
   const { record } = await staff.call("records.open", { collection: "bookings", id });
   const canMark = record.deletedAt === null && record.actions.includes("attend");
@@ -232,5 +238,7 @@ For [requests by branch](./roles.mdx#assign-a-role-per-branch), check `record.ac
 ### Run other staff actions
 
 For published content, read `state.revision` from `content.open` and pass it as `revision` to `content.online`. Find the chosen language in `languages` and check its `actions`. Send that language and the reviewed `revision` to `content.run_action`. A draft or another translation can have different values.
+
+For [event dashboards](./visits.mdx#save-an-event-dashboard), call `countEvents` with two ISO days. Check `status` before reading `series`. An unavailable report has no series. A partial report has only the counts received so far. Read `visits.dashboards` for the saved queries and the site's custom event definitions. Use `visits.save_dashboard` to create a dashboard. To edit it, pass its `id` and `revision` in `replace`. A result of `"changed"` means another editor saved or deleted it. Reload before trying again. Pass the same pair to `visits.delete_dashboard` to remove it.
 
 For an [installed module](./modules.mdx) with its own staff actions, read the queue with `pageQuery`. Call `reviewModuleAction` and show staff the label and input. Keep the single-use confirmation inside the trusted staff app. Once staff agree, pass the unchanged review to `confirmModuleAction` and refresh the queue. Supply `askForCode` to `createStaffClient` for actions that require another code.
