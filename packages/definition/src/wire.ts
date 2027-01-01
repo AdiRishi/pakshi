@@ -125,6 +125,8 @@ export interface AppUser {
   readonly name?: string | null;
   readonly phone?: string | null;
 }
+/** Completed UTC days in each usage comparison period. */
+export const usageDays = { default: 7, maximum: 31 } as const;
 /** Maximum number of places in a single availability request. */
 export const maxAvailabilityPlaces = 32;
 /** The site may keep the answer to this call near the visitor. */

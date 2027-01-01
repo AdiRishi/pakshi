@@ -2,6 +2,7 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { UsageDays } from "@repo/definition/schema";
+import { usageDays } from "@repo/definition/wire";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -314,8 +315,10 @@ const usage = Command.make(
   {
     days: Flag.Int("days").pipe(
       Flag.withSchema(UsageDays),
-      Flag.withDefault(7),
-      Flag.withDescription("Completed UTC days in each comparison period, 1 to 31"),
+      Flag.withDefault(usageDays.default),
+      Flag.withDescription(
+        `Completed UTC days in each comparison period, 1 to ${usageDays.maximum}`,
+      ),
     ),
   },
   answerWith(() => import("./commands/usage.ts").then(({ usage }) => usage)),

@@ -25,7 +25,7 @@ import { useMemo } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import { arrange, findPage } from "./arrange.ts";
-import { useCan } from "./me.ts";
+import { useCan, useMe } from "./me.ts";
 import { useSite, type Collection, type Site } from "./site.ts";
 import { useWaiting, type Waits } from "./waiting.ts";
 import { words } from "./words.ts";
@@ -58,6 +58,7 @@ export interface MenuItem {
 }
 
 export interface PageContext {
+  readonly canReadUsage: boolean;
   readonly site: Site;
   /** What this person may do. */
   readonly can: ReturnType<typeof useCan>;
@@ -103,11 +104,17 @@ declare module "@tanstack/react-router" {
 export function usePageContext(): PageContext {
   const site = useSite();
   const can = useCan();
-  return useMemo(() => contextFor(site, can), [site, can]);
+  const { canReadUsage } = useMe();
+  return useMemo(() => contextFor(site, can, canReadUsage), [site, can, canReadUsage]);
 }
 
 /** What is there for somebody, if the site answers them with `site`. */
-export const contextFor = (site: Site, can: PageContext["can"]): PageContext => ({
+export const contextFor = (
+  site: Site,
+  can: PageContext["can"],
+  canReadUsage = false,
+): PageContext => ({
+  canReadUsage,
   site,
   can,
   opens: (page) => opensPage(page, site, can),

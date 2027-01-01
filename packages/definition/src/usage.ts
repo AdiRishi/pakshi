@@ -1,7 +1,11 @@
 import * as Schema from "effect/Schema";
 
+import { usageDays } from "./wire.ts";
+
 /** Completed UTC days in each of the two windows before today. */
-export const UsageDays = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 31 }));
+export const UsageDays = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: usageDays.maximum }),
+);
 
 const kind = Schema.Literal("listPriceBeforeAllowances");
 const Window = Schema.Struct({
