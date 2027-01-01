@@ -145,7 +145,7 @@ it("keeps earlier matches on timeout and counts both the lost page and the faile
   expect(await report()).toMatchObject({ total: 2 });
   lost.resolve({ search_query: "Rain", chunks: [] });
   retry = true;
-  expect(await find(english)).toEqual({ ok: [] });
+  expect(await find(english)).toMatchObject(match);
   expect(await find({ ...english, words: "Cloudburst" })).toMatchObject(match);
   expect(await report()).toMatchObject({ total: 4 });
 });
@@ -160,7 +160,9 @@ it("keeps word matches and never repeats a search when usage storage is unavaila
   expect(await find(english)).toMatchObject(match);
   expect(queries).toEqual(["Rain"]);
   await rows("ALTER TABLE unavailable RENAME TO pakshi_usage");
+  expect(await find(english)).toMatchObject(match);
   expect(await report()).toMatchObject({ total: null });
+  vi.setSystemTime(Date.now() + 30_000);
   expect(await find(english)).toMatchObject(match);
   expect(await report()).toMatchObject({ total: 1, coverage: "partial" });
 });
@@ -246,6 +248,8 @@ it("reports an unavailable semantic search and admits a fresh attempt after reco
   expect(await find(semantic)).toMatchObject({ refused: { code: "condition" } });
   online = true;
   expect(await find(semantic)).toEqual({ ok: [] });
+  online = false;
+  expect(await find(semantic)).toEqual({ ok: [] });
   expect(await report()).toMatchObject({ total: null });
 });
 
@@ -287,4 +291,25 @@ it("keeps format 6 queries working while the site upgrades", async () => {
   expect(await report()).toMatchObject({ total: null });
   expect(await ask()).toEqual({ ok: [] });
   expect(await report()).toMatchObject({ total: 1 });
+});
+
+it("meters semantic and hybrid pages separately and reuses identical requests until expiry", async () => {
+  const modes: (string | undefined)[] = [];
+  bind(async ({ query = "", ai_search_options }) => {
+    modes.push(ai_search_options?.retrieval?.retrieval_type);
+    return { search_query: query, chunks: [] };
+  });
+  await openSite(news);
+  const words = { ...english, mode: "fullText" };
+  const meaning = { ...english, mode: "semantic" };
+  expect(await find(words)).toEqual({ ok: [] });
+  expect(await report()).toMatchObject({ total: null });
+  expect(await Promise.all([find(meaning), find(meaning)])).toEqual([{ ok: [] }, { ok: [] }]);
+  expect(await find(english)).toEqual({ ok: [] });
+  expect(await find(meaning)).toEqual({ ok: [] });
+  expect(await report()).toMatchObject({ total: 2 });
+  vi.setSystemTime(midnight + 30_000);
+  expect(await find(meaning)).toEqual({ ok: [] });
+  expect(await report()).toMatchObject({ total: 3 });
+  expect(modes).toEqual(["vector", "hybrid", "vector"]);
 });

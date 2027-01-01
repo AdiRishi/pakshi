@@ -86,13 +86,14 @@ const syncBatch = Effect.fnUntraced(function* (instance: SearchBinding) {
     }),
     { concurrency: 3, discard: true },
   );
+  return changes.length;
 });
 
 export const sync = Effect.fn("search.sync")(function* () {
   const index = yield* SearchIndex;
   if (!index) return false;
   // A replacement job owns the retry even if the previous upload is still running.
-  yield* index.writer.withPermit(syncBatch(index.instance));
+  if (yield* index.writer.withPermit(syncBatch(index.instance))) index.pages.clear();
   // Check after releasing the permit. A publication during the batch left its changes for us.
   const { sql } = yield* Database;
   return (yield* sql`SELECT 1 FROM search_changes LIMIT 1`).length > 0;

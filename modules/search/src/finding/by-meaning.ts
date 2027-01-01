@@ -4,7 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { findPassages, type Passage } from "../indexing/passages.ts";
-import { passageId, request, SearchIndex, searchTimeout } from "../indexing/search-index.ts";
+import { SearchIndex, searchTimeout } from "../indexing/search-index.ts";
 import type { Among, Asked } from "./among.ts";
 import { show } from "./show.ts";
 
@@ -67,31 +67,25 @@ export const matchMeaning = Effect.fn("search.meaning")(function* (
     const deadline = (yield* Clock.currentTimeMillis) + searchTimeout;
     const seen = new Set(besides);
     for (let page = 1; page <= maxPages; page++) {
-      const { chunks } = yield* request("search published text", () =>
-        index.instance.search(
-          {
-            query,
-            ai_search_options: {
-              retrieval: {
-                retrieval_type: mode === "semantic" ? "vector" : "hybrid",
-                max_num_results: pageSize,
-                return_on_failure: false,
-                filters: {
-                  language,
-                  collection: { $in: [...collections] },
-                  ...(seen.size && { entry: { $nin: [...seen] } }),
-                },
+      const { hits, count } = yield* index.pages.get(
+        {
+          query,
+          ai_search_options: {
+            retrieval: {
+              retrieval_type: mode === "semantic" ? "vector" : "hybrid",
+              max_num_results: pageSize,
+              return_on_failure: false,
+              filters: {
+                language,
+                collection: { $in: [...collections] },
+                ...(seen.size && { entry: { $nin: [...seen] } }),
               },
-              cache: { enabled: false },
             },
+            cache: { enabled: false },
           },
-          deadline,
-        ),
+        },
+        deadline,
       );
-      const hits = chunks.flatMap(({ item, score }) => {
-        const id = passageId(item.key);
-        return id && score >= 0.4 ? [{ id, score }] : [];
-      });
       const found = yield* findPassages(hits.map((hit) => hit.id));
       const before = seen.size;
       for (const { id, score } of hits) {
@@ -106,7 +100,7 @@ export const matchMeaning = Effect.fn("search.meaning")(function* (
         matches.push({ passage, closeness: score });
         seen.add(passage.entry);
       }
-      if (chunks.length < pageSize || seen.size === before || page === maxPages) break;
+      if (count < pageSize || seen.size === before || page === maxPages) break;
       if (matches.length >= asked.limit && (yield* enough(asked, language, matches))) break;
     }
   });
