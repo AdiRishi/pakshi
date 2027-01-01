@@ -41,3 +41,10 @@ export function readDecimal(text: string, decimals: number, language?: string) {
     units: Number(whole + part.padEnd(decimals, "0")),
   };
 }
+
+/**
+ * A number as people read it. `Intl` rounds to three decimals by itself, so give it what the field can
+ * have, or 0.0001 reads as 0.
+ */
+export const numberText = (value: number, language: string, decimals = 0) =>
+  value.toLocaleString(language, { maximumFractionDigits: Math.max(3, decimals) });

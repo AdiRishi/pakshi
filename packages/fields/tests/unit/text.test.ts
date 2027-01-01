@@ -1,6 +1,7 @@
+import { inEnglish } from "@repo/definition/texts";
 import { expect, it } from "vitest";
 
-import { asText, fromText } from "../../src/index.ts";
+import { asText, fromText, sayTo } from "../../src/index.ts";
 import { toSlug } from "../../src/text/slugs.ts";
 import { decodeSubtitles, readSubtitles } from "../../src/text/subtitles.ts";
 
@@ -63,4 +64,15 @@ it("keeps the exact second occurrence of a repeated hour in spreadsheet exports"
   const timeZone = "Europe/London";
   const written = asText(field, time, { timeZone, nameOf: () => undefined });
   expect(fromText(field, written, timeZone)).toEqual({ $date: "2027-10-31T01:30:55.123Z" });
+});
+
+it("shows every decimal place that a coordinate can have", () => {
+  const field = { kind: "number", decimals: 6 } as const;
+  const reading = { timeZone: "Indian/Mauritius", nameOf: () => undefined };
+  expect(asText(field, -20.164722, { ...reading, locale: "en-GB" })).toBe("-20.164722");
+  expect(asText(field, -20.164722, { ...reading, locale: "fr" })).toBe("-20,164722");
+});
+
+it("names a limit below a thousandth instead of zero", () => {
+  expect(inEnglish(sayTo({ is: "too small", least: 0.0001 }))).toContain("0.0001");
 });

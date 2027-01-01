@@ -1,4 +1,4 @@
-import { decimalsOf, moneyText } from "@repo/definition/values";
+import { decimalsOf, moneyText, numberText } from "@repo/definition/values";
 import {
   NumberInput,
   NumberInputControl,
@@ -85,7 +85,7 @@ export function NumberField({
         value={value}
         min={min}
         max={max}
-        write={(limit) => limit.toLocaleString(language)}
+        write={(limit) => numberText(limit, language, decimals)}
         isShown={hasLeft}
       />
     </Field>

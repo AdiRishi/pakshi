@@ -1,6 +1,6 @@
 import type { FieldDefinition } from "@repo/definition";
 import { dayText, timeOfDayText } from "@repo/definition/time";
-import { moneyText } from "@repo/definition/values";
+import { moneyText, numberText } from "@repo/definition/values";
 import { linkedPage, type Json } from "@repo/definition/wire";
 
 import type { Answer } from "../api.ts";
@@ -77,8 +77,10 @@ export function useDescribe() {
   ): string {
     if (isBlank(value)) return "";
     switch (field.kind) {
-      case "number":
-        return readNumber(value)?.toLocaleString(locale) ?? "";
+      case "number": {
+        const number = readNumber(value);
+        return number === undefined ? "" : numberText(number, locale, field.decimals);
+      }
       case "money":
       case "amount": {
         const money = readMoney(value)?.$money;
