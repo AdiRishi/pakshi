@@ -68,7 +68,7 @@ export function eventForHandler(scope: Scope, event: string, input: JsonObject):
       return eventForOwner(scope, decodeObject({ ...input, account }));
     }
     case "payment.paid":
-    case "payment.refunded":
+    case "refund.approved":
     case "subscription.ended": {
       const key = event === "payment.paid" ? "created" : "removed";
       const lists = input[key];

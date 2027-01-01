@@ -76,7 +76,8 @@ it("keeps a refused subscription refund pending for the buyer until the provider
   await site.bank.feel({ refunds: "refused" });
   await refund(site, id);
   expect(await site.has("asha", "videos")).toBe(false);
-  expect(await site.staff("money.payment", { id })).toMatchObject({
+  const pending = await site.staff("money.payment", { id });
+  expect(pending).toMatchObject({
     goingBack: money(1200),
     confirmed: money(0),
     transfers: [],
@@ -86,8 +87,26 @@ it("keeps a refused subscription refund pending for the buyer until the provider
     expect(page).toContain("£12.00 refund pending");
   }
   expect(await buyer.payment(id)).toMatchObject({ goingBack: money(1200), confirmed: money(0) });
+  const [decision] = pending.approvals;
+  assert(decision);
+  const notices = () => site.events.filter(({ name }) => name.startsWith("refund."));
+  const part = { approval: decision.id, payment: { id }, amount: money(1200) };
+  expect(notices()).toMatchObject([{ name: "refund.approved", event: part }]);
+
   await site.bank.feel({ refunds: "done" });
   await site.advance(day);
+  const [sent] = await site.bank.refunds();
+  assert(sent);
+  await notify(site, { id: sent.id });
+  await notify(site, { id: sent.id });
+  await site.settleDown();
+  expect(notices()).toMatchObject([
+    { name: "refund.approved", event: part },
+    {
+      name: "refund.succeeded",
+      event: { ...part, reference: sent.id, at: { $date: new Date(sent.at).toISOString() } },
+    },
+  ]);
   expect(await buyer.payment(id)).toMatchObject({ goingBack: money(0), confirmed: money(1200) });
   for (const page of await history()) {
     expect(page).toContain("£12.00 went back");
@@ -111,7 +130,8 @@ it("tells the site once whose free booking was cancelled", async () => {
     refunds: [],
   });
   expect(await wentBack(site)).toEqual([]);
-  expect(site.events.filter(({ name }) => name === "payment.refunded")).toMatchObject([
+  expect(eventsOf(site)).not.toContain("refund.succeeded");
+  expect(site.events.filter(({ name }) => name === "refund.approved")).toMatchObject([
     {
       event: {
         payment: { id, source: "site", status: "refunded", refunded: money(0) },
@@ -138,7 +158,7 @@ it("cancels a record once: its place, its bills and all of its money", async () 
   expect(await guest.payment(deposit)).toMatchObject({ status: "refunded" });
   expect(await guest.payment(rest)).toMatchObject({ status: "refunded" });
   expect((await guest.get(open.url)).text).toContain("This payment was cancelled");
-  const refunds = site.events.filter(({ name }) => name === "payment.refunded");
+  const refunds = site.events.filter(({ name }) => name === "refund.approved");
   expect(refunds).toHaveLength(2);
   const removed = refunds.map(({ event }) => event["removed"]);
   expect(removed).toContainEqual({});
@@ -319,7 +339,7 @@ it("accepts only the original money and membership decision on a refund retry", 
   expect(await buyer.payment(payment)).toMatchObject({ amount: money(1200), refunded: money(300) });
   expect(await buyer.plans()).toMatchObject([{ title: "The club", amount: money(1200) }]);
   expect(await site.has("asha", "videos")).toBe(true);
-  expect(site.events.filter(({ name }) => name === "payment.refunded")).toMatchObject([
+  expect(site.events.filter(({ name }) => name === "refund.approved")).toMatchObject([
     { event: { amount: money(300) } },
   ]);
 });
@@ -440,7 +460,7 @@ it.each([
     expect(await wentBack(site)).toEqual([5000]);
     expect(await guest.payment(deposit)).toMatchObject({ refunded: money(5000) });
     expect(await guest.payment(rest)).toMatchObject({ status: "paid", refunded: null });
-    const refunded = () => site.events.filter(({ name }) => name === "payment.refunded");
+    const refunded = () => site.events.filter(({ name }) => name === "refund.approved");
     const atBank =
       why === "dispute"
         ? []
@@ -1457,6 +1477,17 @@ it("doesn't believe that a refund is done if the provider gave back another amou
     approvals: [approval],
     transfers: payment.transfers,
   });
+  expect(site.events.filter(({ name }) => name.startsWith("refund."))).toMatchObject([
+    { name: "refund.approved", event: { approval: approval.id, amount: money(1000) } },
+    {
+      name: "refund.succeeded",
+      event: {
+        approval: approval.id,
+        amount: money(300),
+        payment: { confirmed: money(300), goingBack: money(700) },
+      },
+    },
+  ]);
   expect(settled.refunds.find((row) => row.id === rest.id)).toMatchObject({
     state: "done",
     provider: null,
@@ -1499,15 +1530,28 @@ it.each(["interrupted", "lost"] as const)(
             ),
       }),
     });
-    const id = await browserOf(site, "asha").buy({ title: "Pottery course", amount: 3600 });
+    const buyer = browserOf(site, "asha");
+    const id = await buyer.buy({ title: "Pottery course", amount: 3600 });
     await refund(site, id, { amount: 1200, once: "late" });
+    expect(await buyer.payment(id)).toMatchObject({ confirmed: money(0), goingBack: money(1200) });
     expect(await wentBack(site)).toEqual([1200]);
     expect(await site.staff("money.payment", { id })).toMatchObject({
+      transfers: [],
       refunds: [{ state: response === "lost" ? "processing" : "asked" }],
       alerts: [],
     });
+    expect(eventsOf(site)).not.toContain("refund.succeeded");
     await site.advance(day);
-    expect(await site.staff("money.payment", { id })).toMatchObject({
+    const detail = await site.staff("money.payment", { id });
+    expect(await buyer.payment(id)).toMatchObject({ confirmed: money(1200), goingBack: money(0) });
+    const [transfer] = detail.transfers;
+    assert(transfer);
+    expect(site.events.filter(({ name }) => name === "refund.succeeded")).toMatchObject([
+      {
+        event: { approval: transfer.approval, reference: transfer.reference, amount: money(1200) },
+      },
+    ]);
+    expect(detail).toMatchObject({
       refunds: [{ state: "done" }],
       alerts: [],
     });
@@ -1618,6 +1662,10 @@ it("replaces a returned course refund once when the bank sends no notice", async
     ],
     alerts: [],
   });
+  expect(site.events.filter(({ name }) => name === "refund.succeeded")).toMatchObject([
+    { event: { approval: requested.approval, reference: sent.id } },
+    { event: { approval: requested.approval, reference: replacement.id } },
+  ]);
   expect(await buyer.payment(id)).toMatchObject({ status: "refunded", refunded: money(1500) });
   expect(await reported(site)).toEqual({ file: ["15.00"], refunds: [money(1500)] });
 });
@@ -1886,7 +1934,7 @@ it("gives nothing more back when a bank takes a part of a payment", async () => 
   expect(await wentBack(site)).toEqual([2000]);
   expect(await guest.payment(id)).toMatchObject({ status: "paid", refunded: money(2000) });
   expect(await listOf(site, "bookings")).toHaveLength(1);
-  expect(eventsOf(site)).not.toContain("payment.refunded");
+  expect(eventsOf(site)).not.toContain("refund.approved");
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("£20.00") },
   ]);
@@ -1900,7 +1948,7 @@ it("leaves disputed money out of the total when a buyer gets a refund too", asyn
   await site.bank.takeBack(paid?.reference ?? "", "dispute", 2000);
   await site.advance(day / 12);
   await refund(site, id, { amount: 1000, keep: true, once: "late" });
-  expect(site.events.filter(({ name }) => name === "payment.refunded")).toMatchObject([
+  expect(site.events.filter(({ name }) => name === "refund.approved")).toMatchObject([
     { event: { payment: { id, refunded: money(1000) }, amount: money(1000) } },
   ]);
 });

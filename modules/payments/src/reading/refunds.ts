@@ -1,9 +1,16 @@
 import { isOneOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import { confirmedRefund, refundAmounts } from "../rules/money.ts";
+
+export const RefundProgress = Schema.Struct({
+  confirmed: Schema.Int,
+  goingBack: Schema.Int,
+  disputed: Schema.Int,
+});
 
 /** Count only the receipt that paid for the sale. A duplicate charge has its own refund. */
 export const refundsFor = Effect.fnUntraced(function* (payments: readonly Payment[]) {

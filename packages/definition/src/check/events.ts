@@ -12,6 +12,7 @@ const taken = [
   "payment",
   "product",
   "record",
+  "refund",
   "return",
   "stock",
   "subscription",

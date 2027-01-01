@@ -4,3 +4,5 @@
 ---
 
 The account and subscription pages now show a pending refund until the provider confirms it or staff record repayment. Use `payment.goingBack`, `payment.confirmed` and `payment.disputed` to show the same amounts on your site. The existing `payment.refunded` total includes all three.
+
+Replace `payment.refunded` handlers with `refund.approved` for decisions or `refund.succeeded` for provider confirmations. Each original payment in a decision shares the same `approval` ID. Each transfer has its own `reference`, `amount` and `at`. A free cancellation sends only the decision. A provider confirmation does not tell you when the buyer's bank credits the money. The `refund.` prefix is now reserved for Pakshi events.

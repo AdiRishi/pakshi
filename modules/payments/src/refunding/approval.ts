@@ -54,7 +54,7 @@ export const saveRequest = Effect.fnUntraced(function* (
     terms: writeTerms({ amount, keep }),
     removed: writeRemoved(removed),
   })}`;
-  return { request, cause, target, once };
+  return { request, approval: decision, cause, target, once };
 });
 export type Asked = Effect.Success<ReturnType<typeof saveRequest>>;
 

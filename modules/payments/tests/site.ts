@@ -100,7 +100,8 @@ export const definition: SiteDefinition = {
   handlers: {
     events: [
       "payment.paid",
-      "payment.refunded",
+      "refund.approved",
+      "refund.succeeded",
       "subscription.renewed",
       "subscription.payment_failed",
       "subscription.cancelled",

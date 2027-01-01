@@ -137,6 +137,19 @@ site.action("bookings", "refund", {
 
 Staff need [refund permission](./roles.mdx). Refunding the booking releases the place immediately. Check **Payments** for the transfer. A refund can still be pending or need staff action. Deleting a booking alone sends nothing back.
 
+## Follow a refund
+
+Use [a site handler](./events-and-jobs.mdx) for each step. If you used `payment.refunded` to release a place, rename the handler's event to `refund.approved`.
+
+- `refund.approved` reports the amount committed on each original payment. Use `removed` to find the cancelled bookings. Cancelling a free sale sends zero.
+- `refund.succeeded` reports the amount and time the provider confirmed for one transfer. The buyer's bank can take longer to credit it. A refusal or a missing reply leaves the refund pending. Recording a manual repayment sends no provider confirmation.
+
+One approval can cover a £30 purchase and a £6 upgrade. Both payment notices carry the same `approval` ID. If the provider refuses the £6, only the £30 transfer succeeds. A successful retry adds a £6 confirmation with the same approval ID. Use `reference` to distinguish transfers and `eventId` to handle a repeated delivery.
+
+A refund made directly in the provider dashboard has no Pakshi approval ID. The decision notice has `approval: null`. A late or duplicate charge can go back without paying for a booking. Check the event's `amount` for that charge.
+
+For a buyer's payment history, show `payment.goingBack` as pending and `payment.confirmed` as returned. Show `payment.disputed` separately. The `refunded` total includes pending amounts, even when the payment status is `"refunded"`. If a bank returns a transfer, its replacement has a new reference. Use the current payment totals to avoid counting both transfers.
+
 ## Try the last place
 
 1. Run `npm run dev`. Open Studio at the address in the terminal. In **Courses**, publish Navigation with a £96 fee and one place.

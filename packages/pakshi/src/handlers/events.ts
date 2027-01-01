@@ -116,16 +116,30 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
             readonly created: RecordLists<S["data"]>;
           };
           /**
-           * Pakshi recorded a refund, even if the bank still has to send it. A cancelled free sale
-           * sends it too, with zero and the cancelled records in `removed`. Disputes and mistaken
-           * receipts do not count.
+           * Each original payment in a refund decision. A free cancellation sends zero.
+           * Use this to release a place even when the bank still owes the buyer money.
            */
-          "payment.refunded": {
-            /** This refund alone. `payment.refunded` is the total through this refund. */
+          "refund.approved": {
+            /** Shared by all parts of the decision. Null for a refund made outside Pakshi. */
+            readonly approval: string | null;
+            /** This payment's share. `payment.refunded` is the total through this refund, excluding disputes. */
             readonly amount: PaymentOf<S>["amount"];
-            readonly payment: PaymentOf<S> & { readonly refunded: PaymentOf<S>["amount"] };
+            /** A late or duplicate charge can go back without ever paying for the sale. */
+            readonly payment: PaymentOf<S>;
             /** The records as they were. Reads don't find them any more. */
             readonly removed: RecordLists<S["data"]>;
+          };
+          /** The provider confirmed one transfer. The buyer's bank can take longer to credit it. */
+          "refund.succeeded": {
+            /** The original decision, shared across payments and retries. */
+            readonly approval: string;
+            /** The provider operation. A replacement after a bank return has a new reference. */
+            readonly reference: string;
+            /** The sale on the original receipt, even when its credit paid for another plan. */
+            readonly payment: PaymentOf<S>;
+            /** The amount the provider confirmed for this transfer alone. */
+            readonly amount: PaymentOf<S>["amount"];
+            readonly at: Date;
           };
           /** Each successful renewal also sends "payment.paid" with the same payment ID. */
           "subscription.renewed": {
@@ -165,8 +179,8 @@ type OwnEvents<E> = E extends object
   ? { [K in keyof E]: E[K] extends Fields ? EventFields<E[K]> : never }
   : {};
 type NoSuchEvent<E extends string> = E extends `payment.${string}`
-  ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.`>
-  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, product.published, product.unpublished, stock.changed, order.placed, order.paid, order.ready, order.sent, order.collected, order.reverted, order.reported, order.returned and order.cancelled. Name one of your own in events of defineSite.`>;
+  ? Problem<`There is no "${E}". Use payment.paid, refund.approved or refund.succeeded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.`>
+  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, refund.approved, refund.succeeded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, product.published, product.unpublished, stock.changed, order.placed, order.paid, order.ready, order.sent, order.collected, order.reverted, order.reported, order.returned and order.cancelled. Name one of your own in events of defineSite.`>;
 type HandlerWithoutName =
   Problem<'Give the handler a name, and put the function in run: site.on("payment.paid", { name: "Send the ticket", run: async (event) => { ... } }).'>;
 /** The Runtime addresses these events to the extension that owns the data or sale. */
@@ -176,7 +190,8 @@ export const scopedEvents = {
   "access.started": "accounts",
   "access.ended": "accounts",
   "payment.paid": "payments",
-  "payment.refunded": "payments",
+  "refund.approved": "payments",
+  "refund.succeeded": "payments",
   "subscription.renewed": "payments",
   "subscription.payment_failed": "payments",
   "subscription.cancelled": "payments",

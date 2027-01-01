@@ -116,10 +116,23 @@ it("takes a part of an order back, with the money or without", async () => {
     { name: "order.paid" },
     { name: "payment.paid", event: { payment: { orderId: id, source: "shop" } } },
     {
-      name: "payment.refunded",
+      name: "refund.approved",
       event: {
         amount: pounds(2000),
-        payment: { orderId: id, source: "shop", refunded: pounds(2000) },
+        payment: {
+          orderId: id,
+          source: "shop",
+          refunded: pounds(2000),
+          goingBack: pounds(2000),
+          confirmed: pounds(0),
+        },
+      },
+    },
+    {
+      name: "refund.succeeded",
+      event: {
+        amount: pounds(2000),
+        payment: { orderId: id, confirmed: pounds(2000), goingBack: pounds(0) },
       },
     },
   ]);
@@ -178,7 +191,7 @@ it("cancels an order, gives everything back and sells the things again", async (
   expect(shop.events.filter(({ name }) => name === "order.cancelled")).toMatchObject([
     { event: { order: { id, status: "cancelled" } } },
   ]);
-  const refunds = shop.events.filter(({ name }) => name === "payment.refunded");
+  const refunds = shop.events.filter(({ name }) => name === "refund.approved");
   expect(refunds).toMatchObject([
     {
       event: {

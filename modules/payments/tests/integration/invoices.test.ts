@@ -390,7 +390,11 @@ it("tells of money that goes back for something that never had an invoice", asyn
     subject: "Your money goes back: A course",
     attached: [],
   });
-  expect(site.events.map(({ name }) => name)).toEqual(["payment.paid", "payment.refunded"]);
+  expect(site.events.map(({ name }) => name)).toEqual([
+    "payment.paid",
+    "refund.approved",
+    "refund.succeeded",
+  ]);
   expect(await documentsOf(site, payment)).toEqual([]);
 });
 

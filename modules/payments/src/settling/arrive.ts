@@ -290,7 +290,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
     });
   if (amount > 0) {
     const id = yield* nameFor("refund", attempt.id, "all");
-    const { cause, request } = yield* saveRequest(
+    const { cause, request, approval } = yield* saveRequest(
       payment.id,
       { cause: { _tag: "unusable", because }, once: null, amount: null, keep: true },
       [],
@@ -313,6 +313,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
     yield* refunds.insert(refund);
     yield* doAt(sendRefundJob, id);
     yield* announce("came_too_late", [attempt.id], about, {
+      approval,
       amount,
       terms: attempt.terms,
       to: attempt.payer?.email ?? null,

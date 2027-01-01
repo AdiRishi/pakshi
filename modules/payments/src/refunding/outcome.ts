@@ -1,7 +1,8 @@
 import { day, hour } from "@repo/definition/time";
-import { transaction } from "@repo/module/runtime";
+import { rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
@@ -10,6 +11,7 @@ import type { Alert } from "../books/story.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import type { Amount, ProviderUnclear, Reason, RefundStanding } from "../provider/index.ts";
 import { refundCurrencyError } from "../providers.ts";
+import { announce } from "../receipts/announce.ts";
 import { tellOrder } from "../settling/order-changed.ts";
 import { refundAlert } from "./link.ts";
 import { owedAgain, takeOut } from "./what-is-gone.ts";
@@ -123,6 +125,8 @@ export const byHand = Effect.fnUntraced(function* (
   });
 });
 
+const readApproval = rowsOf(Schema.Struct({ approval: Schema.String }));
+
 /** Writes down what the provider says about a refund that it knows. */
 export const record = Effect.fnUntraced(function* (
   row: Refund,
@@ -150,10 +154,23 @@ export const record = Effect.fnUntraced(function* (
   if (row.state === "done" && gave.minorUnits === amount.minorUnits)
     return yield* watchForReturn(row);
   const at = standing.at.getTime();
-  if (gave.minorUnits > 0)
-    yield* sql`INSERT INTO payments_refund_transfers (reference, refund, amount, currency, at)
+  if (gave.minorUnits > 0) {
+    const [saved] =
+      yield* readApproval(sql`INSERT INTO payments_refund_transfers (reference, refund, amount, currency, at)
       VALUES (${row.name}, ${row.id}, ${gave.minorUnits}, ${gave.currency}, ${at})
-      ON CONFLICT (reference) DO NOTHING`;
+      ON CONFLICT (reference) DO NOTHING
+      RETURNING (SELECT approval FROM payments_refund_requests WHERE id = ${row.request}) AS approval`);
+    if (saved)
+      yield* announce("transfer", [row.name], about, {
+        transfer: {
+          approval: saved.approval,
+          reference: row.name,
+          amount: gave.minorUnits,
+          currency: gave.currency,
+          at,
+        },
+      });
+  }
   const doneAt = row.state === "done" ? row.doneAt : at;
   yield* refunds.update(row.id, {
     state: "done",

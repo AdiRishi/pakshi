@@ -129,7 +129,7 @@ const endOpened = Effect.fnUntraced(function* (payment: Payment | undefined) {
 /** One event and one email for each payment that the buyer made. */
 const tellWhatWentBack = Effect.fnUntraced(function* (
   { parts, removes, closes }: ReturnPlan,
-  { request, cause }: Asked,
+  { request, approval, cause }: Asked,
   cancelled: readonly Payment[],
 ) {
   const sources = new Set(parts.map(({ source }) => source));
@@ -139,7 +139,7 @@ const tellWhatWentBack = Effect.fnUntraced(function* (
   for (const source of sources) {
     const amount = amountOf(parts, source);
     const mistaken = cause._tag === "mistake";
-    const details = { removed, amount, mistaken };
+    const details = { approval, removed, amount, mistaken };
     yield* announceRefund(request, source, details);
     removed = [];
   }

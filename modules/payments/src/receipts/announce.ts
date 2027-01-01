@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import { Books, type About } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { doAt, newsJob } from "../jobs.ts";
-import { takenOutside } from "../rules/money.ts";
+import { refundsFor } from "../reading/refunds.ts";
 
 export const newsKinds = [
   /** Money arrived, or a sale for nothing was saved. */
@@ -13,6 +13,7 @@ export const newsKinds = [
   /** They took a plan that starts when an older one ends. */
   "starts_later",
   "refunded",
+  "transfer",
   "payment_failed",
   "charge_soon",
   /** The buyer has to pay this one through a link. */
@@ -49,15 +50,16 @@ export const announceRefund = Effect.fnUntraced(function* (
   payment: string,
   details: {
     readonly amount: number;
+    readonly approval?: string | null;
     readonly removed?: Json;
     readonly disputed?: boolean;
     readonly mistaken?: boolean;
   },
 ) {
-  const { sql, payments, refunds } = yield* Books;
+  const { payments } = yield* Books;
   const source = yield* payments.one(payment);
   if (!source) return yield* Effect.die(new Error(`There is no payment ${payment}.`));
-  const disputes = yield* refunds.find(sql`attempt_id = ${source.paidBy} AND kind = 'dispute'`);
-  const refunded = source.refunded - takenOutside(disputes);
-  yield* announce("refunded", [request, payment], { payment }, { ...details, refunded });
+  const progress = (yield* refundsFor([source]))(source);
+  const refunded = source.refunded - progress.disputed;
+  yield* announce("refunded", [request, payment], { payment }, { ...details, refunded, progress });
 });

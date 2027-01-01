@@ -126,7 +126,8 @@ const siteWith = (
       "order.paid",
       "order.cancelled",
       "payment.paid",
-      "payment.refunded",
+      "refund.approved",
+      "refund.succeeded",
       ...hear,
     ].map((event) => ({
       event,
