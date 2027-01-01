@@ -20,6 +20,7 @@ import { listMenus, resetMenu, saveMenu } from "../menus/staff.ts";
 import { findLeftOut, findUnfinished, startPreview } from "../previews/previews.ts";
 import { audienceChoices } from "./audiences.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
+import { copyOfEntry } from "./entries/copy.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
@@ -139,6 +140,7 @@ export const staffModules = [
       free_address: said(freeAddressOfEntry),
       before_repeat: said(beforeRepeat),
       repeat: said(repeatEntry),
+      copy: said(copyOfEntry),
       delete: said(removeEntry),
       list_deleted: said(listDeleted),
       bring_back: said(undeleteEntry),

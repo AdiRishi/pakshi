@@ -1,22 +1,8 @@
 import { keyOfWords, withOtherIds } from "@repo/definition";
 import { keyOf } from "@repo/fields";
-import * as Effect from "effect/Effect";
 
 import { fieldsOf, type Collection } from "../schema/layout.ts";
-import { findContent, findEntry, storeDrafts, type Draft, type EntryName } from "./draft.ts";
-
-/**
- * Makes a draft with what another entry says. It is an entry of its own, so the items of its lists
- * get new IDs, and it gets its own address when somebody publishes it.
- */
-export const copyEntry = Effect.fn("data.copyEntry")(function* (
-  original: EntryName,
-  { id }: Pick<EntryName, "id">,
-) {
-  const collection = yield* findContent(original.collection);
-  const { draft } = yield* findEntry(original);
-  yield* storeDrafts(collection, [{ id, draft: copyDraft(collection, draft) }]);
-});
+import type { Draft } from "./draft.ts";
 
 /** What a copy starts with. `idOf` names its items, so that each language finds its words again. */
 export function copyDraft(
@@ -45,8 +31,7 @@ export function copyDraft(
 }
 
 /** Gives each ID another one, and the same whenever it is asked again. */
-export function newIds() {
-  const known = new Map<string, string>();
+export function newIds(known = new Map<string, string>()) {
   return (id: string) => {
     const other = known.get(id) ?? crypto.randomUUID();
     known.set(id, other);

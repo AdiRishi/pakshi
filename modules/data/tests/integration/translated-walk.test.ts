@@ -6,7 +6,6 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
-import { copyEntry } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
 import { collection, openSite, signedInAs, siteOf } from "../site.ts";
 
@@ -400,7 +399,8 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     },
     async copy() {
       const id = next("copy");
-      await site.during(copyEntry(entry, { id }));
+      const { state } = await site.staff("content.open", entry);
+      await site.staff("content.copy", { ...entry, revision: state?.revision ?? "", copy: id });
       await looksLikeDraft(id, "copied");
     },
     async repeat() {

@@ -1,4 +1,4 @@
-import { isOpenTo, labelOf } from "@repo/definition";
+import { isOpenTo, isSetBySite, labelOf } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Facts,
@@ -26,7 +26,7 @@ import { backToList, wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
 import { Notes } from "../notes/notes.tsx";
 import { RecordsOf } from "../records/related.tsx";
-import { editable, isSetBySite, useRecordForm } from "../records/use-record-form.ts";
+import { editable, useRecordForm } from "../records/use-record-form.ts";
 import { saveOver } from "../saving/merge.ts";
 import { useCan } from "../shell/me.ts";
 import { usePageNames } from "../shell/menu.tsx";

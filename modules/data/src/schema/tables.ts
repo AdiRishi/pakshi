@@ -174,6 +174,11 @@ export const dataMigrations: Migrations = [
       review_revision TEXT NOT NULL, wanted_at INTEGER NOT NULL,
       PRIMARY KEY (collection, key)) STRICT, WITHOUT ROWID`,
   ],
+  [
+    /* The entry and the revision that somebody duplicated. It proves that the copy was made, also when
+       the answer got lost and somebody has changed the copy since. */
+    `ALTER TABLE pakshi_entries ADD COLUMN copied_from TEXT`,
+  ],
 ];
 
 /** A watch names the page to revisit, or -1 for the target of a reference. */

@@ -82,6 +82,7 @@ import { ways } from "./parts/ways.ts";
 import { withoutPrices } from "./prices/remarks.ts";
 import { importPrices } from "./prices/set.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
+import { pricesOfCopy } from "./staff/copy.ts";
 import { respondToEdit } from "./staff/edits.ts";
 import { findOrders } from "./staff/finds.ts";
 import { lowStockEmail, lowStockJob, tellLowStock } from "./stock/email.ts";
@@ -188,6 +189,7 @@ export const shopModule: Module<
       collection === productsCollection ? presentProducts(rows, language) : Effect.succeed(null),
     ),
     answerTo(goods, "priced", ({ prices: written }) => importPrices(written)),
+    answerTo(goods, "copied", pricesOfCopy),
     answerTo(
       invoices,
       "issued",

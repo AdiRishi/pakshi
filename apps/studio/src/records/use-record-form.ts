@@ -1,4 +1,4 @@
-import { startOf, type Fields } from "@repo/definition";
+import { isSetBySite, startOf, type Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 import { useForm, type Mistakes, type Refused } from "@repo/ui";
@@ -18,11 +18,6 @@ export interface RecordForm extends ValuesForm {
   /** The value now. A file can arrive long after the page was drawn. */
   readonly readNow: (name: string) => Json | undefined;
 }
-
-export const isSetBySite = (field: Fields[string]) =>
-  field.kind === "privateLink" ||
-  field.kind === "slug" ||
-  ("staff" in field && field.staff === "read");
 
 /** The fields that somebody can fill in. */
 export const editable = (fields: Fields): Fields =>

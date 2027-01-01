@@ -1,3 +1,4 @@
+import { isSetBySite } from "@repo/definition";
 import { Board, Failed, Loading, TextLink } from "@repo/ui";
 import { keepPreviousData, queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -13,7 +14,6 @@ import { canWith, recordsQuery } from "./data.ts";
 import { useDetails } from "./details.ts";
 import type { RecordsAddress } from "./look.ts";
 import { useCarry } from "./use-carry.ts";
-import { isSetBySite } from "./use-record-form.ts";
 import { words } from "./words.ts";
 
 /** Enough to work on. The table has the rest. */

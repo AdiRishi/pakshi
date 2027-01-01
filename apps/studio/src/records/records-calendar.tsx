@@ -1,3 +1,4 @@
+import { isSetBySite } from "@repo/definition";
 import { zoned, startOfDay, dayText, addDays } from "@repo/definition/time";
 import { wireDate } from "@repo/definition/wire";
 import { Calendar, calendarDays, Failed, Notice, useUi, type CalendarEvent, toast } from "@repo/ui";
@@ -15,7 +16,6 @@ import { canInList, canWith } from "./data.ts";
 import { useDetails } from "./details.ts";
 import type { RecordsAddress } from "./look.ts";
 import { useCarry } from "./use-carry.ts";
-import { isSetBySite } from "./use-record-form.ts";
 import { words } from "./words.ts";
 
 type Asked = Pick<Question<"records.list">, "collection" | "show" | "search" | "where" | "orderBy">;

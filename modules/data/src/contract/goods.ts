@@ -31,5 +31,15 @@ export const goods = contract("goods", {
       input: { prices: Schema.Array(ImportedPrice) },
       output: Schema.Void,
     }),
+    copied: hook({
+      says: "Staff duplicated an entry. Copy what belongs to it beside its fields, such as the prices of a product. `items` has the ID of each item of its lists, and the one that the same item has in the copy. It is told in the transaction that saves the draft.",
+      input: {
+        collection: Schema.String,
+        id: Schema.String,
+        copy: Schema.String,
+        items: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
+      },
+      output: Schema.Void,
+    }),
   },
 });
