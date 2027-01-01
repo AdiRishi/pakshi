@@ -3,10 +3,10 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 
-import { Database, transaction } from "../database/database.ts";
+import { Database, type SiteStorage, transaction } from "../database/database.ts";
 import { rowsOf } from "../database/rows.ts";
 import { measurements, type Meter, type Reading } from "./catalog.ts";
-import { midnightAfter, sourceOf, type UsagePeriod } from "./period.ts";
+import { midnightAfter, midnightOf, sourceOf, type UsagePeriod } from "./period.ts";
 import { lastRestore, storedReading } from "./tables.ts";
 import { nonnegative } from "./values.ts";
 
@@ -99,6 +99,40 @@ export const recordUsage = Effect.fn("recordUsage")(function* (
       failed_at = CASE WHEN failed_at > excluded.observed_at THEN failed_at END`;
   return "saved" as const;
 }, transaction);
+
+/** The shell records starts synchronously, even when an older release handles the request. */
+export function recordLocalSearch(sql: SiteStorage["sql"], at: number) {
+  const meter = "search.remote";
+  const { producer } = measurements[meter];
+  const since = midnightOf(at);
+  const until = at + 1;
+  const source = sourceOf({ scope: "local", producer, since, until });
+  if (!source) return;
+
+  // A restore drops usage. A rewind uses the CLI clock, which can be ahead of this Worker.
+  sql.exec(
+    `WITH period AS (
+       SELECT max(?, coalesce((SELECT restored_at FROM pakshi_restores ORDER BY rowid DESC LIMIT 1), 0)) AS since,
+         ? AS until
+     )
+     INSERT INTO pakshi_usage
+      (installation, project, organization, ownership, preview, producer, meter, since,
+       until, version, observed_at, partial, quantity)
+     SELECT ?, ?, ?, ?, ?, ?, ?, since, until, 1, until, 1, 1 FROM period WHERE since < until
+     ON CONFLICT DO UPDATE SET version = version + 1, quantity = quantity + 1,
+       until = max(until, excluded.until), observed_at = max(observed_at, excluded.observed_at),
+       partial = 1, failed_at = CASE WHEN failed_at > excluded.observed_at THEN failed_at END`,
+    since,
+    until,
+    source.installation,
+    source.project,
+    source.organization,
+    source.ownership,
+    source.preview,
+    producer,
+    meter,
+  );
+}
 
 /** A failed attempt cannot advance the successful version or erase a measurement. */
 export const refreshFailed = Effect.fn("refreshFailed")(function* (

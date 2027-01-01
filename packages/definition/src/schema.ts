@@ -21,6 +21,7 @@ export {
   StudioReplacement,
   StudioSchema,
 } from "./site/site-schema.ts";
+export { UsageDays, UsageReport } from "./usage.ts";
 export { strictly } from "./strictly.ts";
 export {
   StaffMoney,

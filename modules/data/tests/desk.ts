@@ -138,6 +138,7 @@ export async function openDesk(
           modules,
           Effect.succeed("test"),
           Effect.succeed(() => "test"),
+          Effect.succeed(null),
         ),
       ),
     ).pipe(Layer.provideMerge(Layer.succeedContext(desk.context))),

@@ -3,7 +3,7 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
-import { SiteDefinitionSchema } from "../schema.ts";
+import { SiteDefinitionSchema, UsageDays, UsageReport } from "../schema.ts";
 import type { LeftBehind } from "../site/left-behind.ts";
 import { strictly } from "../strictly.ts";
 import { AlsoFor, OnlyDeployer } from "./access.ts";
@@ -89,6 +89,10 @@ const deployment = HttpApiGroup.make("deployment")
           Schema.Struct({ release: Schema.Int, version: Schema.NullOr(Schema.String) }),
         ),
       }),
+    }),
+    HttpApiEndpoint.post("usage", "/usage", {
+      payload: Schema.Struct({ days: UsageDays }),
+      success: UsageReport,
     }),
     /** What Pakshi has given up, for whoever built the site. */
     HttpApiEndpoint.get("problems", "/problems", {

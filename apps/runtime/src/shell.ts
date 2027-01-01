@@ -34,6 +34,7 @@ import * as Data from "effect/Data";
 
 import { sendBackup } from "./backup/workflow.ts";
 import { againHeader, doorHeader, type Door } from "./door.ts";
+import { type SearchBindings, withSearchUsage } from "./search-usage.ts";
 import { staffScopeNeeded, staffScopeRequired } from "./staff-scope.ts";
 import { studioFile } from "./studio-files.ts";
 
@@ -129,7 +130,7 @@ export interface Versions<Bound> {
   readonly [version: string]: () => Promise<RuntimeModule<Bound>>;
 }
 
-interface ShellBound {
+interface ShellBound extends SearchBindings {
   readonly FOLLOWS_SITE?: string;
   /** The site's object. */
   readonly OBJECT: DurableObjectNamespace;
@@ -619,7 +620,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
           get: () => this.ctx.storage.kv.get<boolean>(restingKey) ?? false,
           set: (isResting) => this.ctx.storage.kv.put(restingKey, isResting),
         },
-        env: this.env,
+        env: withSearchUsage(this.env, this.ctx.storage.sql),
         version,
         versions: {
           all,

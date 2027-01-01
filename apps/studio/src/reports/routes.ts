@@ -1,5 +1,6 @@
+import { usageDays } from "@repo/definition/wire";
 import { createRoute } from "@tanstack/react-router";
-import { ChartNoAxesColumn, ChartLine } from "lucide-react";
+import { ChartNoAxesColumn, ChartLine, Gauge } from "lucide-react";
 import * as z from "zod/mini";
 
 import { lazyPage } from "../shell/part.ts";
@@ -37,6 +38,23 @@ export const visitsRoute = createRoute({
         icon: ChartLine,
         link: { to: "/visits" },
       },
+    ],
+  },
+});
+
+const usageAddress = z.object({
+  days: z.catch(z.optional(z.int().check(z.gte(1), z.lte(usageDays.maximum))), undefined),
+});
+
+export const usageRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/usage",
+  validateSearch: (search: z.input<typeof usageAddress>) => usageAddress.parse(search),
+  component: lazyPage(() => import("./usage.tsx"), "UsagePage"),
+  staticData: {
+    isHere: ({ canReadUsage }) => canReadUsage,
+    menu: ({ names }) => [
+      { part: "reports", label: names.usage, icon: Gauge, link: { to: "/usage" } },
     ],
   },
 });

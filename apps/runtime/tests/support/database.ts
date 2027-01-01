@@ -13,8 +13,8 @@ export const rows = (statement: string, ...values: readonly (string | number | n
     sql.exec<Record<string, string | number | null>>(statement, ...values).toArray(),
   );
 
-/** Counts only the reads made during the operation under test. */
-export async function countRowsRead(work: () => Promise<void>) {
+/** Counts statements and rows read during the operation under test. */
+export async function measureDatabaseWork(work: () => Promise<void>) {
   const cursors: { readonly rowsRead: number }[] = [];
   const restore = await inDatabase((sql) => {
     const exec = sql.exec.bind(sql);
@@ -32,7 +32,10 @@ export async function countRowsRead(work: () => Promise<void>) {
   });
   try {
     await work();
-    return cursors.reduce((sum, { rowsRead }) => sum + rowsRead, 0);
+    return {
+      statements: cursors.length,
+      rowsRead: cursors.reduce((sum, { rowsRead }) => sum + rowsRead, 0),
+    };
   } finally {
     restore();
   }

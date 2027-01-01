@@ -85,6 +85,21 @@ npx pakshi deploy --dry-run
 
 Review the target, resources and [production settings](#check-production-settings-before-launch). With launch approval, run the printed `npx pakshi deploy --reviewed REVIEW_ID` command. It refuses changes to the compiled site, Runtime or Studio. The review ID doesn't pin the account or settings. Check those separately. To review existing output again, run `npx pakshi deploy --prebuilt --dry-run`.
 
+## Check standalone usage
+
+After redeployment, a Studio owner can open **Usage** under **Reports**. If the site has a custom menu, use **Find** to open **Usage**. The report is available only on a live standalone site.
+
+Choose how many completed UTC days to compare with the period before them. The default is seven days. Today's readings appear separately. Check the oldest reading for each measurement. A partial count can be too low. A stale reading is the last known value. A restore can leave a gap in earlier records. **Unavailable** means there is no reading, even if the feature was in use.
+
+Only measurements with a known list price contribute to the estimated subtotal. It excludes allowances and can differ from the provider's bill.
+
+With deployment access to the standalone account, run the following commands in the site folder. The second command prints yesterday and the day before, along with today so far.
+
+```sh
+npx pakshi usage
+npx pakshi usage --days 1 --json
+```
+
 ## Check production settings before launch
 
 - Read the plan or publication dialog before confirming a release. Check domains, bindings and keys even if the build is unchanged. On Pakshi Cloud, saving the last required secret can launch a waiting build. Verify that build first.

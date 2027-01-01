@@ -1,4 +1,10 @@
-import { PermissionSchema, SiteDefinitionSchema, StudioSchema } from "@repo/definition/schema";
+import {
+  PermissionSchema,
+  SiteDefinitionSchema,
+  StudioSchema,
+  UsageDays,
+  UsageReport,
+} from "@repo/definition/schema";
 import { ScopeBinding, ScopeChange } from "@repo/fields";
 import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
@@ -67,6 +73,13 @@ const owners = { staff: { can: "staff.edit" } } as const;
 /** The people who work on the site, and their roles. Only owners can ask for these. */
 export const team = contract("staff", {
   operations: {
+    usage: operation({
+      says: "Shows usage and list-price estimates for this standalone site.",
+      input: { days: UsageDays },
+      output: UsageReport,
+      who: owners,
+      reads: true,
+    }),
     list: operation({
       says: "Everybody who works on the site, and who was invited.",
       input: {},

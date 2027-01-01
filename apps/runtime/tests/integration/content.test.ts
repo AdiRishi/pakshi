@@ -3,7 +3,7 @@ import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { assert, expect, it } from "vitest";
 
-import { rows, countRowsRead } from "../support/database.ts";
+import { rows, measureDatabaseWork } from "../support/database.ts";
 import {
   advanceTo,
   askAsSite,
@@ -867,14 +867,14 @@ it("reads about what a list shows, and not the whole past of a newspaper", async
     const { items } = await olga.call("content.list", { ...articles, show });
     return items.map(({ id }) => id);
   };
-  const read = await countRowsRead(async () => {
+  const { rowsRead } = await measureDatabaseWork(async () => {
     expect(await list("draft")).toEqual(["back", "draft"]);
     expect(await list("changed")).toEqual([]);
     expect(await list("scheduled")).toEqual([]);
     expect((await list("published"))[0]).toBe("old3000");
   });
-  expect(read).toBeGreaterThan(0);
-  expect(read).toBeLessThan(200);
+  expect(rowsRead).toBeGreaterThan(0);
+  expect(rowsRead).toBeLessThan(200);
 });
 
 it("lets a writer change what is online only as a draft", async () => {

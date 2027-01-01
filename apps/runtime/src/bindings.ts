@@ -6,14 +6,16 @@ import type {
   Fetcher,
   ImagesBinding,
   R2Bucket,
-  WorkerVersionMetadata,
   SendEmail,
   AiSearchInstance,
+  WorkerVersionMetadata,
 } from "@cloudflare/workers-types";
+import type { VersionBinding } from "@repo/definition/hosting";
 import type { VisitsBinding } from "@repo/visits/runtime";
 import * as Context from "effect/Context";
 import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 
 import type { Host as ObjectHost } from "./shell.ts";
 
@@ -54,7 +56,7 @@ export interface Bound {
   /** Where the owner wanted the site's object. Only the shell reads it. */
   readonly LOCATION_HINT?: DurableObjectLocationHint;
   /** The version of this Worker, with its settings. A local Runtime has none. */
-  readonly VERSION?: WorkerVersionMetadata;
+  readonly VERSION?: VersionBinding | WorkerVersionMetadata;
   /** The local Worker and installed modules, which have no deployment version. */
   readonly PAKSHI_VERSION?: string;
   /** The main address of the site, such as "https://millstreet.example". */
@@ -74,6 +76,25 @@ export function modeOf({ SIMULATED }: Bound) {
   if (SIMULATED === "preview") return "preview";
   if (LOCAL_BUILD && SIMULATED === "true") return "local";
   return "live";
+}
+
+const workerMetadata = Schema.is(
+  Schema.Struct({ id: Schema.NonEmptyString, tag: Schema.String, timestamp: Schema.String }),
+);
+
+export type DeploymentBindings = Pick<Bound, "VERSION" | "SIMULATED" | "DEPLOYERS" | "CANDIDATE">;
+
+/** Only a standalone upload has native Worker metadata. Older hosted versions have just an ID. */
+export function isStandalone(bound: DeploymentBindings) {
+  const version = bound.VERSION;
+  return (
+    bound.SIMULATED === undefined &&
+    !bound.DEPLOYERS &&
+    !bound.CANDIDATE &&
+    workerMetadata(version) &&
+    !("search" in version) &&
+    Number.isFinite(Date.parse(version.timestamp))
+  );
 }
 
 /** The versions of the Runtime that the site's object has, as this one sees them. */

@@ -26,6 +26,7 @@ import { findRoleProblems, forgetPermissions } from "./team/lost.ts";
 import { approveScope, scopeReview } from "./team/review.ts";
 import { changeRole, list, remove } from "./team/team.ts";
 import { assignmentThing, memberThing, roleThing } from "./team/things.ts";
+import { usage } from "./team/usage.ts";
 
 const cleanUpJob = job("staff.clean_up", {});
 
@@ -57,6 +58,7 @@ export const staffModule = defineModule(team, {
   emails: [colleagueEmail, passwordEmail, passwordResetEmail, guessedEmail, ownerEmail],
   handlers: {
     list: () => list,
+    usage,
     invite,
     replace,
     require_app: requireApp,

@@ -26,9 +26,11 @@ import {
   knownReleases,
   liveRelease,
   prepareRelease,
+  refuseHalfRestored,
   refuseHalfRewound,
 } from "../releases.ts";
 import { staffScopeNeeded } from "../staff-scope.ts";
+import { standaloneUsage } from "../usage.ts";
 import { openCandidate } from "./candidate.ts";
 import { orRefuse } from "./only-deployer.ts";
 
@@ -125,6 +127,25 @@ const setupAuthority = Effect.fnUntraced(function* (hosted: typeof StudioOwnersh
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls
     .handle("status", () => status)
+    .handle("usage", ({ payload }) =>
+      Effect.gen(function* () {
+        const read = yield* standaloneUsage;
+        if (!read)
+          return yield* new Refusal({
+            code: "not_allowed",
+            message: "Only a standalone site can report its local usage.",
+          });
+        yield* refuseHalfRestored;
+        yield* refuseHalfRewound;
+        if (!(yield* hasTable("pakshi_usage")))
+          return yield* new Refusal({
+            code: "invalid",
+            message: "This site has no usage records yet.",
+            fix: "Deploy the site before checking its usage.",
+          });
+        return yield* read(payload.days);
+      }).pipe(orRefuse),
+    )
     .handle("problems", () =>
       calling(
         { actor: "business" },

@@ -31,7 +31,18 @@ const Metadata = Schema.fromJsonString(
         type: Schema.String,
         text: Schema.optionalKey(Schema.String),
         class_name: Schema.optionalKey(Schema.String),
-        json: Schema.optionalKey(Schema.Struct({ id: Schema.String })),
+        json: Schema.optionalKey(
+          Schema.Struct({
+            id: Schema.String,
+            search: Schema.optionalKey(
+              Schema.Struct({
+                installation: Schema.String,
+                projectId: Schema.String,
+                previewId: Schema.Null,
+              }),
+            ),
+          }),
+        ),
         bucket_name: Schema.optionalKey(Schema.String),
         instance_name: Schema.optionalKey(Schema.String),
         service: Schema.optionalKey(Schema.String),

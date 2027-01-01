@@ -26,16 +26,17 @@ const jobsAMinute = 300;
 /** What a project's Runtime is bound to, and the label of a Runtime that has all of it. */
 export const runtimeSettingsOf = Effect.fnUntraced(function* (
   project: Project,
-  { runtime, search, config }: Pick<RuntimeLabel, "runtime" | "search" | "config">,
+  input: Pick<RuntimeLabel, "runtime" | "search" | "config"> | RuntimeLabel,
 ) {
+  const { runtime, search, config } = input;
   const { domain, place, secretsChange } = config;
   const preview = isPreviewName(project.name);
   const toEdge = yield* edgeOf(project);
-  const { visitsWorker } = yield* Platform;
+  const { prefix, visitsWorker } = yield* Platform;
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
   const studio = yield* studioAddress(project);
-  const bindingsOf = (id: string) =>
+  const bindingsOf = (id: string, identify: boolean) =>
     runtimeBindings({
       place,
       bucket,
@@ -52,8 +53,21 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       DEPLOYERS: toEdge(entrypoints.deployers, { folder: folderOf(project) }),
       HOURS_HEARD_A_DAY: preview ? null : { type: "plain_text", text: String(hoursHeardADay) },
       CODES_A_DAY: { type: "plain_text", text: String(codesADay) },
-      VERSION: { type: "json", json: { id } },
+      VERSION: {
+        type: "json",
+        json: {
+          id,
+          ...(identify && {
+            search: { installation: prefix, projectId: project.id, previewId: null },
+          }),
+        },
+      },
     });
+  const settingsOf = (identify: boolean) =>
+    fingerprint([JSON.stringify([bindingsOf("", identify), secretsChange])]);
+  // Recovery must reproduce the exact upload, including older indexes with only an ID in VERSION.
+  const identify =
+    !!search && !preview && !("settings" in input && input.settings === settingsOf(false));
   const label: RuntimeLabel = {
     attempt: randomUUID(),
     project: project.id,
@@ -61,10 +75,10 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     config,
     // With the last change of its secrets, because a payment company is only connected when a release
     // goes live, and that must be a Runtime with the new key.
-    settings: fingerprint([JSON.stringify([bindingsOf(""), secretsChange])]),
+    settings: settingsOf(identify),
     ...(search && { search }),
   };
-  return { bindings: bindingsOf(uploadOf(label)), label };
+  return { bindings: bindingsOf(uploadOf(label), identify), label };
 });
 
 export type RuntimeSettings = Effect.Success<ReturnType<typeof runtimeSettingsOf>>;
