@@ -17,11 +17,9 @@ export const openFailures = query({
         answerOf(() => readFailures(project, mostRead)),
         findProblems(project),
       ]);
-      const givenUp = (problems ?? []).map(({ what, count, at }) => ({
-        what,
-        count,
-        at: new Date(at),
-      }));
+      /** `null` if nobody can say now. The log knows nothing about these. */
+      const givenUp =
+        problems?.map(({ what, count, at }) => ({ what, count, at: new Date(at) })) ?? null;
       if ("problem" in found) return { problem: found.problem, givenUp };
       const alike = Map.groupBy(found.failures, ({ by, what, operation, module, kind, place }) =>
         JSON.stringify([by, what, operation, module, kind, place]),
