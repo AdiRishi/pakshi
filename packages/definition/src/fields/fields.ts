@@ -1,3 +1,4 @@
+import type { CollectionDefinition } from "../site/site.ts";
 import type { FieldDefinition, Fields } from "./fields-schema.ts";
 
 export type { FieldDefinition, Fields } from "./fields-schema.ts";
@@ -33,6 +34,16 @@ export const isOptional = (field: FieldDefinition) =>
   "optional" in field && field.optional === true;
 
 const isPrivate = (field: FieldDefinition) => "private" in field && field.private === true;
+
+export function isEmailDestination(source: CollectionDefinition, to: string) {
+  if (to === "accountId") return source.made === "records" && source.owned;
+  const field = source.fields[to];
+  return (
+    (field?.kind === "account" || (field?.kind === "text" && field.format === "email")) &&
+    field.staff !== "hidden" &&
+    !("private" in field && field.private)
+  );
+}
 
 /** The recipient of an automatic reply must be an address the visitor entered. */
 export const replyAddress = (fields: Fields) =>

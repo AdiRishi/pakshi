@@ -44,7 +44,9 @@ function readyRoles(site: SiteDefinition): readonly Role[] {
   const all = [...permissionsIn(site).keys()];
   const extensions = extensionPermissions(site);
   const grants = {
-    manager: all.filter((one) => one !== "settings.edit" && !extensions.has(one)),
+    manager: all.filter(
+      (one) => one !== "settings.edit" && one !== "settings.email_copies" && !extensions.has(one),
+    ),
     packer: ["orders.fulfil", "stock.edit"],
     editor: ["website.publish", "products.publish"],
     writer: ["website.edit", "products.edit"],
@@ -164,6 +166,7 @@ const ours = [
   "stock.edit",
   "activity.read",
   "settings.edit",
+  "settings.email_copies",
 ] as const;
 /** What anybody can do with a collection of the site. */
 const verbs = ["read", "edit", "publish"] as const;

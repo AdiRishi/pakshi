@@ -114,7 +114,13 @@ it("groups the desk notices separately from the reply and rechecks access to the
   expect(await desk.call("records.open", source)).toMatchObject({
     record: { values: { name: "Asha" } },
   });
-  expect(await desk.call("email.source", { delivery: day.id })).toEqual(source);
+  const delivery = { delivery: day.id };
+  await expect(desk.call("email.copy", delivery)).rejects.toMatchObject({ code: "not_allowed" });
+  expect(await owner.call("email.copy", delivery)).toMatchObject({
+    state: "available",
+    message: { text: expect.stringContaining("Asha") },
+  });
+  expect(await desk.call("email.source", delivery)).toEqual(source);
   expect(await desk.call("email.source", { delivery: night.id })).toEqual(source);
   const { id } = await desk.call("staff.me", {});
   const change = await withApp(owner);
@@ -139,11 +145,13 @@ it("withholds a reply source when the form hides the original address field", as
   const delivery = { delivery: answer.id };
   const source = await owner.call("email.source", delivery);
   assert.isNotNull(source);
+  expect(await owner.call("email.copy", delivery)).toMatchObject({ state: "available" });
   await openSite(siteWith({ family, email: { kind: "text", format: "email", staff: "hidden" } }));
   expect(await owner.call("records.open", source)).toMatchObject({
     record: { values: { name: "Asha" } },
   });
   expect(await owner.call("email.source", delivery)).toBeNull();
+  expect(await owner.call("email.copy", delivery)).toEqual({ state: "unavailable" });
 });
 
 it("keeps email history and follow-up links private from enquiry editors without settings access", async () => {

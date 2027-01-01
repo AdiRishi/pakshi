@@ -18,6 +18,7 @@ const outcomes = Effect.fnUntraced(function* ({
   id,
   communication,
   problems,
+  tests,
   before,
 }: InputOf<typeof email, "history">) {
   const { sql } = yield* Database;
@@ -25,6 +26,7 @@ const outcomes = Effect.fnUntraced(function* ({
   const filters = [sql`d.queued_at >= ${now - remember}`];
   if (id !== undefined) filters.push(sql`d.template = ${id}`);
   if (communication !== undefined) filters.push(sql`d.communication = ${communication}`);
+  if (tests) filters.push(sql`d.test = 1`);
   if (before)
     filters.push(sql`(d.queued_at, d.sequence) < (${before.queuedAt}, ${before.sequence})`);
   const selected = sql`SELECT d.id, d.communication, d.sequence, d.template, d.language, d.test,
@@ -55,6 +57,12 @@ export const summary = Effect.fn("email.summary")(function* (
   input: InputOf<typeof email, "summary">,
 ) {
   const { sql } = yield* Database;
-  return yield* counts(sql`SELECT o.state, count(*) AS count ${yield* outcomes(input)}
-    GROUP BY o.state ORDER BY o.state`);
+  const selected = sql`SELECT o.state, count(*) AS count ${yield* outcomes(input)} GROUP BY o.state`;
+  if (input.problems || input.tests || input.id !== undefined)
+    return yield* counts(sql`${selected} ORDER BY o.state`);
+  const batch =
+    input.communication === undefined ? sql`` : sql`WHERE communication = ${input.communication}`;
+  return yield* counts(sql`SELECT state, sum(count) AS count FROM (
+    ${selected} UNION ALL SELECT 'queued', json_array_length(destinations) FROM email_batches ${batch}
+  ) GROUP BY state HAVING sum(count) > 0 ORDER BY state`);
 }, Effect.orDie);

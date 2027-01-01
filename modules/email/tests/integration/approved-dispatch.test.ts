@@ -42,6 +42,9 @@ it("resumes the original set after overlapping retries, draft discard and a rest
   const site = await openSite({ clock });
   const { saved, file, approval } = await review(site);
   const communication = await site.during(acceptApproved(approval));
+  expect(await site.asStaff("email.summary", { communication }, asEditor)).toEqual([
+    { state: "queued", count: 51 },
+  ]);
   const changed = await site.asStaff(
     "email.save_draft",
     { expected: saved, document: { ...notice, subject: "Cancelled" } },
@@ -56,7 +59,7 @@ it("resumes the original set after overlapping retries, draft discard and a rest
     site.runJob(first.name, first.payload),
   ]);
   expect(await site.asStaff("email.summary", { communication }, asEditor)).toEqual([
-    { state: "queued", count: 50 },
+    { state: "queued", count: 51 },
   ]);
   expect(await users(site, file)).toHaveLength(51);
 

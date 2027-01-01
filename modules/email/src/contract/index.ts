@@ -58,6 +58,8 @@ const preview = {
   text: Schema.String,
 };
 
+export const SubmittedEmail = Schema.Struct(preview);
+
 const uuid = Schema.String.check(Schema.isUUID());
 const DraftRevision = Schema.Struct({ id: uuid, revision: uuid });
 const audienceRequest = {
@@ -86,6 +88,7 @@ const selection = {
   /** A template revision. */
   id: optional,
   communication: optional,
+  tests: Schema.optionalKey(Schema.Boolean),
   /** Only refusals, failures and uncertain outcomes. */
   problems: Schema.optionalKey(Schema.Boolean),
 };
@@ -175,6 +178,23 @@ export const email = contract("email", {
       input: { delivery: Schema.String },
       output: Schema.NullOr(Schema.Struct({ collection: Schema.String, id: Schema.String })),
       who: settings,
+      reads: true,
+    }),
+    copy: operation({
+      says: "The private copy of the most recent attempt, subject to expiry and current record access.",
+      input: { delivery: Schema.String },
+      output: Schema.Union([
+        Schema.Struct({
+          state: Schema.Literal("available"),
+          expiresAt: Schema.Int,
+          omitted: Schema.Boolean,
+          message: SubmittedEmail,
+        }),
+        Schema.Struct({
+          state: Schema.Literals(["expired", "disabled", "sensitive", "writing", "unavailable"]),
+        }),
+      ]),
+      who: { staff: { can: "settings.email_copies" } },
       reads: true,
     }),
     standing: operation({

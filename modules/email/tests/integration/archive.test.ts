@@ -66,6 +66,14 @@ it("keeps exactly the wording submitted to the provider without copying the atta
     },
   ]);
   const history = await site.asStaff("email.history", {}, asEditor);
+  const [one] = history;
+  assert.isDefined(one);
+  expect(await site.asStaff("email.copy", { delivery: one.id }, asEditor)).toEqual({
+    state: "available",
+    expiresAt: clock.now + 31 * day,
+    omitted: false,
+    message: { subject: message.subject, html: message.html, text: message.text },
+  });
   expect(JSON.stringify(history)).not.toMatch(/asha|Réservation|email\//u);
 });
 
@@ -171,7 +179,12 @@ it("keeps only metadata for secrets, codes, invitations and ambiguous links", as
       ),
     );
   }
-  expect(await site.emails()).toHaveLength(7);
+  const messages = await site.emails();
+  expect(messages).toHaveLength(7);
+  for (const { id } of messages)
+    expect(await site.asStaff("email.copy", { delivery: id }, asEditor)).toEqual({
+      state: "sensitive",
+    });
   expect((await bucket.list()).objects).toEqual([]);
   expect(
     await site.rows(
@@ -203,13 +216,18 @@ it("keeps distinct attempts and expires each copy at its own deadline on a quiet
   busy = false;
   clock.now += 20_000;
   await site.deliverAll();
+  const [one] = await site.asStaff("email.history", {}, asEditor);
+  assert.isDefined(one);
+  const copy = () => site.asStaff("email.copy", { delivery: one.id }, asEditor);
   const keys = async () => (await bucket.list()).objects.map(({ key }) => key);
   const both = await keys();
   expect(both).toHaveLength(2);
   clock.now += day - 20_000;
   await site.runJob("email.tidy", {});
   expect(await keys()).toHaveLength(1);
+  expect(await copy()).toMatchObject({ state: "available", expiresAt: clock.now + 20_000 });
   clock.now += 20_000;
+  expect(await copy()).toEqual({ state: "expired" });
   await site.runJob("email.tidy", {});
   expect(await keys()).toEqual([]);
   expect(await site.rows("SELECT * FROM email_recipients")).toEqual([]);
@@ -385,4 +403,29 @@ it("keeps the fallback button label and removes a booking destination from both 
     expect(version).toContain("View booking [link omitted]");
     expect(version).not.toContain(actionUrl);
   }
+});
+
+it("withholds a copy that expires while the bucket is reading it", async () => {
+  const files = isolatedBucket(env.FILES);
+  const clock = { now: Date.UTC(2027, 0, 4) };
+  const bucket = new Proxy(files, {
+    get(real, name) {
+      if (name === "get")
+        return async (key: string) => {
+          const object = await real.get(key);
+          clock.now += day;
+          return object;
+        };
+      return Reflect.get(real, name);
+    },
+  });
+  const site = await openSite({ clock, bucket });
+  await site.retainFor(1);
+  await site.send({ to });
+  await site.deliverAll();
+  const [delivery] = await site.asStaff("email.history", {}, asEditor);
+  assert.isDefined(delivery);
+  expect(await site.asStaff("email.copy", { delivery: delivery.id }, asEditor)).toEqual({
+    state: "expired",
+  });
 });
