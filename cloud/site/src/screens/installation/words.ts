@@ -64,6 +64,8 @@ export const words = inLanguages({
     firstPeople: "Second administrator",
     firstPeopleWhy:
       "If you lose access to your email, another administrator can still manage everything. Without one, you need the Cloudflare account and the command npx @pakshi/cli host admin.",
+    firstPeopleInvited:
+      "The invited administrator can only stand in for you after signing in once. Open their page in People to send the invitation again.",
     toPeople: "Open People",
     firstSite: "First site",
     firstSiteWhy: "After creating a site, grant your developer access under Site permissions.",
@@ -104,7 +106,6 @@ export const words = inLanguages({
       "The email says how old the records are, and asks them to check their people and deploy keys.",
     told: (count: number) =>
       count === 1 ? "1 person gets an email" : `${count} people get an email`,
-    toldAt: (when: string) => `The owners were told ${when}`,
 
     about: "About",
     addresses: "Site addresses",
@@ -205,6 +206,8 @@ export const words = inLanguages({
     firstPeople: "Deuxième administrateur",
     firstPeopleWhy:
       "Si vous perdez l'accès à votre boîte e-mail, un autre administrateur peut encore tout gérer. Sans lui, il vous faut le compte Cloudflare et la commande npx @pakshi/cli host admin.",
+    firstPeopleInvited:
+      "L'administrateur invité ne peut vous remplacer qu'après s'être connecté une fois. Ouvrez sa page dans Personnes pour renvoyer l'invitation.",
     toPeople: "Ouvrir Personnes",
     firstSite: "Premier site",
     firstSiteWhy:
@@ -247,7 +250,6 @@ export const words = inLanguages({
       "L'e-mail dit de quand datent les données, et demande de vérifier les personnes et les clés de déploiement.",
     told: (count) =>
       count === 1 ? "1 personne reçoit un e-mail" : `${count} personnes reçoivent un e-mail`,
-    toldAt: (when) => `Les propriétaires ont été prévenus ${when}`,
 
     about: "À propos",
     addresses: "Adresses des sites",

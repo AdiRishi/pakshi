@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/time";
 import { refused } from "pakshi";
 
 import { endDeed } from "../deeds/note";
@@ -96,20 +97,44 @@ export async function takeBack(project: RunningProject, report: (step: string) =
   return null;
 }
 
-const month = 30 * 24 * 60 * 60 * 1000;
+const month = 30 * day;
 
-/** What people read about the last one, as long as Cloudflare can still undo it. */
+/**
+ * What people read about the last one, as long as Cloudflare can still undo it. One that ended before
+ * it began changed nothing, so the way back of the one before it still stands. `undo` is only ever its
+ * own, because the command takes it for its success.
+ */
 export async function readLastRewind(projectId: string) {
-  const {
-    items: [last],
-  } = await site.system.data.rewinds.list({
-    where: { projectId, askedAt: { gt: new Date(site.now().getTime() - month) } },
-    orderBy: { askedAt: "desc" },
-    limit: 1,
-  });
+  const { rewinds } = site.system.data;
+  const newest = { orderBy: { askedAt: "desc" }, limit: 1 } as const;
+  const [
+    {
+      items: [last],
+    },
+    {
+      items: [begun],
+    },
+  ] = await Promise.all([
+    rewinds.list({ where: { projectId }, ...newest }),
+    rewinds.list({ where: { projectId, wayBack: { not: null } }, ...newest }),
+  ]);
   if (!last) return null;
   const { id, to, startedAt, doneAt, problem } = last;
-  return { id, to, doneAt, undo: doneAt && problem === null ? startedAt : null, problem };
+  const first = site.now().getTime() - month;
+  const isKept = (time: Date) => time.getTime() > first;
+  if (doneAt && !isKept(startedAt ?? doneAt)) return null;
+  const undoOf = (one: Pick<typeof last, "to" | "startedAt" | "doneAt" | "problem">) =>
+    one.doneAt && one.problem === null && one.startedAt && isKept(one.startedAt)
+      ? { to: one.to, doneAt: one.doneAt, undo: one.startedAt }
+      : null;
+  return {
+    id,
+    to,
+    doneAt,
+    undo: undoOf(last)?.undo ?? null,
+    problem,
+    earlier: doneAt && last.wayBack === null && begun ? undoOf(begun) : null,
+  };
 }
 
 const exactly = (time: Date) => ({ gte: time, lte: time });

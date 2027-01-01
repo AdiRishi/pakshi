@@ -48,7 +48,7 @@ A rewind doesn't reverse payments, recall messages or cancel shipments. Deleted 
 
 1. Pause transactions and edits. Take a fresh backup. Get the owner's approval for the requested time and the possible loss of changes just before it.
 2. Choose a time in the past 30 days. Include the zone. Without one, the CLI uses your computer's time zone and refuses times that the clocks skip or repeat. Replace the example timestamp before running `npx pakshi rewind 2026-12-26T09:15:00Z`. Check the site and time before confirming.
-3. Save the printed undo command exactly. On standalone it includes a bookmark. On Pakshi Cloud it uses the exact time. The console shows the undo action for only a day. Undo also discards changes saved since the rewind.
+3. Save the printed undo command exactly. On standalone it includes a bookmark. On Pakshi Cloud it uses the exact time, and **Records** in the console also offers the undo for 30 days. Undo also discards changes saved since the rewind.
 4. Everyone signs in again. Check staff and account access, erasures and private links. A recent erasure may still be waiting for its separate copy in the bucket. Compare payments, refunds, orders, invoices, stock and courier purchases against independent records before reopening.
 5. If you must undo the rewind, keep writes paused and use the saved command. Check the records again before resuming.
 

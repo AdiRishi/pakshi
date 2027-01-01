@@ -4,7 +4,7 @@ export const words = inLanguages({
   en: {
     title: "What broke",
     why: "In the last seven days, the newest first. A new one is here after about a minute.",
-    none: "Nothing broke in the last seven days",
+    none: "No errors in the log of the last seven days",
     noneWhy: "Errors of the site's code and of Pakshi come here about a minute after they happen.",
     noRelease: "No release yet",
     noReleaseWhy: "Once visitors get the site, errors of its code and of Pakshi come here.",
@@ -21,11 +21,14 @@ export const words = inLanguages({
     stopped: "Pakshi has stopped trying",
     stoppedWhy:
       "Each of these failed for some hours. The first page of Studio says why, and lets staff try them again once the cause is gone.",
+    stoppedUnknown: "Pakshi couldn't check for stopped jobs",
+    stoppedUnknownWhy:
+      "There may be some. This page tries again every 30 seconds. The first page of Studio lists them too.",
   },
   fr: {
     title: "Ce qui a échoué",
     why: "Pendant les sept derniers jours, le plus récent d'abord. Un nouveau est ici après une minute environ.",
-    none: "Rien n'a échoué pendant les sept derniers jours",
+    none: "Aucune erreur dans le journal des sept derniers jours",
     noneWhy:
       "Les erreurs du code du site et de Pakshi arrivent ici une minute environ après qu'elles se produisent.",
     noRelease: "Aucune version pour l'instant",
@@ -44,5 +47,8 @@ export const words = inLanguages({
     stopped: "Pakshi n'essaie plus",
     stoppedWhy:
       "Chacun a échoué pendant quelques heures. La première page de Studio dit pourquoi, et permet de réessayer quand la cause a disparu.",
+    stoppedUnknown: "Pakshi n'a pas pu vérifier les tâches arrêtées",
+    stoppedUnknownWhy:
+      "Il peut y en avoir. Cette page réessaie toutes les 30 secondes. La première page de Studio les montre aussi.",
   },
 });

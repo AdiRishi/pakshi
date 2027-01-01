@@ -19,8 +19,6 @@ export const words = inLanguages({
     openStudio: "Open Studio",
 
     address: "Address",
-    studio: "Studio",
-    organization: "Organization",
     place: "Data near",
     version: "Version of Pakshi",
     nobody: "Publisher unknown",
@@ -160,11 +158,12 @@ export const words = inLanguages({
     source: "Source commit",
     noSource: "Not saved",
     getSource: "Get this source",
-    when: "When",
-    who: "Who",
     what: "What changed",
     live: "Online now",
     back: "Roll back…",
+    backUnknown: "Pakshi couldn't check which releases can come back",
+    backUnknownWhy:
+      "This page tries again every 30 seconds, and then shows where you can roll back.",
     busy: (site: string) =>
       `Another change to ${site} is running. Wait until it finishes, then look again.`,
     backTo: (number: number) => `Roll back to release ${number}`,
@@ -241,8 +240,6 @@ export const words = inLanguages({
     openStudio: "Ouvrir Studio",
 
     address: "Adresse",
-    studio: "Studio",
-    organization: "Organisation",
     place: "Données près de",
     version: "Version de Pakshi",
     nobody: "Auteur inconnu",
@@ -383,11 +380,12 @@ export const words = inLanguages({
     source: "Commit source",
     noSource: "Pas enregistré",
     getSource: "Obtenir ce code source",
-    when: "Quand",
-    who: "Qui",
     what: "Ce qui a changé",
     live: "En ligne",
     back: "Revenir…",
+    backUnknown: "Pakshi n'a pas pu vérifier quelles versions peuvent revenir",
+    backUnknownWhy:
+      "Cette page réessaie toutes les 30 secondes, puis montre les versions auxquelles vous pouvez revenir.",
     busy: (site) =>
       `Un autre changement est en route pour ${site}. Attendez qu'il soit terminé, puis regardez de nouveau.`,
     backTo: (number) => `Revenir à la version ${number}`,

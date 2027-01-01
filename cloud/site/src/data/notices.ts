@@ -1,10 +1,9 @@
 import type { Notice } from "@repo/cloud-contract";
+import { day } from "@repo/definition/time";
 
 import { say } from "../say";
 import { site } from "../site";
 import type { readLastRewind } from "./rewinds";
-
-const day = 24 * 60 * 60 * 1000;
 
 /** What a project's page and `pakshi status` say about its data. */
 export function noticesFor({
@@ -27,26 +26,28 @@ export function noticesFor({
       command: "npx pakshi restore <folder>",
     });
   if (!rewind) return notices;
-  const { to, doneAt, undo, problem } = rewind;
+  const { to, doneAt, undo, problem, earlier } = rewind;
   if (!doneAt && !isWorking)
     notices.push({
       title: "The records haven't gone back yet",
       text: `They go back to ${say(to)} once the site is online again.`,
       command: null,
     });
+  if (!doneAt || isOffline) return notices;
   // After a day, only the page about the data has it.
-  if (!doneAt || isOffline || doneAt.getTime() < site.now().getTime() - day) return notices;
-  if (problem !== null)
+  const since = site.now().getTime() - day;
+  if (problem !== null && doneAt.getTime() >= since)
     notices.push({
       title: "The records are as they were before",
       text: `They should have gone back to ${say(to)}. ${problem}`,
       command: null,
     });
-  if (undo)
+  const back = undo ? { to, doneAt, undo } : earlier;
+  if (back && back.doneAt.getTime() >= since)
     notices.push({
       title: "The records were taken back",
-      text: `Since ${say(doneAt)}, they are as they were on ${say(to)}. This command returns to those from before.`,
-      command: rewindCommand(undo),
+      text: `Since ${say(back.doneAt)}, they are as they were on ${say(back.to)}. This command returns to those from before.`,
+      command: rewindCommand(back.undo),
     });
   return notices;
 }

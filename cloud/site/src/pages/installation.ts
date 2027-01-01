@@ -9,6 +9,7 @@ import { tellOwners } from "../installation/restores";
 import { readRollouts } from "../installation/runtimes";
 import { giveRuntime, tryRuntime } from "../installation/upgrades";
 import { addFromCloudflare, writeDown } from "../installation/write-down";
+import { countAdministrators } from "../people/members";
 import { openAsAdministrator, openForMaintenance } from "../people/people";
 import { foundIn, openPlatform, sitesDomain } from "../platform";
 import { followRecord } from "../projects/wanted";
@@ -27,7 +28,7 @@ export const openInstallation = query({
         site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
         projects.count({ where: { dataGoesAt: null } }),
         projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
-        site.system.data.administrators.count(),
+        countAdministrators(account.id),
         projects.all({ where: { studioClaim: { not: null } }, orderBy: { name: "asc" } }),
       ]);
     return {
@@ -120,10 +121,11 @@ export const keepLive = action({
   refusals: { ...refusals, runtime_differs: "The Runtime doesn't match the live release." },
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
-      const { id, name } = await openForMaintenance(account, input.name);
+      const project = await openForMaintenance(account, input.name);
+      const { id, name } = project;
       const seen = foundIn(await openPlatform().findLive({ id, name }));
       if (seen.mismatched) return refuse("runtime_differs");
-      await writeDown({ id, name }, seen);
+      await writeDown(project, seen);
     }),
 });
 

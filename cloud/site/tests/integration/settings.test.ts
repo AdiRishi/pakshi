@@ -1,6 +1,7 @@
 import { NoProject, NotNow } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
+import { connectSiteDomain } from "../../src/pages/settings";
 import { openProjectFor } from "../../src/people/people";
 import { connectDomain } from "../../src/projects/domains";
 import { listSecrets, saveSecrets } from "../../src/projects/secrets";
@@ -147,4 +148,41 @@ it("leaves no domain or successful connection in the history when DNS refuses th
   ).rejects.toThrow(NotNow);
   expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
   expect((await activity(owner)).filter(({ what }) => what === "domain.connected")).toEqual([]);
+});
+
+it("says that the main address stayed when the chosen domain has stopped working", async () => {
+  const uma = await invite("uma");
+  const { params, ask, visitor } = uma;
+  const name = params.project;
+  await uma.deploy("one");
+  const choose = async (hostname: string, main: boolean) => {
+    const answer = await visitor.run(() => connectSiteDomain({ name, hostname, main }));
+    await local.advance("0 minutes");
+    return answer;
+  };
+  const hostnames = ["www.uma.example", "shop.uma.example"];
+  for (const hostname of hostnames) await choose(hostname, false);
+  const { domains } = await ask((cloud) => cloud.domains.list({ params }));
+  await outside({
+    records: domains.flatMap(({ records }) => records.filter(({ type }) => type === "TXT")),
+  });
+  for (const hostname of hostnames) await choose(hostname, false);
+  await outside({ hostnames: "active" });
+  for (const hostname of hostnames) await choose(hostname, false);
+  const main = async () => (await ask((cloud) => cloud.domains.list({ params }))).main;
+  expect(await main()).toBe("https://www.uma.example");
+
+  await outside({ hostnames: "pending" });
+  expect(await choose("shop.uma.example", true)).toMatchObject({
+    ok: true,
+    value: { main: false, state: "waiting" },
+  });
+  expect(await main()).toBe("https://www.uma.example");
+
+  await outside({ hostnames: "active" });
+  expect(await choose("shop.uma.example", true)).toMatchObject({
+    ok: true,
+    value: { main: true, state: "ready" },
+  });
+  expect(await main()).toBe("https://shop.uma.example");
 });

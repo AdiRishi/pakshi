@@ -178,10 +178,11 @@ export async function previousRelease(
   return null;
 }
 
-/** Says of a build whether the platform still has it. If the platform can't say, it has none. */
+/** Says of a build whether the platform still has it. `null` if the platform can't say that now. */
 export async function findKept(project: Pick<Project, "id" | "name">) {
   const outcome = await openPlatform().listBuilds(project);
-  const kept = new Set(outcome.status === "done" ? outcome.builds : []);
+  if (outcome.status !== "done") return null;
+  const kept = new Set(outcome.builds);
   return (build: string) => kept.has(build);
 }
 

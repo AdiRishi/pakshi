@@ -1,5 +1,6 @@
 import { NoProject, Refused } from "@repo/cloud-contract";
 import { mostPreviews } from "@repo/cloud-projects/rules";
+import { day, minute } from "@repo/definition/time";
 import * as Arr from "effect/Array";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
@@ -13,8 +14,7 @@ import { tryRegisterOwner } from "./ownership";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { isOffline } from "./record";
 
-export const week = 7 * 24 * 60 * 60 * 1000;
-const tenMinutes = 10 * 60 * 1000;
+export const week = 7 * day;
 
 const ended = () =>
   new Refused({ reason: "This preview has ended. Make another one to review it." });
@@ -55,7 +55,7 @@ async function makePreview(asked: Asked, taken: BuildTaken) {
                     projectId,
                     buildId,
                     runtime,
-                    until: new Date(site.now().getTime() + tenMinutes),
+                    until: new Date(site.now().getTime() + 10 * minute),
                   },
                   { id },
                 );

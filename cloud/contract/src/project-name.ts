@@ -31,6 +31,8 @@ const reserved = new Set([
   "login",
   "mail",
   "mta-sts",
+  // The console opens the creation form at /sites/new.
+  "new",
   "no-reply",
   "noreply",
   "pakshi",

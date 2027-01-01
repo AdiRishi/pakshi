@@ -272,7 +272,7 @@ export async function followRecord(asked: Asked) {
       ...(!isStaying && { wantedDeed: deed }),
       ...(isOver && { dataGoesAt: new Date(site.now().getTime() + week) }),
     },
-    { alsoSave: by(asked, "records.repaired", isStaying ? {} : { state: "began", id: deed }) },
+    { alsoSave: by(asked, "records.applied", isStaying ? {} : { state: "began", id: deed }) },
   );
 }
 
@@ -618,6 +618,10 @@ export async function rollBack(
   await limitTo(privateLimits.deployMinute, "rollback", project.id, "minute");
   await limitTo(privateLimits.deployHour, "rollback", project.id);
   const isKept = await findKept(project);
+  if (!isKept)
+    throw new Refused({
+      reason: `Pakshi couldn't check which releases of ${project.name} can come back. Try again in a minute.`,
+    });
   // After a rollback, skip the release that prompted it.
   const newest = live ? (live.backTo ?? live.number) : last.number + 1;
   const target =

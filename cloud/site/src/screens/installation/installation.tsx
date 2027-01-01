@@ -234,7 +234,7 @@ function useAttention() {
 function useOpenSteps(): readonly ("people" | "site")[] {
   const { administrators, sites } = route.useLoaderData();
   return [
-    ...(administrators > 1 ? [] : (["people"] as const)),
+    ...(administrators.active > 1 ? [] : (["people"] as const)),
     ...(sites > 0 ? [] : (["site"] as const)),
   ];
 }
@@ -242,12 +242,13 @@ function useOpenSteps(): readonly ("people" | "site")[] {
 /** The way from a new installation to one that works. The records say how far it is. */
 function FirstSteps() {
   const text = useWords(words);
-  const { versions } = route.useLoaderData();
+  const { versions, administrators } = route.useLoaderData();
   const people = useWords(peopleWords);
   const { canCreateSite } = useMe();
   const steps = useOpenSteps();
   if (!steps.length) return null;
   const hasPeople = !steps.includes("people");
+  const isInvited = administrators.invited > 0;
   const hasSite = !steps.includes("site");
   const done = { tone: "good", label: text.done } as const;
   const open = { tone: "waiting", label: text.nextStep } as const;
@@ -264,9 +265,18 @@ function FirstSteps() {
         <Row
           icon={<ShieldCheck />}
           title={text.firstPeople}
-          detail={text.firstPeopleWhy}
-          state={hasPeople ? done : open}
-          actions={hasPeople ? [] : [{ label: text.toPeople, link: <Link to="/people" /> }]}
+          detail={!hasPeople && isInvited ? text.firstPeopleInvited : text.firstPeopleWhy}
+          state={hasPeople ? done : isInvited ? { ...open, label: people.notYet } : open}
+          actions={
+            hasPeople
+              ? []
+              : [
+                  {
+                    label: text.toPeople,
+                    link: <Link to="/people" search={isInvited ? { list: "invited" } : {}} />,
+                  },
+                ]
+          }
         />
         <Row
           icon={<Globe />}

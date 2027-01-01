@@ -1,7 +1,7 @@
 import { siteFormat } from "@repo/definition";
 import { beforeEach, expect, it } from "vitest";
 
-import { chooseLanguage } from "../../src/pages/frame";
+import { chooseLanguage, openDoor } from "../../src/pages/frame";
 import { giveVersion, tryVersion } from "../../src/pages/installation";
 import { chooseAdministrator } from "../../src/pages/people";
 import { forgetSecret, saveSecret } from "../../src/pages/settings";
@@ -11,7 +11,9 @@ import { intercept, invite, local, openInstallation, openRuntime, publish } from
 import { draw } from "../draw";
 
 const { visitor: ada, resetRollout } = await openInstallation();
-const { accountId } = await local.visitor({ email: "kai@pakshi-installation.example" });
+const kai = await local.visitor({ email: "kai@pakshi-installation.example" });
+await kai.run(() => openDoor());
+const { accountId } = kai;
 expect.assert(accountId);
 await ada.run(() => chooseAdministrator({ id: accountId, isOne: true }));
 

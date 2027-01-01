@@ -1,7 +1,7 @@
 import { Refused, type OrganizationRole } from "@repo/cloud-contract";
 import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { isOpenTo } from "@repo/definition";
-import type { Account } from "pakshi";
+import type { Account, RecordOf } from "pakshi";
 
 import { failWith } from "../data/refusals";
 import { noteIn } from "../deeds/note";
@@ -110,24 +110,41 @@ export async function manageInvitation(
   });
 }
 
-export async function sentInvitations(organizationId: string) {
-  const invitations = await site.system.data.invitations.all({ where: { organizationId } });
-  return invitations
-    .filter(hasOrganizationRole)
-    .map(({ id, email, role, expiresAt }) => ({ id, email, role, expiresAt }));
-}
-
 const include = { organization: true, owner: true, administrator: true } as const;
+type Membership = Pick<RecordOf<typeof site.system.data.memberships>, "role" | "ownerTerm">;
+type Sent = Pick<RecordOf<typeof site.system.data.invitations>, "expiresAt" | "ownerTerm"> & {
+  readonly owner: Membership | null;
+  readonly administrator: object | null;
+};
+
+/** Whether it hasn't run out, and whoever sent it still may invite somebody. */
+const isOpen = ({ expiresAt, owner, ownerTerm, administrator }: Sent) =>
+  expiresAt > site.now() &&
+  (administrator !== null || (owner?.role === "owner" && owner.ownerTerm === ownerTerm));
+
+export async function sentInvitations(organizationId: string) {
+  const invitations = await site.system.data.invitations.all({
+    where: { organizationId },
+    include: { ...include, account: true },
+  });
+  return invitations.filter(hasOrganizationRole).map((invitation) => {
+    const { id, email, role, expiresAt, account } = invitation;
+    // It is for one account and one address, so nobody can accept it or get it again after a change.
+    const state = account?.email !== email ? "moved" : isOpen(invitation) ? "open" : "ended";
+    return { id, email, role, expiresAt, state } as const;
+  });
+}
 
 export async function receivedInvitations({ id: accountId, email }: Recipient) {
   const invitations = await site.system.data.invitations.all({
-    where: { accountId, email, expiresAt: { gt: site.now() } },
+    where: { accountId, email },
     include,
   });
   return invitations
     .filter(hasOrganizationRole)
-    .flatMap(({ id, organization, role, by, expiresAt, owner, ownerTerm, administrator }) =>
-      organization && (administrator || (owner?.role === "owner" && owner.ownerTerm === ownerTerm))
+    .filter(isOpen)
+    .flatMap(({ id, organization, role, by, expiresAt }) =>
+      organization
         ? [
             {
               id,

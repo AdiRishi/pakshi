@@ -1,3 +1,5 @@
+import { minute } from "@repo/definition/time";
+
 import { ignore } from "../data/refusals";
 import { listAllOwners } from "../people/members";
 import { openPlatform } from "../platform";
@@ -8,7 +10,6 @@ import { site } from "../site";
 import { markDifferences } from "./reconcile";
 
 const only = "only";
-const fiveMinutes = 5 * 60 * 1000;
 
 /**
  * Finds out that this site was brought back from a backup. Its records and the bucket of the platform
@@ -41,7 +42,7 @@ export async function lookForRestore() {
   // A failed job retries independently of the next minute's clock check.
   await restores.update(
     latest.id,
-    { retryAt: new Date(time.getTime() + fiveMinutes) },
+    { retryAt: new Date(time.getTime() + 5 * minute) },
     { if: { version: latest.version } },
   );
   await markDifferences();

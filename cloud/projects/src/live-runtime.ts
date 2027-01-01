@@ -9,7 +9,7 @@ import { folderOf, readBuild } from "./builds/store.ts";
 import { lookAt } from "./deploy/look.ts";
 import { closeDoors, keyFor, openRuntime } from "./deploy/runtime-client.ts";
 import { checkLease, holding } from "./lease.ts";
-import { ProjectRefused, refuseForToken } from "./outcome.ts";
+import { ProjectRefused, refuseForToken, tokenProblems } from "./outcome.ts";
 import { type Project, studioAddress } from "./platform.ts";
 
 const notDeployed = () =>
@@ -166,8 +166,8 @@ export const findGivenUp = Effect.fn("findGivenUp")(
   function* (project: Project) {
     return { problems: yield* (yield* openLive(project)).runtime.problems };
   },
-  // The console asks for this beside the log, and a failure here would hide why that can't be read.
-  Effect.catchTag("SignInNeeded", refuseForToken),
+  // The console asks for this beside the log, and a failure here would hide what that says.
+  Effect.catchTag(tokenProblems, refuseForToken),
 );
 
 /** Which saved values a build would leave behind that the project has. It changes nothing. */

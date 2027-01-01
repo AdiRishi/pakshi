@@ -114,7 +114,13 @@ export async function setAdministrator(by: By, accountId: string, isOne: boolean
     });
   await save(by, (data) => {
     if (known) data.administrators.delete(known.id, { forever: true });
-    else data.administrators.create({ accountId, since: site.now() });
+    else {
+      const since = site.now();
+      data.administrators.create({ accountId, since });
+      // An organization can have invited somebody who has never signed in. Then the console still waits.
+      if (!account.hasArrived)
+        data.admissions.upsert({ accountId }, { at: since, by: by.actor.email });
+    }
     const what = known ? "administrator.ended" : "administrator.made";
     noteIn(data, by.actor, { what, about: account.email });
   });
@@ -130,6 +136,19 @@ export async function listOwners(organizationId: string) {
 export async function listAdministrators() {
   const all = await site.system.data.administrators.all({ include: { account: true } });
   return all.flatMap(({ account }) => account?.email ?? []);
+}
+
+/**
+ * Somebody who was invited and has never signed in can't stand in for another administrator yet.
+ * `reader` is signed in, also if their first page is still writing that down.
+ */
+export async function countAdministrators(reader: string) {
+  const all = await site.system.data.administrators.all();
+  const others = all.flatMap(({ accountId }) => (accountId === reader ? [] : [accountId]));
+  const invited = await site.system.data.admissions.count({
+    where: { accountId: { in: others } },
+  });
+  return { active: all.length - invited, invited };
 }
 
 /** The addresses of everybody who owns an organization or looks after the installation. */

@@ -1,5 +1,4 @@
-import { CopyText, Dialog, Empty, Loading, Notice, Section, useFormat } from "@repo/ui";
-import { useQuery } from "pakshi/react";
+import { CopyText, Dialog, Empty, Failed, Loading, Notice, Section, useFormat } from "@repo/ui";
 import { useState } from "react";
 
 import { openFailures, openRequest } from "../../pages/failures";
@@ -7,6 +6,10 @@ import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
 import { words } from "./failures-words";
 import { useSite } from "./frame";
+import { useAsked } from "./use-asked";
+
+/** A new error takes about a minute to get into the log. */
+const pause = 30;
 
 type Found = Awaited<ReturnType<typeof openRequest>>;
 type LogLine = Extract<Found, { readonly lines: unknown }>["lines"][number];
@@ -27,17 +30,23 @@ export function Failures() {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const [request, setRequest] = useState<string | null>(null);
-  const { data } = useQuery(openFailures, { name });
-  if (!data) return <Loading />;
+  const { answer: data, error } = useAsked(() => openFailures({ name }), name, pause);
+  if (!data) return error === undefined ? <Loading /> : <Failed error={error} />;
+  const { givenUp } = data;
   const inside = (at: Date) => momentInside(at.getTime());
   const often = ({ count, at }: { readonly count: number; readonly at: Date }) =>
     `${text.times(count)}, ${text.last(inside(at))}`;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      {data.givenUp.length > 0 && (
+      {givenUp === null && live && (
+        <Notice tone="waiting" title={text.stoppedUnknown}>
+          {text.stoppedUnknownWhy}
+        </Notice>
+      )}
+      {givenUp !== null && givenUp.length > 0 && (
         <Section title={text.stopped} description={text.stoppedWhy}>
           <Rows>
-            {data.givenUp.map((one) => (
+            {givenUp.map((one) => (
               <Row key={one.what} title={one.what} detail={often(one)} />
             ))}
           </Rows>
@@ -96,8 +105,8 @@ export function Failures() {
 function Request({ request }: { readonly request: string }) {
   const { name } = useSite();
   const text = useWords(words);
-  const { data } = useQuery(openRequest, { name, request });
-  if (!data) return <Loading />;
+  const { answer: data, error } = useAsked(() => openRequest({ name, request }), request);
+  if (!data) return error === undefined ? <Loading /> : <Failed error={error} />;
   if ("problem" in data) return <Notice tone="bad">{data.problem}</Notice>;
   if (!data.lines.length) return <p>{text.noLines}</p>;
   return <CopyText text={data.lines.map(describe).join("\n\n")} label={text.copy} />;

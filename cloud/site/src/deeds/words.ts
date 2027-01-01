@@ -63,7 +63,7 @@ const words = inLanguages<Words>({
       "deploy_key.ended": (site, about) => `Ended the deploy key ${about} of ${site}`,
       "permission.granted": (site, about) => `Granted access to ${site} (${about})`,
       "permission.revoked": (site, about) => `Revoked access to ${site} (${about})`,
-      "data.exported": (site) => `Copied all data of ${site}`,
+      "data.exported": (site) => `Got access to copy all data of ${site}`,
       "data.restored": (site) => `Restored a backup into ${site}`,
       "data.rewound": (site) => `Took the records of ${site} back to an earlier time`,
       "data.imported": (site) => `Got a key with which to import into ${site}`,
@@ -92,8 +92,8 @@ const words = inLanguages<Words>({
         `Renamed an organization to ${organization}`,
       "organization.deleted": (_, __, { organization }) =>
         `Deleted the organization ${organization}`,
-      "pakshi.tried": (site, about) => `Tried version ${about} of Pakshi on ${site}`,
-      "pakshi.given": (_, about) => `Rolled out version ${about} of Pakshi to all sites`,
+      "pakshi.tried": (site, about) => `Started a trial of Pakshi ${about} on ${site}`,
+      "pakshi.given": (_, about) => `Started the rollout of Pakshi ${about} to all sites`,
       "limits.projects_near": (site, about, { organization }) =>
         [site || organization, projectResource("en", about), "at least 80% used"]
           .filter(Boolean)
@@ -144,6 +144,7 @@ const words = inLanguages<Words>({
         site
           ? `Brought the record of ${site} in line with Cloudflare`
           : "Brought all records in line with Cloudflare",
+      "records.applied": (site) => `Applied the record of ${site} to Cloudflare`,
     },
     began: {
       "site.deployed": (site) => `Began to deploy ${site}`,
@@ -154,13 +155,15 @@ const words = inLanguages<Words>({
       "key.renewed": (site) => `Began to give ${site} another key`,
       "domain.connected": (site, about) => `Began to add the domain ${about} to ${site}`,
       "domain.removed": (site, about) => `Began to take the domain ${about} away from ${site}`,
-      "data.exported": (site) => `Began to copy all data of ${site}`,
+      "data.exported": (site) => `Asked for access to copy all data of ${site}`,
       "data.restored": (site) => `Began to restore a backup into ${site}`,
       "data.rewound": (site) => `Began to take the records of ${site} back to an earlier time`,
       "data.imported": (site) => `Asked for a key with which to import into ${site}`,
       "studio.nominated": (site, about) =>
         `Requested a first Studio owner invitation for ${about} on ${site}`,
       "site.sign_in_link": (site, about) => `Asked for a link that signs in as ${about} on ${site}`,
+      "records.repaired": () => "Began to bring all records in line with Cloudflare",
+      "records.applied": (site) => `Began to apply the record of ${site} to Cloudflare`,
     },
     failed: (line) => `${line}, and it wasn't finished`,
   },
@@ -192,7 +195,7 @@ const words = inLanguages<Words>({
       "deploy_key.ended": (site, about) => `A mis fin à la clé de déploiement ${about} de ${site}`,
       "permission.granted": (site, about) => `A accordé l'accès à ${site} (${about})`,
       "permission.revoked": (site, about) => `A retiré l'accès à ${site} (${about})`,
-      "data.exported": (site) => `A copié toutes les données de ${site}`,
+      "data.exported": (site) => `A reçu l'accès pour copier toutes les données de ${site}`,
       "data.restored": (site) => `A restauré une sauvegarde dans ${site}`,
       "data.rewound": (site) => `A ramené les données de ${site} à un moment passé`,
       "data.imported": (site) => `A reçu une clé pour importer dans ${site}`,
@@ -226,8 +229,8 @@ const words = inLanguages<Words>({
         `A renommé une organisation en ${organization}`,
       "organization.deleted": (_, __, { organization }) =>
         `A supprimé l'organisation ${organization}`,
-      "pakshi.tried": (site, about) => `A essayé la version ${about} de Pakshi sur ${site}`,
-      "pakshi.given": (_, about) => `A déployé la version ${about} de Pakshi sur tous les sites`,
+      "pakshi.tried": (site, about) => `A lancé un essai de Pakshi ${about} sur ${site}`,
+      "pakshi.given": (_, about) => `A lancé le déploiement de Pakshi ${about} sur tous les sites`,
       "limits.projects_near": (site, about, { organization }) =>
         [site || organization, projectResource("fr", about), "au moins 80 % utilisés"]
           .filter(Boolean)
@@ -298,6 +301,7 @@ const words = inLanguages<Words>({
         site
           ? `A mis la fiche de ${site} en accord avec Cloudflare`
           : "A mis toutes les fiches en accord avec Cloudflare",
+      "records.applied": (site) => `A appliqué la fiche de ${site} à Cloudflare`,
     },
     began: {
       "site.deployed": (site) => `A commencé à déployer ${site}`,
@@ -308,7 +312,7 @@ const words = inLanguages<Words>({
       "key.renewed": (site) => `A commencé à donner une autre clé à ${site}`,
       "domain.connected": (site, about) => `A commencé à ajouter le domaine ${about} à ${site}`,
       "domain.removed": (site, about) => `A commencé à retirer le domaine ${about} de ${site}`,
-      "data.exported": (site) => `A commencé à copier toutes les données de ${site}`,
+      "data.exported": (site) => `A demandé l'accès pour copier toutes les données de ${site}`,
       "data.restored": (site) => `A commencé à restaurer une sauvegarde dans ${site}`,
       "data.rewound": (site) => `A commencé à ramener les données de ${site} à un moment passé`,
       "data.imported": (site) => `A demandé une clé pour importer dans ${site}`,
@@ -316,6 +320,8 @@ const words = inLanguages<Words>({
         `A demandé une invitation pour ${about} comme premier propriétaire de Studio sur ${site}`,
       "site.sign_in_link": (site, about) =>
         `A demandé un lien pour se connecter comme ${about} sur ${site}`,
+      "records.repaired": () => "A commencé à mettre toutes les fiches en accord avec Cloudflare",
+      "records.applied": (site) => `A commencé à appliquer la fiche de ${site} à Cloudflare`,
     },
     failed: (line) => `${line}, sans aller jusqu'au bout`,
   },

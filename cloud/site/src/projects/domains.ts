@@ -1,4 +1,5 @@
 import { NotNow, ProjectDomain, Refused } from "@repo/cloud-contract";
+import { day } from "@repo/definition/time";
 import { currentOption, type RecordOf } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
@@ -190,7 +191,6 @@ export async function removeDomain(project: Asked, typed: string) {
   return mainAddressOf(project.name, await currentMain(mainDomainId));
 }
 
-const day = 24 * 60 * 60 * 1000;
 /** Each look costs up to seven of the requests that all projects share, so this is 4,320 a day. */
 const looksAtOnce = 3;
 

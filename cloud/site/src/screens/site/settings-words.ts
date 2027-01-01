@@ -13,6 +13,8 @@ export const words = inLanguages({
       `Before that, it would lead to nothing. The first release goes online at ${host}, and then someone with permission to manage domains can add one.`,
     moreFor: (what: string) => `More for ${what}`,
     isMain: (domain: string) => `${domain} is the main address now`,
+    notMain: (domain: string, state: string) =>
+      `The main address hasn't changed, because ${domain} isn't ready any more. ${state}.`,
     addDomain: "Add a domain",
     domain: "Domain",
     domainHint: "Such as www.example.com. You need access to where it is managed.",
@@ -95,7 +97,7 @@ export const words = inLanguages({
     rewindHint: "It can be up to a few minutes earlier than you choose. Files stay.",
     rewindAsk: "Take the records back?",
     rewindWhy:
-      "Everything that was saved since then goes away: orders, messages, and changes in Studio. You can undo it for 30 days.",
+      "Everything that was saved since then goes away: orders, messages, and changes in Studio. Payments, sent emails and deleted files stay as they are. You can undo it on this page for 30 days.",
     rewindYes: "Take them back",
     backup: "A copy on your computer",
     backupWhy:
@@ -116,9 +118,9 @@ export const words = inLanguages({
     moveNow:
       "It moves at once. Its deploy keys, previews and site permissions end. An owner in the other organization must grant access again.",
     moveIt: "Move it now",
-    offerWhy: (organization: string) =>
-      `An owner of ${organization} has to accept it first, and gets an email about it. Until then nothing changes, and you can take the offer back.`,
-    offerIt: (organization: string) => `Offer it to ${organization}`,
+    moveNoSource: (release: number) => `Pakshi has no saved source for release ${release}`,
+    moveNoSourceWhy:
+      "The other organization can't download it here. Give them the original files before you move the site.",
     moved: (organization: string) => `It is in ${organization} now`,
     movesLater: (organization: string) => `The owners of ${organization} have an email about it`,
 
@@ -162,6 +164,8 @@ export const words = inLanguages({
       `Avant cela, il ne mènerait à rien. La première version est mise en ligne à ${host}, puis une personne autorisée à gérer les domaines peut en ajouter un.`,
     moreFor: (what) => `Plus pour ${what}`,
     isMain: (domain) => `${domain} est maintenant l'adresse principale`,
+    notMain: (domain, state) =>
+      `L'adresse principale n'a pas changé, car ${domain} n'est plus prêt. ${state}.`,
     addDomain: "Ajouter un domaine",
     domain: "Domaine",
     domainHint: "Par exemple www.example.com. Il vous faut un accès à l'endroit où il est géré.",
@@ -245,7 +249,7 @@ export const words = inLanguages({
     rewindHint: "Cela peut être quelques minutes plus tôt que votre choix. Les fichiers restent.",
     rewindAsk: "Ramener les données en arrière ?",
     rewindWhy:
-      "Tout ce qui a été enregistré depuis disparaît : commandes, messages et changements dans Studio. Vous pouvez l'annuler pendant 30 jours.",
+      "Tout ce qui a été enregistré depuis disparaît : commandes, messages et changements dans Studio. Les paiements, les e-mails envoyés et les fichiers supprimés ne changent pas. Vous pouvez l'annuler sur cette page pendant 30 jours.",
     rewindYes: "Les ramener",
     backup: "Une copie sur votre ordinateur",
     backupWhy:
@@ -266,9 +270,9 @@ export const words = inLanguages({
     moveNow:
       "Le changement est immédiat. Ses clés de déploiement, ses aperçus et ses permissions prennent fin. Un propriétaire de l'autre organisation doit redonner accès au site.",
     moveIt: "Le donner maintenant",
-    offerWhy: (organization) =>
-      `Un propriétaire de ${organization} doit d'abord l'accepter, et reçoit un e-mail. D'ici là rien ne change, et vous pouvez retirer l'offre.`,
-    offerIt: (organization) => `Le proposer à ${organization}`,
+    moveNoSource: (release) => `Pakshi n'a pas le code source de la version ${release}`,
+    moveNoSourceWhy:
+      "L'autre organisation ne peut pas le télécharger ici. Donnez-lui les fichiers d'origine avant de lui donner le site.",
     moved: (organization) => `Il est maintenant dans ${organization}`,
     movesLater: (organization) => `Les propriétaires de ${organization} ont reçu un e-mail`,
 

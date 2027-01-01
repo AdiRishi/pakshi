@@ -3,8 +3,10 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { listReleased } from "../../src/installation/runtimes";
 import { openDoor } from "../../src/pages/frame";
-import { readDeeds } from "../../src/pages/installation";
+import { openInstallation as openInstallationPage, readDeeds } from "../../src/pages/installation";
 import {
+  addMember,
+  chooseAdministrator,
   inviteAnybody,
   openOne,
   openOrganization,
@@ -115,6 +117,42 @@ it("puts a version that has stopped before everything else about the installatio
   expect(stopped.buttons).toContain("Continue rollout");
   expect(text).toContain("Next steps");
   expect(text.indexOf("Continue rollout")).toBeLessThan(text.indexOf("Next steps"));
+});
+
+it("waits for the second administrator to sign in before the installation is set up", async () => {
+  await invite("hazel");
+  const email = "backup@elsewhere.example";
+  const steps = async () => {
+    const { text, rows } = await draw(ada, "/installation");
+    return { text, people: rows.find((row) => row.text.includes("Second administrator")) };
+  };
+  expect((await steps()).people?.links).toEqual(["/people"]);
+  await ada.run(() => inviteAnybody({ email, organization: null, role: "administrator" }));
+  const invited = await steps();
+  expect(invited.text).toContain("1 step left");
+  expect(invited.people?.text).toContain("Not signed in yet");
+  expect(invited.people?.links).toEqual(["/people?list=invited"]);
+
+  const backup = await local.visitor({ email });
+  await backup.run(() => openDoor());
+  expect((await steps()).text).not.toContain("1 step left");
+});
+
+it("doesn't count an invited member as an administrator before they have signed in", async () => {
+  const maple = await invite("maple");
+  const email = "stand-in@pakshi-installation.example";
+  const organization = maple.organizationId;
+  await maple.visitor.run(() => addMember({ organization, email, role: "member" }));
+  const member = await local.visitor({ email });
+  const id = member.accountId ?? "";
+  expect(await ada.run(() => chooseAdministrator({ id, isOne: true }))).toMatchObject({ ok: true });
+  const counted = async () => (await ada.run(() => openInstallationPage())).administrators;
+  const before = await counted();
+  expect((await ada.run(() => openOne({ id }))).invited).toMatchObject({ by: "ada@acme.example" });
+  expect(await ada.run(() => remind({ id }))).toMatchObject({ ok: true });
+
+  await member.run(() => openDoor());
+  expect(await counted()).toEqual({ active: before.active + 1, invited: before.invited - 1 });
 });
 
 it("has one page of organizations, with all of them only for an administrator", async () => {

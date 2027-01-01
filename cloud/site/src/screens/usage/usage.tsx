@@ -165,6 +165,23 @@ function recordedChange(report: Report, meter: Meter) {
   return latest.quantity - previous.quantity;
 }
 
+const scopes = ["site", "organization", "installation"] as const;
+
+/** How every allowance says a number, and which of its limits are near or reached. */
+function useAllowance() {
+  const text = useWords(words);
+  const { observe } = useWords(searchWords);
+  const { language } = useUi();
+  return {
+    count: (value: number | null) => (value === null ? observe : value.toLocaleString(language)),
+    warningsOf: ({ warnings }: Pick<Report["search"], "warnings">) =>
+      scopes.flatMap((scope) => {
+        const level = warnings[scope];
+        return level ? [text[scope] + " · " + text[level]] : [];
+      }),
+  };
+}
+
 function Allowance({
   meter,
   items,
@@ -182,18 +199,13 @@ function Allowance({
   const labels = meter === "audio" ? { ...search, ...audio } : search;
   const title = meter === "audio" ? audio.warnings : text.warnings;
   const siteLink = useSiteLink();
-  const { language } = useUi();
-  const quantity = (n: number | null) => (n === null ? labels.observe : n.toLocaleString(language));
-  const scopes = ["site", "organization", "installation"] as const;
+  const { count, warningsOf } = useAllowance();
   const rows = items.flatMap(({ name, report }) => {
     if (!report) return [];
     const balance = report[meter];
-    const warnings = scopes.flatMap((scope) => {
-      const level = balance.warnings[scope];
-      return level ? [text[scope] + " · " + text[level]] : [];
-    });
+    const warnings = warningsOf(balance);
     if ("refused" in balance && balance.refused)
-      warnings.push(audio.deferred + " · " + quantity(balance.refused));
+      warnings.push(audio.deferred + " · " + count(balance.refused));
     return [{ name, balance, warnings, checked: text.read(time(report.readAt)) }];
   });
   if (days !== undefined) {
@@ -210,7 +222,7 @@ function Allowance({
               detail={checked}
               state={{
                 tone: "waiting",
-                label: labels.remaining + " · " + quantity(balance.remaining),
+                label: labels.remaining + " · " + count(balance.remaining),
               }}
             >
               <p>{warnings.join(". ")}</p>
@@ -240,15 +252,15 @@ function Allowance({
       )}
       <Facts
         items={[
-          [labels.remaining, <strong key="remaining">{quantity(remaining)}</strong>],
-          [text.site, quantity(limit)],
-          [audio.submitted, "used" in balance && balance.used !== null && quantity(balance.used)],
+          [labels.remaining, <strong key="remaining">{count(remaining)}</strong>],
+          [text.site, count(limit)],
+          [audio.submitted, "used" in balance && balance.used !== null && count(balance.used)],
           [
             labels.own,
             exception &&
               (exception.expires === null
                 ? text.ongoing
-                : text.after(time(exception.expires), quantity(exception.inherited))),
+                : text.after(time(exception.expires), count(exception.inherited))),
           ],
           [labels.limiting, limiting.map((key) => text[key]).join(", ")],
           [labels.reset, time(until)],
@@ -273,17 +285,11 @@ function MailAllowance({
   const text = useWords(words);
   const labels = useWords(searchWords);
   const siteLink = useSiteLink();
-  const { language } = useUi();
-  const count = (value: number | null) =>
-    value === null ? labels.observe : value.toLocaleString(language);
-  const scopes = ["site", "organization", "installation"] as const;
+  const { count, warningsOf } = useAllowance();
   const rows = items.flatMap(
     ({ name, report }) =>
       report?.mail.flatMap((entry) => {
-        const warnings = scopes.flatMap((scope) => {
-          const level = entry.warnings[scope];
-          return level ? [text[scope] + " · " + text[level]] : [];
-        });
+        const warnings = warningsOf(entry);
         if (days && !warnings.length) return [];
         return [{ name, entry, warnings }];
       }) ?? [],
@@ -357,17 +363,12 @@ function FileAllowance({
   const text = useWords(words);
   const storage = useWords(storageWords);
   const labels = useWords(searchWords);
-  const { language } = useUi();
+  const { count, warningsOf } = useAllowance();
   const link = useSiteLink();
-  const number = (value: number | null) =>
-    value === null ? labels.observe : value.toLocaleString(language);
   const rows = items.flatMap(
     ({ name, report }) =>
       report?.storage.flatMap((entry) => {
-        const warnings = (["site", "organization", "installation"] as const).flatMap((scope) => {
-          const level = entry.warnings[scope];
-          return level ? [text[scope] + " · " + text[level]] : [];
-        });
+        const warnings = warningsOf(entry);
         if (days && !warnings.length) return [];
         return [{ name, entry, warnings }];
       }) ?? [],
@@ -379,7 +380,7 @@ function FileAllowance({
         {rows.map(({ name, entry, warnings }) => {
           const { preview, used, reserved, refused, limit, remaining, limiting, exception } = entry;
           const title = preview ? storage.previews : storage.live;
-          const cap = limit === null ? labels.observe : storage.cap(number(limit));
+          const cap = limit === null ? labels.observe : storage.cap(count(limit));
           return (
             <Row
               key={name + title}
@@ -389,13 +390,13 @@ function FileAllowance({
                 used === null || reserved === null
                   ? storage.pending + " · " + cap
                   : [
-                      labels.count(number(used), cap, number(refused)),
-                      storage.reserved(number(reserved)),
+                      labels.count(count(used), cap, count(refused)),
+                      storage.reserved(count(reserved)),
                     ].join(" · ")
               }
               state={{
                 tone: warnings.length ? "waiting" : "good",
-                label: storage.remaining + " · " + number(remaining),
+                label: storage.remaining + " · " + count(remaining),
               }}
             >
               {warnings.length > 0 && <p>{warnings.join(". ")}</p>}
@@ -409,7 +410,7 @@ function FileAllowance({
                   {labels.own} ·{" "}
                   {exception.expires === null
                     ? text.ongoing
-                    : text.after(time(exception.expires), number(exception.inherited))}
+                    : text.after(time(exception.expires), count(exception.inherited))}
                 </p>
               )}
             </Row>
@@ -435,17 +436,11 @@ function WorkflowAllowance({
   const text = useWords(words);
   const labels = useWords(searchWords);
   const siteLink = useSiteLink();
-  const { language } = useUi();
-  const count = (value: number | null) =>
-    value === null ? labels.observe : value.toLocaleString(language);
-  const scopes = ["site", "organization", "installation"] as const;
+  const { count, warningsOf } = useAllowance();
   const rows = items.flatMap(
     ({ name, report }) =>
       report?.workflows.flatMap((entry) => {
-        const warnings = scopes.flatMap((scope) => {
-          const level = entry.warnings[scope];
-          return level ? [text[scope] + " · " + text[level]] : [];
-        });
+        const warnings = warningsOf(entry);
         return days && !warnings.length ? [] : [{ name, entry, warnings }];
       }) ?? [],
   );
