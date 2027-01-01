@@ -1,3 +1,4 @@
+import { variantLabel } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { readerFor } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -9,7 +10,7 @@ import { cartRevision, priceCart, type CartLine, type CartNow } from "./read.ts"
 
 function lineProblems({ offered, quantity, given, title, options }: CartLine, say: SayToBuyers) {
   if (given === quantity) return [];
-  const detail = Object.values(options).join(", ");
+  const detail = variantLabel(options);
   const thing = detail ? `${title} (${detail})` : title;
   if (!offered) return [say("cart.gone", { thing })];
   return [given === 0 ? say("cart.soldOut", { thing }) : say("cart.only", { thing, count: given })];

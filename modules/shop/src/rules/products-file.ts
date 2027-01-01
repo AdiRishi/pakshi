@@ -1,5 +1,5 @@
 import { hasExtraCells, readCsv } from "@repo/definition/csv";
-import { decimalsOf, readDecimal } from "@repo/definition/values";
+import { decimalsOf, optionLabel, readDecimal } from "@repo/definition/values";
 import { type WireMoney, wireMoney } from "@repo/definition/wire";
 
 import { tagsIn } from "./tags.ts";
@@ -272,7 +272,7 @@ export function readProductsFile(
     for (const { line, options, sku } of variants) {
       if (!options && sku) continue;
       const key = sizeKey(options ?? []);
-      const size = (options ?? []).map(({ value }) => value).join(", ");
+      const size = optionLabel((options ?? []).map(({ value }) => value));
       if (seen.has(key)) mistakes.push({ line, column: "value1", is: "same_size", value: size });
       seen.add(key);
     }

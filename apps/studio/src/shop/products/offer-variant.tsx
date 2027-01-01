@@ -1,3 +1,4 @@
+import { optionLabel } from "@repo/definition/values";
 import { SelectField } from "@repo/ui";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -5,7 +6,7 @@ import { useState } from "react";
 import { Button } from "../../components/button.tsx";
 import { useWords } from "../../i18n/words.ts";
 import { words } from "./variant-words.ts";
-import { optionKey, optionLabel, type Option, type variantGrid } from "./variants.ts";
+import { optionKey, type Option, type variantGrid } from "./variants.ts";
 
 export function OfferVariant({
   grid,
@@ -22,7 +23,7 @@ export function OfferVariant({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted-foreground">{labels.notOffered}</span>
         {grid.shortcuts.map((options) => {
-          const name = optionLabel(options);
+          const name = optionLabel(options.map(({ value }) => value));
           return (
             <Button
               key={optionKey(options)}

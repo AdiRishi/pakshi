@@ -1,3 +1,4 @@
+import { variantLabel } from "@repo/definition/values";
 import { Mark, useFormat, type Column } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
@@ -34,9 +35,7 @@ export function useShopColumn<Row extends { readonly id: string; readonly title:
         <span className="text-sm wrap-anywhere">
           {missing.length > 3 || missing.some(({ options }) => !Object.keys(options).length)
             ? text.missingPrices(missing.length, number(missing.length))
-            : text.noPriceFor(
-                missing.map(({ options }) => Object.values(options).join(", ")).join("; "),
-              )}
+            : text.noPriceFor(missing.map(({ options }) => variantLabel(options)).join("; "))}
         </span>
       );
     if (found.kind === "blocked") {

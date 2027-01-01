@@ -1,3 +1,4 @@
+import { variantLabel } from "@repo/definition/values";
 import { invoices, type DocumentLine } from "@repo/invoices/contract";
 import {
   creditFits,
@@ -33,7 +34,7 @@ export function sold(line: SaleLine): DocumentLine {
     {
       source: line.id,
       title: line.title,
-      detail: Object.values(line.options).join(", "),
+      detail: variantLabel(line.options),
       code: line.hs_code,
       unit: null,
       unitNet,

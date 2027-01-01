@@ -832,6 +832,58 @@ it("offers one of 10,000 combinations on a phone and keeps it after reopening th
   await expect(price).toBeVisible();
 });
 
+it("distinguishes the same two finishes on a draft and a published product in Edit prices", async () => {
+  const style = (colour: string, finish: string) => ({
+    id: crypto.randomUUID(),
+    options: [
+      { name: "Colour", value: colour },
+      { name: "Finish", value: finish },
+    ],
+  });
+  const products = ["Bowl", "Jug"].map((title) => ({
+    id: crypto.randomUUID(),
+    title,
+    matte: style("Blue, Grey", "Matte"),
+    greyMatte: style("Blue", "Grey, Matte"),
+  }));
+  for (const { id, title, matte, greyMatte } of products) {
+    const entry = { id, collection: "shop/products" };
+    const variants = [matte, greyMatte];
+    const { revision } = await staff.call("content.save_draft", {
+      ...entry,
+      language: "en-GB",
+      revision: null,
+      seo: null,
+      values: { title, variants },
+    });
+    await staff.call("shop.set_prices", {
+      changes: variants.map(({ id: variant }) => ({
+        product: id,
+        variant,
+        price: { from: null, to: { $money: [1800, "GBP"] } },
+      })),
+    });
+    if (title === "Bowl")
+      await staff.call("content.publish", { ...entry, languages: ["en-GB"], revision });
+  }
+
+  const page = await openStudio();
+  await openPage(page, "Products", "All products");
+  await page.getByRole("button", { name: "Edit prices" }).click();
+  for (const { title } of products) {
+    await page.getByLabel(`${title}, "Blue, Grey", Matte, Price`, { exact: true }).fill("21");
+    await page.getByLabel(`${title}, Blue, "Grey, Matte", Price`, { exact: true }).fill("25");
+  }
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+  const saved = await staff.call("shop.prices", { products: products.map(({ id }) => id) });
+  const prices = new Map(saved.map(({ variant, price }) => [variant, price?.$money]));
+  for (const { matte, greyMatte } of products) {
+    expect(prices.get(matte.id)).toEqual([2100, "GBP"]);
+    expect(prices.get(greyMatte.id)).toEqual([2500, "GBP"]);
+  }
+});
+
 it("sets prices for several products in the list without republishing them", async () => {
   const first = await addJumper("Shetland jumper", 4);
   const second = await addJumper("Fair Isle jumper", 5);

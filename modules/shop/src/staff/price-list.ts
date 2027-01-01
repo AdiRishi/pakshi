@@ -1,5 +1,6 @@
 import { drafts } from "@repo/data/contract";
 import { productsCollection } from "@repo/definition";
+import { optionLabel, variantLabel } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { ask, Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -40,7 +41,7 @@ export const showPrices = Effect.fnUntraced(function* ({
     ({ product, variant, options, price }) => ({
       product,
       variant,
-      name: Object.values(options).join(", "),
+      name: variantLabel(options),
       price,
     }),
   );
@@ -63,7 +64,7 @@ export const showPrices = Effect.fnUntraced(function* ({
     (variants ?? []).map(({ id: variant, options }) => ({
       product,
       variant,
-      name: (options ?? []).map(({ value }) => value).join(", "),
+      name: optionLabel((options ?? []).map(({ value }) => value ?? "")),
       price: prices.get(variant)?.price ?? null,
     })),
   );

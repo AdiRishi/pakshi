@@ -1,3 +1,4 @@
+import { optionLabel } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 
 import { readImage, readItems, readText, type Item } from "../../fields/values.ts";
@@ -32,11 +33,9 @@ const withOptions = (variant: Item, options: readonly Option[]): Item => ({
 export const optionKey = (options: readonly Option[]) =>
   JSON.stringify(options.map(({ name, value }) => JSON.stringify([name, value])).toSorted());
 
-export const optionLabel = (options: readonly Option[]) =>
-  options.map(({ value }) => (/[",]/u.test(value) ? JSON.stringify(value) : value)).join(", ");
-
 /** Such as "S, Moss". Empty for a product that comes in one kind. */
-export const nameOfVariant = (variant: Item) => optionLabel(optionsOf(variant));
+export const nameOfVariant = (variant: Item) =>
+  optionLabel(optionsOf(variant).map(({ value }) => value));
 
 const groupOptions = (options: readonly Option[]): readonly Choice[] =>
   [...Map.groupBy(options, ({ name }) => name)].map(([name, all]) => ({
