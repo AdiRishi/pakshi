@@ -80,11 +80,13 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
     }
     const { quantity, variant } = change;
     if (!quantity) continue;
-    if (variant === line.variant && quantity === line.quantity) return yield* invalid;
-    const offer = offers.get(variant);
-    if (!offer || offer.product !== line.product) return yield* invalid;
     const same = variant === line.variant;
-    const price = same ? line.price : offer.price;
+    if (same && quantity === line.quantity) return yield* invalid;
+    const offer = offers.get(variant);
+    if ((!same || quantity > line.quantity) && (!offer || offer.product !== line.product))
+      return yield* invalid;
+    const replacement = !same && offer;
+    const price = replacement ? replacement.price : line.price;
     const amount = price * quantity;
     // The original discount covers only the units the buyer keeps.
     const discount = Math.min(
@@ -100,11 +102,11 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
       amount,
       discount,
       value: amount - discount,
-      ...(!same && {
-        title: offer.title,
-        options: offer.options,
-        sku: offer.sku,
-        list_id: offer.list,
+      ...(replacement && {
+        title: replacement.title,
+        options: replacement.options,
+        sku: replacement.sku,
+        list_id: replacement.list,
         tax_class: fact?.kind ?? null,
         hs_code: fact?.hsCode ?? null,
         tax_rate: null,

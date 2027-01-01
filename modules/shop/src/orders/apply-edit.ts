@@ -41,7 +41,7 @@ export const applyEdit = Effect.fnUntraced(function* (
   const before = lines.filter((line) => changed.includes(line.id));
   if (before.some((line) => !editable.includes(line))) return yield* editChanged;
   const after = itemsIn(snapshot.lines).filter((line) => changed.includes(line.id));
-  const delta = stockDelta(before, after);
+  const delta = stockDelta(lines, snapshot.lines);
   const { reserve } = yield* reviewStock(id, delta);
   if (!Equal.equals(reserve, snapshot.reserve)) return yield* editChanged;
   yield* sql`INSERT INTO shop_order_revisions(order_id,number,change) VALUES (${id},${number},${writeRevision(snapshot)})`;

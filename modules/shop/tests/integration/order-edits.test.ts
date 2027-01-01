@@ -383,3 +383,72 @@ it("collects the revised whole cash amount and keeps the delivery fee", async ()
   await shop.staff("orders.send", { id, tracking: "SHIRTS" });
   expect((await buyer.order(id))?.parcels).toMatchObject([{ due: pounds(6500) }]);
 });
+
+it("commits both holds when adding another line of the first variant and increasing the second", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const { ids } = await addProduct(shop, { sizes: { M: [1200, 2], L: [1500, 2] } });
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(ids["M"]!);
+  await buyer.add(ids["L"]!);
+  const id = await buyer.buy({ delivery: "post" });
+  const { revision, lines } = await shop.staff("orders.get", { order: id });
+  const [first, second] = lines;
+  assert.isDefined(first);
+  assert.isDefined(second);
+  const edit = {
+    id,
+    revision,
+    changes: [{ line: second.id, variant: second.variant, quantity: 2 }],
+    additions: [{ variant: first.variant, quantity: 1 }],
+  };
+  const { reviewed } = await shop.staff("orders.review_edit", edit);
+  const { proposal } = await shop.staff("orders.submit_edit", {
+    ...edit,
+    reviewed,
+    action: { kind: "send", minutes: 15 },
+  });
+  for (const item of [first.variant, second.variant])
+    expect(await shop.staff("stock.item", { item })).toMatchObject({ held: 1, promised: 1 });
+  await shop.staff("orders.decide_edit", {
+    id,
+    proposal,
+    action: { kind: "confirm", buyerApproved: true },
+  });
+  for (const item of [first.variant, second.variant])
+    expect(await shop.staff("stock.item", { item })).toMatchObject({ held: 0, promised: 2 });
+});
+
+it("allows fewer of an unpublished shirt at the agreed price but refuses more or a replacement", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirt = await addProduct(shop, { sizes: { M: [3000, 3], L: [3600, 2] } });
+  const medium = shirt.ids["M"]!;
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(medium, 2);
+  const id = await buyer.buy({ delivery: "post" });
+  const { revision, lines } = await shop.staff("orders.get", { order: id });
+  await shop.unpublishProduct(shirt.id);
+  const edit = (quantity: number, variant = medium) => ({
+    id,
+    revision,
+    changes: [{ line: lines[0]!.id, variant, quantity }],
+    additions: [],
+  });
+  for (const input of [edit(3), edit(1, shirt.ids["L"]!)])
+    await expect(shop.staff("orders.review_edit", input)).rejects.toMatchObject({
+      code: "invalid",
+    });
+  const { reviewed } = await shop.staff("orders.review_edit", edit(1));
+  await shop.staff("orders.submit_edit", {
+    ...edit(1),
+    reviewed,
+    action: { kind: "confirm", buyerApproved: true },
+  });
+  expect(await buyer.order(id)).toMatchObject({
+    lines: [{ quantity: 1 }],
+    total: pounds(3395),
+    credit: pounds(3000),
+  });
+  expect(await shop.staff("stock.item", { item: medium })).toMatchObject({ promised: 1, free: 2 });
+});
