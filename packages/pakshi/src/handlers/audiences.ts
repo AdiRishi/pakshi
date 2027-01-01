@@ -144,7 +144,14 @@ function reader(scope: Scope): Reader {
         (collection.made !== "form" && collection.made !== "records")
       )
         return [];
-      return [[name, { all: readsOf(scope, name).all }]];
+      const { all } = readsOf(scope, name);
+      // An async selector would await the ordinary list and stop at 1,000 rows.
+      const rows: Reader[string] = {
+        async *all(options) {
+          yield* all(options);
+        },
+      };
+      return [[name, rows]];
     }),
   );
 }

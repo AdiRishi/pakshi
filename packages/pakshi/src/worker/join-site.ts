@@ -126,15 +126,15 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
           if (!name.startsWith(selectionPrefix))
             throw new Error("Missing audience handler prefix.");
           handler = name.slice(selectionPrefix.length);
-          const opened = await checkSelection(here, handler);
           const prefix = handlerName("audience", "");
           if (handler.startsWith(prefix)) {
             const full = handler.slice(prefix.length);
             const selector = registry.audiences.get(full);
             if (!selector)
               throw new UnknownHandler(`This version of the site has no audience "${full}".`);
-            return selectRecipients(selector, pressedBy, opened);
+            return selectRecipients(selector, pressedBy, await checkSelection(here, handler));
           }
+          await checkSelection(here, handler);
         }
         // SAFETY: The Runtime sends an object to every handler.
         return registry.run(handler, input as JsonObject);

@@ -120,24 +120,35 @@ it("uses only the filter input authorized for this release", async () => {
   });
 });
 
-it("iterates a thenable result past the 1,000 row limit for await", async () => {
+it("lets the Runtime retry on another Worker when this version lacks the audience", async () => {
+  const worker = openSite(school(), {
+    answer: () => ({ refused: { code: "not_allowed", message: "Stale release" } }),
+  });
+  expect(await handle(worker, "audience:guests")).toMatchObject({ isUnknown: true });
+});
+
+it("streams more than 1,000 recipients returned by an async selector", async () => {
   const site = school();
   inHandlers(() =>
     site.audience("guests", {
       label: "Guests",
       needs: "guests.read",
-      recipients: ({ data }) => data.guests.all(),
+      recipients: async ({ data }) => data.guests.all(),
     }),
   );
   const worker = openSite(site, {
-    answer: ({ call }) =>
-      call === "audience.open"
-        ? opened
-        : {
-            items: Array.from({ length: 1001 }, (_, n) => ({ email: n + "@school.example" })),
-            nextCursor: null,
-            total: null,
-          },
+    answer: ({ call, input }) => {
+      if (call === "audience.open") return opened;
+      const start = input instanceof Object && "cursor" in input ? Number(input.cursor) : 0;
+      const end = Math.min(start + 250, 1001);
+      return {
+        items: Array.from({ length: end - start }, (_, n) => ({
+          email: start + n + "@school.example",
+        })),
+        nextCursor: end === 1001 ? null : String(end),
+        total: null,
+      };
+    },
   });
   expect(await handle(worker, "audience:guests")).toMatchObject({
     ok: { recipients: expect.arrayContaining([{ email: "1000@school.example" }]) },
