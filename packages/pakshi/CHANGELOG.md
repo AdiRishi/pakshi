@@ -1,5 +1,39 @@
 # pakshi
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- Visits automatically records button and link clicks on interactive pages. The Runtime records submitted forms and first payments separately. Cross-visit history requires `analytics.identity: "consent"` and a visitor's agreement with `setAnalyticsConsent`. ([#967](https://github.com/AdiRishi/pakshi/pull/967))
+
+  Record custom events with `site.track` and the choices declared in `analytics.events`. Update private reporting before the Runtime. Add the nullable event columns in the packaged Visits stream schema to manually managed tables and streams. Earlier page views still count.
+
+- When no Studio owner can act, an organization owner can request an independent review on Pakshi Cloud. After a 24-hour objection period, a verified installation administrator can invite one named successor. The requester confirms the change after acceptance. Update the installation and site Runtime together. Standalone first setup and ordinary invitations stay separate. ([#966](https://github.com/AdiRishi/pakshi/pull/966))
+
+  Use `site.system.restoreId()` to invalidate pending approvals after a restore or rewind.
+
+- New sites and hosting consoles use Cloudflare Turnstile for public forms and email code requests. Existing sites can enable it with `turnstile: true` in `defineSite`. Existing consoles can use `host --turnstile`. Give deployment and Engine tokens Turnstile edit access before enabling protection. ([#965](https://github.com/AdiRishi/pakshi/pull/965))
+
+  Protect individual visitor actions with `turnstile: true`. Set `turnstile: false` on forms that must work without JavaScript. Usage reports separate verification failures, outages and rate limits.
+
+- Staff can propose changes to outstanding order items, hold the extra stock until a deadline and record direct agreement. Buyers can accept or decline on the private order page. Custom storefronts can use `site.shop.orders.respond` with the proposal shown by `site.shop.orders.get`. ([#951](https://github.com/AdiRishi/pakshi/pull/951))
+- Set `shop.returns` to let buyers request a return on their private order page or through `site.shop.orders.requestReturn`. Studio lists open requests and lets staff record a request, approve or decline it, and inspect partial arrivals at a chosen location. Approval leaves stock and payments unchanged. Refund reviews apply the agreed shipping deduction once across the request. ([#953](https://github.com/AdiRishi/pakshi/pull/953))
+- Run `pakshi basin plan` to preview the private reporting Worker, stream, catalog, bucket, sink and pipeline. Provide separate sink and reader credentials before applying. After an interrupted create, preview recovery with `--recover` and the verified resource ID. Connect the printed Worker name and redeploy the Runtime. Operators can use `pakshi basin prune` to expire old rows or retire one disconnected site's history. ([#964](https://github.com/AdiRishi/pakshi/pull/964))
+- Review an audience send in Studio, find problems across 31 days of email history and open a recipient's record for follow-up. Give staff with `settings.edit` the additional `settings.email_copies` permission to review saved wording. Pakshi checks current record access before showing a copy. ([#954](https://github.com/AdiRishi/pakshi/pull/954))
+- Choose how Pakshi indexes each published field and how each search matches it. A site that uses only `fullText` needs no AI Search instance. ([#960](https://github.com/AdiRishi/pakshi/pull/960))
+
+  Replace arrays such as `search: { stories: ["title", "notes"] }` with `search: { stories: { title: "both", notes: "fullText" } }`. Use `fullText` for private fields. Use `semantic` for fields that only AI Search should match. Add `mode: "hybrid"` to existing `find` and `like` options to keep combined results, or choose `fullText` or `semantic`. Replace `exact: true` on `find` with `mode: "exact"`.
+
+  Deploy the updated Runtime and site together. Pakshi rebuilds the index from published content and withdraws passages that no longer belong in AI Search.
+
+- The account and subscription pages now show a pending refund until the provider confirms it or staff record repayment. Use `payment.goingBack`, `payment.confirmed` and `payment.disputed` to show the same amounts on your site. The existing `payment.refunded` total includes all three. A payer or record owner can see these amounts without seeing the other person's details. ([#956](https://github.com/AdiRishi/pakshi/pull/956))
+
+  Replace `payment.refunded` handlers with `refund.approved` for decisions or `refund.succeeded` for provider confirmations. Each original payment in a decision shares the same `approval` ID. A provider dashboard transfer can settle several approvals. Each success reports that approval's share with the same transfer `reference`. The provider's timestamp `at` can precede confirmation. A free cancellation sends only the decision. A provider confirmation does not tell you when the buyer's bank credits the money. The `refund.` prefix is now reserved for Pakshi events.
+
+- In Studio, open Visits and choose Explore events to build shared dashboards. You can group events, follow funnels and journeys, credit referrals, and check who returns. Give staff `website.analytics` for site-wide reports. Amounts still require `payments.read`. Cross-visit reports need the site's consent policy and the visitor's agreement. ([#970](https://github.com/AdiRishi/pakshi/pull/970))
+
+  Update the private reporting Worker before the Runtime. The new reader uses the same Basin event columns as collection.
+
 ## 0.1.0-alpha.6
 
 ### Patch Changes
