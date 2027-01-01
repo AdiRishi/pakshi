@@ -108,12 +108,19 @@ export function misread(sent: Described, read: Described, sides: Sides): readonl
   };
 
   function compare(from: Shape, to: Shape, place: string): readonly string[] {
+    if ((from.$ref ?? to.$ref) === undefined) return compareInside(from, to, place);
     // A shape can have itself inside, such as a list of blocks.
     const pair = JSON.stringify([from, to]);
-    if ((from.$ref ?? to.$ref) !== undefined) {
-      if (compared.has(pair)) return [];
-      compared.add(pair);
-    }
+    if (compared.has(pair)) return [];
+    const { size } = compared;
+    compared.add(pair);
+    const problems = compareInside(from, to, place);
+    // One kind of a union can fail where another fits, and the same pair can stand alone elsewhere.
+    if (problems.length) for (const failed of [...compared].slice(size)) compared.delete(failed);
+    return problems;
+  }
+
+  function compareInside(from: Shape, to: Shape, place: string): readonly string[] {
     const [one, other] = [whole(from, sent), whole(to, read)];
     const cant = () => [
       `${place}: ${sender} can send ${say(from)}, and ${reader} takes only ${say(to)}.`,
