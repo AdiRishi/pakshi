@@ -246,6 +246,8 @@ test("saves answers to staff questions and shows thanks without JavaScript", asy
   const method = enquiry.getAttribute("method");
   expect.assert(method?.toLowerCase() === "post");
   expect(enquiry.getAttribute("enctype")).toBe("multipart/form-data");
+  const revision = enquiry.querySelector('input[name="pakshi.question-revision"]');
+  expect(revision?.getAttribute("type")).toBe("hidden");
   const name = enquiry.querySelector('input[aria-label="Your name"]');
   const phone = enquiry.querySelector('input[type="tel"]');
   const send = enquiry.querySelector("button:not([disabled])");
@@ -292,7 +294,9 @@ test("saves answers to staff questions and shows thanks without JavaScript", asy
   const updated = await documentOf(await open(back, asBrowser));
   const paragraphs = updated.querySelectorAll("#form-enquiries .card p");
   expect(paragraphs[0]?.text).toBe("We have it.");
-  expect(paragraphs[1]?.structuredText).toBe("Open until six,\nand on Saturday.");
+  const lineBreak = paragraphs[1]?.querySelector("br");
+  expect(lineBreak?.previousSibling?.text).toBe("Open until six,");
+  expect(lineBreak?.nextSibling?.text).toBe("and on Saturday.");
 });
 
 it("shows Pakshi's sign-in page, which knows where the visitor was", async () => {
