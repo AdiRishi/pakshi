@@ -106,7 +106,7 @@ site.action("requests", "approve", {
 Run `npm run dev`. Invite a **News writer** and a **News editor**. Have the writer save a story. The writer must be able to reopen the draft but cannot publish it. Have the editor publish the same draft. Check that the story is online and neither role can edit the home page.
 
 - `website.read`, `website.edit` and `website.publish` cover all content, including collections added later. Moderated records have a separate publish permission.
-- Use `people.read` and `people.edit` for people. `people.export` lets staff download everything the site keeps about a person, including [records hidden from Studio](./records.mdx#check-who-can-still-read-the-journal). Reserve sensitive account changes for owners with `changeNeeds: "staff.edit"`.
+- Use `people.read` and `people.edit` for people. `people.export` lets staff download a person’s data, including [records they own that are hidden from Studio](./records.mdx#check-who-can-still-read-the-journal). Reserve sensitive account changes for owners with `changeNeeds: "staff.edit"`.
 - `payments.read` shows amounts. `payments.refund` allows a refund and requires another verification step.
 - For a specific task, declare a permission in `permissions`, grant it in the role and require it in the [action](./studio.mdx#mark-a-booking). An array in `needs` requires every grant.
 

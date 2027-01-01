@@ -162,10 +162,10 @@ The [payment](./payments.mdx) holds a place while the buyer pays. Pakshi reads t
 
 ### Agree on the cancellation rule
 
-Ask the owner who can cancel, until when, and how much money goes back. This example returns the full fare until the trip leaves. `cancel` checks the departure time again because a sailor can leave the page open.
+Ask the owner who can cancel, until when, and how much money goes back. While the trip is published, sailors can cancel for a full refund before departure. If the club takes the trip offline, staff handle refunds in Studio. `cancel` checks the departure time again because a sailor can leave the page open.
 
 - For an earlier deadline, change the comparison in `cancel`. Use the same deadline for the button on the trip page.
-- If the owner hasn't decided, leave out `cancel` and its button. Staff can still [cancel and refund in Studio](#confirm-a-booking-and-send-a-reminder).
+- If the owner hasn't decided, leave out the sailor’s `cancel` action. In the trip route, remove the `cancel` and `useAction` imports, the `cancelling` declaration, the cancel button and its refusal message. Staff can still [cancel and refund in Studio](#confirm-a-booking-and-send-a-reminder).
 
 ## Pages
 
