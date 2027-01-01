@@ -1,4 +1,5 @@
 import type { Said } from "@repo/definition/texts";
+import { hour } from "@repo/definition/time";
 import type { EmailPurpose } from "@repo/definition/wire";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -37,7 +38,7 @@ const refusals = new Map<string, readonly [About, (to: string, from: string) => 
 /** Pakshi Cloud says this too, for one project, and then it knows from when there is room again. */
 const dailyLimit = "E_DAILY_LIMIT_EXCEEDED";
 /** Cloudflare itself doesn't say when. */
-const askAgainAfter = 60 * 60_000;
+const askAgainAfter = hour;
 const hostLimit = Schema.is(Schema.Struct({ roomAt: Schema.NullOr(Schema.Finite) }));
 const enoughForToday = forStaff.said("refused.enoughToday");
 const waitsForRoom = forStaff.said("refused.waits");
@@ -95,6 +96,11 @@ export const cloudflareDelivery = (binding: Binding) =>
               return new DeliveryFailed({
                 message: "The host could not authorize email delivery.",
                 says: forStaff.said("hostUnavailable"),
+              });
+            if (code === "E_EMAIL_SENDING_NOT_READY")
+              return new DeliveryFailed({
+                message: "Cloudflare has not finished setting up email sending.",
+                says: forStaff.said("refused.settingUp"),
               });
             const refusal = refusals.get(code);
             if (refusal) {
