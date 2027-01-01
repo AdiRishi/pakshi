@@ -170,7 +170,7 @@ export function requireGrant(project: Asked, permission: SitePermission) {
 export async function openProjectFor(
   who: { readonly id: string } | DeployKey | Person,
   name: string,
-  needed: ProjectTask | "studio.setup",
+  needed: ProjectTask | "studio.setup" | "studio.recovery",
 ) {
   const key = "keyId" in who ? who : null;
   const login = "grant" in who ? who.grant : null;
@@ -191,8 +191,8 @@ export async function openProjectFor(
     !limit || limit.permissions.some((one) => one.grantId === id) ? [{ id, permission }] : [],
   );
   const required: SiteGrant[] = [];
-  if (needed === "transfer" || needed === "studio.setup") {
-    if (needed === "studio.setup" && !("id" in who)) throw missing;
+  if (needed === "transfer" || needed === "studio.setup" || needed === "studio.recovery") {
+    if (needed !== "transfer" && !("id" in who)) throw missing;
     if (limit || standing.role !== "owner") throw missing;
   } else {
     const allowed: readonly SitePermission[] =

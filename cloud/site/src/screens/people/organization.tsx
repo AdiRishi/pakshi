@@ -52,7 +52,7 @@ export function Organization() {
   } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
-  const { firstOwner } = useWords(firstOwnerWords);
+  const { firstOwner, recovery } = useWords(firstOwnerWords);
   const { hasOrganizations } = useMe();
   const deleting = useAction(endOrganization);
   const revise = useAction(reviseInvitation);
@@ -192,6 +192,13 @@ export function Organization() {
                   <Link to="/organizations/$id/permissions/$name" params={{ id, name: managed }} />
                 }
                 actions={[
+                  {
+                    label: recovery,
+                    about: managed,
+                    link: (
+                      <Link to="/organizations/$id/recovery/$name" params={{ id, name: managed }} />
+                    ),
+                  },
                   {
                     label: firstOwner,
                     about: managed,

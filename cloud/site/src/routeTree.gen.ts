@@ -26,6 +26,7 @@ import { Route as AppPeopleRemovedRouteImport } from './routes/_app/people.remov
 import { Route as AppSitesIndexRouteImport } from './routes/_app/sites.index'
 import { Route as AppSitesNameRouteImport } from './routes/_app/sites.$name'
 import { Route as AppSitesNewRouteImport } from './routes/_app/sites.new'
+import { Route as AppInstallationRecoveryNameRouteImport } from './routes/_app/installation_.recovery.$name'
 import { Route as AppSitesNameIndexRouteImport } from './routes/_app/sites.$name.index'
 import { Route as AppSitesNameDomainsRouteImport } from './routes/_app/sites.$name.domains'
 import { Route as AppSitesNameFailuresRouteImport } from './routes/_app/sites.$name.failures'
@@ -38,6 +39,7 @@ import { Route as AppSitesNameSettingsRouteImport } from './routes/_app/sites.$n
 import { Route as AppSitesNameUsageRouteImport } from './routes/_app/sites.$name.usage'
 import { Route as AppSitesNameTakeRouteImport } from './routes/_app/sites.$name_.take'
 import { Route as AppOrganizationsIdPermissionsNameRouteImport } from './routes/_app/organizations.$id_.permissions.$name'
+import { Route as AppOrganizationsIdRecoveryNameRouteImport } from './routes/_app/organizations.$id_.recovery.$name'
 import { Route as AppOrganizationsIdStudioNameRouteImport } from './routes/_app/organizations.$id_.studio.$name'
 import { Route as AppOrganizationsIdPermissionsNameMemberRouteImport } from './routes/_app/organizations.$id_.permissions.$name_.$member'
 
@@ -125,6 +127,12 @@ const AppSitesNewRoute = AppSitesNewRouteImport.update({
   path: '/sites/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInstallationRecoveryNameRoute =
+  AppInstallationRecoveryNameRouteImport.update({
+    id: '/installation_/recovery/$name',
+    path: '/installation/recovery/$name',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppSitesNameIndexRoute = AppSitesNameIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -186,6 +194,12 @@ const AppOrganizationsIdPermissionsNameRoute =
     path: '/organizations/$id/permissions/$name',
     getParentRoute: () => AppRoute,
   } as any)
+const AppOrganizationsIdRecoveryNameRoute =
+  AppOrganizationsIdRecoveryNameRouteImport.update({
+    id: '/organizations/$id_/recovery/$name',
+    path: '/organizations/$id/recovery/$name',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppOrganizationsIdStudioNameRoute =
   AppOrganizationsIdStudioNameRouteImport.update({
     id: '/organizations/$id_/studio/$name',
@@ -216,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/organizations/': typeof AppOrganizationsIndexRoute
   '/people/': typeof AppPeopleIndexRoute
   '/sites/': typeof AppSitesIndexRoute
+  '/installation/recovery/$name': typeof AppInstallationRecoveryNameRoute
   '/sites/$name/domains': typeof AppSitesNameDomainsRoute
   '/sites/$name/failures': typeof AppSitesNameFailuresRoute
   '/sites/$name/keys': typeof AppSitesNameKeysRoute
@@ -228,6 +243,7 @@ export interface FileRoutesByFullPath {
   '/sites/$name/take': typeof AppSitesNameTakeRoute
   '/sites/$name/': typeof AppSitesNameIndexRoute
   '/organizations/$id/permissions/$name': typeof AppOrganizationsIdPermissionsNameRoute
+  '/organizations/$id/recovery/$name': typeof AppOrganizationsIdRecoveryNameRoute
   '/organizations/$id/studio/$name': typeof AppOrganizationsIdStudioNameRoute
   '/organizations/$id/permissions/$name/$member': typeof AppOrganizationsIdPermissionsNameMemberRoute
 }
@@ -247,6 +263,7 @@ export interface FileRoutesByTo {
   '/organizations': typeof AppOrganizationsIndexRoute
   '/people': typeof AppPeopleIndexRoute
   '/sites': typeof AppSitesIndexRoute
+  '/installation/recovery/$name': typeof AppInstallationRecoveryNameRoute
   '/sites/$name/domains': typeof AppSitesNameDomainsRoute
   '/sites/$name/failures': typeof AppSitesNameFailuresRoute
   '/sites/$name/keys': typeof AppSitesNameKeysRoute
@@ -259,6 +276,7 @@ export interface FileRoutesByTo {
   '/sites/$name/take': typeof AppSitesNameTakeRoute
   '/sites/$name': typeof AppSitesNameIndexRoute
   '/organizations/$id/permissions/$name': typeof AppOrganizationsIdPermissionsNameRoute
+  '/organizations/$id/recovery/$name': typeof AppOrganizationsIdRecoveryNameRoute
   '/organizations/$id/studio/$name': typeof AppOrganizationsIdStudioNameRoute
   '/organizations/$id/permissions/$name/$member': typeof AppOrganizationsIdPermissionsNameMemberRoute
 }
@@ -281,6 +299,7 @@ export interface FileRoutesById {
   '/_app/organizations/': typeof AppOrganizationsIndexRoute
   '/_app/people/': typeof AppPeopleIndexRoute
   '/_app/sites/': typeof AppSitesIndexRoute
+  '/_app/installation_/recovery/$name': typeof AppInstallationRecoveryNameRoute
   '/_app/sites/$name/domains': typeof AppSitesNameDomainsRoute
   '/_app/sites/$name/failures': typeof AppSitesNameFailuresRoute
   '/_app/sites/$name/keys': typeof AppSitesNameKeysRoute
@@ -293,6 +312,7 @@ export interface FileRoutesById {
   '/_app/sites/$name_/take': typeof AppSitesNameTakeRoute
   '/_app/sites/$name/': typeof AppSitesNameIndexRoute
   '/_app/organizations/$id_/permissions/$name': typeof AppOrganizationsIdPermissionsNameRoute
+  '/_app/organizations/$id_/recovery/$name': typeof AppOrganizationsIdRecoveryNameRoute
   '/_app/organizations/$id_/studio/$name': typeof AppOrganizationsIdStudioNameRoute
   '/_app/organizations/$id_/permissions/$name_/$member': typeof AppOrganizationsIdPermissionsNameMemberRoute
 }
@@ -315,6 +335,7 @@ export interface FileRouteTypes {
     | '/organizations/'
     | '/people/'
     | '/sites/'
+    | '/installation/recovery/$name'
     | '/sites/$name/domains'
     | '/sites/$name/failures'
     | '/sites/$name/keys'
@@ -327,6 +348,7 @@ export interface FileRouteTypes {
     | '/sites/$name/take'
     | '/sites/$name/'
     | '/organizations/$id/permissions/$name'
+    | '/organizations/$id/recovery/$name'
     | '/organizations/$id/studio/$name'
     | '/organizations/$id/permissions/$name/$member'
   fileRoutesByTo: FileRoutesByTo
@@ -346,6 +368,7 @@ export interface FileRouteTypes {
     | '/organizations'
     | '/people'
     | '/sites'
+    | '/installation/recovery/$name'
     | '/sites/$name/domains'
     | '/sites/$name/failures'
     | '/sites/$name/keys'
@@ -358,6 +381,7 @@ export interface FileRouteTypes {
     | '/sites/$name/take'
     | '/sites/$name'
     | '/organizations/$id/permissions/$name'
+    | '/organizations/$id/recovery/$name'
     | '/organizations/$id/studio/$name'
     | '/organizations/$id/permissions/$name/$member'
   id:
@@ -379,6 +403,7 @@ export interface FileRouteTypes {
     | '/_app/organizations/'
     | '/_app/people/'
     | '/_app/sites/'
+    | '/_app/installation_/recovery/$name'
     | '/_app/sites/$name/domains'
     | '/_app/sites/$name/failures'
     | '/_app/sites/$name/keys'
@@ -391,6 +416,7 @@ export interface FileRouteTypes {
     | '/_app/sites/$name_/take'
     | '/_app/sites/$name/'
     | '/_app/organizations/$id_/permissions/$name'
+    | '/_app/organizations/$id_/recovery/$name'
     | '/_app/organizations/$id_/studio/$name'
     | '/_app/organizations/$id_/permissions/$name_/$member'
   fileRoutesById: FileRoutesById
@@ -523,6 +549,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/installation_/recovery/$name': {
+      id: '/_app/installation_/recovery/$name'
+      path: '/installation/recovery/$name'
+      fullPath: '/installation/recovery/$name'
+      preLoaderRoute: typeof AppInstallationRecoveryNameRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/sites/$name/': {
       id: '/_app/sites/$name/'
       path: '/'
@@ -607,6 +640,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrganizationsIdPermissionsNameRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/organizations/$id_/recovery/$name': {
+      id: '/_app/organizations/$id_/recovery/$name'
+      path: '/organizations/$id/recovery/$name'
+      fullPath: '/organizations/$id/recovery/$name'
+      preLoaderRoute: typeof AppOrganizationsIdRecoveryNameRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/organizations/$id_/studio/$name': {
       id: '/_app/organizations/$id_/studio/$name'
       path: '/organizations/$id/studio/$name'
@@ -668,8 +708,10 @@ interface AppRouteChildren {
   AppOrganizationsIndexRoute: typeof AppOrganizationsIndexRoute
   AppPeopleIndexRoute: typeof AppPeopleIndexRoute
   AppSitesIndexRoute: typeof AppSitesIndexRoute
+  AppInstallationRecoveryNameRoute: typeof AppInstallationRecoveryNameRoute
   AppSitesNameTakeRoute: typeof AppSitesNameTakeRoute
   AppOrganizationsIdPermissionsNameRoute: typeof AppOrganizationsIdPermissionsNameRoute
+  AppOrganizationsIdRecoveryNameRoute: typeof AppOrganizationsIdRecoveryNameRoute
   AppOrganizationsIdStudioNameRoute: typeof AppOrganizationsIdStudioNameRoute
   AppOrganizationsIdPermissionsNameMemberRoute: typeof AppOrganizationsIdPermissionsNameMemberRoute
 }
@@ -688,9 +730,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppOrganizationsIndexRoute: AppOrganizationsIndexRoute,
   AppPeopleIndexRoute: AppPeopleIndexRoute,
   AppSitesIndexRoute: AppSitesIndexRoute,
+  AppInstallationRecoveryNameRoute: AppInstallationRecoveryNameRoute,
   AppSitesNameTakeRoute: AppSitesNameTakeRoute,
   AppOrganizationsIdPermissionsNameRoute:
     AppOrganizationsIdPermissionsNameRoute,
+  AppOrganizationsIdRecoveryNameRoute: AppOrganizationsIdRecoveryNameRoute,
   AppOrganizationsIdStudioNameRoute: AppOrganizationsIdStudioNameRoute,
   AppOrganizationsIdPermissionsNameMemberRoute:
     AppOrganizationsIdPermissionsNameMemberRoute,

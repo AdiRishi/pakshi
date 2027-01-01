@@ -1,4 +1,4 @@
-import { consoleJoin, installationSettings } from "@repo/cloud-contract/installation-settings";
+import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { action, field, query } from "pakshi";
 
@@ -23,22 +23,31 @@ export const openInstallation = query({
   run: async ({ account }) => {
     await orNotFound(openAsAdministrator(account));
     const { projects } = site.system.data;
-    const [{ versions, online }, { items: restores }, sites, troubled, sending, administrators] =
-      await Promise.all([
-        readRollouts(),
-        site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
-        projects.count({ where: { dataGoesAt: null } }),
-        projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
-        readLimits(),
-        site.system.data.administrators.count(),
-      ]);
+    const [
+      { versions, online },
+      { items: restores },
+      sites,
+      troubled,
+      sending,
+      administrators,
+      recovery,
+    ] = await Promise.all([
+      readRollouts(),
+      site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
+      projects.count({ where: { dataGoesAt: null } }),
+      projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
+      readLimits(),
+      site.system.data.administrators.count(),
+      projects.all({ where: { studioClaim: { not: null } }, orderBy: { name: "asc" } }),
+    ]);
     return {
       sites,
+      recovery: recovery.map((project) => project.name),
       administrators,
       online,
       sitesDomain: sitesDomain(),
       emailsFrom: installationSettings.email,
-      join: consoleJoin,
+      join: installationSettings.join,
       signInWith: installationSettings.signInWith,
       versions,
       troubled: troubled.map(({ name, trouble, run }) => ({

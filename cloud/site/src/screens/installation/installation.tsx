@@ -34,6 +34,7 @@ import { useMe, useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { words as frameWords } from "../frame/words";
+import { words as setupWords } from "../people/first-owner-words";
 import { words as peopleWords } from "../people/words";
 import { EmailLimit } from "../site/email-limit";
 import { useRepairs } from "../site/use-repairs";
@@ -49,7 +50,8 @@ const route = getRouteApi("/_app/installation");
 export function Installation() {
   const text = useWords(words);
   const { usage } = useWords(frameWords);
-  const { sitesDomain, emailsFrom, signInWith, join, versions } = route.useLoaderData();
+  const setup = useWords(setupWords);
+  const { sitesDomain, emailsFrom, signInWith, join, versions, recovery } = route.useLoaderData();
   const { items, count } = useAttention();
   const steps = useOpenSteps();
   const ways: readonly string[] = signInWith;
@@ -93,6 +95,20 @@ export function Installation() {
       }
     >
       {items}
+      {recovery.length > 0 && (
+        <Section title={setup.recovery}>
+          <Rows label={setup.recovery}>
+            {recovery.map((name) => (
+              <Row
+                key={name}
+                icon={<ShieldCheck />}
+                title={name}
+                link={<Link to="/installation/recovery/$name" params={{ name }} />}
+              />
+            ))}
+          </Rows>
+        </Section>
+      )}
       <FirstSteps />
       <Versions />
       <Sending />

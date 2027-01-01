@@ -89,7 +89,7 @@ export const words = inLanguages({
       "The recorded release replaces any newer one. If the record says offline or has no release, the site goes offline. If it says deleted, the site goes offline and Pakshi schedules its data for permanent deletion. Pakshi recreates missing resources on Cloudflare but cannot recover lost data.",
     needsOwner: "No Studio owner at the last check",
     needsOwnerFor:
-      "Check with the site's team. If Studio has never been set up, an organization owner can invite its first owner. If the last owner left, setup stays closed. You can't appoint a replacement from this console.",
+      "Check with the site's team. If Studio has never been set up, an organization owner can invite its first owner. If the last owner left, setup stays closed. If no Studio owner can act, an organization owner can request an independent review.",
     domainWaits: (domain: string) => `${domain} isn't ready yet`,
     domainWaitsWhy:
       "Its DNS records or its certificate aren't ready. Visitors can't open the site there yet.",
@@ -313,7 +313,7 @@ export const words = inLanguages({
       "La version de la fiche remplace toute version plus récente. Si la fiche indique que le site est hors ligne ou ne contient aucune version, le site est mis hors ligne. Si elle indique que le site a été supprimé, Pakshi le met hors ligne et programme la suppression définitive de ses données. Pakshi recrée les ressources manquantes chez Cloudflare sans récupérer les données perdues.",
     needsOwner: "Aucun propriétaire dans Studio lors de la dernière vérification",
     needsOwnerFor:
-      "Vérifiez auprès de l'équipe du site. Si personne n'a encore configuré Studio, un propriétaire de l'organisation peut inviter le premier propriétaire de Studio. Si le dernier propriétaire est parti, la configuration initiale reste close. Vous ne pouvez pas le remplacer depuis cette console.",
+      "Vérifiez auprès de l'équipe du site. Si personne n'a encore configuré Studio, un propriétaire de l'organisation peut inviter le premier propriétaire de Studio. Si le dernier propriétaire est parti, la configuration initiale reste close. Si aucun propriétaire de Studio ne peut agir, un propriétaire de l’organisation peut demander une vérification indépendante.",
     domainWaits: (domain) => `${domain} n'est pas encore prêt`,
     domainWaitsWhy:
       "Ses enregistrements DNS ou son certificat manquent. Les visiteurs n'y trouvent pas le site.",

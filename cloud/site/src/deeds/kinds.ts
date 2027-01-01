@@ -41,6 +41,7 @@ export const deeds = [
   "data.rewound",
   "data.imported",
   /** The proposed first owner. Only a queued invitation counts as a nomination. */
+  "studio.recovery",
   "studio.nominated",
   "studio.pending",
   "studio.initialized",
@@ -107,6 +108,7 @@ const areaOf: Record<DeedKind, DeedArea> = {
   "data.restored": "data",
   "data.rewound": "data",
   "data.imported": "data",
+  "studio.recovery": "access",
   "studio.nominated": "access",
   "studio.pending": "access",
   "studio.initialized": "access",

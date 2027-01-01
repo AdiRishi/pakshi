@@ -1,5 +1,5 @@
 import { projectAccess, ProjectDomain, sitePermissions } from "@repo/cloud-contract";
-import { consoleJoin, installationSettings } from "@repo/cloud-contract/installation-settings";
+import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { organizationRoles } from "@repo/cloud-contract/organization-roles";
 import { mostPreviews } from "@repo/cloud-projects/rules";
@@ -44,7 +44,7 @@ export const site = defineSite({
   languages: ["en", "fr"],
   email: { from: `${consoleTitle} <${installationSettings.email}>` },
   accounts: {
-    join: consoleJoin,
+    join: installationSettings.join,
     signInWith: installationSettings.signInWith,
     fields: {
       hasArrived: field.boolean({ visitor: "hidden" }),
@@ -219,6 +219,61 @@ export const site = defineSite({
         recipients: field.list({ fields: { email: field.text() } }),
       },
     }),
+    studioChecks: records({
+      staff: "hidden",
+      fields: { digest: field.text(), until: field.datetime() },
+    }),
+    studioClaims: records({
+      staff: "hidden",
+      fields: {
+        projectId: field.text(),
+        name: field.text(),
+        organizationId: field.text(),
+        ownership: field.number(),
+        generation: field.number(),
+        restore: field.text({ optional: true }),
+        requester: field.text(),
+        by: field.text(),
+        membership: field.text(),
+        term: field.number(),
+        email: field.text(),
+        displaced: field.text({ optional: true }),
+        reason: field.text(),
+        state: field.select({
+          options: [
+            "opening",
+            "waiting",
+            "reviewed",
+            "frozen",
+            "finishing",
+            "completed",
+            "cancelled",
+          ],
+        }),
+        deadline: field.datetime({ optional: true }),
+        review: field.group({
+          optional: true,
+          fields: {
+            account: field.text(),
+            email: field.text(),
+            administrator: field.text(),
+            method: field.text(),
+            reference: field.text(),
+            at: field.datetime(),
+            handoff: field.boolean(),
+          },
+        }),
+        invitation: field.text({ optional: true }),
+        delivery: field.text({ optional: true }),
+        outcome: field.text({ optional: true }),
+        endedAt: field.datetime({ optional: true }),
+        contacts: field.list({ optional: true, fields: { email: field.text() } }),
+        failed: field.number({ default: 0 }),
+        needsNotice: field.boolean({ default: false }),
+        pending: field.list({ optional: true, fields: { email: field.text() } }),
+      },
+      indexes: ["state"],
+    }),
     projects: records({
       staff: "hidden",
       fields: {
@@ -230,6 +285,7 @@ export const site = defineSite({
         nextOwnership: field.number({ optional: true }),
         /** A new nomination after an interrupted move consumes its reservation without ending site grants. */
         studioOwnership: field.number({ optional: true }),
+        studioClaim: field.text({ optional: true }),
         /** Its database was made near there, and stays there. */
         visitors: field.select({
           options: placeNames,

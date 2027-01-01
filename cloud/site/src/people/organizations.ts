@@ -1,5 +1,5 @@
 import { Refused } from "@repo/cloud-contract";
-import { consoleJoin } from "@repo/cloud-contract/installation-settings";
+import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import type { Account } from "pakshi";
 
 import { failWith } from "../data/refusals";
@@ -13,7 +13,7 @@ const isTaken = (name: string) =>
   new Refused({ reason: `An organization called "${name}" already exists.` });
 
 export async function addOrganization(account: Pick<Account, "id" | "email">, name: string) {
-  const by = consoleJoin === "anyone" ? null : await openAsAdministrator(account);
+  const by = installationSettings.join === "anyone" ? null : await openAsAdministrator(account);
   const id = crypto.randomUUID();
   const actor = { accountId: account.id, email: account.email, deployKey: null };
   const change = await membershipChange(actor.accountId);

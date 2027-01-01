@@ -4,6 +4,7 @@ import { retryAdministratorNotices, sendAdministratorNotices } from "../people/e
 import { lookForOwners } from "../people/owners";
 import { lookAtMainDomains } from "../projects/domains";
 import { endOldPreviews } from "../projects/previews";
+import { reconcileClaims } from "../projects/succession";
 import { finishTransfers } from "../projects/transfer";
 import { deleteForGood, start } from "../projects/wanted";
 import { site } from "../site";
@@ -48,3 +49,5 @@ site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 site.job("finish-transfers", { cron: "* * * * *", run: finishTransfers });
 
 site.job("remote-search-warnings", { cron: "*/5 * * * *", run: warnAboutSearch });
+
+site.job("reconcile-studio-claims", { cron: "*/5 * * * *", run: reconcileClaims });

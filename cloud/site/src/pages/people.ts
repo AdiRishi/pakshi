@@ -1,5 +1,5 @@
 import { sitePermissions } from "@repo/cloud-contract";
-import { consoleJoin, installationSettings } from "@repo/cloud-contract/installation-settings";
+import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { organizationRoles } from "@repo/cloud-contract/organization-roles";
 import { action, field, go, query } from "pakshi";
 
@@ -57,7 +57,7 @@ export const openOrganization = query({
       id: organization.id,
       name: organization.name,
       canManage,
-      publicRegistration: consoleJoin === "anyone",
+      publicRegistration: installationSettings.join === "anyone",
       isAdministrator: organization.role === "administrator",
       members,
       invitations,
@@ -227,7 +227,7 @@ export const openPeople = query({
       site.system.data.organizations.all({ orderBy: { name: "asc" } }),
     ]);
     return {
-      join: consoleJoin,
+      join: installationSettings.join,
       hasGoogle: installationSettings.signInWith.some((way) => way !== "email"),
       people,
       removed,

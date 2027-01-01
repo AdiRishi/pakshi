@@ -1,11 +1,13 @@
 /** The CLI replaces the entire join rule in both the site definition and the Worker. */
 export const templateDomain = "pakshi-installation.example";
-export const consoleJoin: "anyone" | { readonly domains: readonly [string, ...string[]] } = {
-  domains: [templateDomain],
-};
+interface Registration {
+  readonly join: "anyone" | { readonly domains: readonly [string, ...string[]] };
+}
+const registration: Registration = { join: { domains: [templateDomain] } };
 
-/** The CLI replaces the local console name, sender and colors in each build. */
+/** The CLI replaces the console settings in each build. */
 export const installationSettings = {
+  ...registration,
   name: "Example Console",
   email: "pakshi@pakshi-sender.example",
   signInWith: ["email"],
