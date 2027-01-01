@@ -16,36 +16,52 @@ interface Period {
 
 const overlap = (one: Period, two: Period) => one.starts < two.ends && two.starts < one.ends;
 
-/** An hour before, the link goes out, so nobody can book after that. */
-const soonest = () => hoursAfter(site.now(), 1);
+function bookingWindow() {
+  const now = site.now();
+  const today = now.toTemporalInstant().toZonedDateTimeISO(site.timeZone).toPlainDate();
+  const days = Array.from({ length: DAYS_AHEAD }, (_, days) => today.add({ days }).toString());
+  const from = site.dayRange(today.toString()).gte;
+  const until = site.dayRange(today.add({ days: DAYS_AHEAD }).toString()).gte;
+  // The link goes out an hour before the start.
+  return { days, from, until, soonest: hoursAfter(now, 1) };
+}
 
-export function meetingOn(weekly: RecordOf<typeof site.data.classes>, day: string) {
+type WeeklyClass = RecordOf<typeof site.data.classes>;
+
+function meetingAt(weekly: WeeklyClass, starts: Date) {
+  return { weekly, starts, ends: hoursAfter(starts, weekly.minutes / 60) };
+}
+
+export function meetingOn(weekly: WeeklyClass, day: string) {
   if (
     weekdayOf(day) !== weekly.weekday ||
     day < weekly.firstDay ||
     (weekly.lastDay && day > weekly.lastDay)
   )
     return;
-  const starts = site.at(day, weekly.time);
-  return { weekly, starts, ends: hoursAfter(starts, weekly.minutes / 60) };
+  return meetingAt(weekly, site.at(day, weekly.time));
 }
 
+type DayOff = RecordOf<typeof site.system.data.daysOff>;
+
+export const calledOff = (daysOff: readonly DayOff[], classId: string, starts: Date) =>
+  daysOff.some((off) => off.classId === classId && +off.starts === +starts);
+
 /** Every meeting of the weekly classes in the next four weeks, soonest first. */
-async function listMeetings(currency: Pays = "INR") {
+async function readTimetable(
+  { days, from, until }: ReturnType<typeof bookingWindow>,
+  currency: Pays = "INR",
+) {
   const [classes, daysOff] = await Promise.all([
     site.data.classes.all({ currency }),
-    site.system.data.daysOff.all({ where: { starts: { gt: site.now() } } }),
+    site.system.data.daysOff.all({ where: { starts: { gte: from, lt: until } } }),
   ]);
-  const days = Array.from({ length: DAYS_AHEAD }, (_, ahead) => site.today({ days: ahead }));
-  return classes
+  const meetings = classes
     .flatMap((weekly) => days.map((day) => meetingOn(weekly, day)))
     .filter((meeting) => meeting !== undefined)
-    .filter(
-      ({ weekly, starts }) =>
-        starts > soonest() &&
-        !daysOff.some((off) => off.classId === weekly.id && +off.starts === +starts),
-    )
+    .filter(({ weekly, starts }) => !calledOff(daysOff, weekly.id, starts))
     .toSorted((one, two) => +one.starts - +two.starts);
+  return { meetings, classes, daysOff };
 }
 
 const keepFree = async <P extends Period>(periods: P[]) => {
@@ -55,22 +71,36 @@ const keepFree = async <P extends Period>(periods: P[]) => {
   return periods.filter((_, index) => left[index]);
 };
 
-/** The meetings that people can book. One that a lesson alone has taken isn't among them. */
-/** The price of each class is in `currency`. */
-export const listOpenMeetings = async (currency?: Pays) => keepFree(await listMeetings(currency));
+/** A class still occupies its whole time after bookings close. */
+export async function listOpenMeetings(currency?: Pays) {
+  const window = bookingWindow();
+  const { meetings } = await readTimetable(window, currency);
+  return keepFree(meetings.filter(({ starts }) => starts > window.soonest));
+}
 
 /** The free 45 minutes in the hours that Asha has opened, around her classes. */
 export async function listFreeTimes() {
-  const [meetings, windows] = await Promise.all([
-    listMeetings(),
+  const window = bookingWindow();
+  const [{ meetings, classes, daysOff }, bookings, windows] = await Promise.all([
+    readTimetable(window),
+    site.system.data.bookings.all({
+      where: { starts: { gte: window.from, lt: window.until } },
+      select: { classId: true, starts: true },
+    }),
     site.system.data.openHours.all({
       where: {
-        ends: { gt: site.now() },
-        starts: { lt: site.at(site.today({ days: DAYS_AHEAD }), "00:00") },
+        ends: { gt: window.soonest },
+        starts: { lt: window.until },
       },
       orderBy: { starts: "asc" },
     }),
   ]);
+  // A booking keeps its original start when a class moves. Its duration comes from the class.
+  const byId = new Map(classes.map((weekly) => [weekly.id, weekly]));
+  for (const { classId, starts } of bookings) {
+    const weekly = byId.get(classId);
+    if (weekly && !calledOff(daysOff, classId, starts)) meetings.push(meetingAt(weekly, starts));
+  }
   const times = windows.flatMap(({ starts, ends }) => {
     const fitting = Math.floor((+ends - +starts) / (+hoursAfter(starts, LESSON_HOURS) - +starts));
     return Array.from({ length: fitting }, (_, index) => ({
@@ -80,7 +110,10 @@ export async function listFreeTimes() {
   });
   return keepFree(
     times.filter(
-      (time) => time.starts > soonest() && !meetings.some((meeting) => overlap(meeting, time)),
+      (time) =>
+        time.starts > window.soonest &&
+        time.starts < window.until &&
+        !meetings.some((meeting) => overlap(meeting, time)),
     ),
   );
 }
@@ -146,27 +179,39 @@ export async function bookLesson(buyer: Buyer, visit: Visit) {
   });
 }
 
-export const canStillCancel = (starts: Date) => hoursAfter(site.now(), HOURS_TO_CANCEL) <= starts;
+export const noPayment =
+  "No payment is linked to this booking. If you paid separately, please contact Asha.";
 
-/**
- * At least 24 hours before, the money or the free place comes back, because the payment made both.
- * After that only the booking goes, so that somebody else can come.
- */
-async function cancel(
-  visit: { starts: Date; paymentId: string | null } | null,
-  onlyRemove: () => Promise<void>,
-) {
-  if (!visit || visit.starts <= site.now()) return "This one has started or is cancelled already.";
-  if (!canStillCancel(visit.starts) || !visit.paymentId) {
-    await onlyRemove();
-    return "Cancelled. It was less than 24 hours before, so nothing comes back.";
-  }
-  await site.payments.refund(visit.paymentId);
-  return "Cancelled. What you paid with is on its way back to you.";
+type BookedVisit = Pick<RecordOf<typeof site.data.bookings>, "starts" | "paymentId">;
+
+export function cancellationFor({ starts, paymentId }: BookedVisit, now: Date) {
+  if (!paymentId) return { message: noPayment };
+  if (hoursAfter(now, HOURS_TO_CANCEL) > starts)
+    return { message: "It is less than 24 hours before, so nothing comes back." };
+  return {
+    refund: paymentId,
+    message: "You get back what you paid with, the money or your free class.",
+  };
 }
 
-export const cancelPlace = async (id: string) =>
-  cancel(await site.data.bookings.get({ id }), () => site.data.bookings.delete(id));
+async function cancel(visit: BookedVisit | null, onlyRemove: () => Promise<void>) {
+  const now = site.now();
+  if (!visit || visit.starts <= now) return "This one has started or is cancelled already.";
+  const { refund, message } = cancellationFor(visit, now);
+  if (refund) await site.payments.refund(refund);
+  else await onlyRemove();
+  return `Cancelled. ${message}`;
+}
+
+export async function cancelPlace(id: string) {
+  const place = await site.data.bookings.get({ id });
+  if (
+    place &&
+    (await site.system.data.daysOff.get({ classId: place.classId, starts: place.starts }))
+  )
+    return "This class has already been called off.";
+  return cancel(place, () => site.data.bookings.delete(id));
+}
 
 export const cancelLesson = async (id: string) =>
   cancel(await site.data.lessons.get({ id }), () => site.data.lessons.delete(id));

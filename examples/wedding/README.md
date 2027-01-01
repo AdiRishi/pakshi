@@ -24,7 +24,7 @@ Press Ctrl+C and run the command again for a fresh guest list and new links.
 
 - [The seed](demo/seed.mjs) publishes the [weekend plan](texts/days) and [travel notes](texts/notes). It gives guests four weeks to reply each time you run the demo.
 - [The site definition](src/site.ts) gives each household one private link. Each guest has a separate record so the barn, bus and table limits count people.
-- [The invitation](src/invitation.ts) looks up the household by its link and saves everyone's answers together. [The plan](src/plan.ts) filters events by invitation or by public visibility.
+- [The invitation](src/invitation.ts) looks up the household by its link and saves everyone's answers together. If someone else edits the invitation or a guest, reload and check the new answers before trying again. [The plan](src/plan.ts) filters events by invitation or by public visibility.
 - [Studio actions](src/handlers/invitations.ts) send invitations and seat guests. [Reports](src/handlers/lists.ts) use the same guest records to count meals and flag allergies.
 
 Run `pnpm --filter @example/wedding check` at the repository root to build, run the tests and check types. [RSVP tests](tests/answers.test.ts) cover competing requests for the last bus seat. Separate tests cover [reminders](tests/staff.test.ts), [the reply deadline](tests/deadline.test.ts) and [photo access](tests/photos.test.ts).

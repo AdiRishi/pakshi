@@ -32,7 +32,15 @@ function Choice({
   );
 }
 
-function GuestFields({ guest, invitation }: { guest: Guest; invitation: Invitation }) {
+function GuestFields({
+  guest,
+  invitation,
+  disabled,
+}: {
+  guest: Guest;
+  invitation: Invitation;
+  disabled: boolean;
+}) {
   const { language, parts, busSeatsLeft } = invitation;
   const say = words[language];
   const [comesToWedding, setComesToWedding] = useState(guest.wedding === "Yes");
@@ -41,11 +49,13 @@ function GuestFields({ guest, invitation }: { guest: Guest; invitation: Invitati
     part === "wedding" ? () => setComesToWedding(comes) : undefined;
 
   return (
-    <fieldset className="border-petal grid gap-x-12 border-t-4 py-10 lg:grid-cols-[17rem_1fr] lg:py-14">
+    <fieldset
+      disabled={disabled}
+      className="border-petal grid gap-x-12 border-t-4 py-10 lg:grid-cols-[17rem_1fr] lg:py-14"
+    >
       <legend className="font-display text-wine float-left mb-6 w-full text-4xl sm:text-5xl">
         {guest.name}
       </legend>
-      <input type="hidden" name="guest" value={guest.id} />
       <div className="grid min-w-0 gap-8">
         {parts.map((part) => (
           <fieldset
@@ -145,7 +155,7 @@ function GuestFields({ guest, invitation }: { guest: Guest; invitation: Invitati
 }
 
 export function AnswerForm({
-  invitation,
+  invitation: initial,
   token,
   onSaved,
 }: {
@@ -153,27 +163,31 @@ export function AnswerForm({
   token: string;
   onSaved: () => void;
 }) {
+  // A loader refresh must not attach new versions to the answers already in the form.
+  const [invitation] = useState(initial);
   const { language, guests, song, meeraPhone } = invitation;
   const say = words[language];
   const { run, pending, refused } = useAction(sendAnswers);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const answer = await run(readAnswers(token, new FormData(event.currentTarget)));
-    if (answer.ok) onSaved();
+    const form = event.currentTarget;
+    const answer = await run(readAnswers(token, invitation, new FormData(form)));
+    if (answer.ok && form.isConnected) onSaved();
   }
 
   const canCall = refused?.code === "closed" || refused?.code === "barn_full";
   return (
     <form onSubmit={submit}>
       {guests.map((guest) => (
-        <GuestFields key={guest.id} guest={guest} invitation={invitation} />
+        <GuestFields key={guest.id} guest={guest} invitation={invitation} disabled={pending} />
       ))}
       <label className="border-petal block border-t-4 py-10 lg:py-14">
         <span className="font-display text-wine text-4xl leading-tight">{say.song}</span>
         <span className="mt-3 block text-xl">{say.songHint}</span>
         <input
           name="song"
+          disabled={pending}
           defaultValue={song ?? ""}
           maxLength={200}
           className="border-pine font-display mt-5 block w-full rounded-xl border-2 p-4 text-2xl"

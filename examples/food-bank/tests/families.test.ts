@@ -68,3 +68,14 @@ it("says beside each input what it can't read, all at once", async () => {
     },
   });
 });
+
+it("offers tomorrow's delivery when the warehouse is closed today", async ({ onTestFinished }) => {
+  onTestFinished(async () => {
+    await local.publish("info", { closed: [] });
+  });
+  await local.publish("info", { closed: [{ day: "2027-01-04" }] });
+  expect(await sendFamily({ day: "2027-01-04", how: "delivery" })).toMatchObject({
+    code: "other_day",
+  });
+  expect(await sendFamily({ day: "2027-01-05", how: "delivery" })).toMatchObject({ ok: true });
+});

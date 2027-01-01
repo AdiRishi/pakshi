@@ -3,18 +3,25 @@ import { action, field, query } from "pakshi";
 import { site } from "./site";
 import { bunksPerStay, lastFortnight, nightsAhead, nightsOnChart } from "./station";
 
+function bookingWindow() {
+  const today = site.today();
+  const start = Temporal.PlainDate.from(today);
+  const onDay = (days: number) => start.add({ days }).toString();
+  return { today, onDay, lastDay: onDay(nightsAhead) };
+}
+
 export const openStation = query({
   input: { fortnight: field.number({ min: 0, max: lastFortnight }) },
   async run({ input }) {
-    const today = site.today();
+    const { today, onDay, lastDay } = bookingWindow();
     const first = input.fortnight * nightsOnChart;
     const [notes, account, chart] = await Promise.all([
       site.data.home.get(),
       site.accounts.current(),
       Promise.all(
         Array.from({ length: nightsOnChart }, async (_, i) => {
-          const arrival = site.today({ days: first + i });
-          const departure = site.today({ days: first + i + 1 });
+          const arrival = onDay(first + i);
+          const departure = onDay(first + i + 1);
           return { arrival, departure, left: await site.data.stays.left({ arrival, departure }) };
         }),
       ),
@@ -30,7 +37,7 @@ export const openStation = query({
     return {
       notes,
       today,
-      lastDay: site.today({ days: nightsAhead }),
+      lastDay,
       volunteer: account?.name ?? null,
       stays,
       nights: chart.map((night) => ({
@@ -57,9 +64,10 @@ export const reserveBunks = action({
     full: "There aren't enough bunks on every night of that stay. Try other nights or fewer bunks.",
   },
   async run({ account, input, refuse }) {
-    if (input.arrival < site.today()) return refuse("past");
+    const { today, lastDay } = bookingWindow();
+    if (input.arrival < today) return refuse("past");
     if (input.departure <= input.arrival) return refuse("dates");
-    if (input.departure > site.today({ days: nightsAhead })) return refuse("too_far");
+    if (input.departure > lastDay) return refuse("too_far");
     await site.data.stays.create({ ...input, volunteer: account.name });
   },
 });

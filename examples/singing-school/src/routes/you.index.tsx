@@ -135,7 +135,7 @@ function Room() {
 type Visit = Awaited<ReturnType<typeof openRoom>>["visits"][number];
 
 function Visit({
-  visit: { kind, id, title, who, starts, givesBack },
+  visit: { kind, id, title, who, starts, cancellation },
   onCancelled,
 }: {
   visit: Visit;
@@ -155,11 +155,7 @@ function Visit({
           Cancel
         </summary>
         <div className="panel max-w-sm">
-          <p>
-            {givesBack
-              ? "You get back what you paid with, the money or your free class."
-              : "It is less than 24 hours before, so nothing comes back."}
-          </p>
+          <p>{cancellation}</p>
           <button
             type="button"
             className="button mt-3"

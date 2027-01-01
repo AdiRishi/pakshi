@@ -8,17 +8,32 @@ import { Problem } from "./forms";
  */
 export function Recorder(field: ComponentProps<"input">) {
   const input = useRef<HTMLInputElement>(null);
-  const recorder = useRef<MediaRecorder>(null);
-  const [recording, setRecording] = useState(false);
-  const [refused, setRefused] = useState(false);
+  const capture = useRef<{ stream?: MediaStream }>(null);
+  const [status, setStatus] = useState<"idle" | "asking" | "refused" | MediaRecorder>("idle");
+  const recording = typeof status !== "string";
   const [preview, setPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (preview) return () => URL.revokeObjectURL(preview);
+  }, [preview]);
 
   // The form empties itself once Asha has the recording.
   useEffect(() => {
     const form = input.current?.form;
-    const forget = () => setPreview(null);
+    function discard() {
+      if (capture.current?.stream) stopTracks(capture.current.stream);
+      capture.current = null;
+    }
+    function forget() {
+      discard();
+      setPreview(null);
+      setStatus("idle");
+    }
     form?.addEventListener("reset", forget);
-    return () => form?.removeEventListener("reset", forget);
+    return () => {
+      form?.removeEventListener("reset", forget);
+      discard();
+    };
   }, []);
 
   function keep(file: File | null) {
@@ -29,26 +44,32 @@ export function Recorder(field: ComponentProps<"input">) {
   }
 
   const begin = async () => {
-    let stream;
+    setStatus("asking");
+    capture.current = {};
+    const attempt = capture.current;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (capture.current !== attempt) return stopTracks(stream);
+      attempt.stream = stream;
+      const parts: Blob[] = [];
+      const next = new MediaRecorder(stream);
+      next.addEventListener("dataavailable", ({ data }) => parts.push(data));
+      next.addEventListener("stop", () => {
+        if (capture.current !== attempt) return;
+        stopTracks(stream);
+        capture.current = null;
+        const [type = "audio/webm"] = next.mimeType.split(";");
+        keep(new File(parts, `singing.${type.split("/")[1]}`, { type }));
+        setStatus("idle");
+      });
+      next.start();
+      setStatus(next);
     } catch {
-      setRefused(true);
-      return;
+      if (capture.current !== attempt) return;
+      if (attempt.stream) stopTracks(attempt.stream);
+      capture.current = null;
+      setStatus("refused");
     }
-    const parts: Blob[] = [];
-    const next = new MediaRecorder(stream);
-    next.addEventListener("dataavailable", ({ data }) => parts.push(data));
-    next.addEventListener("stop", () => {
-      for (const track of stream.getTracks()) track.stop();
-      const [type = "audio/webm"] = next.mimeType.split(";");
-      keep(new File(parts, `singing.${type.split("/")[1]}`, { type }));
-      setRecording(false);
-    });
-    recorder.current = next;
-    next.start();
-    setRefused(false);
-    setRecording(true);
   };
 
   return (
@@ -66,13 +87,14 @@ export function Recorder(field: ComponentProps<"input">) {
           <button
             type="button"
             className="button w-full"
-            onClick={() => (recording ? recorder.current?.stop() : void begin())}
+            disabled={status === "asking"}
+            onClick={() => (recording ? status.stop() : void begin())}
           >
             {recording ? "Stop, that was it" : "Record now"}
           </button>
           {recording && <output className="mt-2 block">I am listening. Sing!</output>}
           <Problem>
-            {refused &&
+            {status === "refused" &&
               "Your browser doesn’t let me use the microphone. Allow it, or choose a recording below."}
           </Problem>
         </div>
@@ -84,4 +106,8 @@ export function Recorder(field: ComponentProps<"input">) {
       </label>
     </div>
   );
+}
+
+function stopTracks(stream: MediaStream) {
+  for (const track of stream.getTracks()) track.stop();
 }

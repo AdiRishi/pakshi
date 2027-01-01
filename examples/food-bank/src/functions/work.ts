@@ -96,12 +96,14 @@ export const pack = action({
   input: {
     ...one,
     contents: field.list({
+      min: 1,
       fields: { foodId: field.text(), quantity: field.number({ min: 1, max: 200 }) },
     }),
   },
   refusals: {
     not_a_volunteer,
-    condition: "A colleague has packed this parcel already.",
+    condition: "The packing list has changed. Check the parcel again.",
+    unsuitable: "Check the box against the household’s latest restrictions.",
     short: "Somebody else has just taken some.",
   },
   run: async ({ input, account, refuse }) => {

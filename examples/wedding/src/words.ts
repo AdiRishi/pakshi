@@ -167,6 +167,10 @@ const pl: typeof en = {
 
 /** Why the answers of a household weren't saved. Meera's number stands below, where she can help. */
 export const problems = {
+  condition: {
+    en: "Someone has changed this invitation. We haven’t saved your edits. Reload the page and check everyone’s answers before sending again.",
+    pl: "Ktoś zmienił to zaproszenie. Nie zapisaliśmy Waszych zmian. Odświeżcie stronę i sprawdźcie odpowiedzi wszystkich osób przed ponownym wysłaniem.",
+  },
   closed: {
     en: "We have stopped counting. Please call Meera.",
     pl: "Już policzyliśmy gości. Zadzwońcie do Meery.",

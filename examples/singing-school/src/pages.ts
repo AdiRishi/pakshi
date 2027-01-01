@@ -13,7 +13,13 @@ import {
 import { isStudent, listHomework } from "./homework";
 import { DAYS_TO_CHANGE_YOUR_MIND, offerMembership, readMembership } from "./membership";
 import { FREE_CLASSES_A_MONTH, site } from "./site";
-import { canStillCancel, countFreePlaces, listFreeTimes, listOpenMeetings } from "./timetable";
+import {
+  calledOff,
+  cancellationFor,
+  countFreePlaces,
+  listFreeTimes,
+  listOpenMeetings,
+} from "./timetable";
 import { CHENNAI, dateInChennai, momentIn } from "./when";
 
 /** What every page shows at the door. */
@@ -48,26 +54,18 @@ const showCourses = async () => {
   });
 };
 
-const listClasses = async () => {
-  const [meetings, account, membership] = await Promise.all([
-    listOpenMeetings(currencyOfCountry()),
-    site.accounts.current(),
-    readMembership(),
-  ]);
-  return Promise.all(
-    meetings.map(async ({ weekly, starts }) => ({
-      classId: weekly.id,
-      title: weekly.title,
-      about: weekly.about,
-      minutes: weekly.minutes,
-      places: weekly.places,
-      starts,
-      left: await site.data.bookings.left({ classId: weekly.id, starts }),
-      price: weekly.price.text,
-      freePlaces: account ? await countFreePlaces(account.id, membership, starts) : 0,
-    })),
-  );
-};
+async function showMeeting({
+  weekly,
+  starts,
+}: Awaited<ReturnType<typeof listOpenMeetings>>[number]) {
+  return {
+    classId: weekly.id,
+    title: weekly.title,
+    places: weekly.places,
+    starts,
+    left: await site.data.bookings.left({ classId: weekly.id, starts }),
+  };
+}
 
 /** Who came before, so that a parent doesn't type the names of the children again. */
 const listNames = async () => {
@@ -82,13 +80,14 @@ const listNames = async () => {
 };
 
 export const openHome = query(async () => {
-  const [home, courses, classes] = await Promise.all([
+  const [home, courses, meetings] = await Promise.all([
     site.data.home.get(),
     showCourses(),
-    listClasses(),
+    listOpenMeetings(),
   ]);
   const { headline, welcome, about } = home;
-  return { headline, welcome, about, courses, classes: classes.slice(0, 3) };
+  const classes = await Promise.all(meetings.slice(0, 3).map(showMeeting));
+  return { headline, welcome, about, courses, classes };
 });
 
 export const openCourses = query(showCourses);
@@ -110,7 +109,21 @@ export const openLesson = query({
 });
 
 export const openClasses = query(async () => {
-  const [classes, names] = await Promise.all([listClasses(), listNames()]);
+  const [meetings, account, membership, names] = await Promise.all([
+    listOpenMeetings(currencyOfCountry()),
+    site.accounts.current(),
+    readMembership(),
+    listNames(),
+  ]);
+  const classes = await Promise.all(
+    meetings.map(async (meeting) => ({
+      ...(await showMeeting(meeting)),
+      about: meeting.weekly.about,
+      minutes: meeting.weekly.minutes,
+      price: meeting.weekly.price.text,
+      freePlaces: account ? await countFreePlaces(account.id, membership, meeting.starts) : 0,
+    })),
+  );
   return { classes, names, freeAMonth: FREE_CLASSES_A_MONTH };
 });
 
@@ -166,20 +179,24 @@ export const openRoom = query({
   signedIn: true,
   input: { payment: field.text({ optional: true }) },
   run: async ({ input, account: { name } }) => {
-    const ahead = { where: { starts: { gt: site.now() } } } as const;
-    const [bookings, lessons, courses, progress, membership, attended] = await Promise.all([
-      site.data.bookings.all({ ...ahead, include: { class: true } }),
-      site.data.lessons.all(ahead),
-      listOpenCourses(),
-      site.data.progress.all({ orderBy: { updatedAt: "desc" } }),
-      showMembership(),
-      site.data.bookings.list({
-        where: { present: true },
-        orderBy: { starts: "desc" },
-        include: { class: true },
-        limit: 5,
-      }),
-    ]);
+    const now = site.now();
+    const ahead = { where: { starts: { gt: now } } };
+    const [bookings, daysOff, lessons, courses, progress, membership, attended] = await Promise.all(
+      [
+        site.data.bookings.all({ ...ahead, include: { class: true } }),
+        site.system.data.daysOff.all(ahead),
+        site.data.lessons.all(ahead),
+        listOpenCourses(),
+        site.data.progress.all({ orderBy: { updatedAt: "desc" } }),
+        showMembership(),
+        site.data.bookings.list({
+          where: { present: true },
+          orderBy: { starts: "desc" },
+          include: { class: true },
+          limit: 5,
+        }),
+      ],
+    );
     return {
       name,
       attendance: attended.items.map(({ id, who, starts, class: weekly }) => ({
@@ -191,24 +208,26 @@ export const openRoom = query({
       waitsFor: await readWaitingPayment(input.payment),
       membership,
       visits: [
-        ...bookings.map((booking) => ({
-          kind: "class" as const,
-          title: booking.class?.title ?? "Group class",
-          ...booking,
-        })),
+        ...bookings
+          .filter(({ classId, starts }) => !calledOff(daysOff, classId, starts))
+          .map((booking) => ({
+            kind: "class" as const,
+            title: booking.class?.title ?? "Group class",
+            ...booking,
+          })),
         ...lessons.map((lesson) => ({
           kind: "lesson" as const,
           title: "A lesson alone",
           ...lesson,
         })),
       ]
-        .map(({ kind, id, title, who, starts }) => ({
+        .map(({ kind, id, title, who, starts, paymentId }) => ({
           kind,
           id,
           title,
           who,
           starts,
-          givesBack: canStillCancel(starts),
+          cancellation: cancellationFor({ starts, paymentId }, now).message,
         }))
         .toSorted((one, two) => +one.starts - +two.starts),
       courses: courses.map((course) => {

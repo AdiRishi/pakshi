@@ -85,6 +85,7 @@ function PackingList({ id, foods }: Packing) {
       key={food.id}
       food={food}
       amount={amountOf(food)}
+      disabled={pending}
       onChange={(amount) => setChanged((before) => ({ ...before, [food.id]: amount }))}
     />
   );
@@ -131,10 +132,12 @@ function PackingList({ id, foods }: Packing) {
 function Row({
   food: { name, shelf, container, picture, here, oldest },
   amount,
+  disabled,
   onChange,
 }: {
   food: Food;
   amount: number;
+  disabled: boolean;
   onChange: (amount: number) => void;
 }) {
   const step =
@@ -151,7 +154,7 @@ function Row({
       <button
         type="button"
         aria-label={`One less: ${name}`}
-        disabled={amount === 0}
+        disabled={disabled || amount === 0}
         className={step}
         onClick={() => onChange(amount - 1)}
       >
@@ -166,7 +169,7 @@ function Row({
       <button
         type="button"
         aria-label={`One more: ${name}`}
-        disabled={amount === here}
+        disabled={disabled || amount === here}
         className={step}
         onClick={() => onChange(amount + 1)}
       >

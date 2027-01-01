@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { sendAnswers } from "../src/calls";
+import { site } from "../src/site";
 import { guest, invite, yes } from "./guests";
 
 describe("one household", () => {
@@ -30,13 +31,81 @@ describe("one household", () => {
     expect((await menons.read()).guests).toMatchObject([{ wedding: null }, { wedding: null }]);
   });
 
+  it("keeps a household's new answers when someone submits an older copy", async () => {
+    const pair = await invite("Patels", 2);
+    const { version, guests } = await pair.read();
+    await pair.answer((place) => ({ ...yes, bus: place === 0, allergies: place ? "Eggs" : "" }));
+
+    const stale = await guest.run(() =>
+      sendAnswers({
+        token: pair.token,
+        version,
+        song: "The old choice",
+        guests: guests.map(({ id, version }) => ({ guestId: id, version, ...yes })),
+      }),
+    );
+    expect(stale).toMatchObject({ code: "condition" });
+    expect(await pair.read()).toMatchObject({
+      song: null,
+      guests: [{ bus: true }, { allergies: "Eggs" }],
+    });
+
+    expect(
+      await pair.answer((place) => ({ ...yes, allergies: place ? "Eggs" : "" })),
+    ).toMatchObject({ ok: true });
+    expect((await pair.read()).guests).toMatchObject([{ bus: false }, { allergies: "Eggs" }]);
+  });
+
+  it("keeps a guest's correction made by staff while the family was answering", async () => {
+    const family = await invite("Singhs", 2);
+    const { version, guests } = await family.read();
+    const second = guests[1];
+    expect.assert(second);
+    await guest.run(() => site.system.data.guests.update(second.id, { allergies: "Milk" }));
+    const answer = await guest.run(() =>
+      sendAnswers({
+        token: family.token,
+        version,
+        guests: guests.map(({ id, version }) => ({ guestId: id, version, ...yes })),
+      }),
+    );
+    expect(answer).toMatchObject({ code: "condition" });
+    expect((await family.read()).guests).toMatchObject([{ wedding: null }, { allergies: "Milk" }]);
+  });
+
+  it("refuses the whole reply if a guest has moved to a different household", async () => {
+    const family = await invite("Patils", 2);
+    const { version, guests } = await family.read();
+    const second = guests[1];
+    expect.assert(second);
+    await guest.run(async () => {
+      const other = await site.system.data.households.create({ name: "Kumars" });
+      await site.system.data.guests.update(second.id, { householdId: other.id });
+    });
+
+    const answer = await guest.run(() =>
+      sendAnswers({
+        token: family.token,
+        version,
+        song: "Our song",
+        guests: guests.map(({ id, version }) => ({ guestId: id, version, ...yes })),
+      }),
+    );
+    expect(answer).toMatchObject({ code: "condition" });
+    expect(await family.read()).toMatchObject({ song: null, guests: [{ wedding: null }] });
+    expect(await family.answer()).toMatchObject({ ok: true });
+  });
+
   it("can't answer for another household", async () => {
     const mine = await invite("Kowalskis", 1);
     const other = await invite("Frasers", 1);
-    const [guestId] = other.ids;
-    expect.assert(guestId);
-    const guests = [{ guestId, ...yes }];
-    const answer = await guest.run(() => sendAnswers({ token: mine.token, guests }));
+    const { version } = await mine.read();
+    const guests = (await other.read()).guests.map(({ id, version }) => ({
+      guestId: id,
+      version,
+      ...yes,
+    }));
+    const answer = await guest.run(() => sendAnswers({ token: mine.token, version, guests }));
     expect(answer).toMatchObject({ code: "incomplete" });
     expect((await other.read()).guests).toMatchObject([{ wedding: null }]);
   });
