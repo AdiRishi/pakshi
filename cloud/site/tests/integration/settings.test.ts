@@ -1,8 +1,20 @@
-import { NoProject } from "@repo/cloud-contract";
+import { NoProject, NotNow } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { listSecrets } from "../../src/projects/secrets";
-import { grant, invite, join, local, outside } from "../cloud";
+import { openProjectFor } from "../../src/people/people";
+import { connectDomain } from "../../src/projects/domains";
+import { listSecrets, saveSecrets } from "../../src/projects/secrets";
+import {
+  activity,
+  before,
+  grant,
+  intercept,
+  invite,
+  join,
+  local,
+  openInstallation,
+  outside,
+} from "../cloud";
 
 it("asks for the secrets that a site needs, and goes online without payment keys", async () => {
   const zoe = await invite("zoe");
@@ -93,4 +105,46 @@ it("makes a domain the main address once it works, and gives that up when it goe
   expect(main).toBe(original);
   expect(await max.status()).toMatchObject({ address: main, working: null, refused: null });
   expect((await max.ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
+});
+
+it("stops after the first secret when the owner loses access during a settings change", async () => {
+  const { remove } = await openInstallation();
+  const owner = await invite("moment");
+  await owner.deploy("one");
+  const tom = await join(owner, "tom.m@example.com", "owner", ["secrets.set"]);
+  const asked = await tom.visitor.run(() =>
+    openProjectFor({ id: tom.id }, owner.params.project, "secrets.set"),
+  );
+  before("/secrets", () => remove(tom.id));
+  const secrets = ["ONE_KEY", "TWO_KEY"].map(
+    (name) => ({ name, value: "x", reader: "site" }) as const,
+  );
+  await expect(tom.visitor.run(() => saveSecrets(asked, secrets))).rejects.toThrow("no project");
+  await expect(
+    tom.visitor.run(() => connectDomain(asked, "www.evil.example", false)),
+  ).rejects.toThrow("no project");
+  const { ask, params } = owner;
+  expect(await ask((cloud) => cloud.secrets.list({ params }))).toMatchObject({ site: ["ONE_KEY"] });
+  expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
+  const saved = (await activity(owner)).filter(({ what }) => what === "secret.set");
+  expect(saved).toMatchObject([{ about: "ONE_KEY", by: "tom.m@example.com", state: "done" }]);
+});
+
+it("leaves no domain or successful connection in the history when DNS refuses the lookup", async () => {
+  const owner = await invite("dns");
+  await owner.deploy("one");
+  const { ask, params } = owner;
+  const hostname = "shop.lines.example";
+  intercept(({ url }) =>
+    new URL(url).hostname === "cloudflare-dns.com"
+      ? new Response(null, { status: 503, headers: { "Retry-After": "120" } })
+      : undefined,
+  );
+  await expect(
+    ask((cloud) =>
+      cloud.domains.connect({ params: { ...params, hostname }, payload: { main: false } }),
+    ),
+  ).rejects.toThrow(NotNow);
+  expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
+  expect((await activity(owner)).filter(({ what }) => what === "domain.connected")).toEqual([]);
 });

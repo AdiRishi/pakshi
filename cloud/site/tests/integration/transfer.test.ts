@@ -306,19 +306,26 @@ it.each(["sender", "recipient"] as const)(
     const owner = members.find(({ accountId }) => accountId === departing.accountId);
     if (!owner) throw new Error("No owner to demote.");
 
-    const batch = site.system.batch.bind(site.system);
-    using pending = vi.spyOn(site.system, "batch");
-    pending.mockImplementationOnce(async (write) => {
-      const demoted = await visitor.run(() =>
-        setRole({ organization: organizationId, id: owner.id, role: "member" }),
-      );
-      expect(demoted).toMatchObject({ ok: true });
-      return batch(write);
+    const update = env.ENGINE.updateUsageOwner;
+    using service = vi.spyOn(env.ENGINE, "updateUsageOwner");
+    service.mockImplementation(async (who, change) => {
+      const result = await update(who, change);
+      if (change.kind === "pause") {
+        const demoted = await visitor.run(() =>
+          setRole({ organization: organizationId, id: owner.id, role: "member" }),
+        );
+        if (!demoted.ok) throw new Error(demoted.message);
+      }
+      return result;
     });
 
     expect(await recipient.visitor.run(() => takeSite(reviewed))).toMatchObject({ ok: false });
     expect(await recipient.visitor.run(() => openOffer({ name: reviewed.name }))).toBeNull();
     expect(await sender.status()).toMatchObject({ name: reviewed.name });
+    expect(await sender.assignment({ ownership: 0 })).toMatchObject({
+      organizationId: sender.organizationId,
+      until: null,
+    });
     await expect(status(recipient, sender)).rejects.toThrow(NoProject);
   },
 );

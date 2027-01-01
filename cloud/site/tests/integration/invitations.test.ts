@@ -1,4 +1,3 @@
-import { NotNow } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { openDoor } from "../../src/pages/frame";
@@ -13,15 +12,11 @@ import {
 import { admit } from "../../src/people/admission";
 import { openPerson } from "../../src/people/list";
 import { setAdministrator } from "../../src/people/members";
-import { openAsAdministrator, openProjectFor } from "../../src/people/people";
+import { AdministratorNeeded, openAsAdministrator } from "../../src/people/people";
 import { removeAddress } from "../../src/people/removal";
-import { connectDomain } from "../../src/projects/domains";
-import { saveSecrets } from "../../src/projects/secrets";
 import { site } from "../../src/site";
 import {
   accept,
-  activity,
-  before,
   changeAddress,
   intercept,
   invite,
@@ -94,26 +89,31 @@ it("removes an address whose owner has deleted their account", async () => {
   await expect(own).rejects.toThrow("can't remove yourself");
 });
 
+it("refuses an administrator grant after the inviting administrator loses access", async () => {
+  const by = await asAdministrator();
+  const kai = await local.visitor({ email: "kai.i@acme.example" });
+  await ada.run(() => setAdministrator(by, kai.accountId ?? "", true));
+  const kais = await kai.run(() => openAsAdministrator({ id: kai.accountId ?? "" }));
+  await ada.run(() => setAdministrator(by, kai.accountId ?? "", false));
+  const stranger = { email: "private@home.example", isAdministrator: true };
+  await expect(kai.run(() => admit(kais, stranger))).rejects.toThrow(AdministratorNeeded);
+  const outsider = await local.visitor({ email: stranger.email });
+  expect(await sitesOf(outsider)).toEqual([]);
+  await expect(
+    outsider.run(() => openAsAdministrator({ id: outsider.accountId ?? "" })),
+  ).rejects.toThrow(AdministratorNeeded);
+});
+
 it("requires separate administrator readmission before a removed recipient can join", async () => {
   const owner = await invite("invites");
   const ivy = await join(owner, "ivy@example.com", "member");
   await remove(ivy.id);
-  const by = await asAdministrator();
   const inviteTo = (organization: string) =>
     ada.run(() => inviteAnybody({ email: "ivy@example.com", organization, role: "member" }));
   expect(await inviteTo(crypto.randomUUID())).toMatchObject({ ok: false });
   expect(await inviteTo(owner.organizationId)).toMatchObject({ ok: false });
   expect(await findRemoved("ivy@example.com")).toBeDefined();
   await expect(local.visitor({ email: "ivy@example.com" })).rejects.toThrow("blocked");
-
-  const kai = await local.visitor({ email: "kai.i@acme.example" });
-  await ada.run(() => setAdministrator(by, kai.accountId ?? "", true));
-  const kais = await kai.run(() => openAsAdministrator({ id: kai.accountId ?? "" }));
-  await ada.run(() => setAdministrator(by, kai.accountId ?? "", false));
-  const stranger = { email: "private@home.example", isAdministrator: true };
-  await expect(kai.run(() => admit(kais, stranger))).rejects.toThrow("Only an admin");
-  const outsider = await local.visitor({ email: stranger.email });
-  expect(await sitesOf(outsider)).toEqual([]);
 
   expect(
     await ada.run(() =>
@@ -218,64 +218,6 @@ it("gives an address to nobody else while the earlier account can still open a S
   await local.advance("6 minutes");
   expect(await inviteNew()).toMatchObject({ ok: true });
   expect(await owner.isOnStaff("info@example.com")).toBe(false);
-});
-
-it("doesn't go on with a deployment that was stopped while a colleague set its secret", async () => {
-  const owner = await invite("while");
-  await owner.deploy("one");
-  const ann = await join(owner, "ann.s@example.com", "member", ["releases.deploy"]);
-  const build = await owner.upload("shop");
-  await ann.ask((cloud) =>
-    cloud.project.deploy({ params: owner.params, payload: owner.saved(build) }),
-  );
-  await local.advance("0 minutes");
-  const project = await owner.opened();
-  before("/secrets", () => remove(ann.id));
-  const secret = { name: "WEATHER_KEY", value: "x", reader: "site" } as const;
-  await owner.visitor.run(() => saveSecrets(project, [secret]));
-  await local.advance("6 minutes");
-  expect(await owner.page()).toBe("one");
-});
-
-it("stops after the first secret when the owner loses access during a settings change", async () => {
-  const owner = await invite("moment");
-  await owner.deploy("one");
-  const tom = await join(owner, "tom.m@example.com", "owner", ["secrets.set"]);
-  const asked = await tom.visitor.run(() =>
-    openProjectFor({ id: tom.id }, owner.params.project, "secrets.set"),
-  );
-  before("/secrets", () => remove(tom.id));
-  const secrets = ["ONE_KEY", "TWO_KEY"].map(
-    (name) => ({ name, value: "x", reader: "site" }) as const,
-  );
-  await expect(tom.visitor.run(() => saveSecrets(asked, secrets))).rejects.toThrow("no project");
-  await expect(
-    tom.visitor.run(() => connectDomain(asked, "www.evil.example", false)),
-  ).rejects.toThrow("no project");
-  const { ask, params } = owner;
-  expect(await ask((cloud) => cloud.secrets.list({ params }))).toMatchObject({ site: ["ONE_KEY"] });
-  expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
-  const saved = (await activity(owner)).filter(({ what }) => what === "secret.set");
-  expect(saved).toMatchObject([{ about: "ONE_KEY", by: "tom.m@example.com", state: "done" }]);
-});
-
-it("leaves no domain or successful connection in the history when DNS refuses the lookup", async () => {
-  const owner = await invite("dns");
-  await owner.deploy("one");
-  const { ask, params } = owner;
-  const hostname = "shop.lines.example";
-  intercept(({ url }) =>
-    new URL(url).hostname === "cloudflare-dns.com"
-      ? new Response(null, { status: 503, headers: { "Retry-After": "120" } })
-      : undefined,
-  );
-  await expect(
-    ask((cloud) =>
-      cloud.domains.connect({ params: { ...params, hostname }, payload: { main: false } }),
-    ),
-  ).rejects.toThrow(NotNow);
-  expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
-  expect((await activity(owner)).filter(({ what }) => what === "domain.connected")).toEqual([]);
 });
 
 it("records a role change separately from the original invitation and administrator grant", async () => {

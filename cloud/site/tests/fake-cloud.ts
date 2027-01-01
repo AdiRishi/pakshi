@@ -35,6 +35,7 @@ export default async function start(project: TestProject) {
     mail: packedBuild("mail", { email: { from: "Walks <walks@example.org>" } }),
     two: packedBuild("two"),
     broken: packedBuild("broken page"),
+    weather: packedBuild("weather", { secrets: ["WEATHER_KEY"] }),
     shop: packedBuild("shop", {
       secrets: ["WEATHER_KEY"],
       payments: { currencies: { GBP: "stripe" } },
