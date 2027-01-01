@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition/wire";
-import { bindingOf, fakeAccount, type FakeAccount } from "@repo/testing/cloudflare";
+import { accountId, bindingOf, fakeAccount, type FakeAccount } from "@repo/testing/cloudflare";
 import { expect, it } from "vitest";
 
 import { describeLeftBehind } from "../../src/index.ts";
@@ -139,6 +139,7 @@ it("gives Studio to the Runtime, which answers every request for it", async () =
       files: [...(version?.files.keys() ?? [])].toSorted(),
       first: version?.workerFirst,
       address: version && bindingOf(version, "STUDIO_ADDRESS")?.text,
+      account: version && bindingOf(version, "PAKSHI_ACCOUNT")?.text,
     };
   };
   const pages: string[] = [];
@@ -153,6 +154,7 @@ it("gives Studio to the Runtime, which answers every request for it", async () =
     first: true,
     // Emails to staff link there, and no request says what it is.
     address: "https://shop-runtime.try.workers.dev",
+    account: accountId,
   };
   expect(studio()).toEqual(expected);
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");

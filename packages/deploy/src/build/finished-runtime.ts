@@ -12,7 +12,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { namesOf } from "../site/finding/names.ts";
-import { siteObjectClass } from "../site/versions/bindings.ts";
+import { accountBinding, siteObjectClass } from "../site/versions/bindings.ts";
 import { type RuntimeBuild, runtimeModules, runtimeScript } from "./runtime-build.ts";
 
 interface Settings {
@@ -74,6 +74,7 @@ function buildOutput(
       FOLLOWS_SITE: text("true"),
       SITE_ADDRESS: text(address),
       STUDIO_ADDRESS: text(studioAddress),
+      [accountBinding]: text(account),
       ...(place !== null && { LOCATION_HINT: text(places[place].hint) }),
       ...(hasSearch && { AI_SEARCH: { type: "ai-search", name: names.searchIndex } }),
     },
@@ -142,6 +143,7 @@ function wranglerConfig({
       FOLLOWS_SITE: "true",
       SITE_ADDRESS: address,
       STUDIO_ADDRESS: studioAddress,
+      [accountBinding]: account,
       ...(place !== null && { LOCATION_HINT: places[place].hint }),
     },
   };

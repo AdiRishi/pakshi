@@ -11,6 +11,8 @@ import type { NewBinding, Version } from "../../cloudflare/workers.ts";
 export const addressBinding = "SITE_ADDRESS";
 /** The Runtime's own address, for links to Studio in emails to staff. */
 export const studioAddressBinding = "STUDIO_ADDRESS";
+/** With this, the Runtime of a standalone site knows whose administrators can recover Studio. */
+export const accountBinding = "PAKSHI_ACCOUNT";
 
 /** Where Cloudflare makes the site's object, which has the database. */
 const placeBinding = "LOCATION_HINT";
@@ -74,6 +76,7 @@ export const runtimeBindings = ({
   /** `null` where the owner pays for the work of the site. */
   readonly JOBS_A_MINUTE: HostBinding | null;
   readonly PAKSHI_TURNSTILE?: HostBinding;
+  readonly [accountBinding]?: HostBinding;
   readonly HOSTED_SEARCH?: HostBinding;
   readonly HOSTED_AUDIO?: HostBinding;
   readonly HOSTED_REPORTING?: HostBinding;
