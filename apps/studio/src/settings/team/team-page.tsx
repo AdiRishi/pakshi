@@ -18,6 +18,7 @@ import { useState } from "react";
 import { api } from "../../api.ts";
 import { emailStandingQuery } from "../../emails/data.ts";
 import { useWords } from "../../i18n/words.ts";
+import { SecondStep } from "../../money/second-step.tsx";
 import { useHasSecondStep, useMe } from "../../shell/me.ts";
 import { useBackToSettings } from "../back.tsx";
 import { words as settingsWords } from "../words.ts";
@@ -43,6 +44,7 @@ type Open =
   | { kind: "invite"; again?: Invitation }
   | { kind: "role"; member: Member }
   | { kind: "release" }
+  | { kind: "connect" }
   | ({ kind: "link" } & NewLink);
 
 /** Somebody who is here, or who was invited. */
@@ -62,9 +64,9 @@ export function TeamPage() {
   const me = useMe();
   const { invites, recovery } = getRouteApi("/studio/settings/team/").useSearch();
   const query = useQuery({ ...teamQuery, staleTime: 0 });
-  const canVerify = useHasSecondStep() && !me.isLooking;
-  const email = useQuery({ ...emailStandingQuery, enabled: canVerify });
-  const canMakeLink = canVerify && email.isSuccess && email.data.from === null;
+  const hasSecondStep = useHasSecondStep();
+  const email = useQuery({ ...emailStandingQuery, enabled: !me.isLooking });
+  const canMakeLink = !me.isLooking && email.isSuccess && email.data.from === null;
   const { data: access } = useQuery({ ...accessQuery(me.id), enabled: !me.isLooking });
   const refresh = useRefreshTeam();
   const [view, setView] = useState(() => openView(all));
@@ -129,6 +131,10 @@ export function TeamPage() {
   const passwordLink = (member: Member): Action => ({
     label: text.passwordLink,
     onAction: async () => {
+      if (!hasSecondStep) {
+        setOpen({ kind: "connect" });
+        return;
+      }
       const link = await api.call("staff.make_password_link", { id: member.id });
       setOpen({
         kind: "link",
@@ -279,6 +285,7 @@ export function TeamPage() {
       )}
       {open?.kind === "role" && <RoleDialog member={open.member} onClose={close} />}
       {open?.kind === "release" && <ReleaseDialog onClose={close} />}
+      {open?.kind === "connect" && <SecondStep onClose={close}>{null}</SecondStep>}
       {open?.kind === "link" && <LinkDialog {...open} onClose={close} />}
     </Page>
   );

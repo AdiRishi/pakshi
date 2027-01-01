@@ -82,9 +82,13 @@ it("waits for confirmation that the site has no sender", async () => {
   expect(await screen.findByRole("menuitem", action)).toBeTruthy();
 });
 
-it("hides password links until the owner can verify with a code", async () => {
+it("helps an owner set up an authenticator before making a password link", async () => {
   await openTeam(mail(null), { ...owner, hasAuthenticator: false, needsAuthenticator: true });
-  expect(screen.queryByRole("menuitem", { name: "Make a link for a new password" })).toBeNull();
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Make a link for a new password" }));
+  const setup = await screen.findByRole("dialog", { name: "First, a code from your phone" });
+  fireEvent.click(within(setup).getByRole("button", { name: "Set it up" }));
+  await screen.findByRole("dialog", { name: "Connect an authenticator app" });
+  expect(screen.queryByText(link.url)).toBeNull();
 });
 
 it.each(["en", "fr"] as const)(
