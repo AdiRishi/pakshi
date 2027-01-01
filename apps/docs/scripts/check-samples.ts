@@ -198,8 +198,10 @@ const { filter: paths, options } = parseCLI(["vitest", "run", ...args]);
 // File-based projects inherit the CLI limit but not the root config's maxWorkers.
 if (options.maxWorkers === undefined) args.unshift("--maxWorkers=3");
 if (selected.size && paths.length) throw new Error(`Unknown guide: ${paths[0]}`);
-const unitFiles = selected.size ? [] : await Array.fromAsync(glob("tests/unit/**/*.test.ts"));
-const testFiles = [...unitFiles, ...checks.values()];
+const nodeFiles = selected.size
+  ? []
+  : await Array.fromAsync(glob("tests/integration/node/**/*.test.ts"));
+const testFiles = [...nodeFiles, ...checks.values()];
 const matched = new Set(
   paths.flatMap((path) => {
     const fragment = path.toLowerCase().replace(/:\d+$/u, "");
@@ -210,7 +212,7 @@ const matched = new Set(
 );
 const matches = (file: string | undefined) =>
   !paths.length || (file !== undefined && matched.has(file));
-const units = unitFiles.filter(matches);
+const nodeTests = nodeFiles.filter(matches);
 
 await mkdir(".samples", { recursive: true });
 await using samplesDir = await mkdtempDisposable(".samples/run-");
@@ -236,7 +238,7 @@ for (const page of pages) {
 }
 if (projects.length) await compile(projects, typed);
 const suites = [
-  ...(units.length ? [{ test: { include: units } }] : []),
+  ...(nodeTests.length ? [{ test: { include: nodeTests } }] : []),
   ...(projects.length ? [join(output, "*/vite.config.ts")] : []),
 ];
 const config = join(output, "vitest.config.ts");

@@ -7,5 +7,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["blume.config.ts", "scripts", "tests/unit"]
+  "include": ["blume.config.ts", "scripts", "tests/integration/node"]
 }
