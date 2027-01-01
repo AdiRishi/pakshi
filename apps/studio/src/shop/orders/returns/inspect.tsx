@@ -29,17 +29,18 @@ import { words } from "./words.ts";
 
 type Counts = { received: number; aside: number };
 type Action = "later" | "refund" | "exchange" | "replace" | "report";
-type Inspection = { counts: Record<string, Counts>; next: Action | null };
+type Inspection = { location: string; counts: Record<string, Counts>; next: Action | null };
 
 interface Props {
   order: Order;
   parcel: Parcel;
+  request?: string;
   from: Question<"orders.inspect_return">["from"];
 }
 
 const recorded = (parcel: Parcel) => parcel.state === "back" && !parcel.isUnseen;
 
-export function Inspect({ order, parcel, from }: Props) {
+export function Inspect({ order, parcel, from, request }: Props) {
   const text = useWords(words);
   const labels = useWords(orderWords);
   const { changed } = useWords(revisionWords);
@@ -80,6 +81,7 @@ export function Inspect({ order, parcel, from }: Props) {
     });
   const form = useForm<Inspection>({
     saved: {
+      location: "main",
       counts: Object.fromEntries(
         items.map(({ line, received, aside }) => [line.id, { received, aside }]),
       ),
@@ -130,6 +132,8 @@ export function Inspect({ order, parcel, from }: Props) {
           once,
           revision: revision.current,
           parcel: number,
+          ...(request && { request }),
+          ...(!carrier && { location: values.location }),
           from,
           things,
         });
@@ -152,7 +156,9 @@ export function Inspect({ order, parcel, from }: Props) {
   const total = (saleable: boolean) =>
     things.reduce((count, one) => count + (one.restock === saleable ? one.quantity : 0), 0);
   const stays = order.lines.flatMap((line) => {
-    const quantity = line.withBuyer - (counts[line.id]?.received ?? 0);
+    const quantity =
+      (request ? (items.find((item) => item.line.id === line.id)?.quantity ?? 0) : line.withBuyer) -
+      (counts[line.id]?.received ?? 0);
     return quantity > 0 ? [{ ...line, quantity }] : [];
   });
   return (
@@ -236,9 +242,19 @@ export function Inspect({ order, parcel, from }: Props) {
             );
           })}
         </ul>
+        {!carrier && order.receivingLocations && (
+          <SelectField
+            label={text.location}
+            choices={order.receivingLocations.map(({ id, name }) => ({ value: id, label: name }))}
+            {...form.field("location")}
+            onChange={(value) => {
+              if (value) form.change("location", value);
+            }}
+          />
+        )}
         {!carrier && stays.length > 0 && (
           <p>
-            {text.left} · {describe(stays)}
+            {request ? text.outstanding : text.left} · {describe(stays)}
           </p>
         )}
         {choices.length > 1 && (

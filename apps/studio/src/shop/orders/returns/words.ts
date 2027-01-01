@@ -2,6 +2,29 @@ import { inLanguages } from "../../../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
+    newRequest: "Record a return request",
+    automatic:
+      "The customer will receive return instructions straight away. No stock or money moves.",
+    manual: "Review this request before the customer sends anything back.",
+    approveRequest: "Approve return",
+    declineRequest: "Decline return",
+    reply: "Send reply",
+    replyHelp:
+      "The customer sees your reply on the order and by email. Inspection and refund come later.",
+    instructions: "Return instructions",
+    explanation: "Reason for declining",
+    shipping: "Return shipping",
+    location: "Receiving location",
+    outstanding: "Still expected",
+    deduction: (amount: string) => `Return shipping deducted once from refunds · ${amount}`,
+    progress: (received: number, damaged: number, outstanding: number) =>
+      `Received ${received} · Damaged ${damaged} · Still expected ${outstanding}`,
+    requestState: {
+      pending: "Return requested",
+      approved: "Return approved",
+      declined: "Return declined",
+      received: "Return received",
+    },
     start: "Return or refund",
     goods: "Return items",
     edit: "Change refund amount",
@@ -111,6 +134,29 @@ export const words = inLanguages({
     newOrder: "Exchange order",
   },
   fr: {
+    newRequest: "Enregistrer une demande de retour",
+    automatic:
+      "Le client recevra les instructions de retour immédiatement. Les stocks et les paiements ne changent pas.",
+    manual: "Vérifiez la demande avant que le client renvoie les articles.",
+    approveRequest: "Autoriser le retour",
+    declineRequest: "Refuser le retour",
+    reply: "Envoyer la réponse",
+    replyHelp:
+      "Le client verra la réponse sur sa commande et par e-mail. Le contrôle et le remboursement se font séparément.",
+    instructions: "Instructions de retour",
+    explanation: "Motif du refus",
+    shipping: "Frais de retour",
+    location: "Lieu de réception",
+    outstanding: "Encore attendu",
+    deduction: (amount) => `Frais de retour déduits une seule fois des remboursements · ${amount}`,
+    progress: (received, damaged, outstanding) =>
+      `Reçu ${received} · Endommagé ${damaged} · Encore attendu ${outstanding}`,
+    requestState: {
+      pending: "Retour demandé",
+      approved: "Retour autorisé",
+      declined: "Retour refusé",
+      received: "Retour reçu",
+    },
     start: "Retour ou remboursement",
     goods: "Retour d'articles",
     edit: "Modifier le montant à rembourser",

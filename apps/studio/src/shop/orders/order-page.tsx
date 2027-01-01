@@ -45,6 +45,7 @@ import { ProposalHistory } from "./proposals.tsx";
 import { Return } from "./return.tsx";
 import { Returns, Refunds, Claims } from "./returns/history.tsx";
 import { awaitingCreditNumber, useOptions } from "./returns/options.ts";
+import { Requests } from "./returns/requests.tsx";
 import { words as returnWords } from "./returns/words.ts";
 import { RevisionHistory } from "./revision-history.tsx";
 import { revisionWords } from "./revision-words.ts";
@@ -291,6 +292,7 @@ function OneOrder({ order: saved }: { order: Order }) {
         <NewestNote about={{ kind: "order", collection: null, id }} />
       </div>
       <Stranded order={order} />
+      <Requests order={order} />
       <Returns order={order} />
       {status !== "started" && <Claims order={order} query={claims} />}
       <SpareLabel order={order} />

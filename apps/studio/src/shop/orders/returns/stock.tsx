@@ -21,7 +21,17 @@ export function Stock({
   const { parcel, at, by, things } = inspection;
   const title = [text.saved, parcel && text.parcel(parcel)].filter(Boolean).join(" · ");
   return (
-    <Section title={title} description={[moment(at), by].filter(Boolean).join(" · ")}>
+    <Section
+      title={title}
+      description={[
+        moment(at),
+        by,
+        order.receivingLocations?.find((row) => row.id === inspection.location)?.name ??
+          inspection.location,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    >
       <ul className="divide-border divide-y">
         {order.lines.map((line) => {
           const own = things.filter((one) => one.line === line.id);

@@ -230,7 +230,7 @@ export function ReviewRefund({
       )}
       {edit && <Button label={text.edit} onAction={edit} />}
       <Loaded from={review}>
-        {({ amount, creditAmount, tax, credits, parts, seen }) => {
+        {({ amount, creditAmount, tax, credits, parts, seen, shippingDeduction }) => {
           const total = money(amount);
           const consequence = text.approve(total);
           const extra = creditAmount.$money[0];
@@ -240,6 +240,7 @@ export function ReviewRefund({
             <>
               <Split order={order} funding={funding} parts={parts} />
               <Section title={text.refund}>
+                {shippingDeduction && <p>{text.deduction(money(shippingDeduction))}</p>}
                 <Amount name={<strong>{text.total}</strong>}>
                   <strong>{total}</strong>
                 </Amount>
