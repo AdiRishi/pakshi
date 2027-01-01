@@ -2,7 +2,6 @@ import { amountReader, decimalsOf } from "@repo/definition/values";
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import clsx from "clsx";
 import type { ComponentProps } from "react";
-import { useTranslation } from "react-i18next";
 
 import { goDownTheColumn } from "../components/down-the-column.ts";
 import { controlClass, Field, type FieldProps } from "../components/field.tsx";
@@ -30,10 +29,9 @@ export function AmountInput({
   column,
   ...field
 }: AmountInputProps) {
-  const { i18n } = useTranslation();
   const { locale } = useClock();
   const decimals = decimalsOf(currency);
-  const plain = new Intl.NumberFormat(i18n.language, {
+  const plain = new Intl.NumberFormat(locale, {
     minimumFractionDigits: decimals,
     useGrouping: false,
   });
