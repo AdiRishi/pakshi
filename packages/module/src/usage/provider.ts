@@ -4,7 +4,7 @@ import type { SqlClient } from "effect/sql/SqlClient";
 
 import { Database, transaction } from "../database/database.ts";
 import { rowsOf } from "../database/rows.ts";
-import { currencyCode, decimal, nonnegative } from "./values.ts";
+import { currencyCode, decimal, nonnegative, signedDecimal } from "./values.ts";
 
 interface Interval {
   readonly account: string;
@@ -25,7 +25,7 @@ export type ProviderKey = Quantity | Charge;
 const status = Schema.Literals(["complete", "partial", "denied", "unsupported", "empty", "failed"]);
 
 export type ProviderObservation = { readonly observedAt: number } & (
-  | (Quantity & { readonly status: "complete"; readonly quantity: number })
+  | (Quantity & { readonly status: "complete"; readonly quantity: number | string })
   | (Charge & { readonly status: "complete"; readonly amount: string })
   | (ProviderKey & { readonly status: Exclude<typeof status.Type, "complete"> })
 );
@@ -62,9 +62,12 @@ export const recordProvider = Effect.fn("recordProvider")(function* (reading: Pr
     (kind !== "usage" && !currencyCode(reading.currency))
   )
     return "invalid" as const;
-  const quantity = status === "complete" && kind === "usage" ? reading.quantity : null;
-  const amount = status === "complete" && kind !== "usage" ? reading.amount : null;
-  if (status === "complete" && (kind === "usage" ? !nonnegative(quantity) : !decimal(amount)))
+  // Fractional provider units use the decimal column. Only exact integer counts can be allocated.
+  const value = status !== "complete" ? null : kind === "usage" ? reading.quantity : reading.amount;
+  const quantity = typeof value === "number" ? value : null;
+  const amount = typeof value === "string" ? value : null;
+  const validDecimal = kind === "charge" ? signedDecimal : decimal;
+  if (status === "complete" && (quantity !== null ? !nonnegative(quantity) : !validDecimal(amount)))
     return "invalid" as const;
 
   const { sql } = yield* Database;
@@ -121,6 +124,6 @@ export const readProvider = Effect.fn("readProvider")(function* (
   const { account, source, metric, unit, since, until, kind } = key;
   const interval = { account, source, metric, unit, since, until, ...common };
   return kind === "usage"
-    ? ({ ...interval, kind, quantity: good?.quantity ?? null } as const)
+    ? ({ ...interval, kind, quantity: good?.quantity ?? good?.amount ?? null } as const)
     : ({ ...interval, kind, currency: key.currency, amount: good?.amount ?? null } as const);
 }, transaction);

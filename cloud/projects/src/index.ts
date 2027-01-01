@@ -78,6 +78,7 @@ export {
   usageArguments,
   usagePageSize,
 } from "./usage.ts";
+export { queryBilling, type BillingReport } from "./billing.ts";
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export { Wanted, type Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";

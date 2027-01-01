@@ -58,7 +58,7 @@ export const words = inLanguages({
     freshness:
       "Stale means a refresh failed or the partial day has no new reading for over an hour.",
     prices:
-      "Estimates use list prices before allowances. Partial readings and readings without a matching price stay unpriced. Provider charges are unavailable.",
+      "Estimates use list prices before allowances. Partial readings and readings without a matching price stay unpriced.",
   },
   fr: {
     allowance: "Quota mensuel de recherche à distance",
@@ -120,6 +120,6 @@ export const words = inLanguages({
     freshness:
       "Un relevé est ancien si une actualisation a échoué ou si le dernier relevé de la journée partielle date de plus d'une heure.",
     prices:
-      "Les estimations utilisent les prix catalogue avant déduction des quotas inclus. Les relevés partiels ou sans tarif restent sans estimation. Les frais du fournisseur sont indisponibles.",
+      "Les estimations utilisent les prix catalogue avant déduction des quotas inclus. Les relevés partiels ou sans tarif restent sans estimation.",
   },
 });

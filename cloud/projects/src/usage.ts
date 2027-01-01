@@ -1,6 +1,8 @@
 import { UsageDays, type UsageReport } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 
+import type { BillingReport } from "./billing.ts";
+
 const id = Schema.String.check(Schema.isUUID());
 const revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -55,6 +57,11 @@ export type UsageControl = {
       readonly organization: SearchWarning;
     }[];
   }>;
+  readonly readBilling: (
+    email: string,
+    days: number,
+    refresh: boolean,
+  ) => Promise<BillingReport | null>;
   /** Only current, verified assignments are returned. An empty report means no observations. */
   readonly readSiteUsage: (
     owners: readonly UsageOwner[],

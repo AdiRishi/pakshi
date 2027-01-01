@@ -7,6 +7,9 @@ export interface Bindings {
   readonly ACCOUNT: string;
   /** It can change and delete every project. Nothing else on Pakshi Cloud has it. */
   readonly TOKEN: string;
+  /** Optional Engine secrets, set separately by the account owner. */
+  readonly BILLING_OPERATOR?: string;
+  readonly BILLING_TOKEN?: string;
   /** The bucket with all builds. */
   readonly BUILDS: R2Bucket;
   /** What the edge reads. */

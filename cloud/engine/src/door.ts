@@ -11,6 +11,7 @@ import {
   usageArguments,
   Wanted,
 } from "@repo/cloud-projects";
+import { UsageDays } from "@repo/definition/schema";
 import { BuildId, BuildManifest, FileHash, SecretName } from "@repo/deploy/shared";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -74,6 +75,7 @@ const door = {
   readSiteUsage: usageArguments,
   searchWarnings: [],
   searchAllowances: [SearchAdministrator, SearchSites, SearchRequest, Callback],
+  readBilling: [Schema.NonEmptyString, UsageDays, Schema.Boolean],
   planDeployment: [Project, BuildManifest, Version],
   findLeftBehind: [Project, BuildId],
   offerBuild: [Project, BuildManifest, Schema.Array(BuildId)],

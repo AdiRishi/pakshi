@@ -13,6 +13,7 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
+import { billingReport } from "./billing.ts";
 import type { Bindings } from "./bindings.ts";
 import { activeOwner, type Assignment, changeOwner } from "./ownership.ts";
 import { admitSearch, manageSearch, openSearchMonth, searchStatus } from "./search-allowances.ts";
@@ -151,6 +152,13 @@ export class InstallationUsage extends DurableObject<Bindings> {
       const month = openSearchMonth(storage, this.env.INSTALLATION.prefix, at);
       return searchStatus(month).warnings(assignmentsIn(storage));
     });
+  }
+
+  async readBilling(days: number, refresh: boolean) {
+    const { storage } = this.ctx;
+    return Effect.runPromise(
+      Effect.provide(billingReport(storage, this.env, days, refresh), Database.layer(storage)),
+    );
   }
 
   async readSiteUsage(owners: readonly UsageOwner[], days: number) {
