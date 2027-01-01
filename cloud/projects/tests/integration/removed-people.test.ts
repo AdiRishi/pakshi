@@ -28,7 +28,7 @@ it("closes the doors of whoever was removed, and leaves those of others open", a
 });
 
 it("has nobody to remove from a project that was never deployed", async () => {
-  const { cloud, project } = await openWalks(fakeCloud(), "new-id", "new");
+  const { cloud, project } = await openWalks(fakeCloud(), "new-id", "unpublished");
   const ann = { accounts: ["ann"], emails: ["ann@acme.example"] };
   expect(await cloud.removePeople(project, ann)).toMatchObject({ status: "done", hasOwner: true });
 });
