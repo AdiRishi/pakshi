@@ -54,26 +54,18 @@ const showCourses = async () => {
   });
 };
 
-const listClasses = async () => {
-  const [meetings, account, membership] = await Promise.all([
-    listOpenMeetings(currencyOfCountry()),
-    site.accounts.current(),
-    readMembership(),
-  ]);
-  return Promise.all(
-    meetings.map(async ({ weekly, starts }) => ({
-      classId: weekly.id,
-      title: weekly.title,
-      about: weekly.about,
-      minutes: weekly.minutes,
-      places: weekly.places,
-      starts,
-      left: await site.data.bookings.left({ classId: weekly.id, starts }),
-      price: weekly.price.text,
-      freePlaces: account ? await countFreePlaces(account.id, membership, starts) : 0,
-    })),
-  );
-};
+async function showMeeting({
+  weekly,
+  starts,
+}: Awaited<ReturnType<typeof listOpenMeetings>>[number]) {
+  return {
+    classId: weekly.id,
+    title: weekly.title,
+    places: weekly.places,
+    starts,
+    left: await site.data.bookings.left({ classId: weekly.id, starts }),
+  };
+}
 
 /** Who came before, so that a parent doesn't type the names of the children again. */
 const listNames = async () => {
@@ -88,13 +80,14 @@ const listNames = async () => {
 };
 
 export const openHome = query(async () => {
-  const [home, courses, classes] = await Promise.all([
+  const [home, courses, meetings] = await Promise.all([
     site.data.home.get(),
     showCourses(),
-    listClasses(),
+    listOpenMeetings(),
   ]);
   const { headline, welcome, about } = home;
-  return { headline, welcome, about, courses, classes: classes.slice(0, 3) };
+  const classes = await Promise.all(meetings.slice(0, 3).map(showMeeting));
+  return { headline, welcome, about, courses, classes };
 });
 
 export const openCourses = query(showCourses);
@@ -116,7 +109,21 @@ export const openLesson = query({
 });
 
 export const openClasses = query(async () => {
-  const [classes, names] = await Promise.all([listClasses(), listNames()]);
+  const [meetings, account, membership, names] = await Promise.all([
+    listOpenMeetings(currencyOfCountry()),
+    site.accounts.current(),
+    readMembership(),
+    listNames(),
+  ]);
+  const classes = await Promise.all(
+    meetings.map(async (meeting) => ({
+      ...(await showMeeting(meeting)),
+      about: meeting.weekly.about,
+      minutes: meeting.weekly.minutes,
+      price: meeting.weekly.price.text,
+      freePlaces: account ? await countFreePlaces(account.id, membership, meeting.starts) : 0,
+    })),
+  );
   return { classes, names, freeAMonth: FREE_CLASSES_A_MONTH };
 });
 
