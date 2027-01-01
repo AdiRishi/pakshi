@@ -231,6 +231,19 @@ it("recovers a missing site and a newer release after an installation restore", 
   await local.advance("5 minutes");
   const [restore] = (await ada.run(() => overview())).restores;
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
+  const earlier = () =>
+    ada.run(() =>
+      env.ENGINE.updateUsageOwner(
+        {
+          projectId,
+          organizationId: wanda.organizationId,
+          ownership: 0,
+          since: original.since,
+        },
+        { kind: "register" },
+      ),
+    );
+  expect(await earlier()).toBeNull();
   await expectRepairs(ada, "vikram-site", ["keepLive", "makeAgain"]);
   expect((await ursula.visitor.run(() => openSite({ name: "ursula-site" }))).trouble).toBeNull();
   const comparison = await ada.run(() => compareNow());
@@ -260,6 +273,7 @@ it("recovers a missing site and a newer release after an installation restore", 
     until: null,
   });
   expect(await wanda.assignment({ at: original.since })).toBeNull();
+  expect(await earlier()).toBeNull();
   await give(wanda.visitor, wanda.params.project, ["site.read", "releases.deploy"]);
   expect(await wanda.status()).toMatchObject({ live: { release: 1 } });
   await wanda.deploy("two");

@@ -6,6 +6,7 @@ import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import type { By } from "../people/save";
 import { foundIn, limitTo, openPlatform } from "../platform";
+import { registerOwner } from "../projects/ownership";
 import { withdraw } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { wantedOf } from "../projects/record";
@@ -116,7 +117,7 @@ export async function findDifferences(): Promise<readonly Difference[]> {
 }
 
 export async function markDifferences() {
-  const [{ missing, mismatched, behind, otherPreviews, records }] = await Promise.all([
+  const [{ unknown, missing, mismatched, behind, otherPreviews, records }] = await Promise.all([
     compare("automatic"),
     tellLimits(),
   ]);
@@ -126,7 +127,18 @@ export async function markDifferences() {
     ...missing.map(({ id, things }) => [id, missingOnCloudflare(things)] as const),
   ]);
   for (const { project, preview } of otherPreviews) await withdraw(project, preview);
-  for (const { id, version, run, trouble: before } of records.values()) {
+  for (const { kind, owner } of unknown) {
+    if (
+      kind === "runtime" &&
+      owner &&
+      !records.has(owner) &&
+      !(await site.system.data.projects.get({ id: owner }))
+    )
+      await openPlatform().suspendUnassigned(owner);
+  }
+  for (const project of records.values()) {
+    const { id, version, run, trouble: before } = project;
+    await registerOwner(project, "check");
     const trouble = run === null && before === null ? troubles.get(id) : undefined;
     if (trouble === undefined) continue;
     await site.system.data.projects

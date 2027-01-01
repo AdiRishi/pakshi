@@ -6,6 +6,7 @@ import { neverChecked } from "../people/studios";
 import { openPlatform } from "../platform";
 import { site } from "../site";
 import { forget } from "./deletion";
+import { registerOwner } from "./ownership";
 import {
   isOffline,
   noteLive,
@@ -86,6 +87,7 @@ async function bringAbout(
       if (source.status !== "done") return source;
     }
   }
+  if (wantedBuild && !isOffline(project)) await registerOwner(project);
   const ask = () =>
     openPlatform().converge(project, {
       wanted: async () => {
