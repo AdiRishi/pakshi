@@ -65,7 +65,7 @@ export type SiteMail = SiteSearch & {
 export type FileCapacity = Omit<SiteSearch, "until"> & {
   readonly used: number | null;
   readonly reserved: number | null;
-  readonly refused: number | null;
+  readonly refused: number;
   readonly preview: boolean;
 };
 

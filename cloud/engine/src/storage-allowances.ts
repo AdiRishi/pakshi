@@ -49,6 +49,9 @@ export function storageBook(kv: Store, at: number): Book {
   };
 }
 
+const refusalKey = ({ projectId, ownership }: UsageOwner, preview: boolean) =>
+  `storage:refused:${projectId}:${ownership}:${preview ? "previews" : "live"}`;
+
 export function siteStorage(kv: Store, at: number, owner: UsageOwner): FileCapacity[] {
   const status = allowanceStatus(storageBook(kv, at));
   return [false, true].map((preview) => {
@@ -58,7 +61,7 @@ export function siteStorage(kv: Store, at: number, owner: UsageOwner): FileCapac
       counts,
       preview,
     );
-    const { used, reserved, refused } = counts.site;
+    const { used, reserved } = counts.site;
     const measured = !counts.site.pending;
     return {
       preview,
@@ -69,7 +72,7 @@ export function siteStorage(kv: Store, at: number, owner: UsageOwner): FileCapac
       warnings,
       used: measured ? used : null,
       reserved: measured ? (reserved ?? 0) : null,
-      refused: owner.ownership === 0 ? refused : null,
+      refused: kv.get<number>(refusalKey(owner, preview)) ?? 0,
     };
   });
 }
@@ -148,6 +151,8 @@ export function fileLedger(kv: SyncKvStorage, bucket: Bucket, at: number) {
       const { remaining } = allowanceStatus(book).counts(owner, preview);
       if (remaining !== null && bytes > remaining) {
         adjust(owner.organizationId, 0, 0, 1);
+        const key = refusalKey(owner, preview);
+        kv.put(key, (kv.get<number>(key) ?? 0) + 1);
         return "full" as const;
       }
       replace(id, undefined, {

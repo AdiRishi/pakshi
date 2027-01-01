@@ -135,6 +135,7 @@ it("holds a prior owner's commitment across transfer, policy edits and calendar 
   const live = await bucket(owner.projectId);
   const second = await bucket(other.projectId);
   expect(await live.reserve("before", 8)).toBe("reserved");
+  expect(await live.reserve("former", 1)).toBe("full");
   const move = {
     kind: "pause",
     version: crypto.randomUUID(),
@@ -156,10 +157,23 @@ it("holds a prior owner's commitment across transfer, policy edits and calendar 
     next,
     other,
   ]);
+  const [initial] = await engine.readSiteUsage([next], 1);
+  expect(initial?.storage).toMatchObject([{ refused: 0 }, { refused: 0 }]);
   await live.retain("before", 7);
   expect(await live.reserve("after", 1)).toBe("full");
   expect(await second.reserve("after", 2)).toBe("full");
   expect(await engine.readSiteUsage([owner], 1)).toEqual([]);
+  expect(await engine.readSiteUsage([next], 1)).toMatchObject([
+    {
+      storage: [
+        { preview: false, refused: 1 },
+        { preview: true, refused: 0 },
+      ],
+    },
+  ]);
+  expect(await controls({ kind: "read" }, [next, other])).toMatchObject({
+    installation: { refused: 3 },
+  });
   await live.release(["before"]);
   expect(await second.reserve("after", 2)).toBe("reserved");
 });

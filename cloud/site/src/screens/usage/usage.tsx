@@ -389,9 +389,7 @@ function FileAllowance({
                 used === null || reserved === null
                   ? storage.pending + " · " + cap
                   : [
-                      refused === null
-                        ? number(used) + " · " + cap
-                        : labels.count(number(used), cap, number(refused)),
+                      labels.count(number(used), cap, number(refused)),
                       storage.reserved(number(reserved)),
                     ].join(" · ")
               }
