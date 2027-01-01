@@ -514,6 +514,55 @@ it("forgets whose order it was a month after its bill was taken back, and not on
   expect(await order()).toBeNull();
 });
 
+it("forgets old checkouts and an edited order that turned out to be unpaid", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const { ids } = await addProduct(shop, { sizes: { S: [1000, 9], M: [1000, 9] } });
+  const small = ids["S"] ?? "";
+  const medium = ids["M"] ?? "";
+  const asha = browserOf(shop, "asha");
+  await asha.add(small);
+  await asha.goToPay(post);
+  const { id, payment } = await startedOrder(shop);
+  await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
+  const read = () => shop.staff("orders.get", { order: id });
+  const { revision, lines } = await read();
+  const line = lines[0]?.id ?? "";
+  const change = { id, revision, line, variant: medium };
+  const { reviewed } = await shop.staff("orders.review_revision", change);
+  await shop.staff("orders.apply_revision", { ...change, reviewed, buyerApproved: true });
+  const edit = {
+    id,
+    revision: (await read()).revision,
+    changes: [],
+    additions: [{ variant: small, quantity: 1 }],
+  };
+  const offer = await shop.staff("orders.review_edit", edit);
+  const { proposal } = await shop.staff("orders.submit_edit", {
+    ...edit,
+    reviewed: offer.reviewed,
+    action: { kind: "send", minutes: 15 },
+  });
+  await shop.staff("orders.decide_edit", { id, proposal, action: { kind: "withdraw" } });
+  await shop.staff("money.was_a_mistake", {
+    payment,
+    left: (await shop.staff("money.payment", { id: payment })).left,
+    reason: "Another Asha paid",
+    outcome: "owed",
+    due: "2027-03-20",
+  });
+  await shop.advance(15 * day);
+  expect(await shop.staff("orders.one", { id })).toMatchObject({ status: "cancelled" });
+
+  const ben = browserOf(shop, "ben");
+  await ben.add(small);
+  const checkout = await ben.checkout();
+  await shop.advance(40 * day);
+  await shop.runJob("shop.tidy", {});
+  expect(await shop.staff("orders.one", { id })).toBeNull();
+  expect((await ben.get(checkout)).status).toBe(404);
+});
+
 it("asks only for the money of an order that is on its way already", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
