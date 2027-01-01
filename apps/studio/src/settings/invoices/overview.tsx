@@ -2,7 +2,7 @@ import {
   Button,
   Dialog,
   Facts,
-  Loading,
+  Loaded,
   Mark,
   Notice,
   Section,
@@ -157,18 +157,25 @@ function Preview({ issuer }: { issuer: Issuer }) {
   const text = useWords(words);
   const { timeZone } = useSite();
   const [isOpen, setIsOpen] = useState(false);
-  const { data } = useQuery(ask("invoices.preview", inputOf(valuesOf(issuer, timeZone))));
-  if (!data) return <Loading lines={6} />;
-  const paper = <Paper html={data.html} title={text.preview} />;
+  const query = useQuery(ask("invoices.preview", inputOf(valuesOf(issuer, timeZone))));
   return (
     <Section title={text.preview}>
-      {paper}
-      <div>
-        <Button label={text.see} onAction={() => setIsOpen(true)} />
-      </div>
-      <Dialog isOpen={isOpen} onOpenChange={setIsOpen} title={text.preview} isWide>
-        {paper}
-      </Dialog>
+      <Loaded from={query}>
+        {({ html }) => {
+          const paper = <Paper html={html} title={text.preview} />;
+          return (
+            <>
+              {paper}
+              <div>
+                <Button label={text.see} onAction={() => setIsOpen(true)} />
+              </div>
+              <Dialog isOpen={isOpen} onOpenChange={setIsOpen} title={text.preview} isWide>
+                {paper}
+              </Dialog>
+            </>
+          );
+        }}
+      </Loaded>
     </Section>
   );
 }
