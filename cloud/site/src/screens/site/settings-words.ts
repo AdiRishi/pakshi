@@ -118,9 +118,9 @@ export const words = inLanguages({
     moveNow:
       "It moves at once. Its deploy keys, previews and site permissions end. An owner in the other organization must grant access again.",
     moveIt: "Move it now",
-    offerWhy: (organization: string) =>
-      `An owner of ${organization} has to accept it first, and gets an email about it. Until then nothing changes, and you can take the offer back.`,
-    offerIt: (organization: string) => `Offer it to ${organization}`,
+    moveNoSource: (release: number) => `Pakshi has no saved source for release ${release}`,
+    moveNoSourceWhy:
+      "The other organization can't download it here. Give them the original files before you move the site.",
     moved: (organization: string) => `It is in ${organization} now`,
     movesLater: (organization: string) => `The owners of ${organization} have an email about it`,
 
@@ -270,9 +270,9 @@ export const words = inLanguages({
     moveNow:
       "Le changement est immédiat. Ses clés de déploiement, ses aperçus et ses permissions prennent fin. Un propriétaire de l'autre organisation doit redonner accès au site.",
     moveIt: "Le donner maintenant",
-    offerWhy: (organization) =>
-      `Un propriétaire de ${organization} doit d'abord l'accepter, et reçoit un e-mail. D'ici là rien ne change, et vous pouvez retirer l'offre.`,
-    offerIt: (organization) => `Le proposer à ${organization}`,
+    moveNoSource: (release) => `Pakshi n'a pas le code source de la version ${release}`,
+    moveNoSourceWhy:
+      "L'autre organisation ne peut pas le télécharger ici. Donnez-lui les fichiers d'origine avant de lui donner le site.",
     moved: (organization) => `Il est maintenant dans ${organization}`,
     movesLater: (organization) => `Les propriétaires de ${organization} ont reçu un e-mail`,
 

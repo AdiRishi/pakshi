@@ -110,7 +110,7 @@ function SignOutAll() {
 }
 
 function Move() {
-  const { name, organization: from } = useSite();
+  const { name, organization: from, live } = useSite();
   const { hasOrganizations } = useMe();
   const { otherOrganizations: organizations } = route.useLoaderData();
   const text = useWords(words);
@@ -128,8 +128,6 @@ function Move() {
       setIsOpen(false);
     },
   });
-  const chosen = organizations.find(({ name }) => name === form.values.organization);
-  const needsAccepting = chosen !== undefined && !chosen.isLed;
   return (
     <>
       <Row
@@ -141,19 +139,21 @@ function Move() {
       <FormDialog
         form={form}
         title={text.move}
-        submit={needsAccepting ? text.offerIt(chosen.name) : text.moveIt}
+        submit={text.moveIt}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
-        needsPerson={{
-          kind: "allow",
-          consequence: needsAccepting ? text.offerWhy(chosen.name) : text.moveNow,
-        }}
+        needsPerson={{ kind: "allow", consequence: text.moveNow }}
       >
         <SelectField
           label={text.moveTo}
-          choices={organizations.map(({ name }) => ({ value: name, label: name }))}
+          choices={organizations.map((value) => ({ value, label: value }))}
           {...form.field("organization")}
         />
+        {live && !live.hasSource && (
+          <Notice tone="waiting" title={text.moveNoSource(live.release)}>
+            {text.moveNoSourceWhy}
+          </Notice>
+        )}
       </FormDialog>
     </>
   );

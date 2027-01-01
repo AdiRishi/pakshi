@@ -41,11 +41,9 @@ export const openSettings = query({
     readProject(account, input.name, "site.read", async (project) => {
       const memberships = project.role === "owner" ? await ownedOrganizations(account.id) : [];
       return {
-        /** Other organizations this person owns. */
-        otherOrganizations: memberships.flatMap((organization) =>
-          organization.id !== project.organizationId
-            ? [{ name: organization.name, isLed: true }]
-            : [],
+        /** Other organizations this person owns. Only the command offers a site to somebody else's. */
+        otherOrganizations: memberships.flatMap(({ id, name }) =>
+          id === project.organizationId ? [] : [name],
         ),
       };
     }),
