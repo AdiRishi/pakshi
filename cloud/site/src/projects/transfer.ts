@@ -195,7 +195,21 @@ async function moveProject(
     restoring: null,
   };
   const reserve = authorize(() =>
-    saveMove((data) => data.projects.update(id, { nextOwnership }, { if: unchanged })),
+    saveMove((data) => {
+      if (project.studioClaim)
+        data.studioClaims.update(
+          project.studioClaim,
+          {
+            state: "cancelled",
+            outcome: "transfer",
+            endedAt: site.now(),
+            needsNotice: false,
+            pending: null,
+          },
+          { if: { state: { not: "finishing" } } },
+        );
+      data.projects.update(id, { nextOwnership, studioClaim: null }, { if: unchanged });
+    }),
   );
   const outcome = await openPlatform().advanceOwnership({ id, name }, nextOwnership, reserve);
   if (outcome.status === "later")

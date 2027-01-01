@@ -35,6 +35,9 @@ export const staffModule = defineModule(team, {
   migrations,
   backup: {
     without: [
+      "staff_successors",
+      "staff_succession",
+      "staff_departed_owners",
       "staff_sessions",
       "staff_verifications",
       "staff_password_links",
@@ -47,6 +50,7 @@ export const staffModule = defineModule(team, {
     afterwards: ["UPDATE staff_invitations SET expires_at = 0, token_hash = NULL"],
     // The key locks the secrets of authenticator apps. Staff keep their passwords.
     withoutKey: [
+      `DELETE FROM staff_succession`,
       `DELETE FROM staff_authenticators`,
       `UPDATE staff_users SET twoFactorEnabled = 0 WHERE twoFactorEnabled = 1`,
     ],

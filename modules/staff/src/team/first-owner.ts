@@ -29,6 +29,8 @@ export const advanceOwnership = Effect.fn("advanceOwnership")(function* (ownersh
   const [current] = yield* sql`UPDATE staff_setup SET ownership = ${ownership}
     WHERE ownership <= ${ownership} RETURNING singleton`;
   if (!current) return yield* stale();
+  yield* sql`DELETE FROM staff_succession WHERE ownership < ${ownership}`;
+  yield* sql`DELETE FROM staff_departed_owners WHERE ownership < ${ownership}`;
   yield* sql`DELETE FROM staff_invitations WHERE setup_ownership < ${ownership}`;
 }, transaction);
 

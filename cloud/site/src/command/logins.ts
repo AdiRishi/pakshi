@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import {
   hashOf,
@@ -14,6 +14,7 @@ import { currentOption, type ChangesOf, type RecordOf } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
+import { newCode, readCode } from "../people/codes";
 import { loginPermission, openProjectFor, onlyForCaller } from "../people/people";
 import { site } from "../site";
 import { isNewUse } from "./uses";
@@ -24,13 +25,6 @@ export const LOGIN_DAYS = 30;
 const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
-
-/** Without vowels no code is a word, and without digits no letter looks like one. */
-const letters = "BCDFGHJKLMNPQRSTVWXZ";
-const codeLength = 8;
-const newCode = () =>
-  Array.from({ length: codeLength }, () => letters[randomInt(letters.length)]).join("");
-const readCode = (typed: string) => typed.toUpperCase().replaceAll(/[^A-Z]/gu, "");
 
 const over = () =>
   new Refused({ reason: "This code doesn't work any more. Run the original login command again." });

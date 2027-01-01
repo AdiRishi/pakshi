@@ -14,4 +14,5 @@ export {
   Migrations,
   Sha256,
 } from "./deployment.ts";
+export { Succession, SuccessionResult } from "./succession.ts";
 export { SimulationApi } from "./simulation.ts";

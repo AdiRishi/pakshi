@@ -104,10 +104,15 @@ export function ConnectAuthenticator({ onClose }: DialogProps) {
 }
 
 interface ScanSecretProps extends DialogProps {
+  onConfirm?: (code: string) => Promise<void>;
   secret: Answer<"staff.connect_authenticator">;
 }
 
-function ScanSecret({ secret: { address, recoveryCodes }, onClose }: ScanSecretProps) {
+export function ScanSecret({
+  secret: { address, recoveryCodes },
+  onClose,
+  onConfirm,
+}: ScanSecretProps) {
   const text = useWords(words);
   const refresh = useRefreshMe();
   const [isConnected, setIsConnected] = useState(false);
@@ -115,8 +120,11 @@ function ScanSecret({ secret: { address, recoveryCodes }, onClose }: ScanSecretP
     saved: { code: "" },
     required: ["code"],
     save: async ({ code }) => {
-      await api.call("staff.confirm_authenticator", { code });
-      await refresh();
+      if (onConfirm) await onConfirm(code);
+      else {
+        await api.call("staff.confirm_authenticator", { code });
+        await refresh();
+      }
       setIsConnected(true);
     },
   });

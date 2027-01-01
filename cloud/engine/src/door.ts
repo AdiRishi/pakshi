@@ -11,6 +11,7 @@ import {
   usageArguments,
   Wanted,
 } from "@repo/cloud-projects";
+import { Succession } from "@repo/definition/deployment-api";
 import { UsageDays } from "@repo/definition/schema";
 import { BuildId, BuildManifest, FileHash, SecretName } from "@repo/deploy/shared";
 import * as Predicate from "effect/Predicate";
@@ -103,6 +104,7 @@ const door = {
   setDomain: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   removeDomain: [Project, Hostname],
   advanceOwnership: [Project, Ownership, Callback],
+  succession: [Project, Succession, Callback],
   inviteFirstOwner: [
     Project,
     Schema.Struct({

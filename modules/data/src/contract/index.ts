@@ -159,6 +159,13 @@ const who = { visitor: true } as const;
 /** What `site.data` asks the Runtime for. */
 export const data = contract("data", {
   operations: {
+    restore_id: operation({
+      says: "Identifies the latest restore so the site can reject approvals made before it.",
+      input: {},
+      output: Schema.NullOr(Schema.String),
+      who: { business: true },
+      reads: true,
+    }),
     get: operation({
       says: "One entry or record, by its ID or by something that no two share.",
       input: {

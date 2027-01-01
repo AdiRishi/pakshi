@@ -14,7 +14,7 @@ import { forStaff } from "../texts/staff/index.ts";
 const most = 10;
 const minutes = 15;
 /** Better Auth takes a code for half a minute before and after its own. */
-const codeLasts = 2 * 60_000;
+export const codeLasts = 2 * 60_000;
 
 /** Checks a code from the app, or a recovery code, which works once by itself. */
 export const verify = Effect.fnUntraced(function* (text: string) {
@@ -26,10 +26,14 @@ export const verify = Effect.fnUntraced(function* (text: string) {
   });
 });
 
+export const codeDigest = Effect.fnUntraced(function* (userId: string, text: string) {
+  return yield* (yield* Signatures).sign(`code ${userId} ${text.replaceAll(/\s/gu, "")}`);
+});
+
 /** Whether this is the first time that somebody uses a right code. Another one has the same digits. */
 export const useOnce = Effect.fnUntraced(function* (userId: string, text: string) {
   const { sql } = yield* Database;
-  const code = yield* (yield* Signatures).sign(`code ${userId} ${text.replaceAll(/\s/gu, "")}`);
+  const code = yield* codeDigest(userId, text);
   const until = (yield* Clock.currentTimeMillis) + codeLasts;
   const [used] = yield* sql`INSERT INTO staff_used_codes (user_id, code, until)
     VALUES (${userId}, ${code}, ${until}) ON CONFLICT DO NOTHING RETURNING code`;

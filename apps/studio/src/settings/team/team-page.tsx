@@ -86,6 +86,7 @@ export function TeamPage() {
     if (invites) navigate({ to: "/settings/team", replace: true }).catch(reportError);
   }
 
+  const claim = query.data?.succession;
   const rows = query.data && [
     ...query.data.members.map((member): Row => ({ ...member, member })),
     ...query.data.invitations.map((invitation): Row => ({ ...invitation, invitation })),
@@ -270,6 +271,33 @@ export function TeamPage() {
         onAction: () => navigate({ to: "/settings/team", search: { invites: true } }),
       }}
     >
+      {claim && !me.isLooking && (
+        <Notice
+          tone="waiting"
+          title={text.succession(claim.email)}
+          actions={
+            claim.frozen
+              ? []
+              : [
+                  {
+                    label: text.object,
+                    onAction: async () => {
+                      await api.call("staff.object_to_succession", { id: claim.id });
+                      await refresh();
+                    },
+                    asks: {
+                      kind: "allow",
+                      question: text.object,
+                      consequence: text.stopClaim,
+                      confirm: text.object,
+                    },
+                  },
+                ]
+          }
+        >
+          {claim.frozen ? text.frozen : text.reviewClaim}
+        </Notice>
+      )}
       {other && <RecoveryOptions other={other} />}
       {query.data && !query.data.members.some(({ getsEmails }) => getsEmails) && (
         <Notice

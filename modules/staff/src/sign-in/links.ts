@@ -14,7 +14,7 @@ export const copiedPasswordLinkLasts = 24 * 60 * minute;
  * The secret comes after `#`, which a browser sends to no server. So it isn't in any log or
  * `Referer` header, and the page still has it after a reload.
  */
-export const linkTo = (page: "invitation" | "new-password", token: string) =>
+export const linkTo = (page: "invitation" | "new-password" | "succession", token: string) =>
   Effect.map(Studio, (studio) => studio.linkTo(`/${page}#${token}`));
 
 export const linkIsOver = () => staffRefusal("not_found", forStaff.said("link.over"));

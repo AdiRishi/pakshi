@@ -69,6 +69,9 @@ export const list = Effect.gen(function* () {
   });
   const roles = yield* readRoles;
   yield* signedInStaff;
+  const [succession] = yield* rowsOf(
+    Schema.Struct({ id: Schema.String, email: Schema.String, frozen: Schema.BooleanFromBit }),
+  )(sql`SELECT id,email,objection IS NOT NULL AS frozen FROM staff_succession`);
   const reader = yield* staffReader;
   const named = <Person extends { readonly role: string }>(person: Person) => ({
     ...person,
@@ -81,6 +84,7 @@ export const list = Effect.gen(function* () {
       ...(isReplacement && { isReplacement: true as const }),
     })),
     isAppRequired: yield* isAppRequired,
+    ...(succession && { succession }),
   };
 });
 

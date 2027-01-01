@@ -15,7 +15,8 @@ import { useState, type ComponentProps } from "react";
 
 import { api, meQuery } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import { CodeForm } from "./credentials.tsx";
+import { ConnectAuthenticator, ScanSecret } from "../me/authenticator.tsx";
+import { CodeForm, Credentials } from "./credentials.tsx";
 import { SignInFrame } from "./frame.tsx";
 import { tokenInAddress } from "./link.ts";
 import { isLongEnough } from "./password.ts";
@@ -93,6 +94,100 @@ export function AcceptInvitation() {
           {...form.field("getsEmails")}
         />
       </StepForm>
+    </SignInFrame>
+  );
+}
+
+type Enrollment = { address: string; recoveryCodes: readonly string[]; enrollment: string };
+
+export function AcceptSuccession() {
+  const text = useWords(words);
+  const [token] = useState(tokenInAddress);
+  const [prepared, setPrepared] = useState<Enrollment>();
+  const [signedIn, setSignedIn] = useState(false);
+  const [connect, setConnect] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const invitation = useQuery({
+    queryKey: ["succession", token],
+    queryFn: () => api.signIn("sign_in.read_succession", { token }),
+    staleTime: Infinity,
+  });
+  const join = useForm({
+    saved: { name: "", password: "" },
+    required: ["name", "password"],
+    check: ({ password }) => (isLongEnough(password) ? {} : { password: text.passwordHint }),
+    save: async (values) => {
+      setPrepared(await api.signIn("sign_in.prepare_successor", { token, ...values }));
+    },
+  });
+  const accept = useForm({
+    saved: { consent: false },
+    required: ["consent"],
+    save: async () => {
+      await api.signIn("sign_in.accept_succession", { token });
+      setAccepted(true);
+    },
+  });
+  if (accepted && !prepared)
+    return (
+      <SignInFrame title={text.accepted} why={text.afterAcceptance}>
+        <TextLink link={<Start />}>{text.toSignIn}</TextLink>
+      </SignInFrame>
+    );
+  if (invitation.error) return <LinkOver error={invitation.error} />;
+  if (!invitation.data) return null;
+  const { email, existing } = invitation.data;
+  return (
+    <SignInFrame title={text.succession} why={text.successor(email)}>
+      {existing ? (
+        signedIn ? (
+          <StepForm form={accept} submit={text.accept}>
+            <CheckField label={text.consent} {...accept.field("consent")} />
+          </StepForm>
+        ) : (
+          <Credentials
+            email={email}
+            onSignedIn={async () => {
+              const member = await api.call("staff.me", {});
+              if (member.mustConnect) setConnect(true);
+              else setSignedIn(true);
+            }}
+          />
+        )
+      ) : (
+        <StepForm form={join} submit={text.enroll}>
+          <Username email={email} />
+          <TextField label={text.name} autoComplete="name" {...join.field("name")} />
+          <PasswordField
+            label={text.choosePassword}
+            hint={text.passwordHint}
+            autoComplete="new-password"
+            {...join.field("password")}
+          />
+        </StepForm>
+      )}
+      {connect && (
+        <ConnectAuthenticator
+          onClose={() => {
+            setConnect(false);
+            setSignedIn(true);
+          }}
+        />
+      )}
+      {prepared && (
+        <ScanSecret
+          secret={prepared}
+          onClose={() => setPrepared(undefined)}
+          onConfirm={async (code) => {
+            await api.signIn("sign_in.confirm_successor", {
+              token,
+              enrollment: prepared.enrollment,
+              code,
+            });
+            setAccepted(true);
+          }}
+        />
+      )}
     </SignInFrame>
   );
 }

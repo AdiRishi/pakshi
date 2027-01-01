@@ -8,6 +8,7 @@ import { disconnectProviders } from "@repo/payments/runtime";
 import {
   advanceOwnership,
   inviteFirstOwner,
+  succession,
   previewStudio,
   removeAddresses,
 } from "@repo/staff/runtime";
@@ -195,6 +196,18 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
         if (modeOf(yield* Bindings) !== "preview")
           return yield* new Refusal({ code: "not_allowed", message: "This is not a preview." });
         return yield* calling({ actor: "business" }, previewStudio(payload.email));
+      }).pipe(orRefuse),
+    )
+    .handle("succession", ({ payload: { studio, request } }) =>
+      Effect.gen(function* () {
+        const bound = yield* Bindings;
+        if (!bound.DEPLOYERS || modeOf(bound) !== "live" || studio !== bound.STUDIO_ADDRESS)
+          return yield* new Refusal({
+            code: "not_allowed",
+            message: "Only this Studio's host can review succession.",
+          });
+        yield* refuseHalfRewound;
+        return yield* calling({ actor: "business" }, succession(request));
       }).pipe(orRefuse),
     )
     .handle("inviteFirstOwner", ({ payload }) =>

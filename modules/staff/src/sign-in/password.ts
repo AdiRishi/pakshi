@@ -25,6 +25,13 @@ export const newHash = Effect.gen(function* () {
   return made ? hashOf(made) : yield* Effect.die(new Error("Nobody made a key of the password."));
 });
 
+export const endAccess = Effect.fnUntraced(function* (userId: string) {
+  const { sql } = yield* Database;
+  yield* sql`DELETE FROM staff_sessions WHERE userId = ${userId}`;
+  yield* sql`DELETE FROM staff_verifications WHERE value = ${userId}`;
+  yield* sql`DELETE FROM staff_password_links WHERE user_id = ${userId}`;
+});
+
 /**
  * Gives somebody a new password, for a transaction. It ends every session, every link and every
  * sign-in that still waits for a code, because the old password may have opened them.
@@ -34,9 +41,7 @@ export const replacePassword = Effect.fnUntraced(function* (userId: string, hash
   const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   yield* Effect.all([
     sql`UPDATE staff_accounts SET password = ${hash}, updatedAt = ${now} WHERE userId = ${userId}`,
-    sql`DELETE FROM staff_sessions WHERE userId = ${userId}`,
-    sql`DELETE FROM staff_verifications WHERE value = ${userId}`,
-    sql`DELETE FROM staff_password_links WHERE user_id = ${userId}`,
+    endAccess(userId),
     sql`UPDATE staff_authenticators SET failedVerificationCount = 0, lockedUntil = NULL
       WHERE userId = ${userId}`,
   ]);

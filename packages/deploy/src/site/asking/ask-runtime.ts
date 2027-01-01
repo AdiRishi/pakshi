@@ -4,6 +4,7 @@ import {
   type FirstOwner,
   OrderRefused,
   type StudioOwnership,
+  type Succession,
 } from "@repo/definition/deployment-api";
 import {
   commandVersion,
@@ -241,6 +242,10 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
     previewStudio: (email: string) =>
       ask("open Studio on a preview", ({ deployment }) =>
         deployment.previewStudio({ payload: { email } }),
+      ),
+    succession: (studio: string, request: typeof Succession.Type) =>
+      ask("review Studio succession", ({ deployment }) =>
+        deployment.succession({ payload: { studio, request } }),
       ),
     inviteFirstOwner: (payload: typeof FirstOwner.Type) =>
       ask("invite the first Studio owner", ({ deployment }) =>

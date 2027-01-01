@@ -48,6 +48,7 @@ export function clientOf(
       return refuseToRun("businessSends");
     },
     system: define(system, {
+      restoreId: () => business.ask("data.restore_id", {}),
       get invoices() {
         return definition.payments ? invoiceClient(business) : refuseToRun("payments");
       },

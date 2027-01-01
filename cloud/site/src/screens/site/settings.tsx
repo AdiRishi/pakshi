@@ -90,12 +90,20 @@ function Emails() {
 
 function FirstOwner() {
   const { name, organization } = useSite();
-  const { firstOwner, settingsWhy } = useWords(firstOwnerWords);
+  const { firstOwner, settingsWhy, recovery } = useWords(firstOwnerWords);
   return (
     <Row
       icon={<UserPlus />}
       title={firstOwner}
       detail={settingsWhy}
+      actions={[
+        {
+          label: recovery,
+          link: (
+            <Link to="/organizations/$id/recovery/$name" params={{ id: organization.id, name }} />
+          ),
+        },
+      ]}
       link={<Link to="/organizations/$id/studio/$name" params={{ id: organization.id, name }} />}
     />
   );

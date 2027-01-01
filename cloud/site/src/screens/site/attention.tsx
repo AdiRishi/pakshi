@@ -17,6 +17,7 @@ import { keepCurrent, keepInOrganization, rewindSite } from "../../pages/site";
 import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
+import { words as setupWords } from "../people/first-owner-words";
 import { orSay } from "../use-do";
 import { useSite } from "./frame";
 import { useRollBack } from "./roll-back";
@@ -61,6 +62,7 @@ function useItems(): readonly Item[] {
   const { momentInside } = useFormat();
   const inside = (date: Date) => momentInside(date.getTime());
   const keeping = useAction(keepInOrganization);
+  const setup = useWords(setupWords);
   const repairs = useRepairs()(name);
   const rewinding = useAction(rewindSite);
   const params = { name };
@@ -125,7 +127,24 @@ function useItems(): readonly Item[] {
       ),
     site.needsOwner &&
       canChange &&
-      item("owner", <KeyRound />, text.needsOwner, text.needsOwnerFor, "waiting", []),
+      item(
+        "owner",
+        <KeyRound />,
+        text.needsOwner,
+        text.needsOwnerFor,
+        "waiting",
+        canManage
+          ? [
+              see(
+                setup.recovery,
+                <Link
+                  to="/organizations/$id/recovery/$name"
+                  params={{ name, id: site.organization.id }}
+                />,
+              ),
+            ]
+          : [],
+      ),
     ...site.waitingDomains.map((domain) =>
       canChange
         ? item(

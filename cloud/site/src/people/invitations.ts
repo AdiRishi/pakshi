@@ -1,5 +1,5 @@
 import { Refused, type OrganizationRole } from "@repo/cloud-contract";
-import { consoleJoin, installationSettings } from "@repo/cloud-contract/installation-settings";
+import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { isOpenTo } from "@repo/definition";
 import type { Account } from "pakshi";
 
@@ -27,7 +27,7 @@ async function recipient(email: string, administrator: boolean, resending: boole
     throw new Refused({
       reason: `An administrator removed ${email} from ${installationSettings.name}. Restore console access first.`,
     });
-  if (!administrator && !isOpenTo(consoleJoin, email))
+  if (!administrator && !isOpenTo(installationSettings.join, email))
     throw new Refused({
       reason: `${email} is outside the sign-in domains for ${installationSettings.name}. Only an administrator can invite somebody from outside.`,
     });

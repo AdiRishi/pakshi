@@ -3,6 +3,7 @@ import { inLanguages } from "../../words";
 export const words = inLanguages({
   en: {
     firstOwner: "First Studio owner",
+    recovery: "Recover Studio ownership",
     title: (site: string) => `First Studio owner of ${site}`,
     settingsWhy: "Invite the person who sets up Studio, if nobody has done that yet.",
     openStudio: "Open Studio",
@@ -43,6 +44,7 @@ export const words = inLanguages({
   },
   fr: {
     firstOwner: "Premier propriétaire de Studio",
+    recovery: "Récupérer la propriété de Studio",
     title: (site) => `Premier propriétaire de Studio pour ${site}`,
     settingsWhy: "Invitez la personne qui configure Studio, si personne ne l'a encore fait.",
     openStudio: "Ouvrir Studio",

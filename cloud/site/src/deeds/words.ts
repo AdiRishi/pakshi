@@ -60,6 +60,7 @@ const words = inLanguages<Words>({
       "data.imported": (site) => `Got a key with which to import into ${site}`,
       "studio.nominated": (site, about) =>
         `Queued the first Studio owner invitation for ${about} on ${site}`,
+      "studio.recovery": (site, about) => `Studio ownership review for ${site} (${about})`,
       "studio.pending": (site) => `Kept the pending Studio invitation on ${site}`,
       "studio.initialized": (site) => `Found Studio setup already complete on ${site}`,
       "site.sign_in_link": (site, about) => `Made a link that signs in as ${about} on ${site}`,
@@ -154,6 +155,8 @@ const words = inLanguages<Words>({
       "data.imported": (site) => `A reçu une clé pour importer dans ${site}`,
       "studio.nominated": (site, about) =>
         `A mis en file l'invitation de ${about} comme premier propriétaire de Studio sur ${site}`,
+      "studio.recovery": (site, about) =>
+        `Vérification du propriétaire de Studio pour ${site} (${about})`,
       "studio.pending": (site) => `A conservé l'invitation en attente dans Studio sur ${site}`,
       "studio.initialized": (site) =>
         `A constaté que la configuration de Studio était terminée sur ${site}`,

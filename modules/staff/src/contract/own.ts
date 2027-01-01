@@ -48,6 +48,13 @@ export const own = contract("staff", {
       who,
       reads: true,
     }),
+    object_to_succession: operation({
+      says: "Stops a claim until the host investigates.",
+      input: { id: Schema.String },
+      output: Schema.Void,
+      who,
+      log: "never",
+    }),
     recovery_options: operation({
       says: "Whether the signed-in person has an authenticator app and any unused recovery codes.",
       input: {},
