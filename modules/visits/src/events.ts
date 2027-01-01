@@ -47,16 +47,19 @@ export const observation = Schema.Union([
 export type Observation = typeof observation.Type;
 export type Confirmed = typeof confirmed.Type;
 
-export function eventId(event: Observation | null) {
-  if (event && "kind" in event) {
-    switch (event.kind) {
-      case "order.paid":
-        return "order.paid:" + event.order;
-      case "form.submitted":
-        return "form.submitted:" + event.submission;
-      case "account.signed_in":
-        return event.id;
-    }
+/** Confirmed events are sent again after a lost reply, and reports count each ID once. */
+export function eventId(event: Observation | null): string {
+  if (!event || !("kind" in event)) return crypto.randomUUID();
+  switch (event.kind) {
+    case "order.paid":
+      return "order.paid:" + event.order;
+    case "form.submitted":
+      return "form.submitted:" + event.submission;
+    case "account.signed_in":
+      return event.id;
+    case "button.click":
+    case "link.click":
+    case "custom":
+      return crypto.randomUUID();
   }
-  return crypto.randomUUID();
 }
