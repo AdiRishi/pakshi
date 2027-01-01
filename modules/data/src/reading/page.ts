@@ -1,4 +1,4 @@
-import type { FieldDefinition } from "@repo/definition";
+import { type FieldDefinition, isPrivate } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { holdsMany } from "@repo/fields";
 import { Call, type HowMuch, type Order, readPage, Refusal } from "@repo/module/runtime";
@@ -80,7 +80,7 @@ const orderOf = Effect.fnUntraced(function* (
         collection: collection.name,
         fields: [name],
       });
-    if (!withPrivate && "private" in field && field.private)
+    if (!withPrivate && isPrivate(field))
       return yield* new Refusal({
         code: "invalid",
         message: `${collection.name}.${name} is private, and the order of a list and its nextCursor would tell what it is.`,

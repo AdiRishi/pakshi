@@ -1,4 +1,4 @@
-import { isOfShop, type Where } from "@repo/definition";
+import { isOfShop, isPrivate, type Where } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { holdsMany, type Scalar } from "@repo/fields";
 import { Call, Refusal } from "@repo/module/runtime";
@@ -86,7 +86,7 @@ const checkFields = Effect.fnUntraced(function* (collection: Collection, names: 
   if (!isForEverybody(collection) || !(yield* asksForThemselves)) return;
   for (const name of names) {
     const field = collection.fields.get(name)?.field;
-    if (field && "private" in field && field.private)
+    if (field && isPrivate(field))
       return yield* refuse(
         collection,
         name,

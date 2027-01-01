@@ -1,4 +1,5 @@
 import { access } from "@repo/access/contract";
+import { day } from "@repo/definition/time";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
 import {
@@ -23,7 +24,7 @@ import { dropUnused } from "./schema/drop-unused.ts";
 import { collectionOf } from "./schema/layout.ts";
 import { findLateComers } from "./writing/moderation.ts";
 
-const keepDeleted = 30 * 86_400_000;
+const keepDeleted = 30 * day;
 const atOnce = 100;
 
 const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
@@ -101,8 +102,7 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
 
 /** Drafts that somebody has changed since. What was online stays for as long as the entry does. */
 const forgetOldDrafts = Effect.fnUntraced(function* (now: number) {
-  const { sql } = yield* Database;
-  const { batch } = yield* Database;
+  const { sql, batch } = yield* Database;
   for (;;) {
     const old = yield* readVersions(sql`SELECT id AS version, collection, entry AS id
       FROM pakshi_versions WHERE replaced_at < ${now - keepDeleted} LIMIT ${atOnce}`);

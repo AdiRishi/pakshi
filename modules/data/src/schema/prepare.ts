@@ -310,12 +310,6 @@ function invalidDefaults(parent: string, fields: Fields): string[] {
 }
 
 function wrongDefault(name: string, field: FieldDefinition) {
-  if (
-    field.kind === "number" &&
-    field.decimals !== undefined &&
-    (field.decimals < 0 || field.decimals > 100)
-  )
-    return "needs a precision between 0 and 100 decimal places.";
   if (field.kind === "select" && Boolean(field.many) !== Array.isArray(field.default))
     return field.many ? "needs a list of choices." : "needs a single choice.";
   if ((field.kind === "amount" || field.kind === "money") && field.default) {

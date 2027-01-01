@@ -1,4 +1,4 @@
-import type { FieldDefinition } from "@repo/definition";
+import { type FieldDefinition, isPrivate } from "@repo/definition";
 import { wireMoney, type Json } from "@repo/definition/wire";
 import { type Scalar, fromScalar, holdsMany } from "@repo/fields";
 import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
@@ -69,7 +69,7 @@ export const tally = Effect.fnUntraced(function* (input: DataInput<"data.tally">
     input.withPrivate && !((yield* asksForThemselves) && isForEverybody(collection));
 
   const fieldFor = Effect.fnUntraced(function* (name: string, field: FieldDefinition | undefined) {
-    if (!field || !("private" in field) || !field.private || seesPrivate) return;
+    if (!field || !isPrivate(field) || seesPrivate) return;
     return yield* refuse(
       collection,
       name,

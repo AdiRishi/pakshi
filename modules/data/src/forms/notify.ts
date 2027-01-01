@@ -1,4 +1,4 @@
-import { type Fields, labelOf, permissionOn, sentByVisitors } from "@repo/definition";
+import { type Fields, isPrivate, labelOf, permissionOn, sentByVisitors } from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
 import { isEmailAddress } from "@repo/definition/values";
 import type { EmailRow } from "@repo/definition/wire";
@@ -28,13 +28,15 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
+import { publicField } from "../reading/audience.ts";
 import { columnsOf, readSaved, type SavedRow, storedIn } from "../reading/rows.ts";
-import { Collections } from "../schema/collections.ts";
-import type { Collection, ShownCollection } from "../schema/layout.ts";
+import { seenIn } from "../reading/scope.ts";
+import { Collections, type ShownCollections } from "../schema/collections.ts";
+import { type Collection, forStaffOf, type ShownCollection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
-import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
+import { clockOf, nameReader, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
 import { findForm } from "./gone.ts";
 import { formEmail, type Notice } from "./notice.ts";
@@ -62,16 +64,13 @@ export const notifyAbout = Effect.fnUntraced(function* (collection: Collection, 
 const openFields = (fields: Fields): Fields =>
   Object.fromEntries(
     Object.entries(fields).flatMap(([name, field]) => {
-      if ("private" in field && field.private) return [];
+      if (isPrivate(field)) return [];
       return [[name, changeWithin(field, openFields)]];
     }),
   );
 
 const hasPrivate = (fields: Fields): boolean =>
-  Object.values(fields).some(
-    (field) =>
-      ("private" in field && field.private === true) || fieldsWithin(field).some(hasPrivate),
-  );
+  Object.values(fields).some((field) => isPrivate(field) || fieldsWithin(field).some(hasPrivate));
 
 /** What the visitor sent, without the private fields. So none of them is in the subject or in "Reply-To" either. */
 function withoutPrivate({ fields, definition, ...collection }: ShownCollection): ShownCollection {
@@ -83,7 +82,20 @@ function withoutPrivate({ fields, definition, ...collection }: ShownCollection):
   };
 }
 
+/** An email can go to an address outside the team, so it has nothing that visitors can't see yet. */
+const publishedCollections = Effect.gen(function* () {
+  const [language] = (yield* Call).release.definition.languages;
+  const all = yield* Effect.forEach(yield* Collections.forStaff, ([name, collection]) =>
+    Effect.map(
+      seenIn(collection, { language, fallback: true }),
+      (seen) => [name, forStaffOf(seen, true, publicField)] as const,
+    ),
+  );
+  return new Map(all);
+});
+
 interface Told {
+  readonly collections: ShownCollections;
   readonly collection: ShownCollection;
   readonly row: SavedRow;
   readonly hasMore: boolean;
@@ -95,7 +107,7 @@ interface Told {
  * at once. An amount is named and not told to somebody who sees none in Studio either.
  */
 const describe = Effect.fnUntraced(function* (
-  { collection, row, hasMore, withAmounts }: Told,
+  { collections, collection, row, hasMore, withAmounts }: Told,
   reader: Reader,
 ) {
   const { name, definition } = collection;
@@ -103,7 +115,6 @@ const describe = Effect.fnUntraced(function* (
   const clock = clockOf(reader.locale, site);
   const say = forStaff.in(reader);
   const stored = storedIn(collection, row);
-  const collections = yield* Collections.forStaff;
   const titles = yield* titlesOf(
     collections,
     referencesIn(definition.fields, stored),
@@ -112,11 +123,11 @@ const describe = Effect.fnUntraced(function* (
   );
   const ids = filesIn(definition.fields, stored, true).map((file) => file.id);
   const files = yield* (yield* Files).describe(ids, { private: true });
-  const names = new Map([
-    ...titles.map(({ id, title }) => [id, title] as const),
-    ...[...files].map(([id, file]) => [id, `${file.name} (${say("notify.inStudio")})`] as const),
-  ]);
-  const reading = { ...clock, nameOf: (id: string) => names.get(id) };
+  const nameOf = nameReader(
+    titles,
+    [...files].map(([id, file]) => [id, `${file.name} (${say("notify.inStudio")})`]),
+  );
+  const reading = { ...clock, nameOf };
   const open = withAmounts ? definition.fields : withoutMoney(definition.fields);
   const answerIn = (fields: Fields, name: string) => {
     const field = fields[name];
@@ -176,8 +187,7 @@ export const notify = Effect.fn("data.notify")(function* ({
 }: typeof notifyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
   yield* findForm(name);
-  const collections = yield* Collections.forStaff;
-  const form = collections.get(name);
+  const form = (yield* Collections.forStaff).get(name);
   // Staff see nothing of it in Studio either.
   if (!form) return;
   const settings = yield* settingsOf(name);
@@ -186,6 +196,7 @@ export const notify = Effect.fn("data.notify")(function* ({
   const collection = withoutPrivate(form);
   const hasMore = hasPrivate(sentByVisitors(form.definition.fields));
   const { languages } = (yield* Call).release.definition;
+  const collections = yield* publishedCollections;
   const column = yield* titleColumn(collections, collection, "e", languages[0]);
   const [row] = yield* readSaved(
     sql.unsafe(
@@ -198,7 +209,7 @@ export const notify = Effect.fn("data.notify")(function* ({
   if (!row) return;
   const { release } = yield* Call;
   const noticesWith = Effect.fnUntraced(function* (withAmounts: boolean) {
-    const told = { collection, row, hasMore, withAmounts };
+    const told = { collections, collection, row, hasMore, withAmounts };
     return yield* Effect.all(yield* forEachStudioLanguage((reader) => describe(told, reader)));
   });
   const notices = yield* noticesWith(true);

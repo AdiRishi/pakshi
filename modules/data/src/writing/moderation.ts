@@ -1,4 +1,10 @@
-import type { CollectionDefinition, Fields, SiteDefinition } from "@repo/definition";
+import {
+  type CollectionDefinition,
+  type Fields,
+  isPrivate,
+  type SiteDefinition,
+} from "@repo/definition";
+import { day } from "@repo/definition/time";
 import type { Json } from "@repo/definition/wire";
 import { addressesIn, asRead, namedFiles, type Stored, wordsAsRead } from "@repo/fields";
 import { Database, isOneOf, transaction } from "@repo/module/runtime";
@@ -32,7 +38,7 @@ function divided({ definition: { moderated }, fields }: Collection) {
   const except = moderated instanceof Object ? moderated.except : [];
   const all = [...fields.values()].filter(({ field }) => field.kind !== "privateLink");
   const isAtOnce = ({ name, field }: StoredField) =>
-    except.includes(name) || ("private" in field && field.private === true && !isForStaff(field));
+    except.includes(name) || (isPrivate(field) && !isForStaff(field));
   const named = (some: readonly StoredField[]): Fields =>
     Object.fromEntries(some.map(({ name, field }) => [name, field]));
   return {
@@ -350,7 +356,7 @@ export const approveWhatWasThere = Effect.fnUntraced(function* (
   }
 }, Effect.orDie);
 
-const twoDays = 2 * 86_400_000;
+const twoDays = 2 * day;
 /**
  * For the night. The site before can still save something in the moment after another release has gone
  * live. If that one began to ask for approval, nobody would find the record any more.

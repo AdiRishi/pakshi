@@ -14,6 +14,7 @@ export const entries = contract("entries", {
       who: { staff: { can: "any staff" } },
       reads: true,
     }),
+    /** Only in a collection that this person may read, or that a field of people points at. */
     find: operation({
       says: "Finds what somebody can get access to, the newest first and at most 50.",
       input: { collection: Schema.String, search: Schema.NullOr(Schema.String) },

@@ -139,11 +139,6 @@ export const refuseObstacles = Effect.fnUntraced(function* (obstacles: readonly 
   if (message) return yield* new Refusal({ code: "invalid", message });
 });
 
-const savedIn = ({ table, definition }: Collection) =>
-  isContent(definition)
-    ? { from: `${identifier(table)} e`, where: "1" }
-    : { from: `${identifier(table)} e`, where: "e.deleted_at IS NULL" };
-
 function missingLanguage(
   collection: Collection,
   { languages }: SiteDefinition,
@@ -180,12 +175,12 @@ function changedKeys(collection: Collection, prior?: Collection) {
 
 /** `get` and `upsert` find one record by a `unique` rule, so there can't be two already. */
 function sharedValues(collection: Collection, rules: readonly (readonly string[])[]): Obstacle[] {
-  const { name } = collection;
-  const { from, where } = savedIn(collection);
+  const { name, table, definition } = collection;
+  const where = isContent(definition) ? "1" : "e.deleted_at IS NULL";
   return rules.map((names) => {
     const values = keyValues(collection, names);
     return {
-      count: `(SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM ${from}
+      count: `(SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM ${identifier(table)} e
         WHERE ${allOf([where, ...values.map((value) => `${value} IS NOT NULL`)])}
         GROUP BY ${values.join(", ")} HAVING n > 1))`,
       explain: (entries) =>

@@ -1,4 +1,4 @@
-import { isForRecordings, isGallery, type FieldDefinition } from "@repo/definition";
+import { isForRecordings, isGallery, isPrivate, type FieldDefinition } from "@repo/definition";
 import { foldedValues, isMoney, itemsIn, keyOf, type StoredValue } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -26,8 +26,7 @@ function shortOf(field: FieldDefinition, value: StoredValue): StoredValue {
     Object.fromEntries(
       Object.entries(fields).flatMap(([name, inside]) => {
         const key = keyOf(name, inside);
-        const isPrivate = "private" in inside && inside.private === true;
-        const short = isPrivate ? null : shortOf(inside, values[key] ?? null);
+        const short = isPrivate(inside) ? null : shortOf(inside, values[key] ?? null);
         return short === null ? [] : [[key, short]];
       }),
     ),

@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
 import { present, sitePayload } from "../reading/present.ts";
-import { slugsInPath, type SavedRow } from "../reading/rows.ts";
+import { parseMore, slugsInPath, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { divide } from "../writing/saving.ts";
@@ -101,5 +101,3 @@ export const tellSite = Effect.fnUntraced(function* (
   );
   return statements.flat();
 });
-
-const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject));

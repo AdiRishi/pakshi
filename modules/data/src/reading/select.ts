@@ -1,4 +1,4 @@
-import type { CollectionDefinition } from "@repo/definition";
+import { type CollectionDefinition, isPrivate } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -59,7 +59,7 @@ export const readSelect = Effect.fnUntraced(function* (
     });
   const hidden = select.find((one) => {
     const field = fields.get(one)?.field;
-    return field?.kind === "privateLink" || (field && "private" in field && field.private);
+    return field?.kind === "privateLink" || (field && isPrivate(field));
   });
   if (hidden !== undefined && !withPrivate)
     return yield* new Refusal({
