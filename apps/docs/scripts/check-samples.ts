@@ -80,7 +80,6 @@ const withoutProject = new Set([
   "payment-providers",
   "products",
   "reference",
-  "returns",
   "staff-orders",
   "organizations",
   "what-to-use",

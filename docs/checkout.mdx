@@ -89,7 +89,7 @@ If you translate the copy, change `words` and `language` in `checkout.tsx` and `
 
 ## Show the order
 
-The buyer gets a private link by email. Anyone with its `?order=` value can read the order on another device. Keep the link out of logs and shared caches. The copied query passes that value to `site.shop.orders.get({ link })`. An order number or ID won't work. For a missing link pass `null` to the block. Use `news` for the heading and `parcels` for tracking.
+The buyer gets a private link by email. Anyone with its `?order=` value can read the order on another device. Keep the link out of logs and shared caches. The copied query passes that value to `site.shop.orders.get({ link })`. An order number or ID won't work. For a missing link pass `null` to the block. Use `news` for the heading and `parcels` for tracking. To let the buyer [request a return](./returns.mdx#offer-returns-on-the-private-order-page), use `returnRequests` and submit the selected quantities in an action.
 
 Check the payment on the order. A buyer can reach this page before payment clears. Use `toPay` for the balance link. While `held` is true or `checking` is positive, offer no new payment. To check a pending payment, post an empty form to `checkUrl` when present.
 

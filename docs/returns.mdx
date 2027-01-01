@@ -15,6 +15,79 @@ In Studio open **Orders** and match the buyer, order number, and parcel. Check w
 
 If the balance or refund amount fails to load, try again. **No refund** is a decision to keep the money. If your role shows **Return items**, ask a colleague with refund permission to handle the money.
 
+## Answer a return request
+
+In **Orders**, open **Return requests**. Choose the order and check the reason, quantities and return shipping cost. To start a request for a customer on the phone, open their order, choose **Return or refund** and select **Record a return request** for the original parcel.
+
+- Choose **Approve return**, check the instructions and send them to the buyer. Approval lets the buyer send the items back. Stock and payments stay unchanged.
+- Choose **Decline return** and explain why. The units become eligible again if they still meet the shop's policy.
+
+The buyer can read the reply on the private order page and receives a copy by email when the order has an email address. A shop can approve eligible requests automatically.
+
+When a parcel arrives, choose **Check what came back** on the approved request. Choose the **Receiving location** and inspect only what arrived. For example, if one of two £28 cups arrives broken, record one received and one set aside. One remains outstanding and neither cup goes on sale. Inspect the other cup when it arrives. The request leaves the open list automatically.
+
+If you approve both refunds and the agreed return shipping costs £4, the first refund is £24 and the second is £28. If the first refund cannot cover the full deduction, only the remainder applies to later refunds for that request.
+
+## Offer returns on the private order page
+
+Set `shop.returns` in `defineSite`. Omit it to keep direct inspections only. This example accepts requests for 14 days after dispatch or, once confirmed, delivery. Set `deliveredOnly: true` to wait for delivery. Use `excludedSkus` for final-sale items.
+
+```ts title="src/site.ts"
+import { defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Bluebell Clay",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "orders@bluebell.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: {
+    deliverTo: ["GB"],
+    returns: {
+      days: 14,
+      excludedSkus: ["SAMPLE"],
+      reasons: ["Damaged", "Wrong size"],
+      automatic: false,
+      shipping: [
+        { name: "Post", instructions: "Use the label in the box.", deduction: 400 },
+        { name: "In person", instructions: "Bring the items to the counter." },
+      ],
+    },
+  },
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+  },
+});
+```
+
+Each shipping option has a unique name. The deduction uses minor units of the order currency and defaults to zero. Set `automatic: true` to send the selected instructions immediately. Otherwise staff can edit them before approval.
+
+On a [custom order page](./checkout.mdx), read `returnRequests` from `site.shop.orders.get({ link })`. Show the available quantities in each offer, the reasons and the deduction for each shipping option. Pass the selected method's `name` and `deduction.minorUnits` to the action. This example accepts one line of a parcel. For several lines, include each selected line once in `things`.
+
+```ts title="src/returns.ts"
+import { action, field } from "pakshi";
+import { site } from "./site";
+
+export const requestReturn = action({
+  input: {
+    link: field.text(),
+    once: field.text(),
+    parcel: field.number({ min: 1 }),
+    line: field.text(),
+    quantity: field.number({ min: 1 }),
+    reason: field.text(),
+    shipping: field.text(),
+    deduction: field.number({ min: 0 }),
+  },
+  run: ({ input: { line, quantity, ...request } }) =>
+    site.shop.orders.requestReturn({ ...request, things: [{ line, quantity }] }),
+});
+```
+
+Use the private order link, including for guests. Generate `once` with `crypto.randomUUID()` when the buyer starts a request. Reuse it after a lost reply. Reload the order to show `returnRequests.requests`. Each item reports `quantity`, `received`, `damaged` and `outstanding`. Open requests and previous receipts reduce the remaining offer. Expired guest links omit return details.
+
+For a staff app, use `site.system.shop.orders.queue` with `show: "returns"` and `packing({ id })` for the order. Staff with `orders.edit` can call `requestReturn` with the order ID instead of the private link. Use `decideReturn({ id, request, decision, message })` with `"approved"` or `"declined"`. Pass the request ID and an active location ID as `request` and `location` to `inspectReturn`. Omit the request for an unrequested walk-in. Review and approve refunds separately with refund permission.
+
 ## Inspect a buyer return
 
 1. Select the parcel. Enter the units received. Leave missing items out. For a single unit, choose **Good, return to stock** or **Damaged, set aside**. For two shirts on one line with one damaged, enter `2` under **Received** and `1` under **Set aside**.
