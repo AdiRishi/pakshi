@@ -20,7 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Brand } from "../changing/brand.ts";
-import type { Attachment } from "../email.ts";
+import type { EmailDestination, Attachment } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail } from "../writing/compose.tsx";
@@ -38,6 +38,8 @@ export const deliverJob = job("email.deliver", {
   id: Schema.String,
   purpose: EmailPurposeSchema,
   to: Schema.String,
+  /** Only for approved one-offs. A guest has no account, but still needs the inbox check. */
+  approvedAccountId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   staffPermission: Schema.optionalKey(PermissionSchema),
   replyTo: Schema.NullOr(Schema.String),
   unsubscribe: Schema.NullOr(Schema.String),
@@ -110,13 +112,18 @@ const readAttachment = Effect.fnUntraced(function* ({ name, type, key }: Attachm
   return [];
 });
 
+export type StillAllowed = (
+  destination: Pick<EmailDestination, "email" | "accountId">,
+) => Effect.Effect<boolean, never, Database | Call>;
+
 export const deliver = Effect.fn("email.deliver")(
-  function* (asked: typeof deliverJob.payloadSchema.Type) {
+  function* (asked: typeof deliverJob.payloadSchema.Type, stillAllowed: StillAllowed) {
     const {
       id,
       purpose,
       to,
       staffPermission,
+      approvedAccountId,
       replyTo,
       unsubscribe,
       until,
@@ -148,12 +155,23 @@ export const deliver = Effect.fn("email.deliver")(
     const composed = yield* Effect.promise(() => composeEmail(letter, queued.brand));
     const from = senderOf(site.email.from, queued.brand.name);
     const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
+    const pending = sql`NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
+      AND state IN ('accepted', 'captured', 'sending', 'uncertain'))`;
+    const skip = sql`UPDATE email_deliveries SET skipped_at = ${yield* Clock.currentTimeMillis}
+      WHERE id = ${id} AND ${pending}`;
     if (staffPermission) {
       const readers = yield* (yield* StaffAddresses).list(staffPermission, to).pipe(Effect.orDie);
       if (!readers.length) {
-        yield* sql`UPDATE email_deliveries SET skipped_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`;
+        yield* skip;
         return;
       }
+    }
+    if (
+      approvedAccountId !== undefined &&
+      !(yield* stillAllowed({ email: to, accountId: approvedAccountId }))
+    ) {
+      yield* skip;
+      return;
     }
     // A lost response or an interrupted worker cannot prove that the provider rejected this attempt.
     const at = yield* Clock.currentTimeMillis;
@@ -161,8 +179,8 @@ export const deliver = Effect.fn("email.deliver")(
       (delivery, sender, updated_at, state, missing_files)
       SELECT ${id}, ${from.address}, ${at}, 'sending',
         ${attached.length - attachments.length}
-      WHERE NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
-        AND state IN ('accepted', 'captured', 'sending', 'uncertain')) RETURNING number`);
+      FROM email_deliveries WHERE id = ${id} AND skipped_at IS NULL AND ${pending}
+      RETURNING number`);
     if (!attempt) return;
     const sending = { id, purpose, from, to, replyTo, unsubscribe, ...composed, attachments };
     const copy = archive(asked, attempt.number, at, composed, queued);

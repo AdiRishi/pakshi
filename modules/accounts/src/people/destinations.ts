@@ -1,6 +1,6 @@
 import { inboxOf, isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
-import type { EmailSource } from "@repo/email";
+import type { EmailDestination, EmailSource } from "@repo/email";
 import { Call, Database, isOneOf, Refusal, rowsOf, transaction } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -20,12 +20,6 @@ type Selection =
 interface Candidate {
   readonly to: "email" | "accountId";
   readonly value: Json | undefined;
-  readonly source: EmailSource | null;
-}
-
-interface Destination {
-  readonly email: string;
-  readonly accountId: string | null;
   readonly source: EmailSource | null;
 }
 
@@ -71,7 +65,7 @@ const resolve = Effect.fnUntraced(
   function* (candidates: readonly Candidate[]) {
     const accounts = yield* accountAddresses(candidates);
     const counts = { missing: 0, invalid: 0, excluded: 0, duplicate: 0 };
-    const addresses: Destination[] = [];
+    const addresses: EmailDestination[] = [];
     const excluded = new Set<string>();
     for (const { to, value, source } of candidates) {
       if (value === undefined || value === null || (typeof value === "string" && !value.trim())) {
@@ -102,7 +96,7 @@ const resolve = Effect.fnUntraced(
     for (const batch of Arr.chunksOf(inboxes, batchSize))
       for (const row of yield* blockedInboxes(batch)) blocked.add(row.inbox);
 
-    const unique = new Map<string, Destination>();
+    const unique = new Map<string, EmailDestination>();
     for (const destination of addresses) {
       const { email, accountId } = destination;
       if (excluded.has(email) || blocked.has(inboxOf(email))) {
@@ -150,7 +144,7 @@ export const resolveDestinations = Effect.fnUntraced(function* (selection: Selec
 export const stillAllowed = Effect.fnUntraced(function* ({
   email,
   accountId,
-}: Pick<Destination, "email" | "accountId">) {
+}: Pick<EmailDestination, "email" | "accountId">) {
   const { destinations } = yield* resolve([
     accountId === null
       ? { to: "email", value: email, source: null }

@@ -1,12 +1,13 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
 import type { SiteEmailMessage } from "@repo/definition/wire";
+import { files } from "@repo/files/contract";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import { attentionModule, runTaken, takeJobs } from "@repo/kernel";
 import type { attention, jobs } from "@repo/kernel/contract";
 import type { InputOf, OperationsOf } from "@repo/module/contract";
 import { dispatcherOf } from "@repo/module/host";
-import { Bucket, defineEmail, Site, type Visitor } from "@repo/module/runtime";
+import { ask, Bucket, defineEmail, Site, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -14,7 +15,13 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 import type { email as contract } from "../src/contract/index.ts";
-import { type Attachment, Email, StaffAddresses, type StaffReader } from "../src/index.ts";
+import {
+  type Attachment,
+  Email,
+  type EmailSource,
+  StaffAddresses,
+  type StaffReader,
+} from "../src/index.ts";
 import {
   cloudflareDelivery,
   emailModule,
@@ -66,6 +73,8 @@ interface Options {
   readonly binding?: Parameters<typeof cloudflareDelivery>[0];
   /** Stands for the site, with a provider that it brings. */
   readonly answer?: (request: Request) => Promise<Response>;
+  readonly canReadSource?: (source: EmailSource) => boolean;
+  readonly allowed?: (address: string) => boolean;
   readonly staff?: readonly StaffReader[];
   /** Use the kernel queue and retry schedule instead of collecting deliveries by hand. */
   readonly clock?: { now: number };
@@ -108,7 +117,8 @@ const code = defineEmail({
   write: () => ({ values: {}, parts: [] }),
   example: Effect.succeed({}),
 });
-const email = emailModule<never>(() => [parcel, code]);
+export const readMedia = (ids: readonly string[]) =>
+  ask(files, "lookup", { ids, sight: { theirs: [], others: [] } }).pipe(Effect.orDie);
 
 const room = { places: 10, left: Infinity };
 export const takeDue = takeJobs({
@@ -119,23 +129,30 @@ export const takeDue = takeJobs({
   services: room,
 });
 
-const scheduled = Effect.gen(function* () {
-  const jobs = dispatcherOf([], email.work);
-  while (true) {
-    const due = yield* takeDue;
-    for (const job of due) yield* runTaken(job, jobs.run);
-    if (due.length < room.places) return;
-  }
-});
-
 /** Starts the module, and the list of problems that staff see. */
 export async function openSite({
   binding,
   answer,
   staff = [],
+  allowed = () => true,
+  canReadSource = () => false,
   clock,
   bucket = env.FILES,
 }: Options = {}) {
+  const email = emailModule(() => [parcel, code], {
+    canReadSource: (source) => Effect.succeed(canReadSource(source)),
+    readMedia,
+    stillAllowed: ({ email }) => Effect.sync(() => allowed(email)),
+  });
+  const scheduled = Effect.gen(function* () {
+    const jobs = dispatcherOf([], email.work);
+    while (true) {
+      const due = yield* takeDue;
+      for (const job of due) yield* runTaken(job, jobs.run);
+      if (due.length < room.places) return;
+    }
+  });
+
   const outside = answer
     ? siteDelivery.pipe(
         Layer.provide(Site.layer({ send: answer, address: "https://site.example" })),

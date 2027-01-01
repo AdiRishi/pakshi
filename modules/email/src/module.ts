@@ -30,7 +30,13 @@ import { email } from "./contract/index.ts";
 import { shortenRetention } from "./delivery/archive.ts";
 import type { Delivery } from "./delivery/delivery.ts";
 import { history, summary } from "./delivery/history.ts";
-import { deliver, deliverJob, ShownEmail, uncertainDelivery } from "./delivery/jobs.ts";
+import {
+  deliver,
+  deliverJob,
+  ShownEmail,
+  type StillAllowed,
+  uncertainDelivery,
+} from "./delivery/jobs.ts";
 import { type CanReadSource, sourceFor } from "./delivery/source.ts";
 import { standing } from "./delivery/standing.ts";
 import { tidy, tidyJob } from "./delivery/tidy.ts";
@@ -110,8 +116,15 @@ type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site | Sta
 /** `emails` are those of all modules, for the page on which staff change their words. */
 export const emailModule = <Services>(
   emails: () => readonly ShownKind<Services>[],
-  canReadSource: CanReadSource<Services> = () => Effect.succeed(false),
-  readMedia: ReadMedia<Services> = () => Effect.succeed([]),
+  {
+    canReadSource = () => Effect.succeed(false),
+    readMedia = () => Effect.succeed([]),
+    stillAllowed = () => Effect.succeed(false),
+  }: {
+    readonly canReadSource?: CanReadSource<Services>;
+    readonly readMedia?: ReadMedia<Services>;
+    readonly stillAllowed?: StillAllowed;
+  } = {},
 ): Module<Needed | Services> =>
   defineModule(email, {
     migrations,
@@ -138,7 +151,7 @@ export const emailModule = <Services>(
       logo: () => readLogo,
       set_logo: setLogo,
     },
-    jobs: [doing(deliverJob, deliver), doing(tidyJob, tidy)],
+    jobs: [doing(deliverJob, (asked) => deliver(asked, stillAllowed)), doing(tidyJob, tidy)],
     schedules: (site) => [nightly(tidyJob, site)],
     things: {
       email: emailThing(emails),
