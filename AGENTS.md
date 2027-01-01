@@ -9,3 +9,9 @@ Read nested `AGENTS.md` files along the path you edit. Treat the [generator temp
 - When changing the protocol for sites, CLI commands or added modules, run `pnpm test:files promise.test.ts` from the root to check compatibility across packages.
 - Use [the root test commands](CONTRIBUTING.md#choose-tests) for focused runs. Turbo's `--only` can test a stale build.
 - For changes that ship to site builders, [add a changeset](CONTRIBUTING.md#release-an-alpha). Changesets manages the versions.
+
+## Dates and times
+
+- Use `@repo/definition/time` for calendar math, zone conversion and parsing. Keep ISO days separate from instants. Use `addDays` for calendar days and fixed durations for elapsed time. Use `dayRange` for inclusive dates with an exclusive end instant.
+- Read the time once per decision. Use Effect's `Clock.currentTimeMillis` in modules, `useClock().today` or `useNow()` in Studio, and `site.today()`, `site.dayRange()` or `site.now()` in site code. Pass the reference day to live labels. Include the year in saved text.
+- Reject skipped times entered by hand. Keep the offset and precision of existing instants. Use Temporal locally and keep dates, strings and epoch milliseconds at SDK, storage and Worker boundaries.

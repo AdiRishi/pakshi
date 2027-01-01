@@ -93,9 +93,85 @@ const noNeverAssertion = defineRule({
   }),
 });
 
+const noImplicitClock = defineRule({
+  meta: {
+    type: "problem",
+    messages: {
+      clock: "Read Clock.currentTimeMillis in Effect or pass the current instant into pure code.",
+    },
+  },
+  create: (context) => ({
+    MemberExpression(node) {
+      const owner = nameIn(node.object);
+      const field = nameIn(node);
+      if ((owner === "Date" && field === "now") || (owner === "Temporal" && field === "Now"))
+        context.report({ node, messageId: "clock" });
+    },
+    NewExpression(node) {
+      if (nameIn(node.callee) === "Date" && !node.arguments.length)
+        context.report({ node, messageId: "clock" });
+    },
+  }),
+});
+
+const calendarMath = defineRule({
+  meta: {
+    type: "problem",
+    messages: {
+      parse:
+        "Use parseInstant for an offset timestamp, momentOf for local input or isDay for a date from @repo/definition/time.",
+      zone: "Use zoned or dayOf from @repo/definition/time. Locale output is only for display.",
+      calendar:
+        "Use calendar arithmetic from @repo/definition/time. A calendar day need not last 24 hours.",
+    },
+  },
+  create: (context) => ({
+    CallExpression(node) {
+      const name = nameIn(node.callee);
+      const [value] = node.arguments;
+      if (
+        name === "dayOf" &&
+        value?.type === "BinaryExpression" &&
+        ["+", "-"].includes(value.operator) &&
+        /\b(?:days?|86_?400_?000)\b/u.test(context.sourceCode.getText(value))
+      )
+        context.report({ node, messageId: "calendar" });
+      if (node.callee.type !== "MemberExpression") return;
+      if (nameIn(node.callee.object) === "Date" && name === "parse")
+        context.report({ node, messageId: "parse" });
+      if (name?.startsWith("setUTC")) context.report({ node, messageId: "calendar" });
+      if (
+        name === "toZonedDateTimeISO" ||
+        (name === "replace" &&
+          /toLocale(?:Date|Time)?String\(/u.test(context.sourceCode.getText(node.callee.object)))
+      )
+        context.report({ node, messageId: "zone" });
+    },
+    NewExpression(node) {
+      const [value] = node.arguments;
+      if (
+        nameIn(node.callee) === "Date" &&
+        value?.type === "Literal" &&
+        typeof value.value === "string" &&
+        /T\d\d:\d\d/u.test(value.value) &&
+        !/(Z|[+-]\d\d:\d\d)$/u.test(value.value)
+      )
+        context.report({ node, messageId: "parse" });
+      if (
+        nameIn(node.callee) === "DateTimeFormat" &&
+        value?.type === "Literal" &&
+        (value.value === "sv-SE" || value.value === "en-CA")
+      )
+        context.report({ node, messageId: "zone" });
+    },
+  }),
+});
+
 export default eslintCompatPlugin({
   meta: { name: "pakshi" },
   rules: {
+    "no-implicit-clock": noImplicitClock,
+    "calendar-math": calendarMath,
     "no-sql-in-insert": noSqlInInsert,
     "no-unchecked-rows": noUncheckedRows,
     "no-never-assertion": noNeverAssertion,
