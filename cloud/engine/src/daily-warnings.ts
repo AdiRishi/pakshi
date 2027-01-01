@@ -1,7 +1,7 @@
 import type { SearchWarning, UsageOwner } from "@repo/cloud-projects";
 import { day } from "@repo/definition/time";
 
-import type { Assignment } from "./ownership.ts";
+import { type Assignment, ownerAt } from "./ownership.ts";
 import { allowanceStatus, type Book, warning } from "./search-allowances.ts";
 
 type Crossing = {
@@ -97,21 +97,19 @@ export function dailyWarnings(book: Book, owners: Iterable<[string, Assignment]>
 
   const host = warningsFor(book, "installation", warning(status.installation), book.until);
   for (const entry of host) group(entry.until).installation = entry.level;
-  for (const [, { state, owner }] of owners) {
+  for (const [, assignment] of owners) {
+    const owner = ownerAt(assignment, at);
+    if (!owner) continue;
+    const { projectId, organizationId, ownership } = owner;
     const since = owner.since.getTime();
-    if (state !== "active" || since > at) continue;
-    const { projectId, organizationId } = owner;
-    function include(entry: Crossing, scope?: "site" | "organization") {
-      if (
-        entry.at < since ||
-        (entry.ownership !== undefined && entry.ownership !== owner.ownership)
-      )
+    const include = (entry: Crossing, scope?: "site" | "organization") => {
+      if (entry.at < since || (entry.ownership !== undefined && entry.ownership !== ownership))
         return;
       const { sites } = group(entry.until);
       const reading = sites.get(projectId) ?? { owner, site: null, organization: null };
       if (scope) reading[scope] = entry.level;
       sites.set(projectId, reading);
-    }
+    };
     const { site, organization } = status.counts(owner);
     for (const entry of host) include(entry);
     for (const entry of warningsFor(

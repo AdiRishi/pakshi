@@ -25,8 +25,14 @@ const register = (who: UsageOwner) => update.updateUsageOwner(who, { kind: "regi
 const service = (projectId = owner.projectId) =>
   exports.HostedSearch({ props: { projectId, index: `try-${projectId}-search-1` } });
 const installation = () => env.USAGE.getByName("installation");
-const report = (who: UsageOwner, until = midnight + day) =>
-  installation().searchUsage(who, midnight, until);
+/** What is charged to an owner, also one who has given the site away since. */
+const report = (who: UsageOwner, until = midnight + day, since = midnight) =>
+  runInDurableObject(installation(), (_, { storage }) => {
+    const scope = { ...who, installation: env.INSTALLATION.prefix, previewId: null };
+    const start = Math.max(since, who.since.getTime());
+    const read = readUsage("search.remote", [{ scope, producer: "search", since: start, until }]);
+    return Effect.runPromise(Effect.provide(read, Database.layer(storage)));
+  });
 const query = { query: "rain" };
 const search = async (deadline = Date.now() + 2000) => service().search(query, deadline);
 const page = { search_query: "rain", chunks: [] };
@@ -96,6 +102,27 @@ it("keeps a slow page with its owner while a transfer and another site's search 
   expect(await report(other)).toMatchObject({ total: 1 });
 });
 
+it("starts nothing after a move until the buyer's period begins, so the last moment stays the seller's", async () => {
+  const starts = bind(async () => page);
+  await register(owner);
+  expect(await search()).toEqual(page);
+  const since = await update.updateUsageOwner(owner, move);
+  expect.assert(since !== null);
+  const buyer = {
+    projectId: owner.projectId,
+    organizationId: move.organizationId,
+    ownership: move.ownership,
+    since: new Date(since),
+  };
+  await update.updateUsageOwner(buyer, { kind: "finish", version: move.version });
+  expect(await search()).toBeNull();
+  expect(starts).toHaveLength(1);
+  vi.mocked(Date.now).mockReturnValue(since);
+  expect(await search()).toEqual(page);
+  expect(await report(owner, since)).toMatchObject({ total: 1 });
+  expect(await report(buyer)).toMatchObject({ total: 1 });
+});
+
 it("refuses late and disputed work, and counts failed starts and real retries across restart", async () => {
   const starts = bind(async () => {
     throw new Error("Provider lost the reply");
@@ -144,7 +171,7 @@ it("keeps concurrent starts on the bound index and splits the UTC day", async ()
   expect(await request()).toEqual(page);
   expect(new Set(starts)).toEqual(new Set([`try-${owner.projectId}-search-1`]));
   expect(await report(owner)).toMatchObject({ total: 2, sourceVersion: 2 });
-  expect(await installation().searchUsage(owner, tomorrow, tomorrow + 1)).toMatchObject({
+  expect(await report(owner, tomorrow + 1, tomorrow)).toMatchObject({
     total: 1,
     sourceVersion: 1,
   });
