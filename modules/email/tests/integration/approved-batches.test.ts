@@ -6,7 +6,7 @@ import { assert, expect, it } from "vitest";
 
 import { Email, type EmailDestination } from "../../src/index.ts";
 import { approvedBatchSize, prepareDraft, PreparedDraft } from "../../src/runtime.ts";
-import { asEditor, openSite, readMedia } from "../site.ts";
+import { asEditor, openSite, readMedia, saveMap } from "../site.ts";
 
 type Site = Awaited<ReturnType<typeof openSite>>;
 const notice = {
@@ -117,19 +117,7 @@ it("rejects an oversized batch before claiming any of the approved recipients", 
 it("keeps the picture after discard until the deliveries leave history", async () => {
   const clock = { now: Date.UTC(2027, 0, 4, 9) };
   const site = await openSite({ clock });
-  const bytes = Uint8Array.fromBase64(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
-  );
-  const file = await site.during(
-    Effect.gen(function* () {
-      const files = yield* Files;
-      const id = yield* files.save(new File([bytes], "map.png", { type: "image/png" }), {
-        image: true,
-      });
-      yield* files.keep([{ id, alt: {} }]);
-      return id;
-    }),
-  );
+  const file = await site.during(saveMap);
   const document = { ...notice, parts: [{ picture: { file, alt: "Venue map" } }] };
   const saved = await site.asStaff("email.save_draft", { expected: null, document }, asEditor);
   const draft = await site.during(prepareDraft(readMedia, saved), asEditor);

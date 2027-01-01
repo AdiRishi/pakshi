@@ -7,16 +7,10 @@ import type * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import type { PreparedDraft } from "./changing/draw.ts";
-import type { EmailSource } from "./delivery/source.ts";
+import type { EmailDestination, EmailSource } from "./delivery/source.ts";
 import type { StaffReader } from "./staff-addresses.ts";
 
 export const approvedBatchSize = 50;
-
-export interface EmailDestination {
-  readonly email: string;
-  readonly accountId: string | null;
-  readonly source: EmailSource | null;
-}
 
 interface Sending<To = string, Once = string> {
   readonly to: To;

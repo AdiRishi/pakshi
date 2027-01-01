@@ -20,7 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Brand } from "../changing/brand.ts";
-import type { EmailDestination, Attachment } from "../email.ts";
+import type { Attachment } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail } from "../writing/compose.tsx";
@@ -32,6 +32,7 @@ import {
   DeliveryUncertain,
 } from "./delivery.ts";
 import { providerTimeout } from "./history.ts";
+import type { EmailDestination } from "./source.ts";
 
 export const deliverJob = job("email.deliver", {
   /** Names this email to one person, also when the job runs twice. */

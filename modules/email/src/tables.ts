@@ -64,6 +64,11 @@ export const migrations: Migrations = [
     ) STRICT, WITHOUT ROWID`,
     `CREATE INDEX email_drafts_time ON email_drafts (updated_at, id)`,
   ],
+  [
+    `CREATE TABLE email_batches (
+      communication TEXT NOT NULL, batch INTEGER NOT NULL, destinations TEXT NOT NULL,
+      PRIMARY KEY (communication, batch)) STRICT, WITHOUT ROWID`,
+  ],
 ];
 
 /** For a Runtime that simulates: what the site would have sent. */

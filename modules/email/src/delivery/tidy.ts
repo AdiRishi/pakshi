@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { forgetAbandoned } from "../sending/dispatch.ts";
 import { cleanCopies } from "./cleanup.ts";
 import { remember } from "./history.ts";
 
@@ -38,7 +39,7 @@ export const tidy = Effect.fn("email.tidy")(function* () {
   );
   const claims = sql`DELETE FROM email_once WHERE key IN (
     SELECT key FROM email_once WHERE ${expiredClaim(sql, now)} LIMIT ${batch}) RETURNING key`;
-  for (const remove of [deliveries, claims]) {
+  for (const remove of [deliveries, claims, forgetAbandoned(batch)]) {
     while ((yield* remove).length === batch) yield* letOthersIn;
   }
   yield* cleanCopies(now);

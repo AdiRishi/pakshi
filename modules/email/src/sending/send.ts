@@ -15,6 +15,7 @@ import {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Statement } from "effect/sql/Statement";
 
 import { currentBrand } from "../changing/brand.ts";
 import { readOwnTexts } from "../changing/texts.ts";
@@ -175,25 +176,36 @@ const make = Effect.gen(function* () {
     Effect.catchTag("SqlError", Effect.die),
   );
 
+  // Keep empty batches so dispatch can still advance to the next one.
+  const forgetPending = (gone: Statement<object>) =>
+    sql<object>`UPDATE email_batches SET destinations = (
+      SELECT json_group_array(json(d.value)) FROM json_each(destinations) d WHERE (${gone}) IS NOT TRUE)
+      WHERE EXISTS (SELECT 1 FROM json_each(destinations) d WHERE ${gone})`;
+
   return Email.of({
     keepRecipient: (account, from) => [
       sql<object>`UPDATE email_recipients SET address = NULL, account_id = ${account}
         WHERE ${"address" in from ? sql`address = ${from.address}` : sql`account_id = ${from.account}`}`,
     ],
     forgetRecipients: (addresses, account) => {
+      const addressed = sql`d.value ->> 'email' IN (${addresses})`;
       if (account === undefined)
         return [
+          forgetPending(sql`${addressed} AND d.value ->> 'source' IS NULL`),
           sql<object>`DELETE FROM email_recipients WHERE address IN (${addresses})
             AND delivery NOT IN (SELECT delivery FROM email_sources)`,
         ];
       const recipients = sql`address IN (${addresses}) OR account_id = ${account}`;
       return [
+        forgetPending(sql`${addressed} OR d.value ->> 'accountId' = ${account}`),
         sql<object>`DELETE FROM email_sources WHERE delivery IN (
           SELECT delivery FROM email_recipients WHERE ${recipients})`,
         sql<object>`DELETE FROM email_recipients WHERE ${recipients}`,
       ];
     },
     forgetSources: (collection, ids) => [
+      forgetPending(sql`d.value ->> '$.source.collection' = ${collection}
+        AND d.value ->> '$.source.id' IN (${ids})`),
       sql<object>`DELETE FROM email_recipients WHERE delivery IN (
         SELECT delivery FROM email_sources WHERE collection = ${collection} AND record IN (${ids}))`,
       sql<object>`DELETE FROM email_sources WHERE collection = ${collection} AND record IN (${ids})`,

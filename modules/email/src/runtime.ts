@@ -6,5 +6,6 @@ export { siteDelivery } from "./delivery/site.ts";
 export { approvedBatchSize } from "./email.ts";
 export { siteTemplates } from "./named.ts";
 export { emailModule } from "./module.ts";
+export { acceptApproved, acceptedCommunication } from "./sending/dispatch.ts";
 export { emailServiceLayer } from "./sending/send.ts";
 export { simulatedEmailMigrations } from "./tables.ts";

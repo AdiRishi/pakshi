@@ -14,6 +14,8 @@ export const fr = translation<typeof en>()({
   "log.file": "Fichier",
   "did.email.send": "A envoyé l'e-mail « {thing} »",
   "did.email.send_named": "A envoyé l'e-mail « {thing} »",
+  "job.dispatch":
+    "La mise en file d’attente de l’e-mail approuvé a échoué pour certains destinataires",
   "job.tidy": "Le nettoyage de nuit des e-mails a échoué",
   "job.staff": "Problème d'envoi d'un e-mail d'équipe à {to}",
   "job.one": "Problème d'envoi de l'e-mail « {subject} » à {to}",
