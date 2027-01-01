@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
+import { readdir, readFile, stat } from "node:fs/promises";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { addressBinding, namesOf } from "@repo/deploy";
 import { accountId, fakeAccount } from "@repo/testing/cloudflare";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
@@ -12,20 +14,21 @@ import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import { TestTerminal } from "effect/testing";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
-import { host, replaceToken } from "../../src/commands/host.ts";
+import { host, recover, replaceToken } from "../../src/commands/host.ts";
 import { browserLogin } from "../../src/sign-in.ts";
+import { openFolder, type OnFinish } from "../run-command.ts";
 
 const token = "only-for-the-engine";
 
 const run = (
   fetch: typeof globalThis.fetch,
-  input = "",
-  options: Parameters<typeof host>[0] = { name: "club" },
+  input: string | (() => string) = "",
+  options: Parameters<typeof host | typeof recover>[0] = { name: "club" },
   messages: string[] = [],
 ) =>
-  host(options).pipe(
+  ("email" in options ? recover(options) : host(options)).pipe(
     Effect.provideService(Console.Console, {
       ...console,
       error: (line: string) => messages.push(line),
@@ -33,7 +36,11 @@ const run = (
     Effect.provide(
       Layer.merge(
         NodeServices.layer,
-        Stdio.layerTest({ stdin: Stream.make(new TextEncoder().encode(input)) }),
+        Stdio.layerTest({
+          stdin: Stream.suspend(() =>
+            Stream.make(new TextEncoder().encode(typeof input === "string" ? input : input())),
+          ),
+        }),
       ),
     ),
     Effect.provideService(
@@ -208,6 +215,7 @@ function savedHost(
   sitesDomain: string,
   domainsZone: string | null,
   domains: readonly string[] | "anyone",
+  directory = "d".repeat(32),
 ) {
   const installation = {
     prefix: "club",
@@ -217,7 +225,7 @@ function savedHost(
     siteCandidates: "club-site-candidates",
     previews: "club-previews",
     builds: "club-builds",
-    directory: "d".repeat(32),
+    directory,
     sitesDomain,
     domainsZone,
     visitsWorker: null,
@@ -238,6 +246,168 @@ function savedHost(
     ],
   };
 }
+
+const consoleAddress = "https://pakshi.club.example";
+const expiry = "2030-01-01T00:10:00.000Z";
+
+async function recovery(onFinish: OnFinish, failure?: "runtime" | "write" | "origin") {
+  const folder = await openFolder(onFinish);
+  vi.stubEnv("TMPDIR", folder.path);
+  onFinish(() => {
+    vi.unstubAllEnvs();
+  });
+  const cloud = fakeAccount();
+  const names = namesOf("club-website");
+  const target = {
+    directory: "d".repeat(32),
+    domains: ["example.org"],
+    zone,
+    account: accountId,
+    address: consoleAddress,
+    link:
+      failure === "origin"
+        ? "https://pakshi.club.example.other.example/sign-in?code=private-code"
+        : consoleAddress + "/sign-in?code=private-code",
+  };
+  cloud.buckets.add(names.bucket);
+  for (const name of [names.site, names.runtime]) {
+    cloud.workers.set(name, {
+      name,
+      tags: [names.mark],
+      subdomain: { enabled: true, previews_enabled: false },
+      unsettled: 0,
+      deployments: [[{ version_id: "live", percentage: 100 }]],
+      versions: [
+        {
+          id: "live",
+          annotations: { "workers/tag": "build=one release=1 secrets=0 format=1" },
+          get bindings() {
+            return name === names.site
+              ? []
+              : [{ name: addressBinding, type: "plain_text", text: target.address }];
+          },
+          main_module: "index.js",
+          modules: [
+            {
+              name: "index.js",
+              content_type: "application/javascript+module",
+              content_base64: Buffer.from("export default {}").toString("base64"),
+            },
+          ],
+          compatibility_date: "2026-12-01",
+          compatibility_flags: [],
+          workerFirst: false,
+          files: new Map(),
+        },
+      ],
+    });
+  }
+  const ok = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith("/zones"))
+      return ok([{ id: target.zone, name: "club.example", account: { id: target.account } }]);
+    if (pathname.endsWith("/workers/scripts/club-engine/settings"))
+      return ok(savedHost("club.example", null, target.domains, target.directory));
+    if (request.url === consoleAddress + "/sign-in") return new Response();
+    if (pathname === "/deploy/sign-in") {
+      if (failure === "runtime") return new Response(target.link, { status: 500 });
+      return Response.json({ url: target.link, expiresAt: Date.parse(expiry) });
+    }
+    request.headers.set("Authorization", `Bearer ${cloud.token}`);
+    const response = await cloud.fetch(request);
+    if (failure === "write" && pathname.endsWith("/deployments") && request.method === "POST")
+      return Response.json(
+        { success: false, errors: [{ code: 10021, message: "private-code" }] },
+        { status: 400 },
+      );
+    return response;
+  };
+  const messages: string[] = [];
+  return {
+    target,
+    messages,
+    run: (confirm: () => string) =>
+      run(fetch, confirm, { name: "club", email: "Ada@example.org" }, messages),
+    files: () => readdir(folder.path),
+    grant: () =>
+      cloud.liveVersion(names.site)?.bindings.find((b) => b.name === "ADMINISTRATOR")?.text,
+  };
+}
+
+it.for([
+  { account: "a".repeat(32) },
+  { directory: "e".repeat(32) },
+  { domains: ["other.example"] },
+  { zone: "3".repeat(32) },
+  { address: "https://other.example" },
+])(
+  "stops administrator recovery when the installation changes during confirmation %j",
+  async (change, { onTestFinished }) => {
+    const site = await recovery(onTestFinished);
+    const attempt = site.run(() => {
+      Object.assign(site.target, change);
+      return "club";
+    });
+    await expect(attempt).rejects.toThrow(/confirm again/u);
+    expect(site.grant()).toBeUndefined();
+    expect(await site.files()).toEqual([]);
+  },
+);
+
+it("leaves access alone when the administrator cancels recovery", async ({ onTestFinished }) => {
+  const site = await recovery(onTestFinished);
+  await expect(site.run(() => "cancel")).rejects.toThrow("Nothing was changed");
+  expect(site.grant()).toBeUndefined();
+  expect(await site.files()).toEqual([]);
+});
+
+it("requires a live console at the installation address before recovery", async ({
+  onTestFinished,
+}) => {
+  const site = await recovery(onTestFinished);
+  site.target.address = "https://other.example";
+  await expect(site.run(() => "club")).rejects.toThrow("Finish installing Pakshi");
+  expect(site.grant()).toBeUndefined();
+  expect(await site.files()).toEqual([]);
+});
+
+it("saves the administrator link privately for the confirmed console", async ({
+  onTestFinished,
+}) => {
+  const site = await recovery(onTestFinished);
+  const answer = await site.run(() => "club");
+  const grant = site.grant();
+  expect(grant).toMatch(/^ada@example\.org\n[\da-f-]{36}$/u);
+  expect(answer.data).toMatchObject({ address: consoleAddress, expiresAt: expiry });
+  const { file } = Schema.decodeUnknownSync(Schema.Struct({ file: Schema.String }))(answer.data);
+  expect(answer.text).toContain(file);
+  expect(answer.text).toContain(expiry);
+  const output = JSON.stringify([answer, site.messages]);
+  expect(output).not.toContain("private-code");
+  expect(output).not.toContain(token);
+  expect(output).not.toContain(grant?.split("\n")[1]);
+  expect(await site.files()).toHaveLength(1);
+  expect((await stat(new URL(file))).mode & 0o777).toBe(0o600);
+  expect(await readFile(new URL(file), "utf8")).toContain(site.target.link);
+});
+
+it.for(["origin", "runtime", "write"] as const)(
+  "warns without saving or printing a private link after a recovery %s failure",
+  async (failure, { onTestFinished }) => {
+    const site = await recovery(onTestFinished, failure);
+    const attempt = site.run(() => "club");
+    await expect(attempt).rejects.toThrow(/access may already have changed/u);
+    await expect(attempt).rejects.toThrow(
+      failure === "write" ? "running the command again" : "host admin ada@example.org --name club",
+    );
+    await expect(attempt).rejects.not.toThrow("private-code");
+    expect(site.messages.join("\n")).not.toContain("private-code");
+    expect(site.grant()).toContain("ada@example.org");
+    expect(await site.files()).toEqual([]);
+  },
+);
 
 it.each([
   {

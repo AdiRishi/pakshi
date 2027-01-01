@@ -6,9 +6,9 @@ export const words = inLanguages({
     title: (site: string) => `First Studio owner of ${site}`,
     settingsWhy: "Invite the person who sets up Studio, if nobody has done that yet.",
     openStudio: "Open Studio",
-    maybeDone: "First check that Studio has no owner yet",
+    maybeDone: "Check whether anyone has set up Studio",
     maybeDoneWhy:
-      "This page can't tell. If somebody already manages the staff in Studio, ask them to invite you. You don't need to do anything here.",
+      "This page can't tell. If Studio is already set up, ask a Studio owner to invite you. You can't use this page to replace an owner who left.",
     invite: "Invite the first owner",
     inviteWhy:
       "Studio is where staff edit content and handle orders. Its first owner can do everything there and invites everybody else.",
@@ -46,9 +46,9 @@ export const words = inLanguages({
     title: (site) => `Premier propriétaire de Studio pour ${site}`,
     settingsWhy: "Invitez la personne qui configure Studio, si personne ne l'a encore fait.",
     openStudio: "Ouvrir Studio",
-    maybeDone: "Vérifiez d'abord que Studio n'a pas encore de propriétaire",
+    maybeDone: "Vérifiez si quelqu'un a déjà configuré Studio",
     maybeDoneWhy:
-      "Cette page ne peut pas le savoir. Si quelqu'un gère déjà l'équipe dans Studio, demandez-lui de vous inviter. Vous n'avez rien à faire ici.",
+      "Cette page ne peut pas le savoir. Si Studio est déjà configuré, demandez à un propriétaire de Studio de vous inviter. Cette page ne permet pas de remplacer un propriétaire qui est parti.",
     invite: "Inviter le premier propriétaire",
     inviteWhy:
       "Dans Studio, l'équipe modifie le contenu et traite les commandes. Le premier propriétaire peut tout y faire et invite les autres personnes.",

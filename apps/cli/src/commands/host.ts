@@ -21,6 +21,7 @@ import {
 import { call, FileHash, WorkerName } from "@repo/deploy/shared";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
@@ -79,7 +80,39 @@ const setEngineToken = Effect.fnUntraced(function* (
   );
 });
 
-const giveLink = Effect.fnUntraced(function* (website: string, address: string, email: string) {
+const sameInstallation = Effect.fnUntraced(
+  function* (
+    saved: NonNullable<Effect.Success<ReturnType<typeof installed>>>,
+    domain: Effect.Success<ReturnType<typeof hostingDomain>>,
+    address: string,
+  ) {
+    const { prefix, sitesDomain, domainsZone } = saved;
+    const { zones } = yield* zonesOfToken(false, (yield* Account).id);
+    const { zone } = yield* hostingDomain(zones, sitesDomain, domainsZone === null);
+    const current = yield* installed(prefix);
+    const { live, main } = yield* checkWebsite(prefix, true);
+    return (
+      current !== null &&
+      current.directory === saved.directory &&
+      current.sitesDomain === sitesDomain &&
+      current.domainsZone === domainsZone &&
+      Equal.equals(current.installationSettings.domains, saved.installationSettings.domains) &&
+      zone.id === domain.zone.id &&
+      zone.name === domain.zone.name &&
+      live &&
+      main === address
+    );
+  },
+  Effect.catchTag(["HostError", "NameTaken"], () => Effect.succeed(false)),
+);
+
+const giveLink = Effect.fnUntraced(function* (
+  website: string,
+  address: string,
+  email: string,
+  kind: "host" | "admin",
+) {
+  const fetch = yield* FetchHttpClient.Fetch;
   // The home page redirects before the first administrator's invitation has finished.
   yield* Effect.tryPromise({
     try: async (signal) => {
@@ -97,6 +130,13 @@ const giveLink = Effect.fnUntraced(function* (website: string, address: string, 
       }),
   });
   const { url, expiresAt } = yield* linkForAccount(website, email);
+  const link = URL.parse(url);
+  if (kind === "admin" && (link?.protocol !== "https:" || link.origin !== address))
+    return yield* new HostError({
+      message: "The sign-in link doesn't match the confirmed console.",
+    });
+  const until = new Date(expiresAt).toJSON();
+  if (!until) return yield* new HostError({ message: "The sign-in link has an invalid expiry." });
   const file = yield* Effect.tryPromise({
     try: async () => {
       const folder = await mkdtemp(join(tmpdir(), "pakshi-"));
@@ -111,7 +151,6 @@ const giveLink = Effect.fnUntraced(function* (website: string, address: string, 
     catch: () =>
       new HostError({ message: "Couldn't save the private link in the temporary folder." }),
   });
-  const until = new Date(expiresAt).toISOString();
   return {
     text: `Open this private file to sign in as ${email}. The link works once, until ${until}. Delete the file afterwards.\n${file}`,
     data: { file, expiresAt: until },
@@ -248,14 +287,30 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
     }
     if (saved && !admin && access.kind === "browser")
       yield* approve(`Update ${address} and keep the current engine token.`);
+    const warning =
+      action.kind === "admin" ? "Administrator access may already have changed. " : "";
     if (admin && saved) {
       const operation = action.kind === "admin" ? "Make" : "Resume installation and make";
       yield* approve(`${operation} ${admin} an administrator of ${address}.`);
+      if (action.kind === "admin" && !(yield* sameInstallation(saved, domain, address)))
+        return yield* new HostError({
+          message: "Couldn't verify the same installation. No administrator was added.",
+          advice: "Rerun the command to review the installation and confirm again.",
+        });
       if (live)
         yield* setSecret(
           website,
           { name: "ADMINISTRATOR", value: Redacted.make(`${admin}\n${crypto.randomUUID()}`) },
           ["ADMINISTRATOR"],
+        ).pipe(
+          Effect.mapError((error) =>
+            action.kind === "admin" && error._tag === "CloudflareError"
+              ? new HostError({
+                  message: `Cloudflare didn't confirm the administrator change.${cloudflareDiagnostic(error)}`,
+                  advice: `${warning}Check the console before running the command again.`,
+                })
+              : error,
+          ),
         );
     }
     if (action.kind === "host" && setup) {
@@ -325,12 +380,15 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
         return yield* new HostError({ message: `Cloudflare is still connecting ${address}.` });
     }
     const link = admin
-      ? yield* giveLink(website, address, admin).pipe(
+      ? yield* giveLink(website, address, admin, action.kind).pipe(
           Effect.mapError(
             (error) =>
               new HostError({
-                message: error.message,
-                advice: `To get a sign-in link, run \`npx @pakshi/cli host admin ${admin} --name ${prefix}\`.`,
+                message:
+                  action.kind === "admin" && !(error instanceof HostError)
+                    ? "Couldn't get a sign-in link for the console."
+                    : error.message,
+                advice: `${warning}To get a sign-in link, run \`npx @pakshi/cli host admin ${admin} --name ${prefix}\`.`,
               }),
           ),
         )

@@ -1,4 +1,5 @@
 import { begin } from "../people/beginning";
+import { retryAdministratorNotices, sendAdministratorNotices } from "../people/emails";
 import { lookForOwners } from "../people/owners";
 import { lookAtMainDomains } from "../projects/domains";
 import { endOldPreviews } from "../projects/previews";
@@ -20,7 +21,20 @@ site.job("start-dead-runs-again", {
   },
 });
 
-site.job("begin", { cron: "* * * * *", run: begin });
+site.on("administrator.appointed", {
+  name: "Notify installation administrators",
+  async run({ noticeId }) {
+    const notice = await site.system.data.administratorNotices.get({ id: noticeId });
+    if (notice) await sendAdministratorNotices(notice);
+  },
+});
+
+site.job("begin", {
+  cron: "* * * * *",
+  async run() {
+    await Promise.all([begin(), retryAdministratorNotices()]);
+  },
+});
 
 site.job("delete-projects-for-good", { cron: "13 * * * *", run: deleteForGood });
 

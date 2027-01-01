@@ -61,6 +61,7 @@ export const site = defineSite({
     // The domain of this installation.
     "SITES_DOMAIN",
   ],
+  events: { "administrator.appointed": { noticeId: field.text() } },
   data: {
     organizations: records({
       staff: "hidden",
@@ -194,7 +195,20 @@ export const site = defineSite({
       indexes: ["project", "person", "by", "organization"],
     }),
     /** One record: the address in the secret ADMINISTRATOR that has become an administrator. */
-    beginnings: records({ staff: "hidden", fields: { administrator: field.text() } }),
+    beginnings: records({
+      staff: "hidden",
+      fields: {
+        administrator: field.text(),
+        removalId: field.reference({ to: "removals", optional: true, whenDeleted: "clear" }),
+      },
+    }),
+    administratorNotices: records({
+      staff: "hidden",
+      fields: {
+        email: field.text(),
+        recipients: field.list({ fields: { email: field.text() } }),
+      },
+    }),
     projects: records({
       staff: "hidden",
       fields: {

@@ -28,8 +28,9 @@ const Zone = Schema.Struct({
   account: Schema.Struct({ id: AccountId, name: Schema.optionalKey(Schema.String) }),
 });
 
-export const zonesOfToken = Effect.fnUntraced(function* (interactive: boolean) {
-  const id = yield* Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(Config.withDefault(null));
+export const zonesOfToken = Effect.fnUntraced(function* (interactive: boolean, selected?: string) {
+  const id =
+    selected ?? (yield* Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(Config.withDefault(null)));
   const zones: (typeof Zone.Type)[] = [];
   for (let page = 1; ; page++) {
     const found = yield* call({

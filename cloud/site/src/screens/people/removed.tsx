@@ -11,6 +11,7 @@ import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { orRefuseForm } from "../use-do";
 import { useOpenPoints } from "./open-points";
+import { StudioHandover } from "./studio-handover";
 import { PeopleTabs } from "./tabs";
 import { words } from "./words";
 
@@ -100,6 +101,7 @@ export function RemovedPeople() {
         onOpenChange={setIsRemoving}
         needsPerson={{ kind: "delete", consequence: text.removeAddressWhy }}
       >
+        <StudioHandover />
         <TextField label={text.address} type="email" {...form.field("email")} />
       </FormDialog>
     </Page>

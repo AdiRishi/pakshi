@@ -117,7 +117,7 @@ export function Sites() {
           ...(row.isRestoring ? [text.restoring] : []),
           ...(row.stoppedDomain === null ? [] : [text.stopped(row.stoppedDomain)]),
           ...(row.cantPay ? [text.cantPay] : []),
-          ...(row.needsOwner ? [text.noOwner] : []),
+          ...(row.needsOwner ? [site.needsOwner] : []),
         ];
         return (
           (row.attempt !== null || remarks.length > 0) && (

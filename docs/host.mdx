@@ -79,7 +79,7 @@ For older installations, check these two changes.
 
 ## Recover access
 
-- To restore administrator access, run `npx @pakshi/cli host admin ada@acme.com` with the verified address. Confirm the installation. This grants administrator rights even outside the allowed domains. Other administrators keep access. Use and delete the private file as above.
+- To restore administrator access, run `npx @pakshi/cli host admin ada@acme.com` with the verified address. Confirm the installation. This grants administrator rights even outside the allowed domains. Other administrators keep access and receive a separate email with the address and time of recovery. Review unexpected access in **People**. Use and delete the private file as above.
 - To replace the Engine token, run `npx @pakshi/cli host token`. Confirm the target. For unattended rotation, supply the replacement account token through `CLOUDFLARE_API_TOKEN`. Deploy a site with a new search index to verify the replacement before revoking the old token in **Account API Tokens**.
 
 ## Resume after interruption

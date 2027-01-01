@@ -98,7 +98,7 @@ export const words = inLanguages({
     isRemoved: "Removed",
     allDone: "Removed from every Studio",
     allDoneWhy:
-      "They no longer have access to this console or any Studio. To let them back in, invite the same address with No access yet.",
+      "They no longer have access to this console or any Studio. To restore console access only, invite the same address with No access yet.",
     underWay: "Removal in progress",
     stillOpen: "Still to do",
     stillOpenWhy: "Still to do. Pakshi tries again every few minutes:",
@@ -116,8 +116,12 @@ export const words = inLanguages({
     noneRemoved: "No one has been removed",
     noneRemovedWhy:
       "To remove someone, open their page under People. They then appear here, with anything that is still to do.",
-    ownerless: "Sites without a Studio owner",
-    ownerlessWhy: "Hosting permissions do not give access to Studio.",
+    ownerless: "Sites with no Studio owner at the last check",
+    ownerlessWhy:
+      "Hosting permissions do not give access to Studio. If the last owner left, first setup stays closed.",
+    lastStudioOwner: "A site could lose its last Studio owner",
+    handover:
+      "First setup won't reopen. For a planned departure, ask a Studio owner to invite or promote a successor on each affected site. Confirm the successor can sign in as an owner before removal. If it's urgent, remove access now.",
 
     remove: (consoleName: string) => `Remove from ${consoleName}`,
     removeAsk: (who: string, consoleName: string) => `Remove ${who} from ${consoleName}?`,
@@ -321,7 +325,7 @@ export const words = inLanguages({
     isRemoved: "Retirée",
     allDone: "Retirée de tous les Studios",
     allDoneWhy:
-      "La personne n'a plus accès à cette console ni à aucun Studio. Pour la laisser revenir, invitez la même adresse sans rôle.",
+      "La personne n'a plus accès à cette console ni à aucun Studio. Pour lui redonner accès à la console uniquement, invitez la même adresse en choisissant « Pas encore d'accès ».",
     underWay: "Retrait en cours",
     stillOpen: "Reste à faire",
     stillOpenWhy: "Reste à faire. Pakshi réessaie toutes les quelques minutes :",
@@ -338,8 +342,12 @@ export const words = inLanguages({
     noneRemoved: "Personne n'a été retiré",
     noneRemovedWhy:
       "Pour retirer quelqu'un, ouvrez sa page sous Personnes. La personne apparaît ensuite ici, avec ce qui reste à faire.",
-    ownerless: "Sites sans propriétaire dans Studio",
-    ownerlessWhy: "Les permissions d'hébergement ne donnent pas accès à Studio.",
+    ownerless: "Sites sans propriétaire dans Studio lors de la dernière vérification",
+    ownerlessWhy:
+      "Les permissions d'hébergement ne donnent pas accès à Studio. Si le dernier propriétaire est parti, la configuration initiale reste close.",
+    lastStudioOwner: "Un site risque de perdre son dernier propriétaire dans Studio",
+    handover:
+      "La configuration initiale ne rouvrira pas. Si le départ est prévu, demandez à un propriétaire de Studio d'inviter ou de promouvoir un successeur sur chaque site concerné. Avant le retrait, vérifiez que le successeur peut se connecter en tant que propriétaire. En cas d'urgence, retirez l'accès sans attendre.",
 
     remove: (consoleName) => `Retirer ${de(consoleName)}`,
     removeAsk: (who, consoleName) => `Retirer ${who} ${de(consoleName)} ?`,

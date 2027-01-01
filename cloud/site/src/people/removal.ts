@@ -228,7 +228,7 @@ export async function findOwnRemoval(email: string) {
 /** Lets somebody in again. The record goes last, so that somebody can press the button again until then. */
 export async function endRemoval({ id, person }: Removal) {
   await site.system.accounts.unblock(person).catch(ignore("not_found"));
-  await site.system.data.removals.delete(id, { forever: true });
+  await site.system.data.removals.delete(id, { forever: true }).catch(ignore("not_found"));
 }
 
 /**

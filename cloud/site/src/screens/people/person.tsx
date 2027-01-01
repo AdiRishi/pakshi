@@ -36,6 +36,7 @@ import { Row, Rows } from "../frame/rows";
 import { orRefuseForm, orSay } from "../use-do";
 import { useOpenPoints } from "./open-points";
 import { useRoleActions } from "./roles";
+import { StudioHandover } from "./studio-handover";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/people/$id");
@@ -431,6 +432,7 @@ function Remove({ onClose }: { readonly onClose: () => void }) {
       onOpenChange={onClose}
       needsPerson={{ kind: "delete", consequence: text.removeWhy }}
     >
+      <StudioHandover />
       <Facts
         items={[
           [
