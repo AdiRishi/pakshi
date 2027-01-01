@@ -34,6 +34,7 @@ export interface Field<
   Private extends boolean = boolean,
   Staff extends May = May,
   Visitor extends May = May,
+  ChangeNeeds extends Permission = Permission,
 > {
   readonly kind: Kind;
   readonly optional: Optional;
@@ -41,6 +42,7 @@ export interface Field<
   readonly private: Private;
   readonly staff: Staff;
   readonly visitor: Visitor;
+  readonly changeNeeds?: ChangeNeeds;
   readonly [value]?: Value;
   readonly [input]?: Input;
 }
@@ -57,7 +59,8 @@ export interface ListField<
   O extends boolean = boolean,
   P extends boolean = boolean,
   S extends May = May,
-> extends Field<"list", unknown, unknown, O, false, P, S> {
+  V extends May = May,
+> extends Field<"list", unknown, unknown, O, false, P, S, V> {
   readonly fields: F;
 }
 export interface GroupField<
@@ -65,7 +68,8 @@ export interface GroupField<
   O extends boolean = boolean,
   P extends boolean = boolean,
   S extends May = May,
-> extends Field<"group", unknown, unknown, O, false, P, S> {
+  V extends May = May,
+> extends Field<"group", unknown, unknown, O, false, P, S, V> {
   readonly fields: F;
 }
 export interface BlocksField<
@@ -73,7 +77,8 @@ export interface BlocksField<
   O extends boolean = boolean,
   P extends boolean = boolean,
   S extends May = May,
-> extends Field<"blocks", unknown, unknown, O, false, P, S> {
+  V extends May = May,
+> extends Field<"blocks", unknown, unknown, O, false, P, S, V> {
   readonly types: B;
 }
 export interface ReferenceField<
@@ -82,6 +87,7 @@ export interface ReferenceField<
   O extends boolean = boolean,
   S extends May = May,
   V extends May = May,
+  N extends Permission = Permission,
 > extends Field<
   "reference",
   Many extends true ? readonly string[] : string,
@@ -90,7 +96,8 @@ export interface ReferenceField<
   false,
   false,
   S,
-  V
+  V,
+  N
 > {
   readonly to: To;
   readonly many: Many;
@@ -123,7 +130,13 @@ interface Named {
    */
   renamedFrom?: string;
 }
-interface Common<O extends boolean, P extends boolean, S extends May, V extends May> extends Named {
+interface Common<
+  O extends boolean,
+  P extends boolean,
+  S extends May,
+  V extends May,
+  N extends Permission = Permission,
+> extends Named {
   help?: string;
   /** Every field is required unless you say `optional: true`. An empty one reads as `null`. */
   optional?: O;
@@ -149,7 +162,7 @@ interface Common<O extends boolean, P extends boolean, S extends May, V extends 
    * this may change it. Only an owner has "staff.edit". It holds for your buttons too, and the person can't
    * change it either, as with `visitor: "read"`.
    */
-  changeNeeds?: Permission;
+  changeNeeds?: N;
   /**
    * For what visitors may not see until your code says so, such as a paid video. Reads leave the
    * field out until you pass `withPrivate: true`.
@@ -233,8 +246,9 @@ interface FieldFunctions {
     const D extends string | { readonly [language: string]: string } = never,
     M extends boolean | undefined = undefined,
     Format extends "email" | "url" | "phone" | undefined = undefined,
+    N extends Permission = never,
   >(
-    options?: Common<O, P, S, V> & {
+    options?: Common<O, P, S, V, N> & {
       /** What it says until somebody changes it. For a field that is `translated`, write one for each language: `{ en: "Welcome", fr: "Bienvenue" }`. */
       default?: D &
         (D extends string
@@ -249,7 +263,7 @@ interface FieldFunctions {
       /** Each language has its own text. */
       translated?: T;
     },
-  ): Field<"text", string, string, O, Has<D>, P, S, V> &
+  ): Field<"text", string, string, O, Has<D>, P, S, V, N> &
     InLanguages<T, D> & { readonly multiline: M; readonly format: Format };
 
   /**
@@ -312,9 +326,10 @@ interface FieldFunctions {
     V extends May = "edit",
     D extends number = never,
     Parts extends number = never,
+    N extends Permission = never,
   >(
-    options?: Common<O, P, S, V> & { default?: D; min?: number; max?: number; decimals?: Parts },
-  ): Field<"number", number, number, O, Has<D>, P, S, V> & {
+    options?: Common<O, P, S, V, N> & { default?: D; min?: number; max?: number; decimals?: Parts },
+  ): Field<"number", number, number, O, Has<D>, P, S, V, N> & {
     readonly whole: [Parts] extends [never] ? true : false;
   };
 
@@ -332,8 +347,9 @@ interface FieldFunctions {
     S extends May = "edit",
     V extends May = "edit",
     D extends Money<NoInfer<CurrenciesOf<W>>> = never,
+    N extends Permission = never,
   >(
-    options: Common<O, P, S, V> & { currency: W; default?: D },
+    options: Common<O, P, S, V, N> & { currency: W; default?: D },
   ): Field<
     W extends Currency ? "money" : "amount",
     Money<CurrenciesOf<W>>,
@@ -342,7 +358,8 @@ interface FieldFunctions {
     Has<D>,
     P,
     S,
-    V
+    V,
+    N
   >;
 
   /**
@@ -360,9 +377,14 @@ interface FieldFunctions {
     options: Omit<Common<O, false, S, V>, "private"> & { currencies: readonly [C, ...C[]] },
   ): Field<"price", Money<C>, { readonly [K in C]: Money<K> }, O, false, false, S, V>;
 
-  boolean<P extends boolean = false, S extends May = "edit", V extends May = "edit">(
-    options?: Omit<Common<false, P, S, V>, "optional"> & { default?: boolean },
-  ): Field<"boolean", boolean, boolean, false, true, P, S, V>;
+  boolean<
+    P extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
+    N extends Permission = never,
+  >(
+    options?: Omit<Common<false, P, S, V, N>, "optional"> & { default?: boolean },
+  ): Field<"boolean", boolean, boolean, false, true, P, S, V, N>;
 
   /** A day without a time, such as "2027-02-14". */
   date<
@@ -371,18 +393,20 @@ interface FieldFunctions {
     S extends May = "edit",
     V extends May = "edit",
     D extends `${number}-${number}-${number}` = never,
+    N extends Permission = never,
   >(
-    options?: Common<O, P, S, V> & { default?: D },
-  ): Field<"date", string, string, O, Has<D>, P, S, V>;
+    options?: Common<O, P, S, V, N> & { default?: D },
+  ): Field<"date", string, string, O, Has<D>, P, S, V, N>;
 
   datetime<
     O extends boolean = false,
     P extends boolean = false,
     S extends May = "edit",
     V extends May = "edit",
+    N extends Permission = never,
   >(
-    options?: Common<O, P, S, V>,
-  ): Field<"datetime", Date, Date, O, false, P, S, V>;
+    options?: Common<O, P, S, V, N>,
+  ): Field<"datetime", Date, Date, O, false, P, S, V, N>;
 
   /** A time of day, such as "18:30", for a weekly class or opening hours. `site.at(day, time)` gives the moment on one day. */
   time<
@@ -391,9 +415,10 @@ interface FieldFunctions {
     S extends May = "edit",
     V extends May = "edit",
     D extends `${number}:${number}` = never,
+    N extends Permission = never,
   >(
-    options?: Common<O, P, S, V> & { default?: D },
-  ): Field<"time", string, string, O, Has<D>, P, S, V>;
+    options?: Common<O, P, S, V, N> & { default?: D },
+  ): Field<"time", string, string, O, Has<D>, P, S, V, N>;
 
   /** New selections must be on this list. Saved values can include earlier choices. Use `many: true` for several. */
   select<
@@ -404,8 +429,9 @@ interface FieldFunctions {
     V extends May = "edit",
     M extends boolean = false,
     const D = never,
+    N extends Permission = never,
   >(
-    options: Common<O, P, S, V> & {
+    options: Common<O, P, S, V, N> & {
       options: readonly T[];
       many?: M;
       /** The most that somebody can choose, with `many: true`. */
@@ -420,7 +446,8 @@ interface FieldFunctions {
     Has<D>,
     P,
     S,
-    V
+    V,
+    N
   >;
 
   image<
@@ -428,9 +455,10 @@ interface FieldFunctions {
     P extends boolean = false,
     S extends May = "edit",
     V extends May = "edit",
+    N extends Permission = never,
   >(
-    options?: Common<O, P, S, V>,
-  ): Field<"image", ImageValue, File | ImageValue, O, false, P, S, V>;
+    options?: Common<O, P, S, V, N>,
+  ): Field<"image", ImageValue, File | ImageValue, O, false, P, S, V, N>;
 
   file<
     O extends boolean = false,
@@ -438,9 +466,10 @@ interface FieldFunctions {
     S extends May = "edit",
     V extends May = "edit",
     const Types extends readonly string[] = [],
+    N extends Permission = never,
   >(
-    options?: Common<O, P, S, V> & { types?: Types; maxMb?: number },
-  ): Field<"file", FileValue, File | FileValue, O, false, P, S, V> & {
+    options?: Common<O, P, S, V, N> & { types?: Types; maxMb?: number },
+  ): Field<"file", FileValue, File | FileValue, O, false, P, S, V, N> & {
     readonly recording: string extends Types[number]
       ? boolean
       : Extract<Types[number], `${"audio" | "video"}/${string}`> extends never
@@ -488,8 +517,9 @@ interface FieldFunctions {
     M extends boolean = false,
     S extends May = "edit",
     V extends May = "edit",
+    N extends Permission = never,
   >(
-    options: Omit<Common<O, false, S, V>, "private"> & {
+    options: Omit<Common<O, false, S, V, N>, "private"> & {
       to: To;
       many?: M;
       /** The most that somebody can choose, with `many: true`. */
@@ -497,7 +527,7 @@ interface FieldFunctions {
       /** What happens here when staff or your code delete the other one. The default is "refuse". */
       whenDeleted?: "refuse" | "delete" | (O extends true ? "clear" : never);
     },
-  ): ReferenceField<To, M, O, S, V>;
+  ): ReferenceField<To, M, O, S, V, N>;
 
   /**
    * A person with an account, in a field called like `cookId`. `include: { cook: true }` adds their
@@ -537,7 +567,7 @@ interface FieldFunctions {
       /** Each language has a list of its own, with other items. */
       translated?: T;
     },
-  ): ListField<F, O, P, S> & InLanguages<T>;
+  ): ListField<F, O, P, S, V> & InLanguages<T>;
 
   /**
    * Fields that belong together and have one value each, such as the opening hours of a day. Your
@@ -551,7 +581,7 @@ interface FieldFunctions {
     V extends May = "edit",
   >(
     options: Common<O, P, S, V> & { fields: F },
-  ): GroupField<F, O, P, S>;
+  ): GroupField<F, O, P, S, V>;
 
   /**
    * Where somebody lives or a parcel goes. Studio asks for what the country needs, in its order and
@@ -590,7 +620,7 @@ interface FieldFunctions {
       /** Each language has sections of its own, in an order of its own. */
       translated?: T;
     },
-  ): BlocksField<FieldsOfBlocks<B>, O, P, S> & InLanguages<T>;
+  ): BlocksField<FieldsOfBlocks<B>, O, P, S, V> & InLanguages<T>;
 }
 
 const isLabelled = (block: Block): block is LabelledBlock =>

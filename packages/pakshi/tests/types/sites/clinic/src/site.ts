@@ -11,11 +11,19 @@ export const site = defineSite({
         name: field.text(),
         email: field.text({ format: "email" }),
         message: field.text({ multiline: true }),
+        contact: field.group({ fields: { phone: field.text() }, optional: true }),
+        triage: field.group({ fields: { note: field.text() }, visitor: "hidden", optional: true }),
       },
       staffQuestions: true,
       notify: "staff",
     }),
   },
-  accounts: { join: "anyone" },
+  accounts: {
+    join: "anyone",
+    fields: {
+      contactByPhone: field.boolean(),
+      approved: field.boolean({ changeNeeds: "staff.edit" }),
+    },
+  },
   pages: { signIn: "/welcome", afterSignIn: "/contact" },
 });
