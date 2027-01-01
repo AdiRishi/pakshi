@@ -50,7 +50,7 @@ export function Overview() {
             <Launch />
           )}
         {canChange && permissions.includes("previews.read") && (
-          <PreviewList key={name} most={shownPreviews} title={previews} />
+          <PreviewList most={shownPreviews} title={previews} />
         )}
         {permissions.includes("activity.read") && (
           <Section title={text.happened}>

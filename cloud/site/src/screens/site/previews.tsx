@@ -28,12 +28,12 @@ import { words } from "./preview-words";
 import { type Preview, shortBuild, usePublish } from "./publish";
 
 export function Previews() {
-  const { name, previews, canChange, permissions } = useSite();
+  const { previews, canChange, permissions } = useSite();
   const text = useWords(words);
   if (!canChange) return <Empty title={text.stopped}>{text.stoppedWhy}</Empty>;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <PreviewList key={name} title={text.title} />
+      <PreviewList title={text.title} />
       {permissions.includes("previews.create") ? (
         <Section title={previews.length ? text.another : text.none} description={text.noneWhy}>
           <CopyText text="npx pakshi preview" label={text.copyCommand} />
