@@ -260,6 +260,19 @@ it("keeps an account added by the site while the visitor was answering sign-in q
   ]);
 });
 
+it("keeps an enabled account in People when an earlier sign-in still looks unfinished", async () => {
+  const clock = { now: Date.now() };
+  const site = await openSite({ clock });
+  await site.tick();
+  const person = { email: asha, name: "Asha" };
+  const { id } = await site.call("accounts.add", { person, invite: null });
+  await site.rows("UPDATE accounts SET unfinished_since = ? WHERE id = ?", clock.now, id);
+  clock.now += 3 * day;
+  await site.tick();
+  const people = await site.call("accounts.list", { search: null, limit: 10, cursor: null });
+  expect(people.items).toMatchObject([{ id, email: asha }]);
+});
+
 it("keeps the visitor on the site after signing in with an external return address", async () => {
   const site = await openSite();
   const done = await signIn(site, site.browser(), asha, "https://other.example/courses");
