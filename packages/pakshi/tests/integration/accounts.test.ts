@@ -45,15 +45,19 @@ test("keeps each visitor's account and page number during overlapping queries", 
   const mine = notes(true);
   const shared = notes(false);
   const { result } = await visit(async () => {
-    const first = await mine();
-    const other = visit(async () => [await mine({ page: 3 }), await shared(), await mine()], ravi);
+    const first = mine();
+    const other = visit(async () => {
+      const [initial] = await Promise.all([mine({ page: 2 }), first]);
+      return [initial, await mine({ page: 3 }), await shared(), await mine()];
+    }, ravi);
     await Promise.race([paused.promise, other]);
     const next = await mine({ page: 2 }).finally(resume.resolve);
-    return { first, other: (await other).result, next };
+    return { first: await first, other: (await other).result, next };
   }, asha);
   expect(result).toStrictEqual({
     first: { owner: "asha@school.example", page: 1 },
     other: [
+      { owner: "ravi@school.example", page: 2 },
       { owner: "ravi@school.example", page: 3 },
       { owner: undefined, page: 1 },
       { owner: "ravi@school.example", page: 1 },
