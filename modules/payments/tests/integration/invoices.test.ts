@@ -459,6 +459,28 @@ it("sends the receipt and the event also if nobody can issue the invoice", async
   expect(site.emails.at(-1)).toMatchObject({ attached: ["INV-0001.pdf"] });
 });
 
+it("issues the credit note of a refund that came before its invoice could be issued", async () => {
+  const site = await openSchool();
+  await site.rows("ALTER TABLE invoices_series RENAME TO broken");
+  const asha = browserOf(site, "asha");
+  const payment = await asha.buy({ title: "A class", amount: 1200 });
+  await asha.refund(payment);
+  await site.settleDown();
+  expect(site.emails.map(({ subject }) => subject)).toEqual([
+    "Your receipt: A class",
+    "Your money goes back: A class",
+  ]);
+
+  await site.rows("ALTER TABLE broken RENAME TO invoices_series");
+  await site.settleDown();
+  expect(await documentsOf(site, payment)).toMatchObject([
+    { number: "INV-0001", gross: 1200 },
+    { number: "CN-0001", gross: 1200, corrects: [{ number: "INV-0001" }] },
+  ]);
+  await site.settleDown();
+  expect(await documentsOf(site, payment)).toHaveLength(2);
+});
+
 it("asks a buyer in India for their state, because the tax depends on it", async () => {
   const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
   await saveIssuer(site, jaipur);

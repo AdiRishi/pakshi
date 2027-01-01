@@ -182,6 +182,8 @@ export const fr = translation<typeof en>()({
   "alert.compare_by_hand":
     "Une sauvegarde a été remise en place, et {provider} ne peut pas dire ce qui a été payé depuis le {day}. Comparez sa liste avec celle d'ici.",
   payments: "Paiements",
+  "job.document": "Un acheteur n'a pas reçu une facture ou un avoir",
+  "job.documentAdvice": "Vérifiez qui émet les factures dans les Réglages, puis réessayez.",
   "job.unfinished": "Un paiement n'est pas terminé",
   "job.advice":
     "Rien n'est perdu. Si cela reste ici, vérifiez les clés du prestataire de paiement.",

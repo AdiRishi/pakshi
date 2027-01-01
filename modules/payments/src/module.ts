@@ -308,11 +308,20 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
     finds: findPayments,
     waits: findWaiting,
     attention: findAttention,
-    explainJob: () => ({
-      needs: "payments.record",
-      title: forStaff.said("job.unfinished"),
-      advice: forStaff.said("job.advice"),
-    }),
+    explainJob: (name) => {
+      const needs = "payments.record";
+      if (name === documentJob._tag || name === lateDocumentJob._tag)
+        return {
+          needs,
+          title: forStaff.said("job.document"),
+          advice: forStaff.said("job.documentAdvice"),
+        };
+      return {
+        needs,
+        title: forStaff.said("job.unfinished"),
+        advice: forStaff.said("job.advice"),
+      };
+    },
     schedules: (site) =>
       site.payments ? [nightly(sweepJob, site), nightly(compareJob, site)] : [],
   });
