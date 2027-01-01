@@ -1,3 +1,5 @@
+import { text } from "node:stream/consumers";
+
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
@@ -5,8 +7,10 @@ import { addJumper, openPage, openStudio, order, stepTo } from "./school";
 
 it("shows the sale in today's report and exports the orders", async () => {
   const noon = new Date("2027-03-15T12:00:00Z");
-  await stepTo(noon);
+  await stepTo(new Date("2027-03-14T12:00:00Z"));
   const { small } = await addJumper("Mitten", 3);
+  await order([small]);
+  await stepTo(noon);
   await order([small, small]);
   const page = await openStudio();
   await page.clock.setFixedTime(noon);
@@ -30,7 +34,8 @@ it("shows the sale in today's report and exports the orders", async () => {
   });
   const rupees = page.getByRole("option", { name: "MUR" });
   try {
-    await page.getByRole("link", { name: "Filter by customer" }).click();
+    const sale = page.getByRole("listitem").filter({ hasText: "Order 1002" });
+    await sale.getByRole("link", { name: "Filter by customer" }).click();
     await expect(page.getByRole("link", { name: "All customers" })).toBeVisible();
     await page.getByRole("combobox", { name: "Currency" }).click();
     await expect(rupees).toBeVisible();
@@ -53,5 +58,12 @@ it("shows the sale in today's report and exports the orders", async () => {
   await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download the orders" }).click();
-  expect((await downloading).suggestedFilename()).toMatch(/^orders-.*\.csv$/u);
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("orders-2027-03-15-to-2027-03-15.csv");
+  const csv = await text(await download.createReadStream());
+  expect(csv.split("\r\n")).toEqual([
+    expect.stringContaining("Number,Paid on,Status"),
+    expect.stringMatching(/^1002,2027-03-15,.*"Mitten, S × 2",,36\.00,0\.00,3\.95,39\.95,.*GBP$/u),
+    "",
+  ]);
 });

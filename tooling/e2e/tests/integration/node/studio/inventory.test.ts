@@ -106,7 +106,7 @@ it("pastes warning numbers for several sizes and clears one to follow the shop",
   ]);
 });
 
-it("opens a second warehouse, fills it with a transfer and sells a set from both", async () => {
+it("shows how many sets can be sold across two warehouses after a damaged transfer", async () => {
   const { small } = await addJumper("Harbour coat", 6);
   const { product: set, small: kit } = await addJumper("Winter set", 0);
   await settle();

@@ -58,7 +58,7 @@ it("never takes the state of one country for another, and keeps what else somebo
     .toEqual(["Emily Carter", "14 Hill Road", "Mumbai 400050", "Maharashtra", "India"]);
 });
 
-it("brings the fields of a country without sending the page, for the keyboard and for a saved address", async () => {
+it("keeps keyboard focus on the country when the address fields change", async () => {
   const page = await checkout();
   const address = page.url();
   await fill(page, { "Email address": "emily@home.example" });
@@ -67,7 +67,11 @@ it("brings the fields of a country without sending the page, for the keyboard an
   await expect(country(page)).toBeFocused();
   await expect(page.getByLabel("Email address")).toHaveValue("emily@home.example");
   expect(page.url()).toBe(address);
+});
 
+it("keeps the address a browser fills while the new country's fields load", async () => {
+  const page = await checkout();
+  const address = page.url();
   // What a browser does with a saved address: each field in the order of the page, at once.
   await page.evaluate(() => {
     const values = {
@@ -87,6 +91,7 @@ it("brings the fields of a country without sending the page, for the keyboard an
   await expect(page.getByLabel("ZIP code")).toHaveValue("10118");
   await expect(page.getByLabel("Street and number")).toHaveValue("350 Fifth Avenue");
   await expect(page.getByLabel("City")).toHaveValue("New York");
+  expect(page.url()).toBe(address);
 });
 
 it("updates the order total and pay button when the buyer changes delivery", async () => {

@@ -152,6 +152,7 @@ it("uses the booked subset in a batch and leaves the manual scan for the other o
 it("shows the booked part and withdraws the print action when a colleague changes the address", async () => {
   const { first } = await bookSmall("Fleece");
   const page = await openStudio();
+  await page.clock.install();
   await page.goto(new URL(`/studio/orders/${first.number}`, page.url()).href);
   await expect(page.getByText("1 × Fleece, S", { exact: true })).toBeVisible();
   const print = page.getByRole("button", { name: "Print label", exact: true });
@@ -171,9 +172,8 @@ it("shows the booked part and withdraws the print action when a colleague change
       postcode: "LS1 1AA",
     },
   });
-  await expect(page.getByText("The label has the old address", { exact: true })).toBeVisible({
-    timeout: 15000,
-  });
+  await page.clock.fastForward(10_000);
+  await expect(page.getByText("The label has the old address", { exact: true })).toBeVisible();
   await expect(print).toHaveCount(0);
 });
 

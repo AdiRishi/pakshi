@@ -355,6 +355,8 @@ it("sells the last one once, at the price that the buyer saw", async () => {
     await local.visitor({ email: "asha@home.example" }),
     await local.visitor({ email: "ben@home.example" }),
   ];
+  const earlier = await ben.run(() => site.system.shop.orders.all({ status: "paid" }));
+  const paidBefore = new Set(earlier.map(({ id }) => id));
   for (const buyer of [asha, ben]) await buyer.run(async () => site.shop.cart.add(scarf));
   // Staff raise the price while it is in both carts.
   await local.shop.setPrice(scarf, pounds(35));
@@ -379,8 +381,15 @@ it("sells the last one once, at the price that the buyer saw", async () => {
   // The site's own code works through the orders as staff do.
   await ben.run(async () => {
     const { orders } = site.system.shop;
-    const { items, total } = await orders.list({ status: "paid", limit: 10, total: true });
-    expect([items.map((one) => one.id), total]).toEqual([[id], 1]);
+    const { items, total } = await orders.list({
+      status: "paid",
+      limit: paidBefore.size + 1,
+      total: true,
+    });
+    expect(total).toBe(paidBefore.size + 1);
+    expect(items.filter((one) => !paidBefore.has(one.id))).toMatchObject([
+      { id, accountId: ben.accountId, total: { text: "£38.95" } },
+    ]);
     await orders.send({ id }, { tracking: "https://post.example/BC2" });
     await expect(orders.send({ id })).rejects.toMatchObject({ code: "condition" });
     expect(await orders.all({ status: "sent" })).toContainEqual(
