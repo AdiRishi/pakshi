@@ -69,12 +69,13 @@ it("admits only one whole piece across sites and keeps a lost reply charged afte
   );
   expect(await listen(11, other)).toEqual({ kind: "wait", roomAt: tomorrow });
   expect(await read()).toMatchObject({ installation: { used: 90, refused: 2 } });
-  expect(await engine.audioWarnings()).toMatchObject({ installation: "near" });
+  expect((await engine.audioWarnings())[0]).toMatchObject({ installation: "near" });
   const reports = await engine.readSiteUsage(sites, 1);
   expect(reports.flatMap(({ report }) => report.meters)).toMatchObject([
     { meter: "audio.submitted", today: { total: 90 } },
   ]);
   vi.mocked(Date.now).mockReturnValue(tomorrow);
+  expect(await engine.audioWarnings()).toMatchObject([{ until: tomorrow, installation: "near" }]);
   expect(await listen(90)).toEqual({ kind: "started" });
   expect(await read()).toMatchObject({ installation: { used: 90, refused: 0 } });
 });
@@ -121,12 +122,12 @@ it("preserves usage through a pause, expiry, reduction and undo", async () => {
   expect(await listen(20)).toEqual({ kind: "wait", roomAt: now + minute });
   expect(await listen(21)).toEqual({ kind: "wait", roomAt: tomorrow });
   vi.mocked(Date.now).mockReturnValue(now + minute);
-  expect(await engine.audioWarnings()).toMatchObject({ sites: [{ site: "near" }] });
+  expect((await engine.audioWarnings())[0]).toMatchObject({ sites: [{ site: "near" }] });
   await change({ kind: "defaults", site: 10, organization: null, installation: null });
   expect(await listen(20)).toEqual({ kind: "wait", roomAt: null });
   await change({ kind: "undo" });
   expect(await listen(20)).toEqual({ kind: "started" });
-  expect(await engine.audioWarnings()).toMatchObject({ sites: [{ site: "spent" }] });
+  expect((await engine.audioWarnings())[0]).toMatchObject({ sites: [{ site: "spent" }] });
   expect(await read()).toMatchObject({ installation: { used: 100, refused: 3 } });
 });
 
@@ -150,4 +151,26 @@ it("never starts on an expired lease, unknown assignment or unavailable usage st
   });
   expect(await listen(1, owner, start)).toEqual({ kind: "started" });
   expect(await read()).toMatchObject({ installation: { used: 1 } });
+});
+
+it("retains the installation ceiling across a restored assignment and rejects a stale review", async () => {
+  await change({ kind: "defaults", site: null, organization: null, installation: 5 });
+  const proposal = await controls({
+    kind: "review",
+    revision: 1,
+    edit: { kind: "defaults", site: null, organization: null, installation: 4 },
+    reason: "Leave one second for other work",
+  });
+  expect.assert(proposal.kind === "review");
+  expect(await listen(5)).toEqual({ kind: "started" });
+  expect(await controls({ kind: "apply", token: proposal.token })).toEqual({ kind: "stale" });
+  await engine.suspendUnassigned(owner.projectId);
+  expect(await listen(1)).toEqual({ kind: "unavailable" });
+  await engine.updateUsageOwner(owner, { kind: "check" });
+  expect(await listen(1)).toEqual({ kind: "wait", roomAt: tomorrow });
+  await change({ kind: "exception", projectId: owner.projectId, limit: 100, expires: null });
+  expect(await listen(1)).toEqual({ kind: "wait", roomAt: tomorrow });
+  await change({ kind: "defaults", site: null, organization: null, installation: 6 });
+  expect(await listen(1)).toEqual({ kind: "started" });
+  expect(await read()).toMatchObject({ installation: { used: 6, refused: 2 } });
 });

@@ -42,6 +42,7 @@ async function reportsFor(projects: Parameters<typeof findUsageOwners>[0], days:
         projectId,
         {
           search,
+          audio: reading.audio,
           mail: reading.mail,
           previewChecks: reading.previewChecks,
           since: since.getTime(),

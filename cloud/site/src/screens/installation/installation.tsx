@@ -108,6 +108,7 @@ export function Installation() {
       <Versions />
       <MailAllowances />
       <AllowanceSettings />
+      <AllowanceSettings meter="audio" />
       <Compare />
     </Page>
   );

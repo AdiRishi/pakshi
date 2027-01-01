@@ -27,6 +27,7 @@ import * as Effect from "effect/Effect";
 import { admitAudio, audioDay, siteAudio } from "./audio-allowances.ts";
 import { billingReport } from "./billing.ts";
 import type { Bindings } from "./bindings.ts";
+import { dailyWarnings } from "./daily-warnings.ts";
 import {
   admitMail,
   pendingWindows,
@@ -279,7 +280,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
 
   audioWarnings() {
     const { storage } = this.ctx;
-    return allowanceStatus(audioDay(storage.kv, Date.now())).warnings(assignmentsIn(storage));
+    return dailyWarnings(audioDay(storage.kv, Date.now()), assignmentsIn(storage));
   }
 
   async searchAllowances(

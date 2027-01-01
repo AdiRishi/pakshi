@@ -177,3 +177,46 @@ export const mailWords = inLanguages({
       "Une exception ne permet pas de relever les limites partagées ni de modifier un autre quota.",
   },
 });
+
+export const audioWords = inLanguages({
+  en: {
+    title: "Daily transcription limits",
+    description:
+      "Each submitted piece counts in seconds, rounded up. Overlap and retries count again. Dedicated previews do not transcribe audio.",
+    help: "Enter seconds per UTC day. Leave a field empty to count without a limit. Zero pauses transcription. A piece must fit in every pool before it starts.",
+    remaining: "Seconds left",
+    reset: "Daily reset",
+    undoHelp: "Review the previous limits with today's usage.",
+    confirm: "Review transcription limits",
+    consequence: "Changes apply to the next piece. Today's submissions still count.",
+    local: (n: number) => `Sites with no seconds left (${n})`,
+    fallback: "New pieces wait for enough time. Completed transcripts stay available.",
+    remedy: "Ask the installation administrator to review the transcription limits.",
+    warnings: "Transcription warnings",
+    count: (used: string, limit: string, refused: string) =>
+      `${used} seconds used · ${limit} · ${refused} pieces deferred`,
+    submitted: "Submitted seconds",
+    deferred: "Deferred attempts",
+  },
+  fr: {
+    title: "Limites quotidiennes de transcription",
+    description:
+      "Chaque extrait envoyé compte en secondes arrondies au supérieur. Les chevauchements et les nouvelles tentatives comptent à nouveau. Les aperçus dédiés ne transcrivent pas les enregistrements.",
+    help: "Indiquez un nombre de secondes par jour UTC. Laissez un champ vide pour compter sans limite. Zéro suspend la transcription. Chaque quota doit couvrir l’extrait entier.",
+    remaining: "Secondes restantes",
+    reset: "Réinitialisation quotidienne",
+    undoHelp: "Vérifiez les limites précédentes avec les chiffres du jour.",
+    confirm: "Vérifier les limites de transcription",
+    consequence:
+      "La modification s’applique dès le prochain extrait. Les envois du jour comptent toujours.",
+    local: (n) => `Sites sans seconde restante (${n})`,
+    fallback:
+      "Les nouveaux extraits attendent que le quota suffise. Les transcriptions terminées restent disponibles.",
+    remedy: "Demandez à l’administrateur de l’installation de revoir les limites de transcription.",
+    warnings: "Alertes de transcription",
+    count: (used, limit, refused) =>
+      `${used} secondes utilisées · ${limit} · ${refused} extraits reportés`,
+    submitted: "Secondes envoyées",
+    deferred: "Tentatives reportées",
+  },
+});

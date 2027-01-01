@@ -11,7 +11,7 @@ import { authorize, hasChanged, save, type By } from "../people/save";
 import { openPlatform } from "../platform";
 import { site } from "../site";
 
-async function allowances(by: By, request: SearchRequest, meter: EmailMeter | "search") {
+async function allowances(by: By, request: SearchRequest, meter: EmailMeter | "search" | "audio") {
   // A recoverable deletion keeps its host assignment until the platform confirms removal.
   const projects = await site.system.data.projects.all({
     orderBy: { name: "asc" },
@@ -31,9 +31,11 @@ async function allowances(by: By, request: SearchRequest, meter: EmailMeter | "s
   ] as const;
   const platform = openPlatform();
   const result =
-    meter !== "search"
-      ? await platform.mailAllowances(meter, ...args)
-      : await platform.searchAllowances(...args);
+    meter === "audio"
+      ? await platform.audioAllowances(...args)
+      : meter === "search"
+        ? await platform.searchAllowances(...args)
+        : await platform.mailAllowances(meter, ...args);
   const names = projects.map(({ id, name, organization }) => ({
     id,
     name,
@@ -52,7 +54,7 @@ async function allowances(by: By, request: SearchRequest, meter: EmailMeter | "s
   return { result, names, actors };
 }
 
-const meter = field.select({ options: ["search", ...emailMeters] });
+const meter = field.select({ options: ["search", "audio", ...emailMeters] });
 
 export const readAllowances = query({
   signedIn: true,

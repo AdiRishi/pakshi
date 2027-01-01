@@ -123,9 +123,13 @@ export const words = inLanguages({
       ...frenchVerificationLabels,
       ["email.attempted", "Tentatives d’envoi de courriels"],
       ["email.accepted", "Messages acceptés par le fournisseur"],
+      ["audio.submitted", "Audio envoyé"],
       ["search.remote", "Tentatives de recherche à distance"],
     ]),
-    units: new Map([["requests", "requêtes"]]),
+    units: new Map([
+      ["requests", "requêtes"],
+      ["seconds", "secondes"],
+    ]),
     how: "À propos des relevés",
     attempts:
       "Chaque page de recherche à distance compte pour une tentative, y compris les nouveaux essais. Le fournisseur peut ne pas avoir reçu la requête. Les anciens Runtimes peuvent omettre des tentatives.",

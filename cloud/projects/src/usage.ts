@@ -69,7 +69,9 @@ export type SiteAudio = SiteSearch & {
 
 export type UsageControl = {
   readonly audioAllowances: SearchControl["searchAllowances"];
-  readonly audioWarnings: UsageControl["searchWarnings"];
+  readonly audioWarnings: () => Promise<
+    readonly Awaited<ReturnType<UsageControl["searchWarnings"]>>[]
+  >;
   readonly initializeMail: (limits: Limits) => Promise<void>;
   readonly mailAllowances: (
     meter: EmailMeter,

@@ -7,6 +7,7 @@ import { usageWindows } from "@repo/module/usage";
 import type * as Clock from "effect/Clock";
 
 import { audioDay, siteAudio } from "../src/audio-allowances.ts";
+import { dailyWarnings } from "../src/daily-warnings.ts";
 import { guard } from "../src/door.ts";
 import { initializeMail, mailReview, mailWarnings, siteMail } from "../src/mail-allowances.ts";
 import { activeOwner, type Assignment, changeOwner } from "../src/ownership.ts";
@@ -72,7 +73,7 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
       );
     },
     async audioWarnings() {
-      return allowanceStatus(audioDay(store, now())).warnings(owners);
+      return dailyWarnings(audioDay(store, now()), owners);
     },
     async audioAllowances(administrator, sites, request, authorize) {
       if (!(await authorize())) return { kind: "stale" };

@@ -1,6 +1,6 @@
 import { initializeMail } from "../installation/limits";
 import { warnAboutProjects } from "../installation/project-warnings";
-import { warnAboutSearch, warnAboutMail } from "../installation/search-warnings";
+import { warnAboutSearch, warnAboutMail, warnAboutAudio } from "../installation/search-warnings";
 import { begin } from "../people/beginning";
 import { retryAdministratorNotices, sendAdministratorNotices } from "../people/emails";
 import { lookForOwners } from "../people/owners";
@@ -56,4 +56,5 @@ site.job("remote-search-warnings", { cron: "*/5 * * * *", run: warnAboutSearch }
 
 site.job("reconcile-studio-claims", { cron: "*/5 * * * *", run: reconcileClaims });
 site.job("project-limit-warnings", { cron: "*/5 * * * *", run: warnAboutProjects });
+site.job("audio-warnings", { cron: "*/5 * * * *", run: warnAboutAudio });
 site.job("mail-warnings", { cron: "*/5 * * * *", run: warnAboutMail });
