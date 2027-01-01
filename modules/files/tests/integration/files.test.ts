@@ -433,11 +433,16 @@ it("finds photos that an earlier Runtime saved, renamed or had in its backup", a
   expect(await count(updated, "eglise")).toBe(1001);
   expect(await count(updated, "VUE DE")).toBe(1001);
 
+  // The old Runtime can still serve Studio between preparation and activation.
+  await write(`UPDATE files SET name = 'Musée.png' WHERE id = 'photo-8'`);
+  expect((await updated.list({ search: "musee" })).items).toMatchObject([{ id: "photo-8" }]);
+  expect(await count(updated, "VUE DE")).toBe(1001);
+
   // It went back to the earlier Runtime for a while, and staff renamed one there.
   await write(`UPDATE files SET name = 'Château.png' WHERE id = 'photo-7'`);
   const again = await openSite(undefined, { inObject: earlier.inObject });
   expect((await again.list({ search: "chateau" })).items).toMatchObject([{ id: "photo-7" }]);
-  expect(await count(again, "eglise")).toBe(1000);
+  expect(await count(again, "eglise")).toBe(999);
 
   const restore = await again.backUp();
   await again.change("photo-7", "Gare.png", {});

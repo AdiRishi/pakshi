@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import type { files } from "../contract/index.ts";
 import { Addresses } from "../serving/addresses.ts";
 import { keepFormer, restorable } from "../storing/clean-up.ts";
+import { prepareFiles } from "../storing/folded.ts";
 import { columns, findFormer, findRow, findRows, isUsed, Row, seenBy, showing } from "./rows.ts";
 
 type Wanted = InputOf<typeof files, "list">;
@@ -55,6 +56,8 @@ export const list = Effect.fn("files.list")(function* ({
   const { languages } = (yield* Call).release.definition;
   const words = search?.trim();
   const folded = words && foldText(words);
+  // The previous Runtime can still accept edits between preparation and activation.
+  if (folded) yield* prepareFiles();
   const conditions: readonly Condition[] = [
     { text: "f.in_library" },
     seenBy(sight),

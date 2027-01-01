@@ -28,6 +28,7 @@ export const prepareFiles = Effect.fn("files.prepare")(function* () {
     const rows = yield* readUnfolded(
       sql`SELECT id, name, alt FROM files WHERE folded IS NULL LIMIT ${atOnce}`,
     );
+    if (!rows.length) return 0;
     const folded = rows.map(({ id, ...file }) => [id, foldedFile(file)]);
     yield* sql`UPDATE files SET folded = f.value ->> 1 FROM json_each(${JSON.stringify(folded)}) f
       WHERE files.id = f.value ->> 0`;
