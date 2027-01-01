@@ -1,3 +1,4 @@
+import { foldText } from "@repo/definition";
 import { getCountries } from "libphonenumber-js/min";
 import { useMemo } from "react";
 
@@ -44,8 +45,8 @@ export function CountriesField(field: FieldProps<readonly string[]>) {
       value={value.map((one) => choices.find((choice) => choice.value === one) ?? nameless(one))}
       onChange={(chosen) => field.onChange(chosen.map((one) => one.value))}
       search={async (typed) => {
-        const wanted = typed.trim().toLocaleLowerCase();
-        const items = choices.filter(({ label }) => label.toLocaleLowerCase().includes(wanted));
+        const wanted = foldText(typed.trim());
+        const items = choices.filter(({ label }) => foldText(label).includes(wanted));
         return { items, hasMore: false };
       }}
     />

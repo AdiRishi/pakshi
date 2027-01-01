@@ -23,6 +23,7 @@ import {
   Timeline,
   useForm,
   type Question,
+  UiClock,
 } from "@repo/ui";
 import { screen } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -410,4 +411,65 @@ test("an agent can move a lesson that ends at midnight", async () => {
   await settle();
   expect(error?.message ?? ok).toBe(true);
   expect(moved).toEqual([{ start: "2026-12-30T23:00", end: "2026-12-31T00:00" }]);
+});
+
+test("an agent has to give a whole day and time before a lesson moves", async () => {
+  const moved: string[] = [];
+  show(
+    <Calendar
+      label="Lessons"
+      view={{ day: "2026-12-29", span: "week" }}
+      onView={() => {}}
+      events={[{ id: "choir", title: "Choir", start: "2026-12-29T18:30", end: "2026-12-29T20:00" }]}
+      linkTo={() => link}
+      onMove={(_, { start }) => void moved.push(start)}
+    />,
+  );
+  await settle();
+  for (const start of ["2026-12-30", "2026-12-30T25:00", "2026-12-30T9:00"]) {
+    const { error } = await pageAgent().act({
+      steps: [{ ref: "Lessons", action: "moveEvent", args: ["choir", start] }],
+    });
+    expect(error?.message ?? "It moved").toContain('such as "2026-12-29T18:30"');
+  }
+  await settle();
+  expect(moved).toEqual([]);
+});
+
+test("an agent cannot move a lesson to a time that the clocks skip", async () => {
+  const moved: string[] = [];
+  function Spring({ day }: { day: string }) {
+    return (
+      <UiClock clock={{ locale: "en-GB", timeZone: "Europe/London" }}>
+        <Calendar
+          label="Lessons"
+          view={{ day, span: "week" }}
+          onView={() => {}}
+          events={[{ id: "choir", title: "Choir", start: `${day}T18:30`, end: `${day}T19:30` }]}
+          linkTo={() => link}
+          onMove={(_, { start }) => void moved.push(start)}
+        />
+      </UiClock>
+    );
+  }
+  const move = async (start: string) => {
+    const { error } = await pageAgent().act({
+      steps: [{ ref: "Lessons", action: "moveEvent", args: ["choir", start] }],
+    });
+    await settle();
+    return error?.message ?? "It moved";
+  };
+  // London goes from 01:00 to 02:00 on this day, so a lesson can't begin or end in between.
+  const { rerender } = show(<Spring day="2027-03-27" />);
+  await settle();
+  expect(await move("2027-03-28T01:30")).toMatch(/clocks skip/u);
+  expect(await move("2027-03-28T00:30")).toMatch(/clocks skip/u);
+  expect(moved).toEqual([]);
+  expect(await move("2027-03-28T02:00")).toBe("It moved");
+
+  // This hour comes twice.
+  rerender(<Spring day="2027-10-30" />);
+  await settle();
+  expect(await move("2027-10-31T01:30")).toBe("It moved");
+  expect(moved).toEqual(["2027-03-28T02:00", "2027-10-31T01:30"]);
 });

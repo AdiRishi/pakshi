@@ -10,7 +10,7 @@ import type {
 } from "./browser.ts";
 import type { SignInCall, StaffCall } from "./contracts.ts";
 import { StaffCallFailed, StaffRefusal } from "./errors.ts";
-import { uploadFile, type UploadOptions } from "./upload.ts";
+import { uploader, type UploadOptions } from "./upload.ts";
 
 type Answer<Value> =
   | { readonly ok: Value }
@@ -223,23 +223,23 @@ export function createStaffClient(options: BrowserOptions & TransportOptions = {
     ...client,
     callMany: (call, input, selection, options) => doMany({ call, input }, selection, options),
     goOnWithMany: (call, options) => doMany({ call, input: {} }, null, options),
-    upload: (file, options) =>
-      uploadFile(file, options, {
-        sendWhole: (whole, accepts, signal) =>
-          post(
-            staffCallPath,
-            JSON.stringify({ call: "files.upload", input: { accepts } }),
-            [whole],
-            signal,
-          ),
-        start: (input) => call("files.start_upload", input),
-        sendPart: (id, number, part, signal) =>
-          ask(staffUploadPath.replace(":id", id).replace(":number", String(number)), {
-            method: "PUT",
-            body: part,
-            ...(signal && { signal }),
-          }),
-        finish: (id) => call("files.finish_upload", { id }),
-      }),
+    upload: uploader({
+      sendWhole: (whole, accepts, signal) =>
+        post(
+          staffCallPath,
+          JSON.stringify({ call: "files.upload", input: { accepts } }),
+          [whole],
+          signal,
+        ),
+      start: (input, signal) => call("files.start_upload", input, { signal }),
+      sendPart: (id, number, part, signal) =>
+        ask(staffUploadPath.replace(":id", id).replace(":number", String(number)), {
+          method: "PUT",
+          body: part,
+          ...(signal && { signal }),
+        }),
+      finish: (id, signal) => call("files.finish_upload", { id }, signal && { signal }),
+      cancel: (id, signal) => call("files.cancel_upload", { id }, { signal }),
+    }),
   };
 }

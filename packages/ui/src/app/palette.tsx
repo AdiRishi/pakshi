@@ -1,3 +1,4 @@
+import { foldText } from "@repo/definition";
 import { useAsyncOptions } from "@ui-sdk/react/async-options";
 import {
   Command,
@@ -50,9 +51,6 @@ interface CommandPaletteProps {
   onNothing?: ((text: string) => PaletteGroup) | undefined;
 }
 
-/** People leave out accents and capitals, and write words in the order in which they think of them. */
-const plain = (text: string) => text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
-
 /** Finds a page, a record or something to do, from anywhere, with a button and with ⌘K. */
 export function CommandPalette(props: CommandPaletteProps) {
   const { texts } = useUi();
@@ -102,10 +100,11 @@ function Palette({
   const { language, texts, explain } = useUi();
   const [query, setQuery] = useState("");
   const found = useAsyncOptions(search, { minLength: 2 });
-  const words = plain(query).split(/\s+/u).filter(Boolean);
+  // People write words in the order in which they think of them.
+  const words = foldText(query).split(/\s+/u).filter(Boolean);
   /** 2 if it begins with what somebody typed, and 1 if it has all of it, in whole words. */
   const fit = ({ label }: PaletteItem) => {
-    const own = ` ${plain(label)} `;
+    const own = ` ${foldText(label)} `;
     if (own.startsWith(` ${words.join(" ")} `)) return 2;
     return words.every((word) => own.includes(` ${word} `)) ? 1 : 0;
   };
@@ -115,7 +114,7 @@ function Palette({
     .map(({ label, items }) => ({
       label,
       items: items
-        .filter(({ label: own }) => words.every((word) => plain(own).includes(word)))
+        .filter(({ label: own }) => words.every((word) => foldText(own).includes(word)))
         .toSorted((one, other) => fit(other) - fit(one)),
     }))
     .filter(({ items }) => items.length > 0)

@@ -1,3 +1,4 @@
+import { readLocal } from "@repo/definition/time";
 import {
   announce,
   createSpans,
@@ -41,6 +42,8 @@ interface WeekOptions {
   until: number;
   /** Whether somebody can change how long an event lasts. */
   canStretch: boolean;
+  /** Whether the clock shows the times that an event would have there. */
+  isOnClock: (span: WeekSpan) => boolean;
   /** Stores it. The event stays there until `putDown`. */
   onMove: (span: WeekSpan) => void;
   onAdd?: ((span: WeekSpan) => void) | undefined;
@@ -70,6 +73,7 @@ export const week = definePrimitive({
     from: "number",
     until: "number",
     canStretch: "boolean",
+    isOnClock: "callback",
     onMove: "callback",
     onAdd: "callback",
     labelOf: "callback",
@@ -237,10 +241,17 @@ export const week = definePrimitive({
         const span = savedOf(value);
         const track = start.slice(0, 10);
         if (!span) throw new Error(`Not in this week: ${value}`);
+        if (!readLocal(start))
+          throw new Error(`Give a day and a time such as "2026-12-29T18:30", not "${start}".`);
         if (!canCarry(span)) throw new Error("This event can't be moved here. Open it instead.");
         if (!options().days.includes(track)) throw new Error(`Not in this week: ${start}`);
         const from = minutesOf(start);
-        place({ ...span, track, start: from, end: from + span.end - span.start });
+        const moved = { ...span, track, start: from, end: from + span.end - span.start };
+        if (!options().isOnClock(moved))
+          throw new Error(
+            "The clocks skip the start or the end that it would have. Choose another.",
+          );
+        place(moved);
       },
       canAdd: () => options().onAdd !== undefined,
       hours: () => (options().until - options().from) / 60,
