@@ -215,7 +215,13 @@ it("opens Cloudflare in the operator's browser profile and shows the code even w
 
 const tokenRequest = Schema.Struct({
   name: Schema.String,
-  policies: Schema.Array(Schema.JsonObject),
+  policies: Schema.Array(
+    Schema.Struct({
+      effect: Schema.String,
+      resources: Schema.JsonObject,
+      permission_groups: Schema.Array(Schema.Struct({ id: Schema.String })),
+    }),
+  ),
 });
 
 function savedHost(
@@ -478,7 +484,9 @@ function rotation(sitesDomain = "club.example", domainsZone: string | null = zon
             { success: false, errors: [{ code: 9109, message: "personal" }] },
             { status: 403 },
           );
-        const body = Schema.decodeUnknownSync(tokenRequest)(await request.json());
+        const body = Schema.decodeUnknownSync(tokenRequest, { onExcessProperty: "error" })(
+          await request.json(),
+        );
         issued.push(body);
         if (failure === "lost") throw new TypeError("response lost");
         return ok({
@@ -551,25 +559,30 @@ function rotation(sitesDomain = "club.example", domainsZone: string | null = zon
 it("replaces the engine secret with a separate account token restricted to project operations and the dedicated zone", async () => {
   const cloud = rotation();
   await cloud.run("club");
-  expect(cloud.issued[0]?.policies).toEqual([
-    {
+  const policies = cloud.issued[0]?.policies;
+  expect(policies).toHaveLength(2);
+  const grants = (resource: string, permissions: Record<string, string>) => {
+    const policy = policies?.find(({ resources }) => Object.hasOwn(resources, resource));
+    expect(policy).toEqual({
       effect: "allow",
-      resources: { [`com.cloudflare.api.account.${accountId}`]: "*" },
-      permission_groups: [
-        { id: "e086da7e2179491d91ee5f35b3ca210a" },
-        { id: "bf7481a1826f439697cb59a20b22293e" },
-        { id: "755c05aa014b4f9ab263aa80b8167bd8" },
-        { id: "384a77ea7c2e47d898715dc6a064f3f4" },
-        { id: "f9e1ba803b8d4d52b4d4184825b07a28" },
-        { id: "66c1ed49f4ed46098b75696a6d4ee3c9" },
-      ],
-    },
-    {
-      effect: "allow",
-      resources: { [`com.cloudflare.api.account.zone.${zone}`]: "*" },
-      permission_groups: [{ id: "c03055bc037c4ea9afb9a9f104b7b721" }],
-    },
-  ]);
+      resources: { [resource]: "*" },
+      permission_groups: expect.any(Array),
+    });
+    const names = new Map(Object.entries(permissions).map(([name, id]) => [id, name]));
+    const granted = policy?.permission_groups.map(({ id }) => names.get(id) ?? `Unknown: ${id}`);
+    expect(granted?.toSorted()).toEqual(Object.keys(permissions).toSorted());
+  };
+  grants(`com.cloudflare.api.account.${accountId}`, {
+    "Workers Scripts: Edit": "e086da7e2179491d91ee5f35b3ca210a",
+    "Workers R2 Storage: Edit": "bf7481a1826f439697cb59a20b22293e",
+    "Turnstile: Edit": "755c05aa014b4f9ab263aa80b8167bd8",
+    "AI Search: Edit": "384a77ea7c2e47d898715dc6a064f3f4",
+    "Artifacts: Edit": "f9e1ba803b8d4d52b4d4184825b07a28",
+    "Workers Observability: Read": "66c1ed49f4ed46098b75696a6d4ee3c9",
+  });
+  grants(`com.cloudflare.api.account.zone.${zone}`, {
+    "SSL and Certificates: Edit": "c03055bc037c4ea9afb9a9f104b7b721",
+  });
   expect(cloud.secret()).toEqual({ name: "TOKEN", type: "secret_text", text: "cfat_replacement" });
 });
 

@@ -1,3 +1,6 @@
+import { rename, unlink } from "node:fs/promises";
+import { join } from "node:path";
+
 import { expect, it } from "vitest";
 
 import { openFolder, type OnFinish } from "../run-command.ts";
@@ -95,37 +98,63 @@ it("preserves a corrected block when the installed package is older", async ({
   expect(await read("src/blocks/header.tsx")).toBe(updated);
 });
 
-it("adds dependencies beside moved blocks and identifies missing and outdated copies", async ({
-  onTestFinished,
-}) => {
-  const { pakshi, read, write, install } = await openSite(onTestFinished);
-  await write("src/styles.css", "");
-  await pakshi("add", "header");
-  const record = await read("pakshi.blocks.json");
-  for (const name of Object.keys(files))
-    await write(`src/ui/${name}`, await read(`src/blocks/${name}`));
-  await write("pakshi.blocks.json", record.replaceAll("src/blocks/", "src/ui/"));
+async function movedBlocks(onTestFinished: OnFinish) {
+  const site = await openSite(onTestFinished);
+  await site.write("src/styles.css", "");
+  expect((await site.pakshi("add", "header")).code).toBe(0);
+  const record = await site.read("pakshi.blocks.json");
+  await rename(join(site.path, "src/blocks"), join(site.path, "src/ui"));
+  await site.write("pakshi.blocks.json", record.replaceAll("src/blocks/", "src/ui/"));
+  return site;
+}
+
+it("adds dependencies beside moved blocks", async ({ onTestFinished }) => {
+  const { pakshi, read, install } = await movedBlocks(onTestFinished);
   await install("1.10.0", { ...newer, "menu.tsx": "export const menu = 1;\n" });
-  await pakshi("update");
+  expect((await pakshi("update")).code).toBe(0);
   expect(await read("src/ui/menu.tsx")).toContain("menu = 1");
   expect(await read("src/ui/header.tsx")).toContain('<header className="b">');
   await expect(read("src/blocks/menu.tsx")).rejects.toThrow("ENOENT");
+});
 
-  await write(
-    "pakshi.blocks.json",
-    (await read("pakshi.blocks.json")).replace("src/ui/header.tsx", "src/header.tsx"),
-  );
+it("reports a deleted block without bringing it back on update", async ({ onTestFinished }) => {
+  const { path, pakshi, read, install } = await movedBlocks(onTestFinished);
+  const file = "src/ui/header.tsx";
+  await unlink(join(path, file));
+  await install("1.10.0", newer);
   const missing = await pakshi("doctor", "--json");
-  expect(JSON.parse(missing.stdout)).toMatchObject({ gone: ["src/header.tsx"] });
-  // It took the newer record in a merge, and the older file.
-  await write(
-    "pakshi.blocks.json",
-    (await read("pakshi.blocks.json")).replace("src/header.tsx", "src/ui/header.tsx"),
-  );
-  for (const name of ["header.tsx", "header.css"])
-    await write(`src/ui/${name}`, await read(`src/blocks/${name}`));
-  const stale = await pakshi("doctor", "--json");
-  expect(JSON.parse(stale.stdout)).toMatchObject({ gone: [], behind: ["src/ui/header.tsx"] });
+  expect(JSON.parse(missing.stdout)).toMatchObject({ gone: [file], behind: [] });
+  expect((await pakshi("update")).code).toBe(0);
+  await expect(read(file)).rejects.toThrow("ENOENT");
+});
+
+it("recovers a stale block after a merge by updating with its original record", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read, write, install } = await movedBlocks(onTestFinished);
+  const file = "src/ui/header.tsx";
+  const record = await read("pakshi.blocks.json");
+  const mine = (await read(file)).replace("Sign in", "Come in");
+  await install("1.10.0", newer);
+  expect((await pakshi("update")).code).toBe(0);
+  await write(file, mine);
+  expect(JSON.parse((await pakshi("doctor", "--json")).stdout)).toMatchObject({
+    gone: [],
+    behind: [file],
+  });
+  await pakshi("update");
+  expect(await read(file)).toBe(mine);
+  expect(JSON.parse((await pakshi("doctor", "--json")).stdout)).toMatchObject({ behind: [file] });
+
+  await write("pakshi.blocks.json", record);
+  expect((await pakshi("update")).code).toBe(0);
+  const merged = await read(file);
+  expect(merged).toContain('const label = "Come in";');
+  expect(merged).toContain('<header className="b">');
+  expect(JSON.parse((await pakshi("doctor", "--json")).stdout)).toMatchObject({
+    behind: [],
+    newer: [],
+  });
 });
 
 it("marks the lines that both changed, and goes on once somebody has decided them", async ({

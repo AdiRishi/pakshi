@@ -52,6 +52,7 @@ import {
   setSecret,
   type SiteBuild,
 } from "../src/index.ts";
+import { listSearchInstances } from "../src/shared.ts";
 import { AskHostname } from "../src/site/asking/ask-hostname.ts";
 import { testResources } from "./resources.ts";
 
@@ -303,6 +304,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     },
     deleteSecret: (secret: string) => run(deleteSecret(name, secret)),
     listSecrets: () => run(listSecrets(name)),
+    listSearchInstances: () => run(listSearchInstances),
     addDomain: (hostname: string) => run(addDomain(name, hostname, { main: false })),
     removeDomain: (hostname: string) => run(removeDomain(name, hostname)),
     destroy: () => run(destroy),
