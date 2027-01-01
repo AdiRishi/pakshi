@@ -7,10 +7,11 @@ import { promisify } from "node:util";
 import { type Browser, type BrowserContext, chromium, type Page } from "@playwright/test";
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
-import { onTestFinished } from "vitest";
+import { assert, onTestFinished } from "vitest";
 
 import { createOrganization, createSite } from "../../../scripts/organization.ts";
-import { copySite, siteEnv, startDev, workspace } from "./dev-server";
+import { buildFolder, openBuiltSite } from "./built-site";
+import { copySite, siteEnv, workspace } from "./dev-server";
 
 const run = promisify(execFile);
 
@@ -20,31 +21,16 @@ async function startCloudSite() {
   onTestFinished(cloud.stop);
   const redirect = passOnCode({ to: cloud.address, domains: cloud.domains });
   const site = await copySite("cloud/site", "cloud/site");
-  const secrets = Object.entries(cloud.secrets).map(([name, value]) => `${name}='${value}'\n`);
-  await writeFile(join(site, ".dev.vars"), secrets.join(""));
-  // On disk, because Vite looks there for the packages of a site before it starts.
   const platform = join(site, "src/platform.ts");
   const engine = `
 import { standIn } from "@repo/cloud-engine/testing";
 import { env as bindings } from "cloudflare:workers";
 Object.assign(bindings, { ENGINE: standIn(${JSON.stringify(cloud.engine)}) });
 `;
-  await writeFile(platform, engine + (await readFile(platform, "utf8")));
-  const config = `
-import config from "./vite.config.ts";
-
-const redirect = {
-  name: "pass-on",
-  transform: {
-    filter: { id: /\\/src\\/site\\.ts$/ },
-    handler: (code) => ({ code: ${JSON.stringify(redirect)} + code, map: null }),
-  },
-};
-export default { ...config, plugins: [...config.plugins, redirect] };
-`;
-  await writeFile(join(site, "redirected.config.ts"), config);
-  const dev = await startDev(site, "--config", "redirected.config.ts");
-  return { ...dev, account: cloud.account, redirect };
+  await writeFile(platform, redirect + engine + (await readFile(platform, "utf8")));
+  const build = await buildFolder(site);
+  const { address, runtime } = await openBuiltSite({ ...build, secrets: cloud.secrets });
+  return { address, runtime, account: cloud.account, redirect };
 }
 
 /** The project's private folder and the command connected to the local cloud. */
@@ -102,13 +88,21 @@ type CloudSite = Awaited<ReturnType<typeof startCloudSite>>;
 export const openPage = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name, exact: true }).click();
 
-/** Signs somebody in with the code that the printed email has. */
-export async function signIn(page: Page, { see, printed }: CloudSite, email: string) {
+/** Signs somebody in with the code sent to their address. */
+export async function signIn(page: Page, { runtime }: CloudSite, email: string) {
   await page.getByLabel("Email address").fill(email);
+  const before = (await runtime.emails()).length;
   await page.getByRole("button", { name: "Email me a code" }).click();
-  await see(new RegExp(`Email to ${RegExp.escape(email)}[\\s\\S]+\\d{4} \\d{4} is your code`, "u"));
-  const sent = [...printed().matchAll(/(\d{4} \d{4}) is your code/gu)].at(-1);
-  await page.getByLabel("Code").fill(sent?.[1] ?? "");
+  const code = page.getByLabel("Code", { exact: true });
+  await code.waitFor();
+  await runtime.settle();
+  const sent = await runtime.emails(before);
+  const digits = sent
+    .filter(({ to }) => to === email)
+    .map(({ subject }) => /^(\d{4} \d{4}) is your code/u.exec(subject)?.[1])
+    .find(Boolean);
+  assert(digits, "Missing sign-in code for " + email);
+  await code.fill(digits);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 

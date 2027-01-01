@@ -1,5 +1,8 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { Shell } from "@repo/ui";
-import { screen } from "@testing-library/react";
+import { configure, getConfig, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { expect, test } from "vitest";
 
@@ -47,12 +50,17 @@ function openAt(path: "/orders" | "/guides") {
   return settle();
 }
 
-test("somebody looks into a group of the menu without leaving their page", async () => {
+test("somebody looks into a group of the menu without leaving their page", async ({
+  onTestFinished,
+}) => {
+  const config = getConfig();
+  onTestFinished(() => configure(config));
+  configure({ computedStyleSupportsPseudoElements: true });
+  const styles = await readFile(join(import.meta.dirname, "../../src/parts.css"), "utf8");
+  show(<style>{styles}</style>);
   await openAt("/orders");
-  const group = screen.getByRole("button", { name: "Website" });
-  expect(group.querySelector("[data-count]")?.getAttribute("data-count")).toBe("3");
   expect(screen.queryByRole("link", { name: "News" })).toBeNull();
-  await press("Website");
+  await press(/^Website\s*3$/u);
   expect(screen.getByRole("link", { name: "News" })).toBeTruthy();
   expect(screen.getByRole("link", { current: "page" }).textContent).toBe("Orders");
 });

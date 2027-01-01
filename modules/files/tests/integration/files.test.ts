@@ -16,15 +16,29 @@ async function scaled(width: number, height: number, format: "image/jpeg" | "ima
   return larger.response().bytes();
 }
 
-/** A photo that lies on its side, with the words `place` where a phone puts the location. */
+// EXIF stores degrees, minutes and seconds as three fractions. Greenwich, 51°28′40″ N, 0°0′5″ W.
+const latitude = "00000033000000010000001c000000010000002800000001";
+const longitude = "000000000000000100000000000000010000000500000001";
+
 async function phonePhoto(place: string) {
   const jpeg = await scaled(1000, 800, "image/jpeg");
-  const list = [0, 42, 0, 0, 0, 8, 0, 1];
-  const orientation = [0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0];
-  const end = [0, 0, 0, 0];
+  const metadata = Uint8Array.fromHex(
+    "4d4d002a000000080002" +
+      "011200030000000100060000" + // Orientation 6
+      "882500040000000100000026" + // GPS directory at byte 38
+      "00000000" +
+      "0005" +
+      "000000010000000402030000" + // GPS version 2.3
+      "00010002000000024e000000" + // North
+      "000200050000000300000068" + // Latitude at byte 104
+      "000300020000000257000000" + // West
+      "000400050000000300000080" + // Longitude at byte 128
+      "00000000" +
+      latitude +
+      longitude,
+  );
   const text = new TextEncoder();
-  const header = text.encode("Exif\0\0MM");
-  const exif = [...header, ...list, ...orientation, ...end, ...text.encode(place)];
+  const exif = [...text.encode("Exif\0\0"), ...metadata, ...text.encode(place)];
   const segment = Uint8Array.of(0xff, 0xe1, 0, exif.length + 2, ...exif);
   return new File([jpeg.slice(0, 2), segment, jpeg.slice(2)], "IMG_1.jpg", { type: "image/jpeg" });
 }
@@ -229,6 +243,11 @@ it("removes the place from a phone's photo and sends it upright in a smaller wid
   expect(file).toMatchObject({ type: "image/jpeg", width: 800, height: 1000 });
   const original = await (await visitor.open(file.url)).bytes();
   expect(imageSize(original)).toMatchObject({ width: 1000, height: 800, orientation: 6 });
+  const bytes = original.toHex();
+  // A GPS directory pointer (tag 0x8825, one LONG) in either TIFF byte order.
+  expect(bytes).not.toMatch(/8825000400000001|2588040001000000/);
+  expect(bytes).not.toContain(latitude);
+  expect(bytes).not.toContain(longitude);
   expect(new TextDecoder("latin1").decode(original)).not.toContain("51.4778");
 
   const small = await visitor.open(`${file.url}?width=320`);
@@ -540,7 +559,7 @@ it("checks the reader before serving a private range or a cached resized image",
   expect((await stranger.open(file.url, range)).status).toBe(403);
 });
 
-it("refuses an impossible size before opening a multipart upload", async () => {
+it("rejects a negative byte count for a multipart upload", async () => {
   const site = await openSite();
   await expect(
     site.staff(staff).call("files.start_upload", { ...start, bytes: -1 }),

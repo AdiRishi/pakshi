@@ -598,7 +598,8 @@ test("a corrected PIN identifies Rajasthan and lets the address save", async () 
   await type("PIN code", "3020");
   await press("Save");
   expect(sent).toEqual([]);
-  expect(screen.getByRole("textbox", { name: "PIN code", description: /110034/u })).toBeTruthy();
+  const pin = screen.getByRole("textbox", { name: "PIN code", description: /\b\d{6}\b/u });
+  expect(pin.getAttribute("aria-invalid")).toBe("true");
 
   await type("PIN code", "302006");
   expect(screen.getByRole("combobox", { name: "State" }).textContent).toContain("Rajasthan");

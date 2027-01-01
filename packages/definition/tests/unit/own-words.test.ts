@@ -32,26 +32,14 @@ const read = (
 ) => valueIn(field, "sections", { shared, own: {}, ...languages }, byName);
 
 it("keeps translations attached to section IDs across reordering", () => {
-  const { shared, own } = divideWords(sections, [hero, faq], byName);
-  expect(shared).toEqual([
-    { id: "h", type: "hero", year: 1904 },
-    { id: "f", type: "faq", questions: [{ id: "q", link: "/when" }] },
-  ]);
-  expect(own).toEqual([
-    { id: "f", type: "faq", "questions:own": [{ id: "q", ask: "When?" }] },
-    { id: "h", type: "hero", heading: "Welcome" },
-  ]);
+  const english = divideWords(sections, [hero, faq], byName);
   const reordered = divideWords(sections, [faq, hero], byName);
-  expect(reordered.own).toEqual(own);
+  expect(reordered.own).toEqual(english.own);
 
-  expect(read(sections, { sections: shared }, { own: { "sections:own": own } })).toEqual([
-    hero,
-    faq,
-  ]);
-  const french = [{ id: "h", type: "hero", heading: "Bienvenue" }];
-  expect(
-    read(sections, { sections: reordered.shared }, { own: { "sections:own": french } }),
-  ).toEqual([
+  const shared = { sections: reordered.shared };
+  expect(read(sections, shared, { own: { "sections:own": english.own } })).toEqual([faq, hero]);
+  const french = divideWords(sections, [{ ...hero, heading: "Bienvenue" }], byName);
+  expect(read(sections, shared, { own: { "sections:own": french.own } })).toEqual([
     { ...faq, questions: [{ id: "q", link: "/when" }] },
     { ...hero, heading: "Bienvenue" },
   ]);

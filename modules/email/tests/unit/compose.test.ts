@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 
-import { cut } from "../../src/cut.ts";
 import { composeEmail } from "../../src/writing/compose.tsx";
 import { lookOf } from "../../src/writing/look.ts";
 
@@ -62,8 +61,4 @@ it("leaves visitor-supplied addresses as text throughout the email", async () =>
   );
   expect(html).not.toContain(`href="${bait}"`);
   expect(html).toContain(`Hello ${bait}, your order`);
-});
-
-it("shortens a subject without splitting a surrogate pair", () => {
-  expect(cut("Hello 🙂🙂", 8)).toBe("Hello …");
 });

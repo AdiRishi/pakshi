@@ -51,7 +51,8 @@ it("sells two pieces with one post charge and shows the buyer which parcel each 
   if (!answer.ok || !answer.go) throw new Error("Checkout failed");
   const { returnedTo } = await local.pay(answer.go);
 
-  const [order] = await buyer.run(() => site.system.shop.orders.all());
+  const orders = await buyer.run(() => site.system.shop.orders.all());
+  const order = orders.find(({ lines }) => lines.some(({ variantId }) => variantId === jug));
   if (!order) throw new Error("Missing order");
   expect(order).toMatchObject({ status: "paid", total: { text: "£51.00" } });
 

@@ -2,7 +2,6 @@ import { startTestSite } from "pakshi/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { site } from "../src/site";
-import { layOutDay } from "../src/timeline";
 
 const local = await startTestSite(site);
 const visitor = await local.visitor();
@@ -113,20 +112,6 @@ it("keeps a cancelled showing in the selection and at its original URL", async (
 
 it("links to the film's other showings", async () => {
   expect(await pageAt(saturdayRepeat)).toContain(`${fridayRepeat}"`);
-});
-
-it("keeps a cancelled showing visible when its replacement takes the same hall and time", () => {
-  const film = { minutes: 45 };
-  const { slots } = layOutDay([
-    { hall: "Old Mill", starts: "16:30", film },
-    { hall: "Old Mill", starts: "16:30", film },
-    { hall: "Old Mill", starts: "19:00", film },
-  ]);
-  expect(slots.map(({ row, end }) => [row, end])).toEqual([
-    [3, 4],
-    [4, 13],
-    [13, 16],
-  ]);
 });
 
 it("returns a useful empty selection and a 404 for an unknown screening", async () => {

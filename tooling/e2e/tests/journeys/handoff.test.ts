@@ -33,7 +33,7 @@ it("deploys the built site and hands its live release and source to the client o
     "Deploy to production",
     "Download the source code",
   ]);
-  const { address, see, account } = cloud;
+  const { address, runtime, account } = cloud;
   await installStarter(workspace, folder);
   const lockfile = "lockfileVersion: '9.0'\n# walks release 1\n";
   await write("pnpm-lock.yaml", lockfile);
@@ -46,7 +46,13 @@ it("deploys the built site and hands its live release and source to the client o
   await createOrganization(page, "Clients");
   const clients = page.url();
   await inviteOwner(page, "ravi@elsewhere.example");
-  await see(/Email to ravi@elsewhere\.example[\s\S]+invited you to join Clients/u);
+  await runtime.settle();
+  expect(await runtime.emails()).toContainEqual(
+    expect.objectContaining({
+      to: "ravi@elsewhere.example",
+      subject: expect.stringContaining("invited you to join Clients"),
+    }),
+  );
 
   const ravi = await (await browser.newContext()).newPage();
   await ravi.goto(`${address}/sites`);

@@ -4,6 +4,7 @@ import {
   Board,
   Button,
   Calendar,
+  type CalendarView,
   DataTable,
   Facts,
   Disclosure,
@@ -24,8 +25,8 @@ import {
   type Question,
 } from "@repo/ui";
 import { screen } from "@testing-library/react";
-import type { ComponentProps } from "react";
-import { expect, test } from "vitest";
+import { type ComponentProps, useState } from "react";
+import { assert, expect, test } from "vitest";
 
 import { press, settle, show } from "./show.tsx";
 
@@ -213,20 +214,13 @@ const Link = ({ children, ...props }: ComponentProps<"a">) => (
 );
 const link = <Link />;
 
-test("an agent can find the named page and calendar controls", async () => {
-  const lesson = {
-    id: "choir",
-    title: "Choir",
-    start: "2020-12-29T18:30",
-    end: "2020-12-29T20:00",
-  };
-  const calendar = {
-    label: "Lessons",
-    onView: () => {},
-    events: [lesson],
-    linkTo: () => link,
-    onAdd: () => {},
-  };
+const pressable = () =>
+  pageAgent()
+    .snapshot()
+    .filter(({ offPage, actions }) => !offPage && actions.includes("press"))
+    .map(({ label }) => label);
+
+test("an agent can find the current lesson page by name even with a menu count", async () => {
   show(
     <Shell
       brand="School"
@@ -242,64 +236,107 @@ test("an agent can find the named page and calendar controls", async () => {
         },
       ]}
     >
-      <Page
-        title="Orders"
-        back={{ label: "Home", link }}
-        tabs={<PageTabs label="Parts" links={[{ label: "Paid", link }]} />}
-        actions={[{ label: "Export", onAction: () => {} }]}
-      >
-        <TextLink link={link}>tom@example.com</TextLink>
-        <LinkList label="Waiting" rows={[{ id: "new", label: "New enquiries", link }]} />
-        <Disclosure title="Quote" isOpen={false} onOpenChange={() => {}}>
-          My father knew the vat by its smell.
-        </Disclosure>
-        <Calendar {...calendar} view={{ day: "2020-12-29", span: "week" }} />
-        <Calendar {...calendar} view={{ day: "2020-12-29", span: "month" }} />
-      </Page>
+      <Page title="Lessons">Choir</Page>
     </Shell>,
   );
   await settle();
+  expect(pressable()).toEqual(
+    expect.arrayContaining(["Skip to the content", "School", "Lessons", "Menu School Lessons"]),
+  );
+});
 
-  const visible = pageAgent()
-    .snapshot()
-    .filter(({ offPage }) => !offPage);
-  const controls = visible
-    .filter(({ actions }) => actions.includes("press"))
-    .map(({ label }) => label);
-  expect(controls).toEqual(
+test("an agent can find the order links and export the page", async () => {
+  let exported = false;
+  show(
+    <Page
+      title="Orders"
+      back={{ label: "Home", link }}
+      tabs={<PageTabs label="Parts" links={[{ label: "Paid", link }]} />}
+      actions={[
+        {
+          label: "Export",
+          onAction: () => {
+            exported = true;
+          },
+        },
+      ]}
+    >
+      <TextLink link={link}>tom@example.com</TextLink>
+      <LinkList label="Waiting" rows={[{ id: "new", label: "New enquiries", link }]} />
+      <Disclosure title="Quote" isOpen={false} onOpenChange={() => {}}>
+        My father knew the vat by its smell.
+      </Disclosure>
+    </Page>,
+  );
+  await settle();
+  expect(pressable()).toEqual(
+    expect.arrayContaining(["Home", "Paid", "tom@example.com", "New enquiries", "Quote", "Export"]),
+  );
+  await agentPresses("Export");
+  expect(exported).toBe(true);
+});
+
+function Lessons({ initial }: { initial: CalendarView }) {
+  const [view, setView] = useState(initial);
+  return (
+    <Calendar
+      label="Lessons"
+      view={view}
+      onView={setView}
+      events={[{ id: "choir", title: "Choir", start: "2020-12-29T18:30", end: "2020-12-29T20:00" }]}
+      linkTo={() => link}
+      onAdd={() => {}}
+    />
+  );
+}
+
+test("an agent can open the week of a lesson from another day in the month", async () => {
+  show(<Lessons initial={{ day: "2020-12-01", span: "month" }} />);
+  await settle();
+  expect(pressable()).toEqual(
     expect.arrayContaining([
-      "Skip to the content",
-      "School",
-      "Lessons",
-      "Menu School Lessons",
-      "Home",
-      "Export",
-      "Paid",
-      "tom@example.com",
-      "New enquiries",
-      "Quote",
-      "Previous week",
-      "Today",
-      "Next week",
-      "Add",
       "Previous month",
       "Next month",
-      "Tue, 29 Dec 2020",
       expect.stringMatching(/^Choir.*18:30/u),
     ]),
   );
-  const choices = visible.filter(({ component }) => component === "select");
-  expect(choices.map(({ value }) => value)).toEqual(["week", "month"]);
-  for (const choice of choices) {
-    expect(choice.items?.map(({ label }) => label)).toEqual(
-      expect.arrayContaining(["Week", "Month"]),
-    );
-  }
-  const week = visible.find(({ component }) => component === "week");
-  expect(week?.items).toContainEqual({
+  const day = pageAgent()
+    .snapshot()
+    .find(({ label, offPage }) => !offPage && label === "Tue, 29 Dec 2020");
+  assert.isDefined(day);
+  const result = await agentPresses(day.ref);
+  expect(result.error?.message ?? result.ok).toBe(true);
+  const week = pageAgent()
+    .snapshot()
+    .find(({ component, offPage }) => !offPage && component === "week");
+  assert.isDefined(week?.items);
+  expect(week.items).toContainEqual({
     value: "choir",
     label: expect.stringMatching(/^Choir.*18:30/u),
   });
+});
+
+test("an agent can switch the lesson calendar from week to month", async () => {
+  show(<Lessons initial={{ day: "2020-12-29", span: "week" }} />);
+  await settle();
+  expect(pressable()).toEqual(
+    expect.arrayContaining(["Previous week", "Today", "Next week", "Add"]),
+  );
+  const span = () =>
+    pageAgent()
+      .snapshot()
+      .find(({ component, offPage }) => !offPage && component === "select");
+  expect(span()?.value).toBe("week");
+  expect(span()?.items?.map(({ label }) => label)).toEqual(
+    expect.arrayContaining(["Week", "Month"]),
+  );
+  const result = await pageAgent().act({
+    steps: [{ ref: "Show", action: "setValue", args: ["Month"] }],
+  });
+  await settle();
+  expect(result.error?.message ?? result.ok).toBe(true);
+  expect(span()?.value).toBe("month");
+  expect(pressable()).toContain("Tue, 29 Dec 2020");
 });
 
 test("the agent opens the named order instead of a similar order or its customer", async () => {
@@ -337,12 +374,7 @@ test("the agent opens the named order instead of a similar order or its customer
     />,
   );
   await settle();
-  const controls = pageAgent()
-    .snapshot()
-    .filter(({ offPage, actions }) => !offPage && actions.includes("press"));
-  expect(controls.map(({ label }) => label)).toEqual(
-    expect.arrayContaining(["Filter", "Columns", "Total"]),
-  );
+  expect(pressable()).toEqual(expect.arrayContaining(["Filter", "Columns", "Total"]));
   const results = await pageAgent().query({ kind: "data-table" });
   if ("error" in results) throw new Error(results.error);
   const [orders] = results;
