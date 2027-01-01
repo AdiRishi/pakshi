@@ -36,6 +36,7 @@ export const openDoor = query(async () => {
   const signedIn = account !== null && (await arrive(account));
   return {
     consoleName: installationSettings.name,
+    isPublic: installationSettings.join === "anyone",
     signedIn,
     language: languageOf(account?.language ?? null),
   };
