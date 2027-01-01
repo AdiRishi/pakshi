@@ -6,6 +6,10 @@ export const fr = translation<typeof en>()({
   "did.email.change": "A changé les mots de l'e-mail « {thing} »",
   "did.email.send_to_myself": "S'est envoyé l'e-mail « {thing} »",
   "did.email.set_logo": "A changé {thing}",
+  "did.email.save_draft": "A enregistré {thing}",
+  "did.email.discard_draft": "A supprimé {thing}",
+  "did.email.test_draft": "A demandé à recevoir un test de {thing}",
+  "log.draft": "le brouillon d'e-mail",
   "log.logo": "le logo des e-mails",
   "log.file": "Fichier",
   "did.email.send": "A envoyé l'e-mail « {thing} »",
@@ -37,6 +41,14 @@ export const fr = translation<typeof en>()({
     "Il n'a pas pu partir avant que son code ou son lien cesse de fonctionner. Cette personne peut en demander un autre.",
   "refused.sender":
     "Cloudflare n'autorise pas encore le site à envoyer des e-mails depuis {from}, donc personne ne les reçoit. La personne qui s'occupe du site doit configurer le domaine de cette adresse dans Cloudflare Email Service.",
+  "draft.missing": "Ce brouillon d'e-mail n'existe plus.",
+  "draft.changed":
+    "Quelqu'un a modifié ou supprimé ce brouillon. Rouvrez-le ou enregistrez un nouveau brouillon.",
+  "draft.language": "Choisissez une langue du site.",
+  "draft.paragraph": "Écrivez du texte dans ce paragraphe ou supprimez-le.",
+  "draft.picture":
+    "Choisissez une image PNG, JPEG ou GIF de 1 Mo au plus dans les médias ou retirez l'image.",
+  "draft.alt": "Décrivez l'image pour les personnes qui ne peuvent pas la voir.",
   "change.sample": "Exemple",
   "change.latest": "Dernière commande si disponible",
   "change.onlySample": "Choisissez un exemple sans données client pour un envoi test.",

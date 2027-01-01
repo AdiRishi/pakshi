@@ -8,6 +8,22 @@ export async function backupInfo() {
   return Schema.decodeUnknownSync(AboutRuntime)(await (await get("/deploy/backup")).json());
 }
 
+/** Applies the same-site restore rules to the current database. */
+export async function applyRestoreRules() {
+  const { rules } = await backupInfo();
+  const { post } = await openDeployer();
+  const batch = [
+    ...rules.without.map((table) => ({ sql: `DELETE FROM "${table}"` })),
+    {
+      sql: "INSERT INTO pakshi_restores VALUES (?, ?, ?)",
+      params: ["choir", Date.now(), Date.now()],
+    },
+    ...rules.afterwards.map((sql) => ({ sql })),
+  ];
+  const response = await post("/deploy/database", JSON.stringify({ batch }));
+  if (!response.ok) throw new Error(await response.text());
+}
+
 interface Named {
   readonly headers?: { readonly [name: string]: string };
 }

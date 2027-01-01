@@ -61,3 +61,18 @@ export const logoThing: ReadThing<Database | Files> = Effect.fnUntraced(function
     fields: { file: { label: forStaff.said("log.file"), value: file?.name ?? null } },
   };
 });
+
+export const draftThing: ReadThing<never> = (input, done) => {
+  const id = idIn(done === undefined ? (input.expected ?? input) : done);
+  return Effect.succeed(
+    id
+      ? {
+          kind: "email_draft",
+          id,
+          name: forStaff.said("log.draft"),
+          needs: "settings.edit",
+          fields: {},
+        }
+      : null,
+  );
+};

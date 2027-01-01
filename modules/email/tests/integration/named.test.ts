@@ -24,6 +24,16 @@ const confirmation = {
   },
 } as const;
 
+const linked = {
+  ...confirmation,
+  action: {
+    labels: { en: "View booking", fr: "Voir la réservation" },
+    exampleUrl: "https://school.example/bookings/sample",
+  },
+  layout: ["heading", "opening", "button", { facts: ["seats"] }],
+} as const;
+const actionUrl = "https://school.example/bookings/17";
+
 const tutor = {
   title: "Tutor notice",
   when: "A student joins the class.",
@@ -115,8 +125,8 @@ it("keeps the original confirmation through a failed delivery and a new release"
       },
     },
   });
-  await site.publishMessages(messages);
-  await site.ask("email.send_named", booking);
+  await site.publishMessages({ "booking.confirmed": linked });
+  await site.ask("email.send_named", { ...booking, actionUrl });
   const id = await confirmationId(site);
   const history = () => site.asStaff("email.history", { id }, asEditor);
   expect(await history()).toMatchObject([
@@ -151,10 +161,13 @@ it("keeps the original confirmation through a failed delivery and a new release"
     {
       to: booking.to,
       subject: "Réservation",
-      text: expect.stringContaining("Places\n1"),
+      text: expect.stringContaining(
+        "Voir la réservation\nhttps://school.example/bookings/17\n\nPlaces\n1",
+      ),
       html: expect.stringContaining("Tom &amp; Asha"),
     },
   ]);
+  expect(received[0]?.html).toContain('href="https://school.example/bookings/17"');
   expect(await history()).toMatchObject([
     {
       communication: queued.communication,
@@ -357,4 +370,196 @@ it("falls back only where a release removed a token in published copy", async ()
   expect(await site.asStaff("email.open", { id }, asEditor)).toMatchObject({
     languages: [{ outdated: [] }],
   });
+});
+
+it("retires staff placeholders when a row becomes optional", async () => {
+  const site = await openSite();
+  await site.publishMessages(messages);
+  const id = await confirmationId(site);
+  const subject = { from: null, to: "Reserved {seats} seats" };
+  const opening = { from: null, to: "Welcome {student}" };
+  await site.asStaff("email.change", { id, texts: { en: { subject, opening } } }, asEditor);
+  await site.publishMessages({ "booking.confirmed": { ...confirmation, optional: ["seats"] } });
+  expect(await site.asStaff("email.open", { id }, asEditor)).toMatchObject({
+    values: [{ name: "student" }],
+    languages: [{ outdated: ["subject"] }, { outdated: [] }],
+  });
+  expect(
+    await site.ask("email.change", { id, texts: { en: { subject } } }, asEditor),
+  ).toMatchObject({
+    refused: { code: "invalid" },
+  });
+  await site.ask("email.send_named", { ...booking, language: "en", values: { student: "Ada" } });
+  expect(await site.emails()).toMatchObject([
+    { subject: "You're booked", text: expect.stringContaining("Welcome Ada") },
+  ]);
+});
+
+it("omits absent table rows but still requires the total and validates supplied details", async () => {
+  const site = await openSite();
+  await site.publishMessages({
+    "booking.confirmed": {
+      ...confirmation,
+      example: { ...confirmation.example, room: "A" },
+      optional: ["room"],
+      defaults: {
+        en: { ...confirmation.defaults.en, facts: { room: "Room", seats: "Total seats" } },
+      },
+      layout: ["heading", "opening", { table: ["room"], total: "seats" }],
+    },
+  });
+  for (const values of [
+    { student: "Ada" },
+    { seats: 1 },
+    { ...booking.values, hall: "A" },
+    { ...booking.values, room: " " },
+    { ...booking.values, room: 2 },
+  ]) {
+    expect(await site.ask("email.send_named", { ...booking, values })).toMatchObject({
+      refused: { code: "invalid" },
+    });
+  }
+  await site.ask("email.send_named", booking);
+  const [letter] = await site.emails();
+  expect(letter?.text).toContain("Hi Ada\n\nTotal seats: 1");
+  expect(letter?.html).toContain("Total seats");
+  expect(letter?.html).not.toMatch(/Room|\{room\}/u);
+});
+
+it("keeps the French greeting and receipt order with or without a room", async () => {
+  const site = await openSite();
+  const receipt = {
+    ...confirmation,
+    action: linked.action,
+    optional: ["room"],
+    example: { ...confirmation.example, amount: "120 EUR", room: "A" },
+    layout: [
+      "heading",
+      { table: ["seats"], total: "amount" },
+      "opening",
+      "button",
+      { facts: ["room"] },
+      "note",
+    ],
+    defaults: {
+      en: {
+        ...confirmation.defaults.en,
+        facts: { seats: "Seats", room: "Room", amount: "Paid" },
+        note: "Bring an apron.",
+      },
+      fr: {
+        ...confirmation.defaults.fr,
+        facts: { room: "Salle", amount: "Montant payé", seats: "Places" },
+        note: "Apportez un tablier.",
+      },
+    },
+  } as const;
+  await site.publishMessages({ "booking.confirmed": receipt });
+  const id = await confirmationId(site);
+  const opening = { from: null, to: "Bienvenue {student}" };
+  await site.asStaff("email.change", { id, texts: { fr: { opening } } }, asEditor);
+  const draft = { id, language: "fr", texts: { opening: "Merci !" } };
+  expect(
+    await site.ask("email.preview", { ...draft, texts: { button: "Annuler" } }, asEditor),
+  ).toMatchObject({ refused: { code: "invalid" } });
+  const preview = await site.asStaff("email.preview", draft, asEditor);
+  expect(preview.text).toContain(
+    "Confirmé\n\nPlaces: 2\nMontant payé: 120 EUR\n\nMerci !\n\nVoir la réservation\nhttps://school.example/bookings/sample\n\nSalle\nA\n\nApportez un tablier.",
+  );
+  expect(preview.html).toMatch(
+    /Places.*Montant payé.*120 EUR.*Merci !.*Voir la réservation.*Salle/su,
+  );
+  expect(preview.html).toContain('href="https://school.example/bookings/sample"');
+  await site.asStaff("email.send_to_myself", draft, asEditor);
+  const values = { student: "<Ada>", seats: 1, amount: "60 EUR" };
+  expect(await site.ask("email.send_named", { ...booking, values, actionUrl })).toEqual({
+    ok: null,
+  });
+  await site.publishMessages({
+    "booking.confirmed": {
+      ...receipt,
+      layout: [
+        "heading",
+        "opening",
+        { facts: ["room", "seats"] },
+        "note",
+        { table: [], total: "amount" },
+        "button",
+      ],
+    },
+  });
+  await site.ask("email.send_named", {
+    ...booking,
+    values: { ...values, room: "B" },
+    once: "booking-18",
+    actionUrl: "https://school.example/bookings/18",
+  });
+  const inbox = await site.emails();
+  expect(inbox[1]?.html).not.toMatch(/Salle|\{room\}/u);
+  expect(JSON.stringify(inbox.slice(1))).not.toContain(linked.action.exampleUrl);
+  expect(inbox).toMatchObject([
+    { to: asEditor.staff.email, text: preview.text, html: preview.html },
+    {
+      text: expect.stringContaining(
+        "Places: 1\nMontant payé: 60 EUR\n\nBienvenue <Ada>\n\nVoir la réservation\nhttps://school.example/bookings/17\n\nApportez un tablier.",
+      ),
+      html: expect.stringMatching(
+        /60 EUR.*Bienvenue &lt;Ada&gt;.*Voir la réservation.*Apportez un tablier/su,
+      ),
+    },
+    {
+      text: expect.stringContaining(
+        "Bienvenue <Ada>\n\nSalle\nB\n\nPlaces\n1\n\nApportez un tablier.\n\nMontant payé: 60 EUR\n\nVoir la réservation\nhttps://school.example/bookings/18",
+      ),
+      html: expect.stringMatching(
+        /Bienvenue &lt;Ada&gt;.*Salle.*Places.*60 EUR.*Voir la réservation/su,
+      ),
+    },
+  ]);
+});
+
+it("links a site address in a moved opening but never a value supplied at send time", async () => {
+  const site = await openSite();
+  await site.publishMessages({
+    "booking.confirmed": {
+      ...confirmation,
+      layout: ["heading", { facts: ["seats"] }, "opening"],
+      defaults: {
+        en: { ...confirmation.defaults.en, opening: "Hi {student}, see https://site.example/map." },
+      },
+    },
+  });
+  const student = "https://site.example/sign-out";
+  await site.ask("email.send_named", { ...booking, values: { student, seats: 1 } });
+  const [letter] = await site.emails();
+  expect(letter?.text).toContain(
+    "Seats\n1\n\nHi https://site.example/sign-out, see https://site.example/map.",
+  );
+  expect(letter?.html).toContain('href="https://site.example/map"');
+  expect(letter?.html).not.toContain('href="https://site.example/sign-out"');
+});
+
+it("requires the booking destination before taking the key and rejects unexpected actions", async () => {
+  const site = await openSite();
+  await site.publishMessages({ ...messages, "booking.confirmed": linked });
+  for (const input of [
+    booking,
+    { ...booking, actionUrl: "" },
+    { ...booking, actionUrl: "/bookings/17" },
+    { ...booking, actionUrl: "http://school.example/bookings/17" },
+    { ...booking, actionUrl: "https://staff@school.example/bookings/17" },
+    { ...notice, actionUrl },
+  ]) {
+    expect(await site.ask("email.send_named", input)).toMatchObject({
+      refused: { code: "invalid", fields: ["actionUrl"] },
+    });
+  }
+  expect(await site.emails()).toEqual([]);
+  await site.ask("email.send_named", { ...booking, actionUrl });
+  expect(await site.emails()).toMatchObject([
+    {
+      to: booking.to,
+      text: expect.stringContaining("Voir la réservation\nhttps://school.example/bookings/17"),
+    },
+  ]);
 });

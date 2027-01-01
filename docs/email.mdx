@@ -17,12 +17,34 @@ export const site = defineSite({
   email: {
     from: "Harbour Clinic <desk@harbour.example>",
     messages: {
+      "booking.confirmed": {
+        title: "Booking confirmed",
+        when: "Reception confirms an appointment.",
+        revision: 1,
+        editable: ["opening"],
+        example: { time: "14 May at 10 am", room: "Suite 3" },
+        optional: ["room"],
+        action: {
+          labels: { "en-GB": "View booking" },
+          exampleUrl: "https://portal.harbour.example/bookings/sample",
+        },
+        layout: ["heading", "opening", { facts: ["time", "room"] }, "button"],
+        defaults: {
+          "en-GB": {
+            subject: "Booking confirmed",
+            heading: "Your appointment",
+            opening: "Please arrive ten minutes early.",
+            facts: { time: "When", room: "Room" },
+          },
+        },
+      },
       "enquiry.received": {
         title: "Enquiry received",
         when: "A visitor submits an enquiry.",
         revision: 1,
         editable: ["subject", "opening"],
         example: { name: "Jo" },
+        layout: ["heading", { facts: ["name"] }, "opening"],
         defaults: {
           "en-GB": {
             subject: "We received your enquiry",
@@ -47,6 +69,10 @@ export const site = defineSite({
   },
 });
 ```
+
+The optional `layout` puts the visitor's name above the greeting. Without it, facts follow the wording. Include `heading`, `opening` and each fact once. Include `note` if a translation supplies one or staff can edit it. Keep the revision when you rearrange the same wording so staff edits still apply.
+
+For a receipt, use a group such as `{ table: ["fee", "tax"], total: "paid" }`. Give each key a label in every translation's `facts`. Send the amounts from your payment handler. Pakshi displays the total you supply. A form reply cannot use a table because visitors supply the answers.
 
 `reply` selects the visitor's automatic confirmation. Sending another one in the handler would send two. Create `src/handlers/enquiries.ts` for the separate reception notice.
 
@@ -97,7 +123,7 @@ it("confirms the enquiry once and alerts reception", async () => {
     expect.objectContaining({
       to: "ada@example.com",
       subject: "We received your enquiry",
-      text: expect.stringContaining("Hello Ada"),
+      text: expect.stringContaining("Your name\nAda\n\nHello Ada"),
     }),
   );
   expect(inbox).toContainEqual(
@@ -108,6 +134,32 @@ it("confirms the enquiry once and alerts reception", async () => {
   );
 });
 ```
+
+## Link to a confirmed booking
+
+When reception confirms a booking, call this function with the saved booking details. Replace the example portal with a page that checks the signed-in reader's access. Build the address yourself. Never take it from a form answer.
+
+```ts title="src/confirm.ts"
+import { site } from "./site";
+
+export function confirmBooking(id: string, to: string, time: string, room?: string) {
+  return site.system.email.send({
+    to,
+    message: "booking.confirmed",
+    once: "confirmed:" + id,
+    values: room === undefined ? { time } : { time, room },
+    actionUrl: `https://portal.harbour.example/bookings/${encodeURIComponent(id)}`,
+  });
+}
+```
+
+For a phone appointment, omit `room`. Pakshi leaves out the whole row in HTML and plain text. Studio still shows the example room in previews. If you supply a room, use a nonblank string.
+
+List each optional row once in `optional`. Give it an example and a label in every translation. You can use optional rows in `facts` and `table`. Totals and placeholders such as `{time}` always need required values.
+
+Declare `action` and place `"button"` once in `layout`. Give each message translation a nonempty, plain label without placeholders. Staff can change the greeting while the button and appointment time stay in place. Automatic form replies cannot use a message with an action.
+
+Use a fictional HTTPS address for `exampleUrl`. Studio uses it for previews and sends tests only to the staff member who requested them. Real sends require `actionUrl` for a message with an action and reject it otherwise. Use ordinary HTTPS links. A secret bearer link grants access to whoever has it. Send those separately with `secret: true`.
 
 ## Hand the wording to staff
 

@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
 import { checkDefinition, checkProvider, checkProviders } from "../../src/check.ts";
@@ -8,7 +9,8 @@ import {
   type FieldDefinition,
   type SiteDefinition,
 } from "../../src/index.ts";
-import { parseSiteDefinition } from "../../src/schema.ts";
+import { parseSiteDefinition, SiteDefinitionSchema, strictly } from "../../src/schema.ts";
+import type { SiteEmailMessage } from "../../src/wire.ts";
 
 const register = {
   id: "school-register",
@@ -634,7 +636,10 @@ it("refuses a form reply that could expose private or staff answers or reach the
     revision: 1,
     editable: [],
     example: { notes: "Message", decision: "Yes", places: "two" },
-    defaults: { en: { subject: "Received", heading: "Thanks", opening: "Hello", facts: {} } },
+    optional: ["notes"],
+    defaults: {
+      en: { subject: "Received", heading: "Thanks", opening: "Hello", facts: { notes: "Notes" } },
+    },
   };
   const form = { made: "form", fields, reply: "received" } as const;
   const problems = checkDefinition(
@@ -784,4 +789,150 @@ it("refuses to describe staffScope in a format that could ignore it", () => {
   expect(checkDefinition(siteOf({ requests, branches }, { format: 5 }))).toContainEqual(
     expect.stringContaining("staffScope"),
   );
+});
+
+const receipt = {
+  title: "Receipt",
+  when: "A student pays.",
+  revision: 1,
+  editable: ["note"],
+  example: { seats: 2, amount: "AUD 120" },
+  defaults: {
+    en: {
+      subject: "Booked",
+      heading: "Your place",
+      opening: "Welcome",
+      facts: { seats: "Seats", amount: "Paid" },
+    },
+  },
+  layout: ["heading", { table: ["seats"], total: "amount" }, "opening", "note"],
+} as const;
+
+const receipts = (message: SiteEmailMessage) =>
+  ({
+    languages: ["en"],
+    email: { from: "hello@school.example", messages: { receipt: message } },
+  }) as const;
+
+it("accepts a receipt with an editable note and refuses extra content in a layout group", () => {
+  const site = siteOf({}, receipts(receipt));
+  expect(checkDefinition(site)).toEqual([]);
+  const read = Schema.decodeUnknownSync(SiteDefinitionSchema, strictly);
+  expect(read(site)).toEqual(site);
+  const mixed = {
+    ...receipt,
+    layout: ["heading", "opening", "note", { facts: ["seats"], table: [], total: "amount" }],
+  } as const;
+  expect(() => read(siteOf({}, receipts(mixed)))).toThrow(/layout/u);
+});
+
+it("reports missing, repeated and unknown parts of a named email", () => {
+  const problems = checkDefinition(
+    siteOf(
+      {},
+      receipts({
+        ...receipt,
+        layout: [
+          "heading",
+          "heading",
+          { facts: ["seats"] },
+          { table: ["student"], total: "seats" },
+        ],
+      }),
+    ),
+  );
+  for (const part of ["heading", "opening", "note", "seats", "amount", "student"])
+    expect(problems).toContainEqual(expect.stringContaining(`"${part}"`));
+});
+
+it("refuses a form reply with a total even when all its answers are public", () => {
+  const fields = {
+    email: { kind: "text", format: "email" },
+    seats: { kind: "number" },
+    amount: text,
+  } as const;
+  const form = { made: "form", fields, reply: "receipt" } as const;
+  expect(checkDefinition(siteOf({ bookings: form }, receipts(receipt)))).toEqual([
+    expect.stringMatching(/bookings.reply.*total/u),
+  ]);
+});
+
+const action = { labels: { en: "View booking" }, exampleUrl: "https://school.example/sample" };
+const linked = { ...receipt, action, layout: [...receipt.layout, "button"] } as const;
+
+it("allows optional rows but refuses unknown facts, repeats and optional totals", () => {
+  const read = Schema.decodeUnknownSync(SiteDefinitionSchema, strictly);
+  const site = siteOf({}, receipts({ ...linked, optional: ["seats"] }));
+  expect(read(site)).toEqual(site);
+  expect(checkDefinition(site)).toEqual([]);
+  for (const optional of [["missing"], ["seats", "seats"], ["amount"]]) {
+    expect(checkDefinition(siteOf({}, receipts({ ...linked, optional })))).toEqual([
+      expect.stringContaining("optional"),
+    ]);
+  }
+});
+
+it("rejects wording that depends on an optional row", () => {
+  const defaults = { en: { ...receipt.defaults.en, opening: "Booked {seats} seats" } };
+  const site = siteOf({}, receipts({ ...receipt, defaults, optional: ["seats"] }));
+  expect(checkDefinition(site)).toEqual([expect.stringMatching(/opening.*\{seats\}/u)]);
+});
+
+it("accepts a protected button only once and only with an action", () => {
+  const read = Schema.decodeUnknownSync(SiteDefinitionSchema, strictly);
+  const site = siteOf({}, receipts(linked));
+  expect(checkDefinition(read(site))).toEqual([]);
+  const { layout, ...withoutLayout } = linked;
+  for (const message of [
+    { ...receipt, action },
+    { ...linked, layout: [...layout, "button"] },
+    { ...receipt, layout: linked.layout },
+    withoutLayout,
+  ] as const) {
+    expect(checkDefinition(siteOf({}, receipts(message)))).toContainEqual(
+      expect.stringMatching(/layout.*button/u),
+    );
+  }
+  const extra = { ...linked, action: { ...action, url: "https://school.example/real" } };
+  expect(() => read(siteOf({}, receipts(extra)))).toThrow(/action/u);
+});
+
+it("requires plain button labels for exactly the translations and a safe HTTPS example", () => {
+  for (const labels of [
+    {},
+    { en: " " },
+    { en: "{seats}" },
+    { en: "<b>Go</b>" },
+    { en: "Go", fr: "Voir" },
+  ]) {
+    const message = { ...linked, action: { ...action, labels } };
+    expect(checkDefinition(siteOf({}, receipts(message)))).toContainEqual(
+      expect.stringContaining("action.labels"),
+    );
+  }
+  for (const exampleUrl of [
+    "/book",
+    "http://localhost/book",
+    "https://user:pass@school.example/book",
+    "https://school.example/a b",
+  ]) {
+    const message = { ...linked, action: { ...action, exampleUrl } };
+    expect(checkDefinition(siteOf({}, receipts(message)))).toContainEqual(
+      expect.stringContaining("action.exampleUrl"),
+    );
+  }
+});
+
+it("refuses automatic replies with actions even when a visitor supplies a public URL", () => {
+  const fields = { email: { kind: "text", format: "email" }, actionUrl: text } as const;
+  const form = { made: "form", fields, reply: "receipt" } as const;
+  const message = {
+    ...linked,
+    example: { actionUrl: "https://visitor.example" },
+    defaults: { en: { ...receipt.defaults.en, facts: {} } },
+    layout: ["heading", "opening", "button", "note"],
+  } as const;
+  expect(checkDefinition(siteOf({ bookings: form }, receipts(message)))).toEqual([
+    expect.stringMatching(/bookings.reply.*button/u),
+  ]);
 });

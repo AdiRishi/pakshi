@@ -4,7 +4,7 @@ import type * as Redacted from "effect/Redacted";
 
 import { files } from "./contract/index.ts";
 import { bringBack, change, remove, replace } from "./library/change.ts";
-import { list, open } from "./library/read.ts";
+import { list, lookup, open } from "./library/read.ts";
 import { Addresses } from "./serving/addresses.ts";
 import { fileRoutes } from "./serving/routes.ts";
 import { cleanUp, cleanUpJob } from "./storing/clean-up.ts";
@@ -32,6 +32,7 @@ export const filesModule = defineModule(files, {
     finish_upload: finishUpload,
     cancel_upload: cancelUpload,
     list,
+    lookup,
     open,
     change,
     replace,

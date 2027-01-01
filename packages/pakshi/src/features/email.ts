@@ -15,6 +15,23 @@ type Reachable<To> = [To] extends [NonNullable<To>]
 
 type ValueOf<Example> = Example extends number ? number : string;
 
+type Values<M extends SiteEmailMessage> = {
+  [Key in keyof M["example"]]: ValueOf<M["example"][Key]>;
+};
+
+type NamedValues<M extends SiteEmailMessage> = M extends {
+  optional: readonly (infer Key extends keyof M["example"])[];
+}
+  ? Omit<Values<M>, Key> & Partial<Pick<Values<M>, Key>>
+  : Values<M>;
+
+type Destination<M> = M extends { action: object }
+  ? {
+      /** The real HTTPS address for this button. Never use a link that grants access by itself. */
+      actionUrl: string;
+    }
+  : { actionUrl?: "action" extends keyof M ? string : never };
+
 type Named<Messages extends Readonly<Record<string, SiteEmailMessage>>, Locale extends string> = {
   [Name in keyof Messages & string]: {
     message: Name;
@@ -22,16 +39,14 @@ type Named<Messages extends Readonly<Record<string, SiteEmailMessage>>, Locale e
     once: string;
     /** Defaults to the page language, or the first site language in a handler. */
     language?: Locale;
-    values: {
-      [Key in keyof Messages[Name]["example"]]: ValueOf<Messages[Name]["example"][Key]>;
-    };
+    values: NamedValues<Messages[Name]>;
     replyTo?: string;
     unsubscribe?: string;
     subject?: never;
     text?: never;
     parts?: never;
     secret?: never;
-  };
+  } & Destination<Messages[Name]>;
 }[keyof Messages & string];
 
 type NamedFor<S extends SiteDefinition> = S["email"] extends {
@@ -57,6 +72,7 @@ export interface Email<S extends SiteDefinition> {
 
 type Message = {
   message?: never;
+  actionUrl?: never;
   language?: never;
   values?: never;
   subject: string;
@@ -106,6 +122,7 @@ export const emailClient = (scope: Scope) => ({
         language: input.language ?? languageHere(scope.definition),
         once: input.once,
         values: input.values,
+        ...(input.actionUrl !== undefined && { actionUrl: input.actionUrl }),
       });
     const { subject, parts, text, once, secret = false } = input;
     return scope.ask("email.send", {

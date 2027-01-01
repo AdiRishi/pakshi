@@ -1,7 +1,7 @@
 import { DataTable, Mark, Notice, TextLink, useUi, type SavedView } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { History, ImageIcon } from "lucide-react";
+import { Files, History, ImageIcon, SquarePen } from "lucide-react";
 import { useState, type ReactElement } from "react";
 
 import type { Answer } from "../api.ts";
@@ -115,9 +115,23 @@ export function EmailsPage() {
     <Page
       title={title}
       facts={state?.from != null && text.from(state.from)}
+      mainAction={{
+        label: text.compose,
+        icon: <SquarePen aria-hidden />,
+        link: <Link to="/emails/drafts/$id" params={{ id: "new" }} />,
+      }}
       actions={[
-        { label: text.logo, icon: <ImageIcon aria-hidden />, onAction: () => setChangesLogo(true) },
+        { label: text.drafts, icon: <Files aria-hidden />, link: <Link to="/emails/drafts" /> },
         { label: text.history, icon: <History aria-hidden />, link: <Link to="/emails/history" /> },
+      ]}
+      more={[
+        [
+          {
+            label: text.logo,
+            icon: <ImageIcon aria-hidden />,
+            onAction: () => setChangesLogo(true),
+          },
+        ],
       ]}
     >
       {state && <Trouble standing={state} />}

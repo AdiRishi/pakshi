@@ -112,14 +112,28 @@ export const EmailRecipientSchema = Schema.Union([
   Schema.String,
   Schema.Struct({ staff: PermissionSchema }),
 ]);
+const Heading = Schema.Struct({ heading: Schema.String });
+const Paragraph = Schema.Struct({ text: Schema.String });
+const Button = Schema.Struct({ button: EmailLink });
+const DraftPicture = Schema.Struct({
+  /** Null on open when the selected picture is no longer available to this person. */
+  picture: Schema.NullOr(
+    Schema.Struct({
+      /** The ID in Media, or null while choosing a picture. */
+      file: Schema.NullOr(Schema.String.check(Schema.isUUID())),
+      alt: Schema.String,
+    }),
+  ),
+});
+export const EmailDraftPartSchema = Schema.Union([Heading, Paragraph, Button, DraftPicture]);
 const designParts = [
-  Schema.Struct({ heading: Schema.String }),
-  Schema.Struct({ button: EmailLink }),
+  Heading,
+  Button,
   Schema.Struct({ picture: Schema.Struct({ url: Schema.String, alt: Schema.String }) }),
 ] as const;
 export const SiteEmailPartSchema: Schema.Codec<SiteEmailPart> = Schema.Union([
   ...designParts,
-  Schema.Struct({ text: Schema.String }),
+  Paragraph,
 ]);
 export const EmailPartSchema: Schema.Codec<EmailPart> = Schema.Union([
   ...designParts,

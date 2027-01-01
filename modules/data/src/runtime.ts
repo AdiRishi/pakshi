@@ -7,4 +7,5 @@ export { onlyPreviewRoute, previewRoutes } from "./previews/routes.ts";
 export { scopeMembership } from "./schema/membership.ts";
 export { checkReleaseData, scopeCounts } from "./schema/prepare.ts";
 export { sitemapRoutes } from "./sitemap/routes.ts";
+export { readMedia } from "./studio/media.ts";
 export { canReadEmailSource } from "./studio/records/open.ts";

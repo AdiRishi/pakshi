@@ -6,7 +6,7 @@ import { readAddress } from "../lists/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 
-/** What the website sends by itself, and what became of it. */
+/** Site emails, shared drafts and delivery history. */
 const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/emails",
@@ -32,6 +32,18 @@ const history = createRoute({
   component: lazyPage(() => import("./history-page.tsx"), "EmailHistoryPage"),
 });
 
+const drafts = createRoute({
+  getParentRoute: () => root,
+  path: "drafts",
+  component: lazyPage(() => import("./drafts-page.tsx"), "DraftsPage"),
+});
+
+const draft = createRoute({
+  getParentRoute: () => root,
+  path: "drafts/$id",
+  component: lazyPage(() => import("./draft-page.tsx"), "DraftPage"),
+});
+
 const one = createRoute({
   getParentRoute: () => root,
   path: "$id",
@@ -39,4 +51,4 @@ const one = createRoute({
   component: lazyPage(() => import("./email-page.tsx"), "EmailPage"),
 });
 
-export const emailsRoute = root.addChildren([list, history, one]);
+export const emailsRoute = root.addChildren([list, drafts, draft, history, one]);

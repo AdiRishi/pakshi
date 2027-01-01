@@ -51,6 +51,8 @@ export interface NewEmail extends Sending<
   string | { readonly staff: Permission },
   string | { readonly key: string; readonly destination: string }
 > {
+  /** Library files to keep until the delivery leaves history. */
+  readonly pictures?: readonly string[];
   readonly subject: string;
   readonly parts: readonly EmailPart[];
   /** Of its words, or `null` if nobody knows. */

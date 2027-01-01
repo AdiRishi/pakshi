@@ -1,6 +1,6 @@
 import type { Permission } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
-import type { Files } from "@repo/files";
+import { Files } from "@repo/files";
 import { jobId } from "@repo/module/host";
 import {
   Call,
@@ -21,7 +21,7 @@ import { readOwnTexts } from "../changing/texts.ts";
 import { rememberRecipient } from "../delivery/archive.ts";
 import { remember } from "../delivery/history.ts";
 import { deliverJob } from "../delivery/jobs.ts";
-import { expiredClaim } from "../delivery/tidy.ts";
+import { deliveryPictures, expiredClaim } from "../delivery/tidy.ts";
 import { Email, type NewEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -37,7 +37,7 @@ const notNow = new Refusal({
 
 type Sending = Pick<
   NewEmail,
-  "once" | "secret" | "attachments" | "template" | "test" | "source"
+  "once" | "secret" | "attachments" | "template" | "test" | "source" | "pictures"
 > & { readonly communication?: string };
 interface Name {
   readonly key: string;
@@ -49,6 +49,7 @@ const make = Effect.gen(function* () {
   const database = yield* Database;
   const { sql, transaction } = database;
   const jobs = yield* Jobs;
+  const files = yield* Files;
   const staff = yield* StaffAddresses;
   const brand = Effect.provideContext(
     currentBrand,
@@ -140,6 +141,10 @@ const make = Effect.gen(function* () {
             yield* sql`INSERT INTO email_deliveries (id, communication, job, template, language, test, queued_at, brand)
               VALUES (${one.id}, ${communication}, ${job}, ${sending.template ?? null}, ${one.language},
                 ${Number(sending.test ?? false)}, ${queued}, ${snapshot})`;
+            if (sending.pictures?.length)
+              yield* Effect.all(
+                files.use({ collection: deliveryPictures, id: one.id }, sending.pictures),
+              );
             if (source)
               yield* sql`INSERT INTO email_sources (delivery, collection, record, field)
                 VALUES (${one.id}, ${source.collection}, ${source.id}, ${source.field})`;

@@ -1,4 +1,5 @@
 import { shopCollections } from "@repo/definition";
+import { createStaffClient } from "@repo/staff-client";
 import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
@@ -40,6 +41,26 @@ async function readEmail(html: string) {
     .text();
   return { language, direction, links };
 }
+
+it("allows read-only draft previews only for roles with settings access", async () => {
+  await openSite(
+    siteOf({
+      roles: {
+        desk: { label: "Desk", can: ["settings.edit"] },
+        helper: { label: "Helper", can: ["people.edit"] },
+      },
+    }),
+  );
+  const { send } = await openAsOwner();
+  const desk = createStaffClient({ send, asRole: () => "desk" });
+  const helper = createStaffClient({ send, asRole: () => "helper" });
+  const draft = { language: "en", subject: "Venue", parts: [{ text: "Meet in Hall B." }] };
+  await expect(helper.call("email.preview_draft", draft)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  const preview = await desk.call("email.preview_draft", draft);
+  expect(preview.text).toContain("Meet in Hall B.");
+});
 
 it("says everything in both versions of each email, in every language", async () => {
   await open();

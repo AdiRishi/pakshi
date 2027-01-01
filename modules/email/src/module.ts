@@ -20,9 +20,12 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
+import { discardDraft, drafts, openDraft, saveDraft } from "./changing/drafts.ts";
+import { previewDraft } from "./changing/draw.ts";
 import { readLogo, setLogo } from "./changing/logo.ts";
 import { changing } from "./changing/operations.ts";
-import { emailThing, logoThing } from "./changing/things.ts";
+import type { ReadMedia } from "./changing/pictures.ts";
+import { draftThing, emailThing, logoThing } from "./changing/things.ts";
 import { email } from "./contract/index.ts";
 import { shortenRetention } from "./delivery/archive.ts";
 import type { Delivery } from "./delivery/delivery.ts";
@@ -108,6 +111,7 @@ type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site | Sta
 export const emailModule = <Services>(
   emails: () => readonly ShownKind<Services>[],
   canReadSource: CanReadSource<Services> = () => Effect.succeed(false),
+  readMedia: ReadMedia<Services> = () => Effect.succeed([]),
 ): Module<Needed | Services> =>
   defineModule(email, {
     migrations,
@@ -125,13 +129,23 @@ export const emailModule = <Services>(
       summary,
       source: sourceFor(canReadSource),
       standing: () => standing,
-      ...changing(emails),
+      ...changing(emails, readMedia),
+      drafts,
+      open_draft: openDraft(readMedia),
+      save_draft: saveDraft(readMedia),
+      discard_draft: discardDraft,
+      preview_draft: previewDraft(readMedia),
       logo: () => readLogo,
       set_logo: setLogo,
     },
     jobs: [doing(deliverJob, deliver), doing(tidyJob, tidy)],
     schedules: (site) => [nightly(tidyJob, site)],
-    things: { email: emailThing(emails), email_logo: logoThing },
+    things: {
+      email: emailThing(emails),
+      email_logo: logoThing,
+      email_draft: draftThing,
+      email_draft_test: (input) => draftThing(input),
+    },
     explainJob,
     explainMany: {
       [deliverJob._tag]: {

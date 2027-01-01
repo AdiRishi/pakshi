@@ -1,5 +1,5 @@
-import { fitsFormat } from "@repo/definition/values";
-import { isPlainLocalhost, type EmailPart, type SiteEmailPart } from "@repo/definition/wire";
+import { emailUrl } from "@repo/definition/check";
+import type { EmailPart, SiteEmailPart } from "@repo/definition/wire";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -8,16 +8,9 @@ import { withAddresses } from "../writing/addresses.ts";
 const invalid = (place: number, message: string) =>
   new Refusal({ code: "invalid", fields: [`parts.${place}`], message });
 
-/** Only web addresses work in an email. Local development runs on HTTP. */
 const address = Effect.fnUntraced(function* (written: string, place: number) {
-  const url = URL.parse(written);
-  if (
-    !url ||
-    !fitsFormat.url(written) ||
-    (url.protocol !== "https:" && !isPlainLocalhost(url)) ||
-    url.username ||
-    url.password
-  )
+  const url = emailUrl(written);
+  if (!url)
     return yield* invalid(place, "Use a whole HTTPS address without a username or password.");
   return url.href;
 });

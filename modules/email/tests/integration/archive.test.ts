@@ -349,3 +349,40 @@ it("keeps the provider outcome even when SQLite refuses the archive entry", asyn
   ]);
   expect((await bucket.list()).objects).toEqual([]);
 });
+
+it("keeps the fallback button label and removes a booking destination from both copies", async () => {
+  const bucket = isolatedBucket(env.FILES);
+  const site = await openSite({ bucket });
+  await site.publishMessages({
+    booking: {
+      title: "Booking",
+      when: "A student books.",
+      revision: 1,
+      editable: [],
+      example: {},
+      defaults: { en: { subject: "Booked", heading: "Confirmed", opening: "Welcome", facts: {} } },
+      layout: ["heading", "opening", "button"],
+      action: { labels: { en: "View booking" }, exampleUrl: "https://school.example/sample" },
+    },
+  });
+  const actionUrl = "https://school.example/bookings/17";
+  await site.ask("email.send_named", {
+    to,
+    message: "booking",
+    once: "17",
+    language: "fr",
+    values: {},
+    actionUrl,
+    replyTo: null,
+    unsubscribe: null,
+  });
+  const [sent] = await site.emails();
+  expect(sent?.text).toContain("View booking\nhttps://school.example/bookings/17");
+  const [object] = (await bucket.list()).objects;
+  assert.isDefined(object);
+  const copy = await readCopy(bucket, object.key);
+  for (const version of [copy.html, copy.text]) {
+    expect(version).toContain("View booking [link omitted]");
+    expect(version).not.toContain(actionUrl);
+  }
+});

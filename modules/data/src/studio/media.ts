@@ -111,6 +111,16 @@ function stateOf({ isDeleted, isPlanned, parts }: Use): (typeof states)[number] 
 
 const states = ["online", "planned", "draft", "deleted"] as const;
 
+/** Current library files visible to this member of staff. */
+export const readMedia = Effect.fnUntraced(
+  function* (ids: readonly string[]) {
+    yield* check("read");
+    return yield* ask(files, "lookup", { ids, sight: yield* readSight });
+  },
+  Effect.catchTag("Refusal", () => Effect.succeed([])),
+  Effect.orDie,
+);
+
 export const listMedia = Effect.fn("media.list")(function* (input: StaffInput<"media.list">) {
   yield* check("read");
   return yield* ask(files, "list", { ...input, sight: yield* readSight });
