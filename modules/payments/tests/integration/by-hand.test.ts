@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { browserOf, listOf } from "../people.ts";
 import { documentsOf, jaipur, openSchool, saveIssuer, withTax } from "../school.ts";
@@ -39,15 +39,21 @@ it("sends a bill that stays open until somebody pays it online", async () => {
   // The answer got lost, so they press it again.
   expect(await askAsha(site)).toEqual(bill);
   await site.settleDown();
-  expect(subjects(site)).toEqual(["To pay: Piano lesson"]);
-  expect(site.emails[0]?.text).toContain(bill.url);
+  expect(site.emails).toMatchObject([
+    {
+      to: asha.email,
+      subject: expect.stringMatching(/pay.*Piano lesson/u),
+      text: expect.stringContaining(bill.url),
+    },
+  ]);
+  expect(site.emails[0]?.text).toContain("£30.00");
 
   await site.advance(400 * day);
   await site.hourly();
   const { items } = await site.staff("money.payments", { search: "", show: "bills", cursor: null });
   expect(items).toMatchObject([{ id: bill.id, standing: "open" }]);
   const [first] = (await lookAt(site, bill.id)).story;
-  expect(first?.words).toBe("Mira asked for a payment for “Piano lesson”.");
+  expect(first?.words).toMatch(/Mira.*asked.*Piano lesson/u);
   await browserOf(site, null, "guest-1").payAt(bill.url);
   expect(site.events).toMatchObject([
     { name: "payment.paid", event: { payment: { id: bill.id, source: "staff" } } },
@@ -62,23 +68,30 @@ it("sends a bill that stays open until somebody pays it online", async () => {
 
 it("says by when a bill is to be paid, and writes once more on that day if it isn't", async () => {
   const site = await openSite();
-  const { id } = await askAsha(site);
+  const { id, url } = await askAsha(site);
   const other = await askAsha(site, "paid in time");
   await site.settleDown();
-  const day14 = dayOf(site.now() + 14 * day);
-  expect(await lookAt(site, id)).toMatchObject({ dueOn: day14 });
-  expect(site.emails[0]?.text).toContain("Please pay it by");
+  expect(await lookAt(site, id)).toMatchObject({ dueOn: "2027-03-24" });
+  expect(site.emails[0]?.text).toMatch(/pay it by.*24 March 2027/u);
   await pay(site, other.id);
   await site.settleDown();
   const before = site.emails.length;
-  await site.advance(13 * day);
+  await site.advance(14 * day - 1);
   expect(site.emails).toHaveLength(before);
-  await site.advance(3 * day);
-  expect(subjects(site).slice(before)).toEqual(["Still to pay: Piano lesson"]);
-  expect(site.emails.at(-1)?.text).toContain("Today is the last day");
+  await site.advance(1);
+  expect(site.emails.slice(before)).toMatchObject([
+    {
+      to: asha.email,
+      subject: expect.stringMatching(/pay.*Piano lesson/u),
+      text: expect.stringContaining(url),
+    },
+  ]);
+  expect(site.emails.at(-1)?.text).toMatch(/last day.*£30\.00/u);
   expect(await lookAt(site, id)).toMatchObject({ standing: "open" });
   await site.advance(30 * day);
   expect(site.emails).toHaveLength(before + 1);
+  await browserOf(site, null, "guest-1").payAt(url);
+  expect(await lookAt(site, id)).toMatchObject({ standing: "paid", byHand: null });
 });
 
 it("closes a bill that staff take back, and leaves those of the website alone", async () => {
@@ -210,13 +223,22 @@ it("asks again for money that never came, with the same bill under a new link", 
   expect(await mistake(site, id)).toEqual({ instead });
   await site.settleDown();
   expect(site.events.filter(({ name }) => name.startsWith("refund."))).toEqual([]);
-  const { link, title, amount } = await lookAt(site, instead ?? "");
+  assert.isNotNull(instead);
+  const { link, title, amount } = await lookAt(site, instead);
   expect({ title, amount }).toEqual({ title: "Piano lesson", amount: money(3000) });
-  expect(site.emails.at(-1)).toMatchObject({
-    subject: "We made a mistake: Piano lesson",
-    attached: ["CN-0001.pdf"],
-  });
-  expect(site.emails.at(-1)?.text).toContain(link);
+  assert.isNotNull(link);
+  expect(link).not.toBe(url);
+  expect(site.emails.filter(({ text }) => text.includes(link))).toMatchObject([
+    {
+      to: asha.email,
+      subject: expect.stringMatching(/mistake.*Piano lesson/u),
+      attached: ["CN-0001.pdf"],
+    },
+  ]);
+  expect(await documentsOf(site, id)).toMatchObject([
+    { number: "INV-0001", gross: 3000 },
+    { number: "CN-0001", gross: 3000, corrects: [{ number: "INV-0001" }] },
+  ]);
 
   const { standing, refunds, story, transfers } = await lookAt(site, id);
   expect({ standing, refunds, transfers }).toMatchObject({
@@ -224,14 +246,13 @@ it("asks again for money that never came, with the same bill under a new link", 
     transfers: [],
     refunds: [{ state: "done", amount: money(3000) }],
   });
-  expect(story.at(-1)?.words).toBe(
-    `${mira.name} says that this was written down by mistake: That was Ravi's money`,
-  );
+  expect(story.at(-1)?.words).toContain(mira.name);
+  expect(story.at(-1)?.words).toContain("That was Ravi's money");
   // The link in the first email leads to the new bill, and somebody pays it there.
   const guest = browserOf(site, null, "guest-1");
   expect(link).toContain((await guest.get(url)).location);
-  await guest.payAt(link ?? "");
-  expect(await lookAt(site, instead ?? "")).toMatchObject({ standing: "paid" });
+  await guest.payAt(link);
+  expect(await lookAt(site, instead)).toMatchObject({ standing: "paid" });
   const { csv } = await site.staff("money.export", { from: 0, until: site.now() + 1, by: "sale" });
   expect(csv).toContain("mistake,-30.00,GBP,Piano lesson");
   expect(await site.staff("money.alerts", {})).toEqual([]);
