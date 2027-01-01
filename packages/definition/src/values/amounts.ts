@@ -43,6 +43,14 @@ export function readDecimal(text: string, decimals: number, language?: string) {
   };
 }
 
+/** Intl adds direction marks in Arabic and narrow spaces inside some currency signs. */
+const amountText = (text: string) =>
+  text
+    .normalize("NFKC")
+    .replaceAll(/[\u061C\u200E\u200F]/gu, "")
+    .trim()
+    .toUpperCase();
+
 /** What people write beside an amount in this currency, the longest first: "US$" before "$". */
 function marksOf(currency: string, language: string) {
   const signs = [language, "en"].flatMap((reader) =>
@@ -53,7 +61,7 @@ function marksOf(currency: string, language: string) {
     ),
   );
   const rupees = currency === "INR" || currency === "MUR" ? ["Rs.", "Rs"] : [];
-  return [...new Set([currency, ...signs, ...rupees].map((mark) => mark.toUpperCase()))].toSorted(
+  return [...new Set([currency, ...signs, ...rupees].map(amountText))].toSorted(
     (one, other) => other.length - one.length,
   );
 }
@@ -67,7 +75,7 @@ export function amountReader(currency: string, language?: string) {
   const marks = marksOf(currency, language ?? "en");
   const decimals = decimalsOf(currency);
   return (written: string) => {
-    const text = written.normalize("NFKC").trim().toUpperCase();
+    const text = amountText(written);
     const before = marks.find((mark) => text.startsWith(mark)) ?? "";
     const rest = text.slice(before.length);
     const after = marks.find((mark) => rest.endsWith(mark)) ?? "";

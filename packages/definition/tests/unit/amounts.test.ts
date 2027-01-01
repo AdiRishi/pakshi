@@ -49,6 +49,8 @@ it.each([
   ["MUR", "en-MU", 125_050],
   ["JPY", "en-GB", 4_999],
   ["KWD", "fr", 1_250],
+  ["AED", "ar-EG", 125_050],
+  ["XOF", "fr", 4_999],
 ])("reads back the %s amount that Pakshi writes for %s", (currency, language, units) => {
   expect(amountReader(currency, language)(moneyText(units, currency, language))).toBe(units);
 });
