@@ -28,6 +28,7 @@ const methods = guard({
   updateUsageOwner: (owner, change) => usageOf(env).updateUsageOwner(owner, change),
   suspendUnassigned: (projectId) => usageOf(env).suspendUnassigned(projectId),
   readSiteUsage: (owners, days) => usageOf(env).readSiteUsage(owners, days),
+  searchAllowances: (...args) => usageOf(env).searchAllowances(...args),
   pausedTransfers: () => usageOf(env).pausedTransfers(),
   uploadFile: uploadsTo(findUpload, env.BUILDS),
 });

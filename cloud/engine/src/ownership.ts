@@ -9,12 +9,12 @@ export type Assignment = {
   | { readonly state: "paused"; readonly move: Pause }
 );
 
+export function sameOwnership(a: UsageOwner, b: Pick<UsageOwner, "organizationId" | "ownership">) {
+  return a.organizationId === b.organizationId && a.ownership === b.ownership;
+}
+
 function same(a: UsageOwner, b: UsageOwner) {
-  return (
-    a.organizationId === b.organizationId &&
-    a.ownership === b.ownership &&
-    a.since.getTime() === b.since.getTime()
-  );
+  return sameOwnership(a, b) && a.since.getTime() === b.since.getTime();
 }
 
 export function activeOwner(current: Assignment | undefined, owner: UsageOwner) {

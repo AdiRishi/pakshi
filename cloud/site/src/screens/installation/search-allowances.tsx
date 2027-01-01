@@ -1,0 +1,324 @@
+import type { SearchEdit, SearchReport } from "@repo/cloud-projects";
+import { dayOf } from "@repo/definition/time";
+import {
+  Button,
+  DateField,
+  Disclosure,
+  Facts,
+  FormDialog,
+  Notice,
+  NumberField,
+  Section,
+  SelectField,
+  TextField,
+  toast,
+  useForm,
+  useFormat,
+} from "@repo/ui";
+import { useAction } from "pakshi/react";
+import { useState } from "react";
+
+import {
+  applySearchAllowances,
+  readSearchAllowances,
+  reviewSearchAllowances,
+} from "../../pages/search-allowances";
+import { useWords } from "../../words";
+import { refusedForm } from "../use-do";
+import { searchWords } from "./search-words";
+
+type Current = Awaited<ReturnType<typeof readSearchAllowances>>;
+type Review = Extract<Awaited<ReturnType<typeof reviewSearchAllowances>>, { ok: true }>["value"];
+type Target = { kind: "defaults" | "undo" } | { kind: "exception" | "inherit"; projectId: string };
+
+const utc = (at: number) => dayOf(at, "UTC") + " 00:00 UTC";
+
+function useLimits({ names }: Pick<Current, "names">) {
+  const text = useWords(searchWords);
+  const { number } = useFormat();
+  const nameOf = (id: string) => names.find((one) => one.id === id)?.name ?? id;
+  const limit = (value: number | null) => (value === null ? text.observe : text.cap(number(value)));
+  const count = ({ used, refused, limit: allowed }: SearchReport["installation"]) =>
+    text.count(number(used), limit(allowed), number(refused));
+  const defaults = ({
+    site,
+    organization,
+    installation,
+  }: Pick<SearchReport["policy"], "site" | "organization" | "installation">) =>
+    [
+      [text.site, limit(site)],
+      [text.organization, limit(organization)],
+      [text.installation, limit(installation)],
+    ] as const;
+  const exception = ({
+    projectId,
+    limit: allowed,
+    expires,
+  }: SearchReport["policy"]["exceptions"][number]) =>
+    [nameOf(projectId), limit(allowed), expires !== null && text.until(dayOf(expires, "UTC"))]
+      .filter(Boolean)
+      .join(" · ");
+  function describe(edit: SearchEdit) {
+    switch (edit.kind) {
+      case "defaults":
+        return defaults(edit)
+          .map(([scope, value]) => scope + " · " + value)
+          .join(", ");
+      case "exception":
+        return exception(edit);
+      case "inherit":
+        return nameOf(edit.projectId) + " · " + text.inherit;
+      case "undo":
+        return text.undo;
+    }
+  }
+  return { text, limit, count, defaults, exception, nameOf, describe };
+}
+
+export function SearchAllowances() {
+  const text = useWords(searchWords);
+  const [current, setCurrent] = useState<Current>();
+  const [failed, setFailed] = useState(false);
+  async function refresh() {
+    try {
+      setCurrent(await readSearchAllowances());
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }
+  return (
+    <Section
+      title={text.title}
+      description={text.description}
+      action={{ label: current || failed ? text.refresh : text.load, onAction: refresh }}
+    >
+      {failed && <Notice tone="bad">{text.failed}</Notice>}
+      {current && <Limits current={current} refresh={refresh} />}
+    </Section>
+  );
+}
+
+function Limits({ current, refresh }: { current: Current; refresh: () => Promise<void> }) {
+  const { text, limit, count, describe } = useLimits(current);
+  const { number, momentInside } = useFormat();
+  const [selected, select] = useState<string | null>(null);
+  const [history, showHistory] = useState(false);
+  const [target, edit] = useState<Target>();
+  const { policy, sites, names, installation, revision } = current;
+  const entry = sites.find((one) => one.projectId === selected) ?? sites[0];
+  const own = policy.exceptions.find((one) => one.projectId === entry?.projectId);
+  const limiting =
+    entry && entry.remaining !== null
+      ? [
+          entry.site.remaining === entry.remaining && text.siteLimit,
+          entry.organization.remaining === entry.remaining && text.organizationLimit,
+          installation.remaining === entry.remaining && text.installationLimit,
+        ]
+          .filter(Boolean)
+          .join(", ")
+      : null;
+  return (
+    <>
+      <Facts
+        items={[
+          [text.current, text.revision(revision)],
+          [text.installation, count(installation)],
+          [text.organization, limit(policy.organization)],
+          [text.defaultSite, limit(policy.site)],
+          [text.reset, utc(current.until)],
+        ]}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button label={text.defaults} onAction={() => edit({ kind: "defaults" })} />
+        {revision > 0 && <Button label={text.undo} onAction={() => edit({ kind: "undo" })} />}
+      </div>
+      {entry && (
+        <>
+          <SelectField
+            label={text.choose}
+            value={entry.projectId}
+            onChange={select}
+            choices={names.map(({ id, name, organization }) => ({
+              value: id,
+              label: organization ? name + " · " + organization : name,
+            }))}
+          />
+          <Facts
+            items={[
+              [text.used, count(entry.site)],
+              [text.pool, count(entry.organization)],
+              [text.remaining, entry.remaining === null ? text.observe : number(entry.remaining)],
+              [text.limiting, limiting],
+              [
+                text.own,
+                own &&
+                  (own.expires === null ? limit(own.limit) : text.until(dayOf(own.expires, "UTC"))),
+              ],
+            ]}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              label={text.exception}
+              onAction={() => edit({ kind: "exception", projectId: entry.projectId })}
+            />
+            {own && (
+              <Button
+                label={text.inherit}
+                onAction={() => edit({ kind: "inherit", projectId: entry.projectId })}
+              />
+            )}
+          </div>
+        </>
+      )}
+      {current.history.length > 0 && (
+        <Disclosure title={text.history} isOpen={history} onOpenChange={showHistory}>
+          <ol className="divide-border divide-y wrap-anywhere">
+            {current.history.map((change) => (
+              <li className="py-2" key={change.revision}>
+                <p>
+                  {text.revision(change.revision)} ·{" "}
+                  {current.actors.find((actor) => actor.id === change.accountId)?.email ??
+                    change.accountId}{" "}
+                  · {momentInside(change.at)}
+                </p>
+                <p>{change.reason}</p>
+                <p className="text-muted-foreground">{describe(change.edit)}</p>
+              </li>
+            ))}
+          </ol>
+        </Disclosure>
+      )}
+      {target && (
+        <EditLimits
+          current={current}
+          target={target}
+          close={() => edit(undefined)}
+          refresh={refresh}
+        />
+      )}
+    </>
+  );
+}
+
+function EditLimits({
+  current,
+  target,
+  close,
+  refresh,
+}: {
+  current: Current;
+  target: Target;
+  close: () => void;
+  refresh: () => Promise<void>;
+}) {
+  const { text, nameOf } = useLimits(current);
+  const review = useAction(reviewSearchAllowances);
+  const [proposal, setProposal] = useState<Review>();
+  const { policy, revision } = current;
+  const projectId = "projectId" in target ? target.projectId : null;
+  const own = policy.exceptions.find((one) => one.projectId === projectId);
+  const form = useForm({
+    saved: {
+      installation: policy.installation,
+      organization: policy.organization,
+      site: own ? own.limit : policy.site,
+      expires: own?.expires ? dayOf(own.expires, "UTC") : null,
+      reason: "",
+    },
+    required: ["reason"],
+    save: async (values) => {
+      const answer = await review.run({ ...values, kind: target.kind, revision, projectId });
+      if (!answer.ok) return refusedForm(answer);
+      setProposal(answer.value);
+    },
+  });
+  if (proposal) return <ApplyLimits proposal={proposal} close={close} refresh={refresh} />;
+  return (
+    <FormDialog
+      isOpen
+      form={form}
+      title={text[target.kind] + (projectId ? " · " + nameOf(projectId) : "")}
+      onOpenChange={close}
+      submit={text.review}
+    >
+      {target.kind === "undo" && <p>{text.undoHelp}</p>}
+      {target.kind === "defaults" && (
+        <>
+          <p>{text.help}</p>
+          <NumberField label={text.installationLimit} min={0} {...form.field("installation")} />
+          <NumberField label={text.organizationLimit} min={0} {...form.field("organization")} />
+          <NumberField label={text.defaultSite} min={0} {...form.field("site")} />
+        </>
+      )}
+      {target.kind === "exception" && (
+        <>
+          <p>{text.help}</p>
+          <NumberField label={text.siteLimit} min={0} hint={text.shared} {...form.field("site")} />
+          <DateField label={text.expires} hint={text.permanent} {...form.field("expires")} />
+        </>
+      )}
+      <TextField label={text.reason} maxLength={500} {...form.field("reason")} />
+    </FormDialog>
+  );
+}
+
+function ApplyLimits({
+  proposal,
+  close,
+  refresh,
+}: {
+  proposal: Review;
+  close: () => void;
+  refresh: () => Promise<void>;
+}) {
+  const { text, defaults, exception, nameOf } = useLimits(proposal);
+  const { run } = useAction(applySearchAllowances);
+  const [status, setStatus] = useState<"ready" | "retry" | "stale">("ready");
+  const stopped = proposal.sites
+    .filter((site) => site.remaining === 0)
+    .map((site) => nameOf(site.projectId));
+  const form = useForm({
+    saved: {},
+    save: async () => {
+      const answer = await run({ token: proposal.token });
+      if (!answer.ok) {
+        if (answer.code !== "failed") {
+          setStatus("stale");
+          return refusedForm(answer);
+        }
+        setStatus("retry");
+        return { problem: text.uncertain };
+      }
+      if (answer.value.kind === "stale") {
+        setStatus("stale");
+        return { problem: text.stale };
+      }
+      toast.success(text.applied);
+      close();
+      await refresh();
+    },
+  });
+  return (
+    <FormDialog
+      isOpen
+      isWide
+      form={form}
+      title={text.confirm}
+      onOpenChange={close}
+      submit={status === "stale" ? undefined : status === "retry" ? text.retry : text.apply}
+      needsPerson={{ kind: "allow", consequence: text.consequence }}
+    >
+      <Facts
+        items={[
+          [text.proposed, text.revision(proposal.revision + 1)],
+          ...defaults(proposal.policy),
+          [text.exceptions, proposal.policy.exceptions.map(exception).join(", ") || text.none],
+          [text.reason, proposal.reason],
+          [text.local(stopped.length), stopped.join(", ") || text.none],
+        ]}
+      />
+      {stopped.length > 0 && <Notice tone="waiting">{text.fallback}</Notice>}
+    </FormDialog>
+  );
+}
