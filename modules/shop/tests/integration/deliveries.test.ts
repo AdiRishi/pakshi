@@ -462,3 +462,36 @@ it("uses the selected pickup province for tax and asks again when the pickup add
   expect(review.text).toContain("Toronto");
   expect(review.text).toContain("£2.07");
 });
+
+it("keeps restricted goods and overweight parcels out of an order edit", async () => {
+  const shop = await openShop();
+  await setDelivery(shop, {
+    ...way,
+    id: "air",
+    goesTo: ["GB"],
+    name: { "en-GB": "By air" },
+    price: { by: "weight", gramsWithout: 300, steps: [{ upTo: 500, price: pounds(395) }] },
+    notFor: ["fuel"],
+  });
+  const mug = await addProduct(shop, { title: "Mug", sizes: { "": [900, 4] }, grams: 300 });
+  const lamp = await addProduct(shop, {
+    title: "Oil lamp",
+    sizes: { "": [2000, 1] },
+    grams: 100,
+    more: { tags: "Fuel" },
+  });
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(mug.ids[""]!);
+  const id = await buyer.buy({ delivery: "air" });
+  const { revision } = await shop.staff("orders.get", { order: id });
+  for (const variant of [mug.ids[""]!, lamp.ids[""]!]) {
+    await expect(
+      shop.staff("orders.review_edit", {
+        id,
+        revision,
+        changes: [],
+        additions: [{ variant, quantity: 1 }],
+      }),
+    ).rejects.toMatchObject({ code: "condition" });
+  }
+});

@@ -6,7 +6,10 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { productsOf } from "../cart/selection.ts";
+import { cashSettings } from "../checkout/cash.ts";
 import type { orders } from "../contract/orders.ts";
+import { listDeliveries, weightsOf } from "../delivery/rows.ts";
+import { parcelTerms } from "../delivery/ways.ts";
 import { placedOrder } from "../staff/refuse.ts";
 import { alternatives, outstanding } from "../staff/revisions.ts";
 import { Part, reviewStock, stockDelta } from "../stock/revision.ts";
@@ -15,7 +18,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { fundingOf } from "./funding.ts";
 import { cannotReprice, revisionTax } from "./reprice.ts";
 import { changesOf, EditedSale } from "./revisions.ts";
-import { costOf, itemsIn, linesOf, type OrderRow, type SaleLine } from "./rows.ts";
+import { costOf, hereOf, itemsIn, linesOf, type OrderRow, type SaleLine } from "./rows.ts";
 
 export type Edit = InputOf<typeof orders, "review_edit">;
 export const editChanged = staffRefusal("condition", forStaff.said("order.changed"));
@@ -151,7 +154,38 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
     rounding -= less;
   }
   if (rounding) return yield* invalid;
-  const { reserve, net } = yield* reviewStock(id, stockDelta(lines, goods));
+  const delta = stockDelta(lines, goods);
+  // The agreed delivery charge stays fixed, but the parcel still has to fit the service.
+  if (order.delivery_id && delta.some((item) => item.units > 0)) {
+    const methods = yield* listDeliveries({ id: order.market, currency: order.currency });
+    const method = methods.find((one) => one.id === order.delivery_id);
+    const unavailable = staffRefusal("condition", forStaff.said("edit.delivery"));
+    if (!method || method.collects !== order.collects) return yield* unavailable;
+    const original = new Map(lines.map((line) => [line.id, line]));
+    const parcel = goods.flatMap((line) => {
+      const before = original.get(line.id);
+      if (!before || changed.has(line.id)) return [line];
+      const quantity = hereOf(before);
+      return quantity ? [{ ...line, quantity, value: before.unbilled_value }] : [];
+    });
+    const grams = yield* weightsOf(parcel.map((line) => line.variant!));
+    const { price, notTaken } = parcelTerms(
+      method,
+      parcel.map((line) => ({
+        title: line.title,
+        tags: offers.get(line.variant!)?.tags ?? [],
+        quantity: line.quantity,
+        grams: grams(line.variant!),
+      })),
+      costOf(parcel).total,
+    );
+    if (price === null || notTaken.length) return yield* unavailable;
+    if (order.pay_by === "cash") {
+      const { most } = yield* cashSettings(order.currency);
+      if (most !== null && costOf([...goods, ...extras]).total > most) return yield* unavailable;
+    }
+  }
+  const { reserve, net } = yield* reviewStock(id, delta);
   return {
     id,
     revision,

@@ -9,6 +9,8 @@ const en = {
   "did.orders.exchange": "Exchanged returned items from order {thing}",
   "did.orders.submit_edit": "Proposed a change to order {thing}",
   "did.orders.decide_edit": "Resolved a proposed change to order {thing}",
+  "edit.delivery":
+    "These items exceed the agreed delivery or collection limits. Check the items and quantities.",
   "edit.pending": "Withdraw the current proposal before sending another.",
   "email.proposal": "Proposed order change",
   "email.proposalWhen": "When staff ask the buyer to review an order change.",
@@ -180,6 +182,8 @@ const fr = translation<typeof en>()({
   "did.orders.exchange": "A échangé des articles retournés de la commande {thing}",
   "did.orders.submit_edit": "Modification proposée pour la commande {thing}",
   "did.orders.decide_edit": "Décision sur la modification de la commande {thing}",
+  "edit.delivery":
+    "Ces articles dépassent les limites de livraison ou d’encaissement. Vérifiez les articles et les quantités.",
   "edit.pending": "Retirez la proposition en cours avant d'en envoyer une autre.",
   "email.proposal": "Modification de commande proposée",
   "email.proposalWhen": "Quand le personnel demande au client de vérifier une modification.",
