@@ -1,6 +1,7 @@
 export {
   answerSelection,
   AudienceSelections,
+  type AudienceSelection,
   resumeAudience,
   selectAudience,
 } from "./actions/audience.ts";

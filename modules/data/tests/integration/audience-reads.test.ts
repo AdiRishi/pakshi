@@ -29,7 +29,7 @@ const page = {
 
 it("requires read and audience rights on the same branch before filtering, counting and paging", async () => {
   const { desk, ana } = await openDesk();
-  const selection = { ...ana, audience, input: {} };
+  const selection = { ...ana, audience, references: [] };
   const where = { or: [{ approved: false }, { branchId: "syd" }] };
   const request = { ...page, where, limit: 1, isAll: false, total: true };
   const first = await desk.during(listForAudience(request, selection), ana);
@@ -45,7 +45,7 @@ it("requires read and audience rights on the same branch before filtering, count
 it("rechecks assignments on a later all() page even with the earlier staff and cursor", async () => {
   const { desk, ana, assign, addLessons } = await openDesk();
   await addLessons(249);
-  const selection = { ...ana, audience, input: {} };
+  const selection = { ...ana, audience, references: [] };
   const first = await desk.during(listForAudience(page, selection), ana);
   expect(first.items).toHaveLength(250);
   assert.isNotNull(first.nextCursor);
@@ -60,11 +60,7 @@ it("limits an all-branches assignment to the branch selected in the input", asyn
   const { desk, assign, signInAs } = await openDesk();
   await assign("ana", [{ target: null, role: "manager" }]);
   const ana = await signInAs("ana");
-  const selected = {
-    ...audience,
-    input: { branchId: { kind: "reference", to: "branches" } },
-  } as const;
-  const selection = { ...ana, audience: selected, input: { branchId: "per" } };
+  const selection = { ...ana, audience, references: [{ to: "branches", id: "per" }] };
   expect(await desk.during(listForAudience(page, selection), ana)).toMatchObject({
     items: [{ id: "dance", branchId: "per" }],
     nextCursor: null,
@@ -72,18 +68,9 @@ it("limits an all-branches assignment to the branch selected in the input", asyn
   });
 });
 
-it("applies selected record IDs from nested inputs when site code reads for the initiator", async () => {
+it("applies selected record IDs when site code reads for the initiator", async () => {
   const { desk, ana } = await openDesk();
-  const selected = {
-    ...audience,
-    input: {
-      invited: {
-        kind: "group",
-        fields: { requestIds: { kind: "reference", to: "requests", many: true } },
-      },
-    },
-  } as const;
-  const selection = { ...ana, audience: selected, input: { invited: { requestIds: ["art"] } } };
+  const selection = { ...ana, audience, references: [{ to: "requests", id: "art" }] };
   const caller = {
     ...business,
     initiator: ana.staff,
@@ -104,7 +91,7 @@ it("refuses to combine permission on one assignment with read on another", async
   });
   await assign("ana", [{ ...sydney, role: "coordinator" }, perth]);
   const ana = await signInAs("ana");
-  const selection = { ...ana, audience, input: {} };
+  const selection = { ...ana, audience, references: [] };
   await expect(desk.during(listForAudience(page, selection), ana)).rejects.toMatchObject({
     code: "not_allowed",
   });
@@ -165,7 +152,7 @@ async function contacts() {
         {
           staff: who,
           audience: selector,
-          input: {},
+          references: [],
         },
       ),
       { staff: who },

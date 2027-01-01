@@ -1,22 +1,22 @@
 import { type FieldDefinition, type Fields, type Handlers, permissionOn } from "@repo/definition";
 import { ownerOf } from "@repo/definition/wire";
-import { changeWithin, encode } from "@repo/fields";
+import { changeWithin } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
 import { Call, mayWork, Refusal, seesAmounts, type Staff } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import type { DataInput, Row } from "../contract/index.ts";
+import type { DataInput } from "../contract/index.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, forStaffOf, isForStaff, storedValue } from "../schema/layout.ts";
-import { referencesIn } from "../titles/references.ts";
+import type { Reference } from "../titles/references.ts";
 import { listIn } from "./list.ts";
 import { visible } from "./rows.ts";
 import { type RecordAccess, staffSelection, versionOf } from "./scope.ts";
 
-interface Selection {
+export interface AudienceReader {
   readonly staff: Staff;
   readonly audience: NonNullable<Handlers["audiences"]>[number];
-  readonly input: Row;
+  readonly references: readonly Reference[];
 }
 
 function publicField(field: FieldDefinition): FieldDefinition | undefined {
@@ -33,18 +33,16 @@ const publicFields = (fields: Fields): Fields =>
     }),
   );
 
-const needsFor = ({ name }: Collection, { audience }: Selection) => [
+export const audienceNeeds = ({ name }: Collection, audience: AudienceReader["audience"]) => [
   permissionOn(name, "read"),
   ...permissionsOf(audience.needs),
 ];
 
-const accessFor = Effect.fnUntraced(function* (selection: Selection) {
-  const { staff, audience, input } = selection;
-  const { stored } = yield* encode(audience.input, input);
-  const targets = Map.groupBy(referencesIn(audience.input, stored), ({ to }) => to);
-  const access: RecordAccess = (collection, alias) => {
+export function audienceAccess({ staff, audience, references }: AudienceReader): RecordAccess {
+  const targets = Map.groupBy(references, ({ to }) => to);
+  return (collection, alias) => {
     const { staffScope, name } = collection;
-    const allowed = staffSelection(collection, alias, staff, needsFor(collection, selection));
+    const allowed = staffSelection(collection, alias, staff, audienceNeeds(collection, audience));
     const conditions = [visible(collection, alias), allowed.text];
     const values = [...allowed.values];
     const narrow = (field: string, to: string) => {
@@ -57,28 +55,36 @@ const accessFor = Effect.fnUntraced(function* (selection: Selection) {
     if (staffScope) narrow(storedValue(staffScope, alias), staffScope.directory);
     return { text: conditions.join(" AND "), values };
   };
-  return access;
-});
+}
 
-export const listForAudience = Effect.fnUntraced(function* (
-  request: DataInput<"data.list">,
-  selection: Selection,
+export const audienceSource = Effect.fnUntraced(function* (
+  name: string,
+  audience: AudienceReader["audience"],
+  staff: Staff,
 ) {
-  const { audience, staff } = selection;
-  const { release } = yield* Call;
-  const source = (yield* Collections.all).get(request.collection);
+  const source = (yield* Collections.all).get(name);
   if (
     !source ||
     (source.definition.made !== "records" && source.definition.made !== "form") ||
     !isForStaff(source.definition) ||
     ownerOf(source.name).extension !== ownerOf(audience.name).extension ||
     (audience.kind === "collection" && source.name !== audience.collection) ||
-    !mayWork(staff, needsFor(source, selection), source.staffScope?.directory)
+    !mayWork(staff, audienceNeeds(source, audience), source.staffScope?.directory)
   )
     return yield* new Refusal({
       code: "not_allowed",
       message: "This audience cannot read that collection.",
     });
+  return source;
+});
+
+export const listForAudience = Effect.fnUntraced(function* (
+  request: DataInput<"data.list">,
+  selection: AudienceReader,
+) {
+  const { audience, staff } = selection;
+  const { release } = yield* Call;
+  const source = yield* audienceSource(request.collection, audience, staff);
   if (
     request.withPrivate ||
     request.include.length ||
@@ -100,5 +106,5 @@ export const listForAudience = Effect.fnUntraced(function* (
   const system = new Map(collection.system);
   if (!collection.definition.owned) system.delete("accountId");
   if (collection.definition.made === "form") system.delete("paymentId");
-  return yield* listIn({ ...collection, system }, request, yield* accessFor(selection));
+  return yield* listIn({ ...collection, system }, request, audienceAccess(selection));
 });

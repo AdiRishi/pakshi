@@ -71,7 +71,7 @@ it("restores staff and input through nested site calls and expires the selection
       denied,
     );
   });
-  await expect(select()).resolves.toEqual({ recipients: [{ accountId: "one" }] });
+  await expect(select()).resolves.toEqual({ kind: "custom", recipients: [{ accountId: "one" }] });
   expect(replay?.handler).toBe("selection:job:helper");
   await expect(
     desk.during(resumeAudience, { ...business, pressedBy: replay?.pressedBy ?? null }),

@@ -1,9 +1,11 @@
-import type { Handlers, PressedBy } from "@repo/definition";
+import type { PressedBy } from "@repo/definition";
 import { handlerName, type Json, openAudience } from "@repo/definition/wire";
+import type { EmailSource } from "@repo/email";
+import { textOf } from "@repo/fields";
 import { decodeInput } from "@repo/module/contract";
 import {
   Call,
-  checkRights,
+  letOthersIn,
   onlyRefusals,
   Refusal,
   releaseIdentity,
@@ -15,14 +17,14 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 import { data, type Row } from "../contract/index.ts";
-import { listForAudience } from "../reading/audience.ts";
+import { type AudienceReader, listForAudience } from "../reading/audience.ts";
+import { audienceInput, checkAudienceReferences } from "./audience-input.ts";
 
-interface Selection {
-  readonly staff: Staff;
+interface Selection extends AudienceReader {
   readonly pressedBy: PressedBy;
-  readonly audience: NonNullable<Handlers["audiences"]>[number];
   readonly input: Row;
   readonly release: NonNullable<Effect.Success<ReturnType<typeof releaseIdentity>>>;
   readonly accessRevision: string | undefined;
@@ -50,6 +52,15 @@ const currentAccess = Effect.fnUntraced(function* (staff: Staff) {
   return member.accessRevision;
 });
 
+const checkCurrent = Effect.fnUntraced(function* (active: Selection) {
+  if (
+    (yield* currentAccess(active.staff)) !== active.accessRevision ||
+    !Equal.equals(active.release, yield* releaseIdentity("live"))
+  )
+    return yield* denied();
+  yield* checkAudienceReferences(active);
+});
+
 export const resumeAudience = Effect.gen(function* () {
   const call = yield* Call;
   const { release, pressedBy } = call;
@@ -62,17 +73,14 @@ export const resumeAudience = Effect.gen(function* () {
     active.release.number !== release.number
   )
     return yield* denied();
-  if (
-    (yield* currentAccess(active.staff)) !== active.accessRevision ||
-    !Equal.equals(active.release, yield* releaseIdentity("live")) ||
-    !selections.has(pressedBy.selection)
-  )
-    return yield* denied();
-  const { staff, audience, input } = active;
+  yield* checkCurrent(active);
+  if (!selections.has(pressedBy.selection)) return yield* denied();
+  const { staff, audience, input, references } = active;
   return {
     staff,
     audience,
     input,
+    references,
     call: Call.of({ ...call, actor: "business", staff: null, initiator: staff, onlyReads: true }),
   };
 }).pipe(onlyRefusals);
@@ -88,6 +96,7 @@ export const answerSelection = Effect.fnUntraced(function* (operation: string, p
       Effect.provideService(Call, selection.call),
       onlyRefusals,
     );
+    yield* resumeAudience;
     return { ok: page };
   }
   const { staff, audience, input } = selection;
@@ -102,16 +111,33 @@ export const answerSelection = Effect.fnUntraced(function* (operation: string, p
   return { ok: { email: staff.email, input } };
 });
 
-/** Run a selector with input already checked for this member. Its answer is still untrusted. */
-export const selectAudience = Effect.fnUntraced(function* (name: string, input: Row) {
+interface SelectedRow {
+  readonly source: EmailSource;
+  readonly value: Json | undefined;
+}
+
+export type AudienceSelection =
+  | { readonly kind: "custom"; readonly recipients: unknown }
+  | {
+      readonly kind: "collection";
+      readonly to: "email" | "accountId";
+      readonly rows: readonly SelectedRow[];
+    };
+
+const readFilter = decodeInput(Schema.Struct({ where: Schema.JsonObject }));
+const readRecipients = decodeInput(Schema.Struct({ recipients: Schema.Array(Schema.Json) }));
+
+/** The caller checks send rights and resolves the selected values before approval. */
+export const selectAudience = Effect.fnUntraced(function* (name: string, given: Json) {
   const call = yield* Call;
   const { staff, release } = call;
   const audience = release.definition.handlers.audiences?.find((one) => one.name === name);
   if (!staff || staff.isLooking || call.onlyReads || !audience) return yield* denied();
-  yield* checkRights(staff, audience.needs);
+
   const live = yield* releaseIdentity("live");
   if (live?.number !== release.number) return yield* denied();
   const accessRevision = yield* currentAccess(staff);
+  const { input, references, source } = yield* audienceInput(staff, audience, given);
   const selections = yield* AudienceSelections;
   const id = crypto.randomUUID();
   const pressedBy: PressedBy = {
@@ -125,17 +151,18 @@ export const selectAudience = Effect.fnUntraced(function* (name: string, input: 
     selection: id,
   };
   const site = yield* Site;
-  return yield* Effect.acquireUseRelease(
-    Effect.sync(() => {
-      selections.set(id, {
-        staff,
-        pressedBy,
-        audience,
-        input,
-        release: live,
-        accessRevision,
-      });
-    }),
+  const selection = {
+    staff,
+    pressedBy,
+    audience,
+    input,
+    references,
+    release: live,
+    accessRevision,
+  };
+  yield* checkCurrent(selection);
+  const answer = yield* Effect.acquireUseRelease(
+    Effect.sync(() => selections.set(id, selection)),
     () =>
       site.run(handlerName("audience", name), {}).pipe(
         Effect.tap(() => resumeAudience),
@@ -143,4 +170,43 @@ export const selectAudience = Effect.fnUntraced(function* (name: string, input: 
       ),
     () => Effect.sync(() => void selections.delete(id)),
   );
+  if (audience.kind === "custom") {
+    const { recipients } = yield* readRecipients(answer);
+    return { kind: "custom", recipients } satisfies AudienceSelection;
+  }
+
+  const { where } = yield* readFilter(answer);
+  const { collection, to } = audience;
+  const destination = source?.fields.get(to);
+  const account = to === "accountId" || destination?.field.kind === "account";
+  const field = account ? null : destination?.key;
+  if (field === undefined) return yield* denied();
+  const rows: SelectedRow[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: Effect.Success<ReturnType<typeof listForAudience>> = yield* listForAudience(
+      {
+        collection,
+        where,
+        cursor,
+        language: null,
+        include: [],
+        orderBy: [],
+        withPrivate: false,
+        limit: 250,
+        isAll: true,
+      },
+      selection,
+    );
+    if (page.nextCursor !== null) yield* letOthersIn;
+    yield* checkCurrent(selection);
+    for (const row of page.items)
+      rows.push({ value: row[to], source: { collection, id: textOf(row["id"]), field } });
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return {
+    kind: "collection",
+    to: field === null ? "accountId" : "email",
+    rows,
+  } satisfies AudienceSelection;
 });
