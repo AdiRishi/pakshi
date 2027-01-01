@@ -1,6 +1,6 @@
 import { keepObjects } from "@repo/definition/hosting";
 import { dayOf, hour } from "@repo/definition/time";
-import { Database, Jobs, rowsOf } from "@repo/module/runtime";
+import { Database, isOneOf, Jobs, letOthersIn, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -27,57 +27,65 @@ const keepWhatIsLeft = Effect.gen(function* () {
     yield* yield* save(keepJob, { id, number: content.document.number }, { key: id });
 });
 
-const readCandidates = rowsOf(
-  Schema.Struct({ id: Schema.String, keep_until: Schema.String, zone: Schema.String }),
-);
+const Candidate = Schema.Struct({
+  id: Schema.String,
+  issuedAt: Schema.Int,
+  keep_until: Schema.String,
+  zone: Schema.String,
+});
+const readCandidates = rowsOf(Candidate);
 
 // Issuers can share a retention date but reach it hours apart. Skip past those still keeping theirs.
 const expiredAt = Effect.fnUntraced(function* (now: number) {
   const { sql } = yield* Database;
   const latest = dayOf(now, "+23:59");
-  const ids: string[] = [];
+  const old: (typeof Candidate.Type)[] = [];
   let after = { keep_until: "", id: "" };
-  while (ids.length < atOnce) {
-    const rows =
-      yield* readCandidates(sql`SELECT id, keep_until, content ->> '$.issuer.timeZone' AS zone
+  while (old.length < atOnce) {
+    const rows = yield* readCandidates(sql`SELECT id, issued_at AS issuedAt, keep_until,
+        content ->> '$.issuer.timeZone' AS zone
       FROM invoices_documents WHERE keep_until <= ${latest}
       AND (keep_until, id) > (${after.keep_until}, ${after.id})
       ORDER BY keep_until, id LIMIT ${atOnce}`);
     for (const row of rows) {
-      if (row.keep_until <= dayOf(now, row.zone)) ids.push(row.id);
-      if (ids.length === atOnce) break;
+      if (row.keep_until <= dayOf(now, row.zone)) old.push(row);
+      if (old.length === atOnce) break;
       after = row;
     }
     if (rows.length < atOnce) break;
   }
-  return ids.length ? yield* findStored(sql`${sql.in("id", ids)}`) : [];
+  return old;
 });
 
 // Expired documents still contain buyers' names and addresses.
 const forgetOld = Effect.gen(function* () {
-  const { sql } = yield* Database;
+  const { sql, batch } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  const old = yield* expiredAt(now);
-  if (old.length) {
-    const keys = old.flatMap(({ content }) => [
-      ...revisions.map((revision) => fileOf(content, `${revision}.json`)),
-      fileOf(content, "pdf"),
-    ]);
-    yield* (yield* Database).batch([
+  for (;;) {
+    const old = yield* expiredAt(now);
+    if (!old.length) break;
+    const keys = old.flatMap((one) =>
+      [...revisions.map((revision) => `${revision}.json`), "pdf"].map((end) => fileOf(one, end)),
+    );
+    yield* batch([
       sql`INSERT OR IGNORE INTO invoices_expired SELECT value,${now + keepObjects} FROM json_each(${JSON.stringify(keys)})`,
-      sql`DELETE FROM invoices_documents WHERE ${sql.in(
+      sql`DELETE FROM invoices_documents WHERE ${isOneOf(
+        sql,
         "id",
         old.map(({ id }) => id),
       )}`,
     ]);
+    yield* letOthersIn;
   }
-  const due = yield* readExpired(
-    sql`SELECT key FROM invoices_expired WHERE remove_at<=${now} LIMIT ${(revisions.length + 1) * atOnce}`,
-  );
-  if (!due.length) return;
-  const keys = due.map((row) => row.key);
-  yield* inBucket((bucket) => bucket.delete(keys));
-  yield* sql`DELETE FROM invoices_expired WHERE ${sql.in("key", keys)}`;
+  for (;;) {
+    const due = yield* readExpired(
+      sql`SELECT key FROM invoices_expired WHERE remove_at<=${now} LIMIT ${(revisions.length + 1) * atOnce}`,
+    );
+    if (!due.length) return;
+    const keys = due.map((row) => row.key);
+    yield* inBucket((bucket) => bucket.delete(keys));
+    yield* sql`DELETE FROM invoices_expired WHERE ${isOneOf(sql, "key", keys)}`;
+  }
 });
 
 export const tidy = Effect.gen(function* () {
