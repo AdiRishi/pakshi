@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
+import { fromPakshi, workerCompatibility, workflowClass } from "@repo/definition/hosting";
 import { builtWorker, runtimeWorker, startLocalRuntime } from "@repo/local";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 import { onTestFinished } from "vitest";
@@ -31,6 +31,10 @@ export async function buildSite(
     await mkdir(dirname(join(site, path)), { recursive: true });
     await writeFile(join(site, path), code);
   }
+  return buildFolder(site);
+}
+
+export async function buildFolder(site: string) {
   await promisify(execFile)(process.execPath, ["node_modules/vite/bin/vite.js", "build"], {
     cwd: site,
     env: siteEnv,
@@ -96,6 +100,12 @@ export async function openBuiltSite(
             ),
             // Only a deployed Worker has one, and it hides what broke.
             VERSION: { type: "json", value: { id: "v1" } },
+            WORKFLOWS: {
+              type: "workflow",
+              name: "workflows",
+              worker: "site",
+              exportName: workflowClass,
+            },
             PAKSHI: {
               type: "fetcher",
               handler: async (request) => {
