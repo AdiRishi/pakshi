@@ -208,7 +208,7 @@ it("confirms a booking on one of the days that the family offered", async () => 
       email: "ada.okafor@example.com",
       children: 2,
       status: "Waiting",
-      days: ["2027-03-01", "2027-03-04"].map((day) => ({ id: crypto.randomUUID(), day })),
+      days: ["2021-03-01", "2021-03-04"].map((day) => ({ id: crypto.randomUUID(), day })),
     },
   });
   const page = await openStudio();
@@ -220,9 +220,9 @@ it("confirms a booking on one of the days that the family offered", async () => 
   await page.getByRole("link", { name: "The Okafors" }).click();
   await page.getByRole("button", { name: "Confirm a day" }).click();
   const question = page.getByRole("dialog", { name: "Confirm a day" });
-  await question.getByRole("button", { name: "Thu, 4 Mar" }).click();
+  await question.getByRole("button", { name: "Thu, 4 Mar 2021" }).click();
   await question.getByRole("button", { name: "Confirm a day" }).click();
-  await expect(messagesOn(page).getByText("The Okafors are coming on 2027-03-04")).toBeVisible();
+  await expect(messagesOn(page).getByText("The Okafors are coming on 2021-03-04")).toBeVisible();
   await expect(page.getByLabel("Status")).toContainText("Confirmed");
   await expect(page.getByRole("button", { name: "Confirm a day" })).toBeHidden();
 });
@@ -1269,12 +1269,12 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
         endsAt: { $date: `${day}T10:50:00.000Z` },
       },
     });
-  await addLesson("drums", "Tomi", "2027-03-02");
-  await addLesson("flute", "Noor", "2027-03-03");
+  await addLesson("drums", "Tomi", "2021-03-02");
+  await addLesson("flute", "Noor", "2021-03-03");
   const page = await openStudio();
   // The site has a calendar for these, so the list opens as one.
-  await page.goto(new URL("/studio/records/lessons?day=2027-03-03", page.url()).href);
-  await page.getByLabel(/^Tomi, .*2 Mar 2027, 10:05 to 10:50, Mira$/u).focus();
+  await page.goto(new URL("/studio/records/lessons?day=2021-03-03", page.url()).href);
+  await page.getByLabel(/^Tomi, .*2 Mar 2021, 10:05 to 10:50, Mira$/u).focus();
   const press = async (...keys: readonly string[]) => {
     for (const key of keys) await page.keyboard.press(key);
   };
@@ -1288,7 +1288,7 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
     }
     await route.continue();
   });
-  const moved = page.getByLabel(/^Tomi, .*2 Mar 2027, 10:35 to 11:20, Mira$/u);
+  const moved = page.getByLabel(/^Tomi, .*2 Mar 2021, 10:35 to 11:20, Mira$/u);
   try {
     await press("Space", "ArrowDown", "ArrowDown", "Space");
     await refresh.promise;
@@ -1302,5 +1302,5 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
   await expect(messagesOn(page).getByText("Mira already has something then.")).toBeVisible();
   await expect(moved).toBeFocused();
   const { record } = await staff.call("records.open", { collection: "lessons", id: "drums" });
-  expect(record.values["startsAt"]).toEqual({ $date: "2027-03-02T10:35:00.000Z" });
+  expect(record.values["startsAt"]).toEqual({ $date: "2021-03-02T10:35:00.000Z" });
 });
