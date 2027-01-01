@@ -133,6 +133,21 @@ Each piece must fit in all three pools. Pakshi counts the seconds it submits, in
 
 Check **Usage** for the remaining seconds, deferred attempts and reset time. The console warns administrators and affected organization owners at 80% and exhaustion. A transfer keeps the site's remaining allowance. Earlier submissions stay with the organization that made them. Restoring site data does not reset the host's counters.
 
+## Limit managed file storage
+
+1. Update the host and [roll out the Runtime](#roll-out-the-runtime). Older versions can accept uploads without checking capacity. Replace any previews that still use them.
+2. In **Installation**, open **Managed file storage** and select **View limits**. Start with empty fields to measure usage. Check for sites waiting for their first inventory. The Runtime checks R2 before the first new upload and during nightly cleanup.
+3. Select **Change defaults**. Enter whole bytes. For example, use `1073741824` for 1 GiB per live site and `104857600` for 100 MiB across its previews. Both pools count toward the organization and installation limits. Zero stops new uploads in that pool.
+4. Enter a reason and review which live sites and previews would have no room. Apply the change. Use **Set site limit** for an exception or **Use site default** to remove it. Review **Undo last change** against current usage before applying it.
+
+In **Usage**, check the space used, reserved and available. The smallest remaining allowance determines what fits. A new upload reserves its full size. Resuming it keeps the reservation. A confirmed cancellation releases it. If the host cannot check capacity, retry later. When a transfer completes, existing files still count against the organization that reserved them until removal. New uploads count against the new organization.
+
+There is no scheduled reset. People can still read, export and delete files. A replacement keeps the previous version for 30 days. Cleanup retains files that nightly copies can still need. Space returns after R2 removes the bytes. Ending a preview returns its space after bucket deletion. Restoring new files requires space at the destination.
+
+The console checks for 80% usage and exhaustion every five minutes. It groups warnings for administrators and affected organization owners. Each threshold can trigger one warning per pool each month. Check **Usage** for current warnings even if an email fails.
+
+Invoices and nightly backups run independently of the upload limit. Check build files, image variants, backup copies and the database separately. The host counts shared preview builds once under the live site. Storage samples can miss peaks between observations. The upload limit cannot cap the Cloudflare bill.
+
 ## Roll out the Runtime
 
 1. In **Installation**, choose **Try on one site** for the new version. This changes a live site. Check the site's version, public pages, sign-in and Studio.
