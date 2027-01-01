@@ -1,3 +1,4 @@
+import { isPrivate } from "@repo/definition";
 import { filesIn, findFiles, isOutdated, keyOf, textOf } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, defineModule, isOneOf, rowsOf } from "@repo/module/runtime";
@@ -60,12 +61,12 @@ const texts = Effect.fnUntraced(function* (asked: Input<"texts">) {
     WHERE ${isOneOf(sql, "e.id", asked.ids)} AND ${isOneOf(sql, "e.language", asked.languages)}`);
   const all = fieldsOf(collection.definition);
   const entries = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
-  const isPrivate = (name: string) => {
+  const isHidden = (name: string) => {
     const field = all[name];
-    return field && "private" in field && field.private;
+    return field && isPrivate(field);
   };
   const visitor =
-    (yield* Call).visitor && asked.fields.some(isPrivate)
+    (yield* Call).visitor && asked.fields.some(isHidden)
       ? yield* visitorRights(collection, rows)
       : null;
   const hasSubtitles = asked.fields.some((one) => all[one]?.kind === "transcript");
@@ -75,7 +76,7 @@ const texts = Effect.fnUntraced(function* (asked: Input<"texts">) {
   return entries.map(({ row, stored }) => {
     // Nobody finds a film by the subtitles of the one that was there before.
     const isHeard = (name: string) => {
-      if (visitor && isPrivate(name) && !visitor.opens(textOf(row.id))) return false;
+      if (visitor && isHidden(name) && !visitor.opens(textOf(row.id))) return false;
       const known = collection.fields.get(name);
       const value = known && stored[known.key];
       return !known || !isOutdated(all, known.field, stored, value ?? null, fileOf);

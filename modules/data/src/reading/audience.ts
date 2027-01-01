@@ -1,4 +1,10 @@
-import { type FieldDefinition, type Fields, type Handlers, permissionOn } from "@repo/definition";
+import {
+  type FieldDefinition,
+  type Fields,
+  type Handlers,
+  isPrivate,
+  permissionOn,
+} from "@repo/definition";
 import { ownerOf } from "@repo/definition/wire";
 import { changeWithin } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
@@ -20,7 +26,7 @@ export interface AudienceReader {
 }
 
 export const isPublicInput = (field: FieldDefinition) =>
-  isForStaff(field) && field.kind !== "privateLink" && !("private" in field && field.private);
+  isForStaff(field) && field.kind !== "privateLink" && !isPrivate(field);
 
 export function publicField(field: FieldDefinition): FieldDefinition | undefined {
   if (!isPublicInput(field)) return undefined;

@@ -1,4 +1,4 @@
-import { type Fields, labelOf, permissionOn, sentByVisitors } from "@repo/definition";
+import { type Fields, isPrivate, labelOf, permissionOn, sentByVisitors } from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
 import { isEmailAddress } from "@repo/definition/values";
 import type { EmailRow } from "@repo/definition/wire";
@@ -62,16 +62,13 @@ export const notifyAbout = Effect.fnUntraced(function* (collection: Collection, 
 const openFields = (fields: Fields): Fields =>
   Object.fromEntries(
     Object.entries(fields).flatMap(([name, field]) => {
-      if ("private" in field && field.private) return [];
+      if (isPrivate(field)) return [];
       return [[name, changeWithin(field, openFields)]];
     }),
   );
 
 const hasPrivate = (fields: Fields): boolean =>
-  Object.values(fields).some(
-    (field) =>
-      ("private" in field && field.private === true) || fieldsWithin(field).some(hasPrivate),
-  );
+  Object.values(fields).some((field) => isPrivate(field) || fieldsWithin(field).some(hasPrivate));
 
 /** What the visitor sent, without the private fields. So none of them is in the subject or in "Reply-To" either. */
 function withoutPrivate({ fields, definition, ...collection }: ShownCollection): ShownCollection {

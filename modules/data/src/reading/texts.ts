@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, isPrivate } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import {
   itemsIn,
@@ -20,7 +20,7 @@ const paragraphs = (text: string): readonly Line[] =>
 /** What the fields of an item or a block say. Private ones stay out. */
 const linesInside = (fields: Fields, values: Stored) =>
   Object.entries(fields).flatMap(([name, field]) =>
-    "private" in field && field.private ? [] : linesIn(field, values[keyOf(name, field)] ?? null),
+    isPrivate(field) ? [] : linesIn(field, values[keyOf(name, field)] ?? null),
   );
 
 function linesIn(field: FieldDefinition, value: Json): readonly Line[] {
