@@ -51,6 +51,8 @@ const Metadata = Schema.fromJsonString(
           Schema.Struct({
             project: Schema.optionalKey(Schema.String),
             projectId: Schema.optionalKey(Schema.String),
+            name: Schema.optionalKey(Schema.String),
+            previewId: Schema.optionalKey(Schema.String),
             index: Schema.optionalKey(Schema.String),
             site: Schema.optionalKey(Schema.String),
             release: Schema.optionalKey(Schema.Int),
@@ -494,6 +496,7 @@ export function fakeCloud() {
 
   return {
     token: account.token,
+    widgets: account.widgets,
     fetch,
     clock,
     scripts,

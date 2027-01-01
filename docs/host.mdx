@@ -38,7 +38,7 @@ npx @pakshi/cli host --without-customer-domains
 
 Give site builders the console origin, such as `https://pakshi.acme-sites.com`. They can [start a site](./agents.mdx#start-a-new-project) with that address before you create the project. Keep the administrator link private.
 
-The Engine's account token can edit Workers Scripts, Workers R2 Storage, AI Search and Artifacts. It can read Workers Observability. Only installations with customer domains need the Engine to edit SSL and Certificates on the zone. Organization members need no Cloudflare token.
+The Engine's account token can edit Workers Scripts, Workers R2 Storage, Turnstile, AI Search and Artifacts. It can read Workers Observability. Only installations with customer domains need the Engine to edit SSL and Certificates on the zone. Organization members need no Cloudflare token.
 
 ### Install without a browser
 
@@ -57,6 +57,12 @@ To approve a file, run `npx @pakshi/cli host --approved-runtime-additions HASHES
 ## Update the installation
 
 In the same account, run `npx @pakshi/cli@VERSION host` with the approved release number in place of `VERSION`. Keep the installation name. Pakshi remembers the domain mode, keeps the Engine secret and updates the Engine, edge and console. For [visit reports](./visits.mdx), set `--visits-worker` to the private reporting Worker. Omit it to keep the setting or pass `none` to disconnect.
+
+New consoles protect email requests and resends with Turnstile. An upgrade keeps the console's existing policy. To enable verification, add `--turnstile` to the host command. Visitors need JavaScript to request a code.
+
+Before enabling protected sites, grant the Engine account token **Turnstile Sites Write**. [Replace an older token](#recover-access) with `npx @pakshi/cli host token`. Keep your installation name. The Engine holds widget secrets for sites and previews. The console uses its own widget. Protect access to the host's builds bucket and its backups.
+
+Check [account capacity](https://developers.cloudflare.com/turnstile/plans/) across installations. Pakshi allows 20 widgets per account and ten hostnames per widget. One widget covers the shared sites domain and previews. The Engine groups verified customer domains in separate widgets. If a new domain reaches capacity, free a slot and retry the connection. Keep the previous address available until the new one passes verification.
 
 If Pakshi requests a state upgrade, preview it with the same account and installation name.
 
@@ -95,6 +101,8 @@ After a console restore, review membership and deploy keys. Use **Notify owners 
 There is no host uninstall command. Get approval for permanent loss. Inventory resources by account, zone, installation name and bindings. Finish [moves](./move.mdx) first. A transfer between organizations leaves the site on this installation. [Delete retired projects](./backups.mdx) and let the installation finish their delayed cleanup.
 
 Remove only this installation's resources in Cloudflare. Disconnect customer hostnames, fallback origin, routes, DNS records and sending domain. Remove the edge before its outbound Worker. Verify the outbound tag `pakshi:outbound:<directory ID>` against the installation's KV directory. Leave unrelated Workers alone.
+
+Before deleting the builds bucket, inventory the sitekeys in the private `turnstile/widgets` registry. Keep its secrets out of logs. Record the console Runtime's `PAKSHI_WIDGET` sitekey too. Delete only the Turnstile widgets that match those sitekeys.
 
 Remove the console, its Runtime and the Engine. Check Workflows, dispatch namespaces, KV, R2, AI Search and Artifacts for remaining resources and remove those that belong to the installation. Revoke the matching account tokens. Compare the final inventory with the one you took before removal. Check external payment webhooks and separately managed reporting resources.
 

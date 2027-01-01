@@ -8,6 +8,7 @@ export type Kind = "query" | "action";
 export interface PageFunction {
   readonly name: string;
   readonly kind: Kind;
+  readonly turnstile?: true;
 }
 /** A file with queries or actions, as far as a page needs to know it. */
 interface PageFile {
@@ -75,14 +76,25 @@ function shadowsOf(program: ESTree.Program, names: ReadonlyMap<string, Kind>) {
 /** Every place where the file calls `query` or `action` of Pakshi. */
 function callsIn(program: ESTree.Program) {
   const names = importedAs(program);
-  const calls: { readonly kind: Kind; readonly start: number }[] = [];
+  const calls: { readonly kind: Kind; readonly start: number; readonly turnstile?: true }[] = [];
   if (!names.size) return calls;
   const shadows = shadowsOf(program, names);
   new Visitor({
-    CallExpression({ callee, start, end }) {
+    CallExpression({ callee, start, end, arguments: [options] }) {
       const kind = callee.type === "Identifier" ? names.get(callee.name) : undefined;
-      if (kind && !shadows.some((one) => start >= one.start && end <= one.end))
-        calls.push({ kind, start });
+      if (!kind || shadows.some((one) => start >= one.start && end <= one.end)) return;
+      const protectedAction =
+        kind === "action" &&
+        options?.type === "ObjectExpression" &&
+        options.properties.some(
+          (property) =>
+            property.type === "Property" &&
+            (property.key.type === "Identifier"
+              ? property.key.name === "turnstile"
+              : property.key.type === "Literal" && property.key.value === "turnstile") &&
+            (property.value.type !== "Literal" || property.value.value === true),
+        );
+      calls.push({ kind, start, ...(protectedAction && { turnstile: true }) });
     },
   }).visit(program);
   return calls;

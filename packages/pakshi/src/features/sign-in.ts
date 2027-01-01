@@ -1,7 +1,7 @@
 import type { Join } from "@repo/definition";
 import { authorError } from "@repo/module/site";
 
-import { currentContext, isPressed, originOf } from "../calling/context.ts";
+import { currentContext, emailProof, isPressed, originOf } from "../calling/context.ts";
 import type { NewCookie } from "../calling/cookies.ts";
 import { leadOn, rememberInAddress } from "../calling/redirect.ts";
 import { leadTo } from "../page/go.ts";
@@ -122,13 +122,31 @@ export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definitio
       const context = inAction("signIn.send");
       const { signingIn } = context;
       const browser = browserOf(context);
-      leave((await ask("accounts.send_code", { browser, signingIn, email })).cookies);
+      leave(
+        (
+          await ask("accounts.send_code", {
+            browser,
+            signingIn,
+            ...(definition.turnstile && { token: emailProof() ?? "" }),
+            email,
+          })
+        ).cookies,
+      );
     },
     async sendAgain() {
       const context = inAction("signIn.sendAgain");
       const { signingIn } = context;
       const browser = browserOf(context);
-      leave((await ask("accounts.send_code", { browser, signingIn, email: null })).cookies);
+      leave(
+        (
+          await ask("accounts.send_code", {
+            browser,
+            signingIn,
+            ...(definition.turnstile && { token: emailProof() ?? "" }),
+            email: null,
+          })
+        ).cookies,
+      );
     },
     async check({ code, returnTo = null }) {
       const context = inAction("signIn.check");

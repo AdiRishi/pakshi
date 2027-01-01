@@ -62,13 +62,17 @@ export const holding = Effect.fnUntraced(function* <A, E, R>(
   project: Project,
   work: Effect.Effect<A, E, R>,
   options: {
-    readonly lease?: "offers" | "existing";
+    readonly lease?: "offers" | "existing" | "turnstile";
     readonly contention?: "wait" | { readonly skip: A };
   } = {},
 ) {
   const { contention } = options;
   const lease =
-    options.lease === "offers" ? jsonObject(folderOf(project) + "offers", Lease) : leaseOf(project);
+    options.lease === "turnstile"
+      ? jsonObject("turnstile/lease", Lease)
+      : options.lease === "offers"
+        ? jsonObject(folderOf(project) + "offers", Lease)
+        : leaseOf(project);
   const holder = randomUUID();
   const isBusy = new Later({ reason: "Something else works on this project now." });
   const hold = Effect.fnUntraced(

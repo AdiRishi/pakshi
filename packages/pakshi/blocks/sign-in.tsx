@@ -116,7 +116,7 @@ function AskWho({ signIn: { ways, join, returnTo } }: { readonly signIn: OpenedS
 }
 
 function AskCode({
-  signIn: { returnTo, notForAll },
+  signIn: { ways, returnTo, notForAll },
   sentTo: sentToNow,
 }: {
   readonly signIn: OpenedSignIn;
@@ -161,17 +161,19 @@ function AskCode({
         )}
       </ActionForm>
       <div className="flex flex-wrap gap-x-6">
-        <ActionForm action={sendAgain}>
-          {(form) => (
-            <>
-              <button disabled={form.pending} className={plain}>
-                {words.again}
-              </button>
-              <output className="block">{form.done && !form.pending && words.sentAgain}</output>
-              {form.refused && <Refused message={form.refused.message} />}
-            </>
-          )}
-        </ActionForm>
+        {ways.includes("email") && (
+          <ActionForm action={sendAgain}>
+            {(form) => (
+              <>
+                <button disabled={form.pending} className={plain}>
+                  {words.again}
+                </button>
+                <output className="block">{form.done && !form.pending && words.sentAgain}</output>
+                {form.refused && <Refused message={form.refused.message} />}
+              </>
+            )}
+          </ActionForm>
+        )}
         <ActionForm action={startOver}>
           {(form) => (
             <button disabled={form.pending} className={plain}>

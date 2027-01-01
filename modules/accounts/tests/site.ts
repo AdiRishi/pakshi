@@ -85,7 +85,10 @@ const definitionWith = (
 });
 
 interface Options extends Partial<
-  Pick<SiteDefinition, "timeZone" | "pages" | "languages" | "texts" | "payments" | "shop">
+  Pick<
+    SiteDefinition,
+    "timeZone" | "pages" | "turnstile" | "languages" | "texts" | "payments" | "shop"
+  >
 > {
   readonly clock?: { now: number };
   readonly accounts?: Partial<Accounts>;

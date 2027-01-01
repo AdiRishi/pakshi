@@ -1,8 +1,16 @@
 import { type Said, write } from "@repo/definition/texts";
 import { isEmailAddress } from "@repo/definition/values";
+import { emailAction } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import { job } from "@repo/module/contract";
-import { Call, Jobs, readerFor, tellSoon } from "@repo/module/runtime";
+import {
+  Call,
+  Jobs,
+  readerFor,
+  tellSoon,
+  verifySubmission,
+  recordVerification,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -82,15 +90,19 @@ export const sendLateCode = Effect.fnUntraced(function* ({
 
 const oneDay = 86_400_000;
 
+export type CodeRequest =
+  | { readonly source: "email"; readonly email: string; readonly token: string }
+  | { readonly source: "google"; readonly email: string };
+
 /**
- * Sends a code to whatever somebody typed as their address, unless there were too many.
+ * Sends a code to the requested address or the address Google returned, subject to the same limits.
  *
  * Strangers can use up what an address gets in a day, or what the whole site does. Then only those get one
  * who have signed in from here before, or who have an account. `notForAll` says so, and it is the same for
  * every address. A job sends the code afterwards or leaves it, so the answer takes as long in both cases.
  */
-export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, written: string) {
-  const email = cleanEmail(written);
+export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, request: CodeRequest) {
+  const email = cleanEmail(request.email);
   if (!isEmailAddress(email)) return { is: "no_address" } as const;
   const { visitor, rememberGuest } = yield* Call;
   // Otherwise their browser is another one when they come back.
@@ -104,7 +116,18 @@ export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, written
   const ofNetwork = known.inBrowser ? null : yield* minutesUntilNetwork;
   const closed = yield* findClosed(known);
   const tooMany = ofNetwork ?? (yield* closed === null ? codes.takeFromHere : codes.takeLate);
-  if (tooMany !== null) return { is: "too_many", minutes: tooMany } as const;
+  // Only the OAuth callback supplies a Google address. Public sends and resends always use email.
+  const protectedCode = request.source === "email" && (yield* Call).release.definition.turnstile;
+  if (tooMany !== null) {
+    if (protectedCode) yield* recordVerification("email", "limited");
+    return { is: "too_many", minutes: tooMany } as const;
+  }
+  if (protectedCode)
+    yield* verifySubmission("email", {
+      hostname: browser.url.hostname,
+      action: emailAction,
+      token: request.token,
+    });
   const ofAddress = closed === null ? yield* codes.takeFromAll : null;
   const ofSite = closed ?? (ofAddress === null ? yield* openCode(email, guest) : null);
   const sent = { is: "sent", email, newGuest: visitor?.guest ? null : guest } as const;

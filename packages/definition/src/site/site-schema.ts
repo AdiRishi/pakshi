@@ -81,6 +81,7 @@ export const Collection = Schema.Struct({
   views: optional(Schema.Array(RecordsViewSchema)),
   /** How long a record is kept after it was made, as in "1 year". Then it is deleted for good. */
   retain: optional(Schema.String),
+  turnstile: optional(Schema.Boolean),
   staffQuestions: optional(Schema.Boolean),
   /** "staff", or the addresses that hear about each new entry of a form. */
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
@@ -333,6 +334,8 @@ export const SiteDefinitionSchema = Schema.Struct({
   ),
   name: Name,
   timeZone: Name,
+  turnstile: optional(Schema.Boolean),
+  turnstileActions: optional(Names),
   languages: Schema.NonEmptyArray(Name),
   /** The site's own collections by name, and those of an extension as `<extension's id>/<name>`. */
   collections: Schema.Record(Name, Collection),

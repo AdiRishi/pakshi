@@ -73,6 +73,7 @@ export const runtimeBindings = ({
   readonly visits: { readonly service: string; readonly site: string } | null;
   /** `null` where the owner pays for the work of the site. */
   readonly JOBS_A_MINUTE: HostBinding | null;
+  readonly PAKSHI_TURNSTILE?: HostBinding;
   readonly HOSTED_SEARCH?: HostBinding;
   readonly HOSTED_REPORTING?: HostBinding;
   readonly BACKUPS: HostBinding | null;

@@ -107,3 +107,13 @@ export { CurrentWork, log, note } from "./log/work.ts";
 export type { TextLanguage } from "./words.ts";
 export { CodesADay } from "./codes-a-day.ts";
 export { WorkersAi } from "./workers-ai.ts";
+export {
+  Turnstile,
+  siteverify,
+  recordVerification,
+  verifySubmission,
+  type Challenge,
+  type Submission,
+  type Verification,
+  type Verifier,
+} from "./turnstile.ts";

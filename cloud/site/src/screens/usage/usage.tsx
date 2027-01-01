@@ -3,7 +3,7 @@ import { Facts, Notice, Section, SelectField, useUi } from "@repo/ui";
 import { getRouteApi, isNotFound, isRedirect, Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { openInstallationUsage, type openSiteUsage } from "../../pages/usage";
+import { openInstallationUsage } from "../../pages/usage";
 import { useWords } from "../../words";
 import { useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";
@@ -15,7 +15,7 @@ import { words } from "./words";
 
 const installation = getRouteApi("/_app/installation_/usage");
 const site = getRouteApi("/_app/sites/$name/usage");
-type Report = NonNullable<Awaited<ReturnType<typeof openSiteUsage>>>;
+type Report = NonNullable<Site["report"]>;
 type Meter = Report["meters"][number];
 type Batch = Awaited<ReturnType<typeof openInstallationUsage>>;
 type Site = Batch["items"][number];
@@ -94,6 +94,7 @@ export function InstallationUsage() {
 }
 
 export function SiteUsage() {
+  const text = useWords(words);
   const report = site.useLoaderData();
   const { name } = site.useParams();
   const { days } = site.useLoaderDeps();
@@ -101,6 +102,11 @@ export function SiteUsage() {
   return (
     <>
       <Period days={days} change={(days) => navigate({ search: { days } })} />
+      {report && report.turnstile.length > 0 && (
+        <p>
+          {text.protection} {report.turnstile.join(", ")}.
+        </p>
+      )}
       <Measurements items={[{ name, organization: "", report }]} order="latest" />
     </>
   );
@@ -255,6 +261,19 @@ function Measurements({
         })
       : [],
   );
+  const previews = items.flatMap(({ name, report }) =>
+    report
+      ? Array.from(
+          Map.groupBy(report.previewChecks, (row) => row.previewId),
+          ([previewId, checks]) => ({
+            name,
+            previewId,
+            checks,
+            range: dates.formatRange(Math.max(report.since, report.latest), report.readAt),
+          }),
+        )
+      : [],
+  );
   const groups = Map.groupBy(measured, ({ meter }) => meter.meter);
   const empty = Map.groupBy(
     items.filter(({ report }) => !report?.meters.length),
@@ -335,6 +354,26 @@ function Measurements({
           </Section>
         );
       })}
+      {previews.length > 0 && (
+        <Section title={text.previewChecks} description={text.previewPeriod}>
+          <Rows label={text.previewChecks}>
+            {previews.map(({ name, previewId, checks, range }) => (
+              <Row
+                key={name + ":" + previewId}
+                title={single ? previewId : name + " · " + previewId}
+                detail={range}
+              >
+                <Facts
+                  items={checks.map(({ meter, label, total }) => [
+                    text.labels.get(meter) ?? label,
+                    total.toLocaleString(language),
+                  ])}
+                />
+              </Row>
+            ))}
+          </Rows>
+        </Section>
+      )}
       <Section title={text.how}>
         <p>{text.attempts}</p>
         <p>{text.gaps}</p>

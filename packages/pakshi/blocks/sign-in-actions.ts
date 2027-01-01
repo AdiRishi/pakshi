@@ -11,11 +11,15 @@ import { site } from "../site";
 export const openSignIn = query(() => site.accounts.signIn.open());
 
 export const sendCode = action({
+  turnstile: "email",
   input: { email: field.text({ format: "email" }) },
   run: ({ input }) => site.accounts.signIn.send(input.email),
 });
 
-export const sendAgain = action(() => site.accounts.signIn.sendAgain());
+export const sendAgain = action({
+  turnstile: "email",
+  run: () => site.accounts.signIn.sendAgain(),
+});
 
 export const startOver = action(() => site.accounts.signIn.startOver());
 

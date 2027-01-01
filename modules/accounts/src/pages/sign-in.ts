@@ -1,5 +1,5 @@
 import { write } from "@repo/definition/texts";
-import { readVisitorCookie, signInPage } from "@repo/definition/wire";
+import { readVisitorCookie, signInPage, challengeToken } from "@repo/definition/wire";
 import {
   button,
   cameFrom,
@@ -20,11 +20,12 @@ import * as Effect from "effect/Effect";
 import { accountSettings } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
 import { addressAfter } from "../sign-in/browser.ts";
-import { sendCode, tooOften } from "../sign-in/code.ts";
+import { type CodeRequest, sendCode, tooOften } from "../sign-in/code.ts";
 import { pendingRegistration } from "../sign-in/enter.ts";
 import { googleOrigin, googlePath } from "../sign-in/google.ts";
 import { whatWaits } from "../sign-in/waiting.ts";
 import { forVisitors } from "../texts/index.ts";
+import { codeChallenge } from "./challenge.ts";
 import { showCodeForm } from "./code.ts";
 import { detailsAddress } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
@@ -68,6 +69,7 @@ export const showSignIn = Effect.fnUntraced(function* (
   const say = forVisitors.in(visit.language);
   const parts = formParts(visit.language);
   const hasEmail = signInWith.includes("email");
+  const challenge = hasEmail ? yield* codeChallenge(visit) : null;
   const hasGoogle = signInWith.includes("google");
   const body = html`${showWaiting(visit, returnTo)}
   ${hasEmail && html`<p class="lead">${join === "anyone" ? say("signInLeadNew") : say("signInLead")}</p>`}
@@ -92,6 +94,7 @@ export const showSignIn = Effect.fnUntraced(function* (
           autofocus: !visit.framed,
         },
       }),
+      challenge?.mount,
       button(say("emailCode")),
     )
   }
@@ -108,6 +111,7 @@ export const showSignIn = Effect.fnUntraced(function* (
     title: say("signIn"),
     status,
     body,
+    ...(challenge && { embeds: challenge.embeds }),
     ...(hasGoogle && { formsLeadTo: [googleOrigin] }),
   });
 });
@@ -115,11 +119,11 @@ export const showSignIn = Effect.fnUntraced(function* (
 /** Sends a code to an address and asks for it. */
 export const sendAndAsk = Effect.fnUntraced(function* (
   visit: Visit,
-  written: string,
+  request: CodeRequest,
   returnTo: string,
 ) {
-  const again = (tried: Tried) => showSignIn(visit, returnTo, { email: written, ...tried });
-  return yield* sendCode(visit, written).pipe(
+  const again = (tried: Tried) => showSignIn(visit, returnTo, { email: request.email, ...tried });
+  return yield* sendCode(visit, request).pipe(
     Effect.flatMap((sent) => {
       switch (sent.is) {
         case "sent":
@@ -136,8 +140,8 @@ export const sendAndAsk = Effect.fnUntraced(function* (
           });
       }
     }),
-    Effect.catchTag("Refusal", ({ message, says = message }) =>
-      again({ status: 503, problem: write(says, visit.language) }),
+    Effect.catchTag("Refusal", ({ code, message, says = message }) =>
+      again({ status: code === "invalid" ? 422 : 503, problem: write(says, visit.language) }),
     ),
     Effect.orDie,
   );
@@ -165,7 +169,11 @@ export const signInRoutes = [
       const { href } = yield* addressAfter(visit, textIn(form, "returnTo"));
       const { signInWith } = yield* Effect.orDie(accountSettings);
       if (!signInWith.includes("email")) return yield* showSignIn(visit, href);
-      return yield* sendAndAsk(visit, textIn(form, "email"), href);
+      return yield* sendAndAsk(
+        visit,
+        { source: "email", email: textIn(form, "email"), token: challengeToken(form) },
+        href,
+      );
     }),
   ),
 ];

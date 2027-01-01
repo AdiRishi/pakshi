@@ -16,6 +16,7 @@ import { lookAt } from "./deploy/look.ts";
 import { holding } from "./lease.ts";
 import { ProjectRefused } from "./outcome.ts";
 import { Platform, type Project } from "./platform.ts";
+import { reconcileWidgets } from "./turnstile.ts";
 
 const checkHostname = Effect.fnUntraced(function* (hostname: string) {
   yield* Schema.decodeEffect(Hostname)(hostname).pipe(
@@ -84,7 +85,8 @@ export const setDomain = Effect.fn("setDomain")(function* (
     });
   const connect = Effect.gen(function* () {
     // Without a Runtime, nothing in Cloudflare says that this project has its name.
-    if (!(yield* lookAt(project)).runtime)
+    const { runtime } = yield* lookAt(project);
+    if (!runtime)
       return yield* new ProjectRefused({
         reason: "Deploy the site first. Before that, a domain would lead to nothing.",
       });
@@ -102,7 +104,7 @@ export const setDomain = Effect.fn("setDomain")(function* (
       return yield* new ProjectRefused({
         reason: `${hostname} is connected to another project. Remove it there first.`,
       });
-    yield* connectDomain(hostname, project.name);
+    if (!runtime.config.turnstile) yield* connectDomain(hostname, project.name);
     const known = yield* findHostname(domainsZone, hostname);
     const found =
       known && !isAsleep(known)
@@ -110,6 +112,12 @@ export const setDomain = Effect.fn("setDomain")(function* (
         : yield* known
             ? checkHostnameAgain(domainsZone, known)
             : createHostname(domainsZone, hostname);
+    if (runtime.config.turnstile) {
+      if (isReady(found)) {
+        yield* reconcileWidgets(project, [hostname]);
+        yield* connectDomain(hostname, project.name);
+      } else if (!isRenewing(found)) yield* reconcileWidgets(project, [], hostname);
+    }
     return {
       state: isReady(found) ? "ready" : "waiting",
       records,
@@ -120,12 +128,26 @@ export const setDomain = Effect.fn("setDomain")(function* (
   return yield* holding(project, connect);
 });
 
+export const prepareProtectedDomains = Effect.fnUntraced(function* (project: Project) {
+  const { domainsZone } = yield* Platform;
+  const ready: string[] = [];
+  if (domainsZone) {
+    for (const hostname of yield* listOwnDomains(project)) {
+      const found = yield* findHostname(domainsZone, hostname);
+      if (found && isReady(found)) ready.push(hostname);
+      else if (!found || !isRenewing(found)) yield* reconcileWidgets(project, [], hostname);
+    }
+  }
+  yield* reconcileWidgets(project, ready);
+});
+
 /** The domain itself first, because that works at once. The claim says that there is one to delete. */
 const disconnect = Effect.fnUntraced(function* (project: Project, hostname: string) {
   const { domainsZone } = yield* Platform;
   const found = domainsZone === null ? null : yield* findHostname(domainsZone, hostname);
   if (domainsZone !== null && found) yield* deleteHostname(domainsZone, found);
   yield* disconnectDomain(hostname);
+  yield* reconcileWidgets(project, [], hostname);
   yield* releaseDomain(project, hostname);
 });
 

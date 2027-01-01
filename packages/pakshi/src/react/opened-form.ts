@@ -15,6 +15,8 @@ export interface OpenedForm extends ActionDescription {
 
 /** What the form of a collection knows when it opens. */
 export interface SentForm {
+  readonly turnstile?: boolean;
+  readonly scriptsRequired?: string;
   readonly inputs: InputsOfForm;
   readonly questions: readonly Question[];
 }

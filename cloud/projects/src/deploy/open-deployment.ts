@@ -1,10 +1,11 @@
 import { needsSearchIndex } from "@repo/definition";
-import { findMissingSecrets } from "@repo/deploy/shared";
+import { findMissingSecrets, needsWidget } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { runtimeForBuild } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { hasDomain } from "../claims.ts";
+import { prepareProtectedDomains } from "../domains.ts";
 import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 import { lastChange, listSecrets } from "../secrets.ts";
@@ -37,10 +38,17 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
   yield* checkBuild(manifest, runtime, found.site, required);
   // A project keeps its search, because an earlier build can come back.
   const hasSearch = needsSearchIndex(manifest.definition) || found.runtime?.search === "yes";
+  const turnstile = needsWidget(manifest.definition) || !!found.runtime?.config.turnstile;
+  if (turnstile) yield* prepareProtectedDomains(project);
   const runtimeSettings = yield* runtimeSettingsOf(project, {
     runtime: runtime.version,
     ...(hasSearch && { search: "yes" }),
-    config: { domain: want.domain, place: want.visitors, secretsChange },
+    config: {
+      ...(turnstile && { turnstile: project.id }),
+      domain: want.domain,
+      place: want.visitors,
+      secretsChange,
+    },
   });
   const open = yield* openRuntime(project);
   return {

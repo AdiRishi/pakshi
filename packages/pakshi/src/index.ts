@@ -39,6 +39,7 @@ export type {
 } from "./features/shop.ts";
 export type { StaffMember } from "./handlers/staff.ts";
 export type { Workflow } from "./handlers/workflows.ts";
+export { formChallenge, turnstileRoute } from "./page/route-challenge.ts";
 export { action } from "./page/action.ts";
 export { go } from "./page/go.ts";
 export { previewField } from "./page/preview-field.ts";

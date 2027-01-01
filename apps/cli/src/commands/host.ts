@@ -40,7 +40,7 @@ import {
   HostError,
   questions,
 } from "../host/questions.ts";
-import { InstallationName, outboundName } from "../hosted-workers.ts";
+import { InstallationName, outboundName, type InstallationSettings } from "../hosted-workers.ts";
 import { prepareHosted } from "../hosted.ts";
 import { installStorage, installHost } from "../infra/host.ts";
 import type { Answer } from "../output.ts";
@@ -162,6 +162,7 @@ type Action =
       kind: "host";
       approvals: readonly string[] | null;
       publicRegistration: boolean;
+      turnstile: boolean;
       withoutCustomerDomains: boolean;
       visitsWorker: string | null;
     }
@@ -187,7 +188,9 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
       });
     const answers = saved ?? (yield* askInstallationSettings(ask, publicRegistration));
     const { sitesDomain } = answers;
-    let { installationSettings } = answers;
+    let installationSettings: InstallationSettings = answers.installationSettings;
+    if (action.kind === "host" && (!saved || action.turnstile))
+      installationSettings = { ...installationSettings, turnstile: true };
     if (
       action.kind === "host" &&
       saved &&
@@ -212,6 +215,10 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
     const address = `https://${domain.hostname}`;
     const engine = `${prefix}-engine`;
     const target = `Installation ${prefix}, Cloudflare account ${account}, zone ${domain.zone.name} ${domain.zone.id}.`;
+    if (action.kind === "host" && installationSettings.turnstile)
+      yield* Console.error(
+        `Turnstile will protect email requests and resends on ${address}. Sign-in requires JavaScript.`,
+      );
     const registration =
       installationSettings.domains === "anyone"
         ? "Public registration. Anyone can sign in, create organizations and host sites on this account."
@@ -220,7 +227,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
     const tokenUse =
       access.kind === "browser"
         ? [
-            "Create an account token for the engine to edit Workers Scripts, R2, AI Search and Artifacts and read Workers Observability.",
+            "Create an account token for the engine to edit Workers Scripts, R2, Turnstile, AI Search and Artifacts and read Workers Observability.",
             ...(domain.domainsZone
               ? [`Allow it to edit SSL and Certificates for ${sitesDomain}.`]
               : []),
@@ -435,12 +442,14 @@ export const host = Effect.fnUntraced(function* ({
   name,
   approvedRuntimeAdditions: list = null,
   publicRegistration = false,
+  turnstile = false,
   withoutCustomerDomains = false,
   visitsWorker = null,
 }: {
   name: string;
   approvedRuntimeAdditions?: string | null;
   publicRegistration?: boolean;
+  turnstile?: boolean;
   withoutCustomerDomains?: boolean;
   visitsWorker?: string | null;
 }) {
@@ -458,6 +467,7 @@ export const host = Effect.fnUntraced(function* ({
     kind: "host",
     approvals,
     publicRegistration,
+    turnstile,
     withoutCustomerDomains,
     visitsWorker,
   });

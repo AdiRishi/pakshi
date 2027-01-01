@@ -1,5 +1,6 @@
 /** What Pakshi adds to the inputs of the site. */
 export const formInputs = {
+  turnstile: "pakshi.turnstile",
   /** The revision of the staff questions shown in `<Form>`. */
   questions: "pakshi.question-revision",
   /** Nobody sees it, so only a program writes something in it. */

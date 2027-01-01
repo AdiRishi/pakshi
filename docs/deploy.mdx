@@ -85,6 +85,20 @@ npx pakshi deploy --dry-run
 
 Review the target, resources and [production settings](#check-production-settings-before-launch). With launch approval, run the printed `npx pakshi deploy --reviewed REVIEW_ID` command. It refuses changes to the compiled site, Runtime or Studio. The review ID doesn't pin the account or settings. Check those separately. To review existing output again, run `npx pakshi deploy --prebuilt --dry-run`.
 
+## Enable Turnstile
+
+1. Use matching CLI, site and Runtime versions. Existing sites opt in with `turnstile: true` in `defineSite`. The starter already sets it. Choose any [forms that must work without JavaScript](./forms.mdx#choose-which-forms-require-javascript) before upgrading. [Actions](./actions.mdx#protect-comments-and-reviews) opt in separately.
+2. If you copied the sign-in block, add `turnstile: "email"` to both the action that calls `site.accounts.signIn.send` and the one that calls `sendAgain`. Use this setting only for email requests. Pakshi checks the request before it sends a code. Entering a code, OAuth callbacks, passkeys, staff recovery and app-managed sign-in keep their existing checks.
+3. If you set a content security policy, allow scripts and frames from `https://challenges.cloudflare.com` on protected pages. Allow same-origin scripts and connections. Keep the page nonce. See [Cloudflare's CSP guidance](https://developers.cloudflare.com/turnstile/reference/content-security-policy/).
+4. Give the standalone deployment token **Turnstile Sites Write** on the target account. For Pakshi Cloud, [check the Engine token](./host.mdx#update-the-installation). Run `npx pakshi deploy --dry-run`. Review the listed forms, actions, sign-in paths and hosts. Write `turnstile: true` directly in the exported action for build discovery. For dynamic declarations or your own HTTP routes, enable the site setting too.
+5. After deployment, try every hostname, including a preview if you use one. Check **Usage** for verified, rejected, expired or reused, unavailable and rate-limited checks. A verification result says nothing about whether the site saved a record. For unavailable checks, confirm the widget, host and secret before retrying.
+
+On Pakshi Cloud, **Turnstile in previews** shows recorded checks for each dedicated preview. Counts include the selected number of full UTC days and today so far, under the current owner. Live usage excludes these checks.
+
+A standalone site uses one Managed widget. Its workers.dev address takes one of ten hostname slots. Free an unused slot before adding an eleventh hostname. After rotating a secret, redeploy during [Cloudflare's overlap period](https://developers.cloudflare.com/turnstile/troubleshooting/rotate-secret-key/). Confirm a successful check before revoking the old secret.
+
+If you manage the Runtime deployment yourself, bind `PAKSHI_WIDGET` to the public sitekey and `PAKSHI_WIDGET_SECRET` to the secret on the Runtime only. Set `PAKSHI_WIDGET_HOSTS` to the exact active hostnames separated by commas, without spaces. It defaults to the hostname of `SITE_ADDRESS`. Never give the site Worker a widget secret.
+
 ## Check standalone usage
 
 After redeployment, a Studio owner can open **Usage** under **Reports**. If the site has a custom menu, use **Find** to open **Usage**. The report is available only on a live standalone site.

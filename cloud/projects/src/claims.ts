@@ -36,7 +36,7 @@ export const findDeleted = (name: string) => usedName(name).read;
 
 const domainsFolder = "domains/";
 /** The value is the ID of the project, because two projects can want one name after a restore. */
-const domainKey = (hostname: string) => domainsFolder + hostname;
+export const domainKey = (hostname: string) => domainsFolder + hostname;
 /** So that a project finds its own without a look at everybody's. */
 const ownFolder = (project: Project) => `${folderOf(project)}domains/`;
 
@@ -76,12 +76,12 @@ export const listClaims = Effect.gen(function* () {
 });
 
 /** Under the project lease, discard traces of lost claims and interrupted removals. */
-export const listOwnDomains = Effect.fnUntraced(function* (project: Project) {
+export const listOwnDomains = Effect.fnUntraced(function* (project: Project, clean = true) {
   const folder = ownFolder(project);
   const owned: string[] = [];
   for (const { key } of yield* listObjects(folder)) {
     if (yield* hasDomain(project, key)) owned.push(key);
-    else yield* deleteObject(folder + key);
+    else if (clean) yield* deleteObject(folder + key);
   }
   return owned;
 });

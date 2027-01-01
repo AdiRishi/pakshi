@@ -227,3 +227,23 @@ it("signs out just the selected device unless the visitor chooses all devices", 
   await site.ask("accounts.sign_out", { everywhere: true }, { visitor: visitorOf(computer) });
   expect(await site.currentId(visitorOf(phone))).toBeNull();
 });
+
+it("returns Google confirmation to the site's own protected sign-in page", async () => {
+  const site = await openWithGoogle(
+    "anyone",
+    { signIn: "/welcome" },
+    { turnstile: true, signInWith: ["google"] },
+  );
+  const browser = site.browser();
+  const page = ownPageIn(site, browser);
+  const { to } = await page.google("/courses");
+  const email = "mira@old-company.example";
+  const back = await site.comeBack(browser, new URL(to ?? "").searchParams, { email });
+  expect(back.url.pathname).toBe("/welcome");
+  expect(await page.open()).toMatchObject({ sentTo: email });
+  expect(await page.send(asha)).toMatchObject({ code: "invalid" });
+  expect(await page.send(null)).toMatchObject({ code: "invalid" });
+  expect(await page.check(await site.codeFor(email), "/courses")).toEqual({
+    to: "https://school.example/courses",
+  });
+});

@@ -130,15 +130,18 @@ const candidates = JSON.stringify(
 const meterRows = rowsOf(Schema.Struct({ meter: Schema.Literals(siteMeters) }));
 
 // Probe the primary key for each visible meter before expanding days for a whole installation.
-const activeMeters = Effect.fnUntraced(function* ({ scope, since }: Hosted, window: Window) {
+const activeMeters = Effect.fnUntraced(function* (hosted: Hosted | undefined, window: Window) {
+  const scope = hosted?.scope;
+  const since = Math.max(hosted?.since ?? window.since, window.since);
   const { sql } = yield* Database;
   const found = yield* meterRows(sql`SELECT m.value ->> 'meter' AS meter
     FROM json_each(${candidates}) m
-    WHERE EXISTS (SELECT 1 FROM pakshi_usage
-      WHERE installation = ${scope.installation} AND project = ${scope.projectId}
-        AND organization = ${scope.organizationId} AND ownership = ${scope.ownership}
-        AND preview = ${scope.previewId ?? ""} AND producer = m.value ->> 'producer'
-        AND meter = m.value ->> 'meter' AND since >= ${Math.max(since, window.since)} AND since < ${window.until})`);
+    WHERE (${hosted ? 0 : 1} AND m.value ->> 'producer' != 'turnstile')
+      OR EXISTS (SELECT 1 FROM pakshi_usage
+      WHERE installation = ${scope?.installation ?? ""} AND project = ${scope?.projectId ?? ""}
+        AND organization = ${scope?.organizationId ?? ""} AND ownership = ${scope?.ownership ?? 0}
+        AND preview = ${scope?.previewId ?? ""} AND producer = m.value ->> 'producer'
+        AND meter = m.value ->> 'meter' AND since >= ${since} AND since < ${window.until})`);
   return found.map(({ meter }) => meter);
 });
 
@@ -149,9 +152,10 @@ const readReport = Effect.fnUntraced(function* (
 ) {
   const { today, latestCompleted, previousCompleted } = usageWindows(now, days);
   const restore = hosted ? undefined : yield* lastRestore;
-  const available = hosted
-    ? yield* activeMeters(hosted, { since: previousCompleted.since, until: today.until })
-    : siteMeters;
+  const available = yield* activeMeters(hosted, {
+    since: previousCompleted.since,
+    until: today.until,
+  });
   const meters = [];
   for (const meter of available) {
     const { producer, feature, label, unit, aggregation } = measurements[meter];

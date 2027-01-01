@@ -102,3 +102,5 @@ Link to `/pakshi/sign-in` with an ordinary anchor. Without a return path, `after
 In an authorized handler, call `await site.system.accounts.add({ email, name }, { invite: true })`. Supply all required fields. A complete account stays unchanged. `await site.system.accounts.get({ email })` returns null for a missing or incomplete account. Use `site.system.accounts.update(id, { branch: "West" })` to change someone else's branch. A new email address needs verification.
 
 Visitors can register a passkey after sign-in. For Google, add `signInWith: ["email", "google"]` under `accounts`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with [the secret command](./deploy.mdx). Register `/pakshi/auth/callback/google` on the site origin with Google.
+
+With `signInWith: ["google"]`, Pakshi can still ask for a code if Google cannot confirm the visitor controls the address. Pakshi sends that code only to the address Google returned. To request another, start the Google sign-in again. If you also allow email sign-in, [Turnstile](./deploy.mdx#enable-turnstile) checks public requests and resends separately.

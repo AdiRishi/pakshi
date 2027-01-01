@@ -5,7 +5,9 @@ import * as Effect from "effect/Effect";
 import { fingerprint } from "./build/fingerprint.ts";
 import type { SiteBuild } from "./build/read-build.ts";
 import { type RuntimeBuild, withModules } from "./build/runtime-build.ts";
+import { listDomains } from "./cloudflare/domains.ts";
 import { hasSearchInstance } from "./cloudflare/search.ts";
+import { needsWidget, readWidget, widgetPlan } from "./cloudflare/turnstile.ts";
 import { findWorker } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
 import { openRuntime, releaseStatus } from "./site/asking/runtime-client.ts";
@@ -55,6 +57,7 @@ export interface Plan extends Deployment {
   readonly isNew: boolean;
   /** What the account doesn't have yet, in words. */
   readonly missing: readonly string[];
+  readonly widgetHosts: readonly string[] | null;
   readonly uploadRuntime: boolean;
   readonly createWorkflow: boolean;
   /** `null` to upload the site, or its live release if nothing changed. */
@@ -108,7 +111,22 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const isNew = !runtime?.live || !hasSiteObject(runtime.live);
   // Without a label, a first deployment stopped before the Runtime was there.
   if (isNew && runtime?.label) return yield* new OldDatabase({ site: name });
+  const key = bound("PAKSHI_WIDGET")?.text;
+  const widgetHosts =
+    needsWidget(build.definition) || key
+      ? (yield* listDomains(name)).map(({ hostname }) => hostname)
+      : null;
+  const widget = key ? yield* readWidget(key) : null;
+  const hosts = site?.url && widgetHosts ? [...widgetHosts, new URL(site.url).hostname].sort() : [];
   const uploadRuntime =
+    (widgetHosts !== null &&
+      (!widget ||
+        widget.mode !== "managed" ||
+        widget.clearanceLevel !== "no_clearance" ||
+        widget.domains.toSorted().join(",") !== hosts.join(",") ||
+        widget.modifiedOn !== bound("PAKSHI_WIDGET_VERSION")?.text ||
+        !bound("PAKSHI_WIDGET_SECRET") ||
+        hosts.join(",") !== bound("PAKSHI_WIDGET_HOSTS")?.text)) ||
     runtime?.label?.build !== runtimeFingerprint(deployment.runtime, asked.visitsWorker) ||
     isNew ||
     (search && !isSearchBound);
@@ -150,6 +168,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
       ...(found.backups ? [] : [`the workflow ${names.backups}`]),
       ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
+    widgetHosts,
     uploadRuntime,
     createWorkflow,
     unchanged,
@@ -169,6 +188,8 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
 /** The steps of a plan in words, for a person who wants to know before it happens. */
 export function describePlan({
   name,
+  build,
+  widgetHosts,
   found,
   isNew,
   place,
@@ -183,6 +204,13 @@ export function describePlan({
       place === null
         ? "Make the database near this computer"
         : `Make the database near visitors in ${nameOfPlace(place)}`,
+    );
+  if (widgetHosts && !unchanged)
+    steps.push(
+      ...widgetPlan(build.definition, [
+        found.site?.url || name + " on workers.dev",
+        ...widgetHosts,
+      ]),
     );
   if (uploadRuntime) steps.push(`Upload Pakshi's Runtime, version ${runtime.version}`);
   if (!unchanged) steps.push("Make the database fit the site's definition");

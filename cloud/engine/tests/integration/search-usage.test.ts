@@ -1,7 +1,7 @@
 import type { SearchRequest, SearchEdit, UsageOwner } from "@repo/cloud-projects";
 import { day, minute } from "@repo/definition/time";
 import { Database } from "@repo/module/runtime";
-import { readUsage, recordPrice, recordSearchStart, recordUsage } from "@repo/module/usage";
+import { readUsage, recordPrice, recordRequest, recordUsage } from "@repo/module/usage";
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -393,7 +393,7 @@ it("carries daily totals into the first policy, expires a grant and resets at UT
   const starts = bind(async () => page);
   await register(owner);
   await runInDurableObject(installation(), (_, state) => {
-    recordSearchStart(state.storage.sql, midnight, {
+    recordRequest("search.remote", state.storage.sql, midnight, {
       scope: {
         installation: "try",
         projectId: owner.projectId,

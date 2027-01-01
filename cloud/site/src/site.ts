@@ -38,6 +38,7 @@ const grant = field.group({
 
 export const site = defineSite({
   beforeRequest,
+  turnstile: true,
   name: consoleTitle,
   timeZone: "UTC",
   languages: ["en", "fr"],
@@ -402,6 +403,7 @@ export const site = defineSite({
         deployKey: field.text({ optional: true }),
         deployedAt: field.datetime({ optional: true }),
         problem: field.text({ optional: true }),
+        turnstile: field.list({ optional: true, fields: { operation: field.text() } }),
         /** It says with which versions of the Runtime the build works. */
         format: field.number({ optional: true }),
       },

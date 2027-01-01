@@ -1,5 +1,5 @@
 import type { SiteCaller } from "@repo/definition/hosting";
-import { formInputs, type Json } from "@repo/definition/wire";
+import { formInputs, formProtected, turnstileAction, type Json } from "@repo/definition/wire";
 import { connectToRuntime, type RuntimeClient } from "@repo/local/runtime-client";
 import type {
   Fields,
@@ -323,6 +323,8 @@ export async function startTestSite<S extends AnySite>(
     async submit(form, values) {
       // SAFETY: `New` describes these values.
       const body = fillInForm(values as ValueObject, timeZone);
+      if (formProtected(definition, form))
+        body.set(formInputs.turnstile, "local-" + (await turnstileAction("form", form)));
       if (definition.collections[form]?.staffQuestions) {
         const { questions, revision } = await staff.call("records.questions", { collection: form });
         if (questions.length && revision) body.set(formInputs.questions, revision);

@@ -50,6 +50,10 @@ const host = Command.make(
   "host",
   {
     ...installation,
+    turnstile: Flag.Boolean("turnstile").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Enable Turnstile for email codes on an existing console"),
+    ),
     publicRegistration: Flag.Boolean("public-registration").pipe(
       Flag.withDefault(false),
       Flag.withDescription("Let anyone sign in and create organizations on a new installation"),

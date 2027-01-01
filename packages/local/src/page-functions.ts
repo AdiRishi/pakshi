@@ -77,7 +77,8 @@ function adviceFor(names: readonly string[], all: readonly PageFunction[], file:
  * the browser gets: a new file with nothing in it but the queries and actions, whatever stood beside
  * them.
  */
-export function pageFunctions(): Plugin[] {
+export function pageFunctions(protectedActions = new Set<string>()): Plugin[] {
+  const challenges = new Map<string, readonly string[]>();
   let root = process.cwd();
   let isBuild = false;
   let isStart = false;
@@ -100,7 +101,14 @@ export function pageFunctions(): Plugin[] {
         handler(code, id) {
           const { functions } = readPageFile(root, id, code);
           const isBrowser = this.environment.name === "client";
-          if (isBrowser) seen.set(pathOf(id), functions.length > 0);
+          if (isBrowser) {
+            seen.set(pathOf(id), functions.length > 0);
+            if (isBuild)
+              challenges.set(
+                pathOf(id),
+                functions.filter((one) => one.turnstile).map((one) => one.name),
+              );
+          }
           if (!functions.length) return undefined;
           if (!isStart)
             this.error(
@@ -121,6 +129,8 @@ export function pageFunctions(): Plugin[] {
             const names = used.get(pathOf(id)) ?? new Set();
             used.set(pathOf(id), names);
             for (const name of renderedExports) names.add(name);
+            for (const name of challenges.get(pathOf(id)) ?? [])
+              if (names.has(name)) protectedActions.add(name);
           }
         }
       },

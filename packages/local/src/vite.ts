@@ -72,7 +72,7 @@ export class Workflows extends WorkflowEntrypoint {
   }
 }
 `;
-const siteCode = `
+const siteCode = (actions: ReadonlySet<string>) => `
 import { createSiteWorker } from "pakshi/worker";
 import handler from "virtual:tanstack-start-server-entry";
 import { site } from "/${siteFile}";
@@ -80,7 +80,7 @@ import look from "${lookOfSite}";
 ${siteImports}
 
 const serverFunctions = process.env.TSS_SERVER_FN_BASE;
-export const worker = createSiteWorker({ site, handler, studio, texts, look, serverFunctions });
+export const worker = createSiteWorker({ site, handler, studio, texts, look, serverFunctions, turnstileActions: ${JSON.stringify([...actions].sort())} });
 `;
 
 /**
@@ -165,6 +165,7 @@ export function sitePlugins(
 
   let record: RecordSource | undefined;
   const inputs = new Set<string>();
+  const protectedActions = new Set<string>();
   let isBuild = false;
   let isApp = false;
   let bundleBrowser = false;
@@ -264,7 +265,7 @@ export function sitePlugins(
         return routerCode(this.environment.name === "client", { isBuild, isApp });
       if (id.startsWith(standIn)) return between.get(`#${id.slice(standIn.length)}`);
       if (id === `\0${entry}`) return entryCode(isBuild);
-      if (id === `\0${loadedSite}`) return siteCode;
+      if (id === `\0${loadedSite}`) return siteCode(protectedActions);
       if (id !== `\0${lookOfSite}`) return undefined;
       const { look, problems, paths } = await readLook(root);
       for (const problem of problems) this.warn(problem);
@@ -389,7 +390,7 @@ export function sitePlugins(
     joinSite,
     studioMenu(),
     handlerFiles(),
-    pageFunctions(),
+    pageFunctions(protectedActions),
     noServerFilesAsText(),
     guardBrowser(),
     checkPagesWithoutScripts(),

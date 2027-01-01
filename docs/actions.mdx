@@ -8,6 +8,11 @@ Replace the four files below in a fresh starter. The shelf replaces the welcome 
 ```ts title="src/site.ts"
 import { defineSite, field, records } from "pakshi";
 
+export const reviewFields = {
+  title: field.text({ maxLength: 120 }),
+  body: field.text({ maxLength: 2000 }),
+};
+
 export const site = defineSite({
   name: "Reading Room",
   timeZone: "Europe/London",
@@ -15,6 +20,12 @@ export const site = defineSite({
   email: { from: "desk@library.example" },
   accounts: { join: "anyone" },
   data: {
+    reviews: records({
+      owned: true,
+      moderated: true,
+      whenAccountDeleted: "delete",
+      fields: reviewFields,
+    }),
     shelf: records({
       owned: true,
       staff: "hidden",
@@ -32,7 +43,7 @@ Keep queries and actions in a server file. Import only exported queries, actions
 
 ```ts title="src/pages.ts"
 import { action, field, query } from "pakshi";
-import { site } from "./site";
+import { reviewFields, site } from "./site";
 
 export const books = query(() => site.data.shelf.all());
 export const save = action({
@@ -49,6 +60,15 @@ export const save = action({
     await site.data.shelf.create({ title });
   },
 });
+
+export const postReview = action({
+  signedIn: true,
+  turnstile: true,
+  input: reviewFields,
+  async run({ input }) {
+    await site.data.reviews.create(input);
+  },
+});
 ```
 
 Anyone can call an action without your page. Validate input with fields, including IDs supplied through `values`. Check permission in `run` before using `site.system`. Here, `signedIn: true` requires a visitor account. Pakshi supplies its ID when `site.data.shelf.create` saves the book. The unique key lets two readers save the same title once each.
@@ -58,7 +78,7 @@ Anyone can call an action without your page. Validate input with fields, includi
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute } from "@tanstack/react-router";
 import { ActionForm } from "pakshi/react";
-import { books, save } from "../pages";
+import { books, postReview, save } from "../pages";
 
 export const Route = createFileRoute("/")({ loader: () => books(), component: Shelf });
 
@@ -78,7 +98,20 @@ function Shelf() {
         )}
       </ActionForm>
       {Route.useLoaderData().map((book) => (
-        <p key={book.id}>{book.title}</p>
+        <section key={book.id}>
+          <h2>{book.title}</h2>
+          <ActionForm action={postReview} values={{ title: book.title }} thanks="Sent for review.">
+            {(form) => (
+              <>
+                <label>
+                  Review <textarea {...form.field("body")} />
+                </label>
+                {form.errors.body}
+                <button disabled={form.pending}>Send review</button>
+              </>
+            )}
+          </ActionForm>
+        </section>
       ))}
     </main>
   );
@@ -105,6 +138,16 @@ it("keeps one copy when a reader submits the same title with extra spaces", asyn
 ```
 
 Run `npm run check`, then `npm run dev`. Open `/` as a guest, enter **Dune**, and press **Save**. Use the code in the development terminal to sign in. Check that one title appears. Save it again. The page should explain the refusal and still show one copy.
+
+## Protect comments and reviews
+
+Write a review under **Dune** and choose **Send review**. Check that the review waits for approval in Studio. The shelf is private, but a review is a public submission. The action `postReview` requires sign-in and a fresh Turnstile check. Staff [moderate reviews](./suggestions.mdx) before publishing them. For a guest comment, omit `signedIn` and use a collection that accepts [guest submissions](./suggestions.mdx#accept-guest-submissions).
+
+`<ActionForm>` asks for a fresh check after sign-in. With `useAction(postReview)`, import `Turnstile` from `pakshi/react` and put `<Turnstile action={postReview} />` beside the button. Display `refused.message` and keep the draft until the action succeeds.
+
+The server checks the registered action and the current hostname before it calls `run`. Direct calls without a proof fail too. Share an ordinary function with background jobs. Leave webhooks and payment callbacks on their own authentication.
+
+Keep purchase checks, moderation and business limits. Two near-simultaneous requests can both pass verification. For one review per purchase, enforce a unique purchase key in the collection.
 
 ## Continue after sign-in
 

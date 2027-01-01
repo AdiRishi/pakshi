@@ -2,7 +2,7 @@ import { languageOfPage, offline, readerOf } from "@repo/definition/texts";
 
 import { siteInBrowser } from "./site-in-browser.ts";
 
-function inLanguageOfPage() {
+export function inLanguageOfPage() {
   const site = siteInBrowser();
   const reader = site
     ? languageOfPage(location, navigator.languages.join(), site)

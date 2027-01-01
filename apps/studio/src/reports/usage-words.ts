@@ -1,6 +1,9 @@
+import { frenchVerificationLabels } from "@repo/definition/wire";
+
 import { inLanguages } from "../i18n/words.ts";
 
 const labels = new Map([
+  ...frenchVerificationLabels,
   ["analytics.events", "Lignes acceptées par le flux"],
   ["analytics.ingested", "Volume JSON accepté"],
   ["analytics.queries", "Tentatives de requête Basin SQL"],
@@ -15,6 +18,7 @@ type UnitForms = readonly [singular: string, plural: string];
 
 export const words = inLanguages({
   en: {
+    protection: "Turnstile checks submissions to",
     labels: new Map<string, string>(),
     units: new Map<string, UnitForms>([
       ["requests", ["request", "requests"]],
@@ -49,6 +53,7 @@ export const words = inLanguages({
     integral: "byte-milliseconds",
   },
   fr: {
+    protection: "Turnstile vérifie les envois vers",
     labels,
     units: new Map<string, UnitForms>([
       ["requests", ["requête", "requêtes"]],

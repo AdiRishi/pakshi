@@ -1,6 +1,14 @@
+import { createHash } from "node:crypto";
+
 import type { Fields } from "@repo/definition";
 import { chooseLanguage, offline } from "@repo/definition/texts";
-import { isOnlyKept, isSentAfterwards, markOf } from "@repo/definition/wire";
+import {
+  challengeToken,
+  emailAction,
+  isOnlyKept,
+  isSentAfterwards,
+  markOf,
+} from "@repo/definition/wire";
 import { authorError, type Value, type ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, type NotFoundError } from "@tanstack/react-router";
 
@@ -148,9 +156,31 @@ export function action<I extends WrittenInput, R extends Returned>(
     ([name, { type }]) => type === "file" || !restored.includes(name),
   );
 
+  function challenge(context: Context) {
+    if (options.turnstile === "email")
+      return context.site.definition.turnstile ? emailAction : undefined;
+    if (!options.turnstile) return undefined;
+    if (!known.file || !known.name)
+      throw authorError("Export the protected action from a file registered with pakshi().");
+    return createHash("sha256")
+      .update(JSON.stringify([known.file, known.name]))
+      .digest("hex")
+      .slice(0, 32);
+  }
+
   function describeForm(): ActionDescription {
     const context = currentContext();
-    if (!signedIn || !isGuest(context)) return { inputs };
+    const turnstile = challenge(context);
+    if (!signedIn || !isGuest(context))
+      return {
+        inputs,
+        ...(turnstile && {
+          turnstile,
+          scriptsRequired: offline.in(chooseLanguage(context.reads, context.site.definition))(
+            "scriptsRequired",
+          ),
+        }),
+      };
     const { definition } = context.site;
     const first = offline.in(chooseLanguage(context.reads, definition))("signInFirst");
     return { inputs, signIn: { at: signInPath(definition), first, hasPrivateOrFile } };
@@ -169,7 +199,9 @@ export function action<I extends WrittenInput, R extends Returned>(
       ...(keepsPage && { keepsPage }),
     });
     try {
-      if (form) await checkSender(context, { action: `${known.file} ${known.name}`, form, inputs });
+      const proof = challenge(context);
+      if (form && !proof)
+        await checkSender(context, { action: `${known.file} ${known.name}`, form, inputs });
       const values = await readInput(context, given);
       const account = signedIn ? await whoIsHere(context) : undefined;
       if (account === null) {
@@ -194,8 +226,19 @@ export function action<I extends WrittenInput, R extends Returned>(
           throw authorError("limit needs pakshi() among the plugins of Vite.");
         await context.site.ask("limits.take", { name: `${file} ${name}`, for: null, ...limit });
       }
+      if (proof && proof !== emailAction)
+        await checkSender(context, {
+          action: proof,
+          inputs: "turnstile",
+          form: form ?? new FormData(),
+        });
       keepsPage = !refresh;
-      const value = await runAs("action", () => run({ input: values, account, refuse }));
+      const value = await runAs(
+        "action",
+        () => run({ input: values, account, refuse }),
+        [],
+        proof === emailAction ? challengeToken(form) : undefined,
+      );
       if (isNotFound(value)) throw value;
       if (isRedirect(value)) throw value;
       const goTo = addressIn(value, originOf(context));

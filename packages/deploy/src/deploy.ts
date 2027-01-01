@@ -8,6 +8,7 @@ import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
 import { uploadAssets } from "./cloudflare/assets.ts";
 import { createSearchInstance } from "./cloudflare/search.ts";
 import { createBucket } from "./cloudflare/storage.ts";
+import { ensureWidget } from "./cloudflare/turnstile.ts";
 import { type NewBinding, readVersion, uploadVersion, type Version } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import type { Plan } from "./plan.ts";
@@ -115,7 +116,7 @@ const restoreRuntime = Effect.fnUntraced(
  * deployment asks next, so a broken Runtime can still be replaced.
  */
 const uploadRuntime = Effect.fn("uploadRuntime")(function* (
-  { runtime: code, found, place, visitsWorker = null }: Plan,
+  { runtime: code, found, place, visitsWorker = null, widgetHosts }: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   { searchIndex }: Storage,
   next: RuntimeClient,
@@ -156,12 +157,21 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
         : filesOfRuntime(record, studioPageOf(inCharge), code.studio)
       : [],
   );
+  const widget =
+    widgetHosts &&
+    (yield* ensureWidget({
+      name: found.names.mark,
+      bucket: found.names.bucket,
+      sitekey: readText(runtime.live, "PAKSHI_WIDGET") ?? null,
+      domains: [new URL(site.url).hostname, ...widgetHosts],
+    }));
   const version = yield* checkStillLive(runtime).pipe(
     Effect.andThen(
       uploadVersion(
         runtime.name,
         runtimeVersion(found.names, code, {
           live: runtime.live,
+          widget,
           kept,
           place,
           searchIndex,

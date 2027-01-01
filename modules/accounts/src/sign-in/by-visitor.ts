@@ -98,13 +98,14 @@ export const sendCodeTo = Effect.fnUntraced(function* ({
   browser: described,
   signingIn,
   email,
+  token,
 }: Input<"send_code">) {
   yield* checkWay("email");
   const browser = yield* describedBy(described);
   const last = readProgress(signingIn);
   const to = email ?? (last && "sentTo" in last ? last.sentTo : null);
   if (to === null) return { cookies: headersFor(browser, [tookTooLong(browser)]) };
-  const sent = yield* sendCode(browser, to);
+  const sent = yield* sendCode(browser, { source: "email", email: to, token: token ?? "" });
   if (sent.is === "no_address") return yield* refuseEmail;
   if (sent.is === "too_many") return yield* refuseTooMany("tooMany", sent.minutes);
   // Whoever only asks for another code hasn't typed the address, so they may be somebody else.

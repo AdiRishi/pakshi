@@ -9,9 +9,10 @@ import { keepHeads } from "./heads-in-browser.ts";
 import { leaveFor, moveOn } from "./move-on.ts";
 import { connectionBroke } from "./offline.ts";
 import { readAgain } from "./on-this-page.ts";
-import { formPage, pack, parts } from "./pack.ts";
+import { formPage, pack, parts, hiddenText } from "./pack.ts";
 import type { Shown } from "./query.ts";
 import { saveFile } from "./save-file.ts";
+import { addProof } from "./turnstile.ts";
 import type { Answer } from "./types.ts";
 import { forgetOthers, keep, noticeUse } from "./waiting.ts";
 
@@ -157,6 +158,18 @@ export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
     }
   }
 
-  const act = (input: ValueObject = {}) => send(input);
+  const act = async (input: ValueObject = {}) => {
+    const mount = [...document.querySelectorAll<HTMLElement>("[data-pakshi-action]")].find(
+      (element) => element.dataset["pakshiAction"] === url,
+    );
+    if (!mount) return send(input);
+    const { turnstile } = await describe().catch(() => ({ turnstile: null }));
+    if (!turnstile) return turnstile === null ? failed() : send(input);
+    const packed = pack(input);
+    const body = packed instanceof FormData ? packed : new FormData();
+    if (!(packed instanceof FormData)) body.set(parts.input, hiddenText(input));
+    const error = await addProof(body, mount, turnstile);
+    return error ?? send(body);
+  };
   return Object.assign(act, { [about]: { kind: "action", url, send, describe, comeBack } });
 }

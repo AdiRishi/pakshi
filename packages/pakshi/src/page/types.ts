@@ -158,6 +158,8 @@ export type QueryOptions<I, R, G, Keys extends string = never> = {
   RejectOptions<Keys, "cache", "Remove cache. Pakshi clears cached content when staff publish.">;
 
 export type ActionOptions<I, R, X, G, Keys extends string = never> = {
+  /** Require a fresh challenge before run. Use "email" on a custom email code request or resend. */
+  turnstile?: boolean | "email";
   /** What the page passes, described with `field`. Pakshi checks it, and `<ActionForm>` shows what is wrong beside each input. */
   input?: InputProblems<I>;
   /**

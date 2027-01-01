@@ -29,6 +29,8 @@ export interface Served<Kind extends "action" | "query" = "action" | "query"> {
 
 /** What an action tells its form, during server rendering or after navigation. */
 export interface ActionDescription {
+  readonly turnstile?: string;
+  readonly scriptsRequired?: string;
   readonly inputs: InputsOfForm;
   readonly signIn?: {
     readonly at: string;

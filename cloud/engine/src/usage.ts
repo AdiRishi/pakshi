@@ -1,11 +1,13 @@
 import type { Engine, UsageChange, UsageOwner } from "@repo/cloud-projects";
 import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
-import { Database } from "@repo/module/runtime";
+import { Database, type Submission, type Verification } from "@repo/module/runtime";
 import {
+  measurements,
+  type Meter,
   readHostedUsageReport,
   readUsage,
-  recordSearchStart,
+  recordRequest,
   type ReportingObservation,
   recordReporting,
   usageModule,
@@ -75,8 +77,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
       const [last] = sql
         .exec<{ until: number }>(
           `SELECT until FROM pakshi_usage WHERE installation = ? AND project = ? AND organization = ?
-         AND ownership = ? AND preview = ''
-         ORDER BY until DESC LIMIT 1`,
+         AND ownership = ? ORDER BY until DESC LIMIT 1`,
           this.env.INSTALLATION.prefix,
           projectId,
           current?.owner.organizationId ?? owner.organizationId,
@@ -134,6 +135,22 @@ export class InstallationUsage extends DurableObject<Bindings> {
     });
   }
 
+  submission(
+    projectId: string,
+    previewId: string | null,
+    operation: Submission,
+    outcome: Verification,
+  ) {
+    const { kv, sql } = this.ctx.storage;
+    const assignment = kv.get<Assignment>(projectId);
+    const at = Date.now();
+    if (assignment?.state !== "active" || at < assignment.owner.since.getTime()) return;
+    recordRequest(`turnstile.${operation}.${outcome}`, sql, at, {
+      scope: { ...scopeOf(this.env.INSTALLATION.prefix, assignment.owner), previewId },
+      since: assignment.owner.since.getTime(),
+    });
+  }
+
   async search({ projectId, index }: SearchProps, input: AiSearchSearchRequest, deadline: number) {
     const { storage } = this.ctx;
     const installation = this.env.INSTALLATION.prefix;
@@ -150,7 +167,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
       const month = openSearchMonth(storage, installation, at);
       if (!admitSearch(month, owner)) return null;
       const indexInstance = this.env.INDEXES.get(index);
-      recordSearchStart(storage.sql, at, {
+      recordRequest("search.remote", storage.sql, at, {
         scope: scopeOf(installation, owner),
         since: owner.since.getTime(),
       });
@@ -224,7 +241,22 @@ export class InstallationUsage extends DurableObject<Bindings> {
           scope: scopeOf(installation, owner),
           since: owner.since.getTime(),
         });
-        results.push({ projectId: owner.projectId, report, search });
+        const previewChecks = storage.sql
+          .exec<{ previewId: string; meter: Meter; total: number }>(
+            `SELECT preview AS previewId, meter, sum(quantity) AS total FROM pakshi_usage
+             WHERE installation = ? AND project = ? AND organization = ? AND ownership = ?
+               AND preview != '' AND producer = 'turnstile' AND since >= ? AND since < ?
+             GROUP BY preview, meter ORDER BY preview, meter`,
+            installation,
+            owner.projectId,
+            owner.organizationId,
+            owner.ownership,
+            Math.max(owner.since.getTime(), report.latestCompleted.since),
+            report.today.until,
+          )
+          .toArray()
+          .map((row) => ({ ...row, label: measurements[row.meter].label }));
+        results.push({ projectId: owner.projectId, report, search, previewChecks });
       }
       return results;
     });

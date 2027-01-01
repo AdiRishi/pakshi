@@ -38,6 +38,7 @@ async function reportsFor(projects: Parameters<typeof findUsageOwners>[0], days:
         projectId,
         {
           search,
+          previewChecks: reading.previewChecks,
           since: since.getTime(),
           readAt: today.until - 1,
           today: today.since,
@@ -64,7 +65,14 @@ export const openSiteUsage = query({
   run: ({ account, input }) =>
     readProject(account, input.name, "site.read", async (project) => {
       const reports = await reportsFor([project], input.days);
-      return reports.get(project.id) ?? null;
+      const report = reports.get(project.id);
+      if (!report) return null;
+      const build =
+        project.liveBuildId && (await site.system.data.builds.get({ id: project.liveBuildId }));
+      return {
+        ...report,
+        turnstile: build ? (build.turnstile?.map(({ operation }) => operation) ?? []) : [],
+      };
     }),
 });
 

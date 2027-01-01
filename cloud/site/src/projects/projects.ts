@@ -7,6 +7,7 @@ import {
 } from "@repo/cloud-contract";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { placeNames, type Place } from "@repo/definition/hosting";
+import { protectedOperations } from "@repo/definition/wire";
 import type { BuildManifest } from "@repo/deploy/shared";
 import { currentOption, type RecordOf } from "pakshi";
 
@@ -216,7 +217,7 @@ export async function findBuild({ id: projectId, name }: Project, taken: BuildTa
   if (commit === undefined) return build;
   return site.system.data.builds.upsert(
     { projectId, hash, source: commit },
-    { format: build.format },
+    { format: build.format, turnstile: build.turnstile },
   );
 }
 
@@ -234,7 +235,10 @@ export async function offerBuild(project: Project, manifest: BuildManifest) {
   if (!missing.length)
     await site.system.data.builds.upsert(
       { projectId: project.id, hash: build, source: "unavailable" },
-      { format: manifest.definition.format },
+      {
+        format: manifest.definition.format,
+        turnstile: protectedOperations(manifest.definition).map((operation) => ({ operation })),
+      },
     );
   return { build, missing: missing.map(({ hash }) => hash) };
 }

@@ -1,5 +1,7 @@
 // What components need to know about their page, while the server renders it.
 import { inputsOf, sentByVisitors } from "@repo/definition";
+import { chooseLanguage, offline } from "@repo/definition/texts";
+import { formProtected } from "@repo/definition/wire";
 import { authorError } from "@repo/module/site";
 
 import { type Context, currentContext } from "./calling/context.ts";
@@ -13,7 +15,17 @@ import { nameOfForm } from "./worker/posted-form.ts";
 export function sentForm(form: string): SentForm | Promise<SentForm | null> {
   const { words, site } = currentContext();
   const { fields = {} } = site.definition.collections[form] ?? {};
-  return { questions: words.questions[form] ?? [], inputs: inputsOf(sentByVisitors(fields)) };
+  const challenge = formProtected(site.definition, form);
+  return {
+    ...(challenge && {
+      turnstile: true,
+      scriptsRequired: offline.in(chooseLanguage(currentContext().reads, site.definition))(
+        "scriptsRequired",
+      ),
+    }),
+    questions: words.questions[form] ?? [],
+    inputs: inputsOf(sentByVisitors(fields)),
+  };
 }
 
 /** The language of the page, and the time zone of the business. */

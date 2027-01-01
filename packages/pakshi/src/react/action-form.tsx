@@ -19,6 +19,7 @@ import { holdsText } from "../page/holds-text.ts";
 import type { FormAnswer } from "../page/in-browser.ts";
 import { formMissing, signInTab } from "../page/offline.ts";
 import { actionParameter, formPage, hiddenText, parts as inputs } from "../page/pack.ts";
+import { addProof } from "../page/turnstile.ts";
 import type { Action } from "../page/types.ts";
 import { takeBack } from "../page/waiting.ts";
 import { type Filled, filledWith, formOf, putFiles, watchDraft } from "./filled.ts";
@@ -169,6 +170,7 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
     opened.posted && { typed: opened.posted.typed, files: [] },
   );
   const [pending, setPending] = useState(false);
+  const mount = useRef<HTMLDivElement>(null);
   const element = useRef<HTMLFormElement>(null);
   const pressed = useRef<HTMLElement>(null);
   const thanked = useRef<HTMLDivElement>(null);
@@ -203,12 +205,19 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
         const { goesOn, message } = await comeBack(forWhom);
         if (before.length && !sending.current?.draft.hasEdits())
           setFilled(filledWith(before, goesOn));
-        if (goesOn) return send(formOf(before), known);
+        if (goesOn) {
+          const body = formOf(before);
+          if (opened.turnstile && mount.current) {
+            const error = await addProof(body, mount.current, opened.turnstile);
+            if (error) return error;
+          }
+          return send(body, known);
+        }
         return { ok: false, code: "sign_in", message, fields: {} };
       });
     };
     goOn().catch(console.error);
-  }, [known, send, comeBack, router, show]);
+  }, [known, send, comeBack, router, show, opened.turnstile]);
   useLayoutEffect(() => {
     if (!element.current || !filled) return;
     putFiles(element.current, filled.files);
@@ -245,7 +254,10 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
     const form = new FormData(event.currentTarget, submitter);
     if (send)
       show(async () => {
-        if (holdsText(form, opened.inputs)) await sayTimeOpen(form);
+        if (opened.turnstile && mount.current) {
+          const error = await addProof(form, mount.current, opened.turnstile);
+          if (error) return error;
+        } else if (holdsText(form, opened.inputs)) await sayTimeOpen(form);
         return send(form, known);
       }, submitter ?? event.currentTarget).catch(console.error);
   }
@@ -258,7 +270,7 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
     typed: filled?.typed ?? null,
     errors,
     refused:
-      answer && !answer.ok && !Object.keys(errors).length
+      answer && !answer.ok && !(opened.turnstile && pending) && !Object.keys(errors).length
         ? { code: answer.code, message: answer.message }
         : null,
     pending,
@@ -295,6 +307,11 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
       {!answer?.ok && <SignInFirst id={id} offered={opened.signIn} answer={answer} />}
       {/* Inputs only look at their start when they are new. */}
       <Fragment key={filled ? "filled" : "empty"}>{content}</Fragment>
+      {opened.turnstile && (
+        <div ref={mount}>
+          <noscript>{opened.scriptsRequired}</noscript>
+        </div>
+      )}
       <Unseen messages={unseen()} />
       {thanks !== undefined && (
         <div aria-live="polite" style={{ display: "contents" }}>

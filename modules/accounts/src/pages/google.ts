@@ -29,7 +29,7 @@ const backToSite = Effect.fnUntraced(function* (
   const progress =
     "problem" in why
       ? why
-      : yield* sendCode(visit, why.askCodeOf).pipe(
+      : yield* sendCode(visit, { source: "google", email: why.askCodeOf }).pipe(
           Effect.map((sent) => {
             switch (sent.is) {
               case "sent":
@@ -85,7 +85,7 @@ export const googleRoutes = [
       if (back.email !== null && back.needsCode)
         return yield* isFromSite
           ? backToSite(visit, href, { askCodeOf: back.email })
-          : sendAndAsk(visit, back.email, href);
+          : sendAndAsk(visit, { source: "google", email: back.email }, href);
       const isStranger = back.email !== null && back.isStranger;
       const problem = isStranger
         ? say("notInvited", { email: back.email ?? "" })

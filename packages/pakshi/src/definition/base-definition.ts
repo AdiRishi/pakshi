@@ -68,6 +68,7 @@ export function baseDefinition(
   const currency = shopCurrency(payments);
   return {
     format: siteFormat,
+    ...(site.turnstile !== undefined && { turnstile: site.turnstile }),
     name,
     timeZone,
     languages,

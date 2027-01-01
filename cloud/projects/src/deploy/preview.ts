@@ -5,6 +5,7 @@ import { SimulationApi } from "@repo/definition/deployment-api";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import {
   createBucket,
+  needsWidget,
   deleteBucket,
   findBucket,
   openPage,
@@ -26,6 +27,7 @@ import { folderOf, readBuild } from "../builds/store.ts";
 import { checkLease, holding } from "../lease.ts";
 import { Later, ProjectRefused } from "../outcome.ts";
 import { namesOf, Platform, type Project, siteAddress, studioAddress } from "../platform.ts";
+import { reconcileWidgets } from "../turnstile.ts";
 import { checkBuild } from "./check-build.ts";
 import { orCantStart } from "./deploy-release.ts";
 import type { SiteLabel } from "./labels.ts";
@@ -134,9 +136,16 @@ const place = Effect.fnUntraced(function* (
   const target = yield* scriptsFor(preview);
   const address = yield* siteAddress(preview);
   const studio = yield* studioAddress(preview);
+  const turnstile = needsWidget(manifest.definition);
+  if (turnstile) yield* reconcileWidgets(project, []);
   const settings = yield* runtimeSettingsOf(preview, {
     runtime: candidate.version,
-    config: { domain: null, place: null, secretsChange: "" },
+    config: {
+      ...(turnstile && { turnstile: project.id }),
+      domain: null,
+      place: null,
+      secretsChange: "",
+    },
   });
   const site = yield* siteSettingsOf(preview, manifest, project.id);
   // The project may have changed hands before this preview got its own lease.

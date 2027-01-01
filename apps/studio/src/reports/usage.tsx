@@ -80,6 +80,11 @@ export function UsagePage() {
         <div className="text-muted-foreground flex-1 basis-72 text-pretty">
           <p>{text.explanation}</p>
           <p>{text.estimates}</p>
+          {data?.turnstile && (
+            <p>
+              {text.protection} {data.turnstile.join(", ")}.
+            </p>
+          )}
         </div>
       </div>
       {since && error && <NotRefreshed why={explain(error)} since={since} />}

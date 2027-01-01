@@ -67,7 +67,12 @@ export type UsageControl = {
     owners: readonly UsageOwner[],
     days: number,
   ) => Promise<
-    readonly { projectId: string; report: typeof UsageReport.Type; search: SiteSearch }[]
+    readonly {
+      projectId: string;
+      report: typeof UsageReport.Type;
+      search: SiteSearch;
+      previewChecks: readonly { previewId: string; meter: string; label: string; total: number }[];
+    }[]
   >;
   /** The earliest safe end of this ownership period, or null on a conflict. */
   readonly updateUsageOwner: (owner: UsageOwner, change: UsageChange) => Promise<number | null>;

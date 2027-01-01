@@ -62,6 +62,14 @@ it("labels partial attempts and hides the comparison when only one period has re
     return reports.map(({ projectId, report, search }) => ({
       search,
       projectId,
+      previewChecks: [
+        {
+          previewId: "draft-123",
+          meter: "turnstile.form.verified",
+          label: "Public forms verified",
+          total: 7,
+        },
+      ],
       report: {
         ...report,
         meters: [
@@ -93,5 +101,8 @@ it("labels partial attempts and hides the comparison when only one period has re
   expect(page.text).toContain("92 Partial, Stale Unpriced");
   expect(page.text).toContain("No comparison");
   expect(page.text).toContain("Dedicated previews");
+  expect(page.text).toContain("Turnstile in previews");
+  expect(page.text).toContain("draft-123");
+  expect(page.text).toContain("Public forms verified");
   expect(page.text).not.toContain("pottery-site");
 });
