@@ -259,15 +259,15 @@ export async function retiringPreviews(
 }
 
 async function madeBeforeRemoval(organizations: readonly string[] | null, at: Date) {
-  const rows = await site.system.data.previews.all({
+  const rows = site.system.data.previews.all({
     where: { createdAt: { lte: at } },
     include: { project: true },
   });
-  return rows.flatMap(({ id, project }) =>
-    project && (!organizations || organizations.includes(project.organizationId))
-      ? [{ id, project }]
-      : [],
-  );
+  const made = [];
+  for await (const { id, project } of rows)
+    if (project && (!organizations || organizations.includes(project.organizationId)))
+      made.push({ id, project });
+  return made;
 }
 
 export async function closePreviews(organizations: readonly string[] | null, at = site.now()) {

@@ -54,6 +54,5 @@ async function finishCleanup(id: string) {
 }
 
 export async function finishAccessCleanups() {
-  const pending = await Array.fromAsync(site.system.data.accessCleanups.all());
-  await Promise.all(pending.map(({ id }) => finishCleanup(id)));
+  for await (const { id } of site.system.data.accessCleanups.all()) await finishCleanup(id);
 }
