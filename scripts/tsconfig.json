@@ -1,8 +1,20 @@
 {
-  "extends": "@repo/typescript-config/node.json",
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../tsconfig.base.json",
+  "include": ["**/*.ts"],
   "compilerOptions": {
-    "allowImportingTsExtensions": true,
-    "noEmit": true
-  },
-  "include": ["lib", "src"]
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "composite": false,
+    "incremental": false,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "effectFn": ["untraced"],
+        "namespaceImportPackages": [],
+        "diagnosticSeverity": { "effectFnOpportunity": "error" }
+      }
+    ]
+  }
 }

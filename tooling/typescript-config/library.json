@@ -1,9 +1,0 @@
-{
-  "extends": "./base.json",
-  "compilerOptions": {
-    "rootDir": "${configDir}/src",
-    "outDir": "${configDir}/dist",
-    "rewriteRelativeImportExtensions": true
-  },
-  "include": ["${configDir}/src"]
-}

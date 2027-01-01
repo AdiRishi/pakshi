@@ -1,19 +1,22 @@
 {
-  "name": "@repo/scripts",
+  "name": "scripts",
   "private": true,
   "type": "module",
-  "scripts": {
-    "test:unit": "node --test tests/unit/*.test.ts",
-    "typecheck": "tsc --noEmit && tsc -p tests"
-  },
+  "version": "0.0.0",
   "dependencies": {
-    "@effect/platform-node": "catalog:",
-    "effect": "catalog:",
-    "yaml": "catalog:"
-  },
-  "devDependencies": {
-    "@repo/typescript-config": "workspace:*",
-    "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "effect": "workspace:*",
+    "@effect/platform-bun": "workspace:*",
+    "@effect/platform-node": "workspace:*",
+    "@effect/sql-clickhouse": "workspace:*",
+    "@effect/sql-d1": "workspace:*",
+    "@effect/sql-libsql": "workspace:*",
+    "@effect/sql-mysql2": "workspace:*",
+    "@effect/sql-mssql": "workspace:*",
+    "@effect/sql-pg": "workspace:*",
+    "@effect/sql-sqlite-bun": "workspace:*",
+    "@effect/sql-sqlite-do": "workspace:*",
+    "@effect/sql-sqlite-node": "workspace:*",
+    "@effect/sql-sqlite-react-native": "workspace:*",
+    "@effect/sql-sqlite-wasm": "workspace:*"
   }
 }
