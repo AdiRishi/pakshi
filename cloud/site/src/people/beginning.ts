@@ -42,7 +42,7 @@ export async function begin() {
     if (!removal || current?.administrator !== named) return;
     // Preparing this admission may have blocked the account again after the other one finished.
     const latest = await site.system.data.removals.get({ person: removal.person });
-    if (latest && latest.id !== removal.id) return;
+    if (latest && latest.id !== current.removalId) return;
   }
   if (removal) await endRemoval(removal);
 }

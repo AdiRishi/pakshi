@@ -177,3 +177,23 @@ it("keeps the returning account open when a slower readmission finishes last", a
   await ada.run(begin);
   expect(await signInCode(await local.visitor(), email)).toBeDefined();
 });
+
+it("keeps a later removal in force when an old recovery resumes", async () => {
+  const email = "tara@pakshi-installation.example";
+  const tara = await local.visitor({ email });
+  const id = tara.accountId;
+  expect.assert(id);
+  recover(email);
+  const limit = site.rateLimit.bind(site);
+  using delayed = vi.spyOn(site, "rateLimit");
+  delayed.mockImplementationOnce(async (...args) => {
+    await ada.run(() => openDoor());
+    expect(await ada.run(() => chooseAdministrator({ id, isOne: false }))).toMatchObject({
+      ok: true,
+    });
+    await remove(id);
+    return limit(...args);
+  });
+  await ada.run(begin);
+  expect(await findRemoved(email)).toMatchObject({ open: null });
+});
