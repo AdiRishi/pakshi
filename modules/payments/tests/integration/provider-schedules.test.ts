@@ -754,6 +754,8 @@ it("returns a provider debit that settles after cancellation without reopening a
   expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
   expect(bank.refunds.size).toBe(0);
   bank.payments.set(april, paid);
+  await site.advance(60 * 60_000);
+  expect(bank.refunds.size).toBe(1);
   await notify(site, { id: plan.id });
   await site.settleDown();
   expect([...bank.refunds.values()]).toMatchObject([
