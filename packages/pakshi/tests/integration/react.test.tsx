@@ -1,3 +1,4 @@
+import { createStaffClient } from "@repo/staff-client";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -8,12 +9,14 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { createRequestHandler, defaultStreamHandler } from "@tanstack/react-router/ssr/server";
+import { parse } from "node-html-parser";
 import { content, defineSite, field, form } from "pakshi";
 import { Form, Image, RichText, seoHead, SignIn } from "pakshi/react";
 import { prepareRouter } from "pakshi/worker";
 import type { ReactNode } from "react";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
+import { test } from "../support/local.ts";
 import { openSite } from "../support/site-worker.ts";
 
 const site = defineSite({
@@ -142,6 +145,8 @@ function render(component: () => ReactNode, loader: () => Promise<object | null>
   };
 }
 
+const documentOf = async (response: Response) => parse(await response.text());
+
 it("renders a published article with responsive images, safe links and typed blocks", async () => {
   function Page({ entry }: { entry: Awaited<ReturnType<typeof read>> }) {
     return (
@@ -169,19 +174,27 @@ it("renders a published article with responsive images, safe links and typed blo
     async () => (loaded = await read()),
   );
   const { open } = openSite(site, { answer: () => article, pages });
-  const html = await (await open("/")).text();
+  const page = await documentOf(await open("/"));
 
-  expect(html).toContain('src="https://saanjh.example/pakshi/files/f1/a.jpg"');
-  expect(html).toContain("/pakshi/files/f1/a.jpg?width=640 640w");
-  expect(html).not.toContain("width=1280");
-  expect(html).toContain("--pakshi-focus:25% 50%");
-  expect(html).toContain('<h2>The night</h2><p><a href="/tides">Read this</a> or that</p>');
-  expect(html).toMatch(
-    /<table><tbody><tr><th[^>]*><p>Wind<\/p><\/th><td><p>90 km\/h<\/p><\/td><\/tr>/u,
-  );
-  expect(html).toContain('<q id="b1">Stay in. 2026</q><aside id="b2">120 mm</aside>');
-  expect(html).toMatch(/<b>Rs\s?25\.00<\/b>/u);
-  expect(html).not.toContain('href="vbscript:run"');
+  const photo = page.querySelector("img");
+  assert.isNotNull(photo);
+  expect(photo.getAttribute("src")).toBe("https://saanjh.example/pakshi/files/f1/a.jpg");
+  expect(photo.getAttribute("srcset")).toContain("/pakshi/files/f1/a.jpg?width=640 640w");
+  expect(photo.getAttribute("srcset")).not.toContain("width=1280");
+  expect(photo.getAttribute("style")).toMatch(/--pakshi-focus:\s*25% 50%/u);
+
+  expect(page.querySelector("h2")?.text).toBe("The night");
+  const paragraph = page.querySelector("p");
+  assert.isNotNull(paragraph);
+  expect(paragraph.text).toBe("Read this or that");
+  expect(
+    paragraph.querySelectorAll("a").map((link) => [link.getAttribute("href"), link.text]),
+  ).toEqual([["/tides", "Read this"]]);
+  expect(page.querySelector("table th")?.text).toBe("Wind");
+  expect(page.querySelector("table td")?.text).toBe("90 km/h");
+  expect(page.querySelector("q#b1")?.text).toBe("Stay in. 2026");
+  expect(page.querySelector("aside#b2")?.text).toBe("120 mm");
+  expect(page.querySelector("b")?.text).toMatch(/^Rs\s?25\.00$/u);
 });
 
 it("gives search engines full addresses", async () => {
@@ -198,7 +211,7 @@ it("gives search engines full addresses", async () => {
   expect(seoHead(undefined)).toEqual({ meta: [], links: [] });
 });
 
-it("shows the staff's questions in a form that also works without JavaScript", async () => {
+test("saves answers to staff questions and shows thanks without JavaScript", async ({ local }) => {
   const pages = render(
     () => (
       <Form
@@ -212,39 +225,74 @@ it("shows the staff's questions in a form that also works without JavaScript", a
     ),
     async () => null,
   );
-  const questions = [
-    { id: "q1", revision: "r1", field: { kind: "text", label: "Your phone", format: "phone" } },
-  ];
-  let thanks: string | null = null;
-  const { open } = openSite(site, {
-    answer: ({ call }) => (call === "forms.thanks" ? thanks : { enquiries: questions }),
-    pages,
+  const { runtime, visit } = await local.site(site);
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  const collection = "enquiries";
+  await staff.call("records.save_questions", {
+    collection,
+    revision: null,
+    questions: [{ id: "phone", field: { kind: "text", label: "Your phone", format: "phone" } }],
   });
-
+  const { open } = openSite(site, { runtime: runtime.ask, pages });
   const asBrowser = { headers: { Accept: "text/html,*/*" } };
-  const html = await (await open("/", asBrowser)).text();
-  // Later parts of a page are in a hidden element, which only a script brings to their place.
-  expect(html.slice(0, html.indexOf("<form"))).not.toContain("hidden");
-  expect(html).toMatch(/<form[^>]* action="\/pakshi\/forms\/enquiries"[^>]* method="post"/iu);
-  expect(html).toMatch(
-    /<input[^>]*type="hidden"[^>]*name="pakshi\.question-revision"[^>]*value="r1"/u,
-  );
-  expect(html).toMatch(/Your phone(?:<!-- -->)? <input[^>]*type="tel"/u);
-  expect(html.indexOf("Your phone")).toBeLessThan(html.indexOf("<button>Send"));
-  expect(html).toContain('name="name"');
+  const from = "https://saanjh.example/?from=news";
+  const page = await documentOf(await open(from, asBrowser));
+  const enquiry = page.querySelector("form");
+  assert.isNotNull(enquiry);
+  expect(enquiry.closest("[hidden]")).toBeNull();
+  expect(enquiry.id).toBe("form-enquiries");
+  const action = enquiry.getAttribute("action");
+  expect.assert(action === "/pakshi/forms/enquiries");
+  const method = enquiry.getAttribute("method");
+  expect.assert(method?.toLowerCase() === "post");
+  expect(enquiry.getAttribute("enctype")).toBe("multipart/form-data");
+  const name = enquiry.querySelector('input[aria-label="Your name"]');
+  const phone = enquiry.querySelector('input[type="tel"]');
+  const send = enquiry.querySelector("button:not([disabled])");
+  assert.isNotNull(name);
+  assert.isNotNull(phone);
+  assert.isNotNull(send);
+  expect(phone.closest("label")?.text.trim()).toBe("Your phone");
+  expect(send.text).toBe("Send");
+  expect(phone.range[0]).toBeLessThan(send.range[0]);
+  name.setAttribute("value", "Asha");
+  phone.setAttribute("value", "+23052551234");
 
-  const sent = await (await open("/?sent=enquiries", asBrowser)).text();
-  // The Runtime sends a browser without JavaScript to this place in the page.
-  expect(html).toContain('<form id="form-enquiries"');
-  expect(sent).toContain(
-    '<div id="form-enquiries"><div class="card"><p>Thank you.</p></div></div>',
-  );
-  expect(sent).not.toContain("<form");
+  await runtime.advanceTo(new Date(site.now().getTime() + 60_000));
+  const body = new FormData();
+  for (const input of enquiry.querySelectorAll("input[name]:not([disabled])")) {
+    const key = input.getAttribute("name");
+    if (key) body.append(key, input.getAttribute("value") ?? "");
+  }
+  const response = await open(action, {
+    method,
+    body,
+    headers: { ...asBrowser.headers, Referer: from },
+    redirect: "manual",
+  });
+  expect(response.status).toBe(303);
+  const back = response.headers.get("Location");
+  assert.isNotNull(back);
+  expect(back).toContain("/?from=news&sent=enquiries#form-enquiries");
+  const sent = await documentOf(await open(back, asBrowser));
+  expect(sent.querySelector("#form-enquiries .card")?.text).toBe("Thank you.");
+  expect(sent.querySelector("form")).toBeNull();
+  const { result } = await visit(() => site.system.data.enquiries.list({ limit: 10 }));
+  expect(result.items).toMatchObject([
+    { name: "Asha", answers: [{ question: "Your phone", answer: "+23052551234" }] },
+  ]);
 
-  thanks = "We have it.\n\nOpen until six,\nand on Saturday.";
-  expect(await (await open("/?sent=enquiries", asBrowser)).text()).toContain(
-    '<div class="card"><p>We have it.</p><p>Open until six,<br/>and on Saturday.</p></div>',
-  );
+  await staff.call("forms.save_settings", {
+    collection,
+    revision: null,
+    notify: null,
+    reply: {},
+    thanks: { "en-MU": "We have it.\n\nOpen until six,\nand on Saturday." },
+  });
+  const updated = await documentOf(await open(back, asBrowser));
+  const paragraphs = updated.querySelectorAll("#form-enquiries .card p");
+  expect(paragraphs[0]?.text).toBe("We have it.");
+  expect(paragraphs[1]?.structuredText).toBe("Open until six,\nand on Saturday.");
 });
 
 it("shows Pakshi's sign-in page, which knows where the visitor was", async () => {
