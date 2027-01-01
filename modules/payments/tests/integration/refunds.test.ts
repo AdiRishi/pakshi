@@ -2003,8 +2003,9 @@ it("keeps the books right when a bank takes back money that became credit", asyn
   expect(await site.staff("money.alerts", {})).toHaveLength(1);
   await booksAgree(site);
   await refund(site, second);
-  const { amount } = (await asha.payment(second)) ?? {};
-  expect(await wentBack(site)).toEqual([1200, amount?.$money[0]]);
+  // 719 of 743 hours remained at the upgrade. Gold cost 2903p less 1161p of Silver.
+  expect(await asha.payment(second)).toMatchObject({ amount: money(1742) });
+  expect(await wentBack(site)).toEqual([1200, 1742]);
   await booksAgree(site);
 });
 

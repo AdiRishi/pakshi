@@ -83,10 +83,8 @@ it("counts only the time that is left when somebody changes their plan during a 
     opens: { videos: "all", workshops: "all" },
     amount: 3000,
   });
-  const [, upgrade = 0] = await amounts(site);
-  // The bigger plan takes the rest of the month, which is about half, for the 18 that it costs more.
-  expect(upgrade).toBeGreaterThan(850);
-  expect(upgrade).toBeLessThan(1000);
+  // The pause preserves 383 of 743 hours across the London clock change. Gold costs 1546p less 618p credit.
+  expect(await amounts(site)).toEqual([1200, 928]);
   expect(await asha.plans()).toMatchObject([{ title: "Gold", pausedUntil: null }]);
   expect(await site.has("asha", "workshops")).toBe(true);
 });
@@ -105,10 +103,8 @@ it("takes off as much for a bigger plan after a break as without one", async () 
     opens: { videos: "all", workshops: "all" },
     amount: 3000,
   });
-  // Half of the month is left. That costs 15 pounds, and 6 of them are paid.
-  const [, upgrade = 0] = await amounts(site);
-  expect(upgrade).toBeGreaterThan(850);
-  expect(upgrade).toBeLessThan(950);
+  // After the midnight restart, 373 hours remain. Gold spans 744 hours and the original month 743.
+  expect(await amounts(site)).toEqual([1200, 902]);
 });
 
 it("keeps the day of the month after a break that staff took back at once", async () => {

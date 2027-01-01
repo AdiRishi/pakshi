@@ -285,12 +285,18 @@ it("lets the buyer pay with another card after a failure, and renews with that o
   const link = /https:\S+\/pakshi\/pay\/\w+/u.exec(email)?.[0] ?? "";
   await site.bank.feel({ charges: "paid" });
   await asha.payAt(link);
+  const [, replacement] = await site.bank.checkouts();
+  assert.isDefined(replacement);
   // The renewal date stays, whichever day it was paid on.
   expect(await asha.plans()).toMatchObject([
     { paidUntil: { $date: "2027-05-10T08:00:00.000Z" }, lastPaymentFailed: false },
   ]);
   await site.advanceTo(at("2027-05-11T09:00"));
   expect(await charged(site)).toEqual([1200, 1200, 1200]);
+  const successful = (await site.bank.charges()).filter(({ outcome }) => outcome === "paid");
+  expect(successful).toMatchObject([
+    { method: `card-of-${replacement.id}`, madeAt: at("2027-05-10T08:00") },
+  ]);
   await booksAgree(site);
 });
 
