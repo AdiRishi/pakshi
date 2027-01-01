@@ -164,10 +164,6 @@ export function dyingConnection(fetch: typeof globalThis.fetch, at: number, appl
   return { fetch: connection, died };
 }
 
-/**
- * A Cloudflare account in memory, with its API and its Workers behind one `fetch`. The rules are
- * those that a real account showed on 25 Dec 2026.
- */
 /** The empty database that Cloudflare makes with the class of a site's object. */
 export const newDatabase = (name: string): FakeDatabase => ({
   name,
@@ -182,6 +178,10 @@ export const newDatabase = (name: string): FakeDatabase => ({
   versionsOf: new Map(),
 });
 
+/**
+ * A Cloudflare account in memory, with its API and its Workers behind one `fetch`. The rules are
+ * those that a real account showed on 25 Dec 2026.
+ */
 export function fakeAccount() {
   const workers = new Map<string, FakeWorker>();
   /** The database of each site's object, by the name of the Runtime Worker that has its class. */

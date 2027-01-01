@@ -70,24 +70,13 @@ export function doBusiness(sql: DatabaseSync, turn: number) {
     COMMIT`);
 }
 
-const kept = {
-  people: "id, email, credit, about",
-  bookings: "person, night, token",
-  settings: "value",
-  photos: "key, bytes",
-};
+const kept = [
+  "SELECT id, email, credit, about FROM people ORDER BY id",
+  "SELECT person, night, token FROM bookings ORDER BY person, night",
+  "SELECT value FROM settings",
+  "SELECT key, bytes FROM photos ORDER BY key",
+];
 
 /** Everything that a backup has to keep, as text that can be compared. */
 export const contentOf = (sql: DatabaseSync) =>
-  JSON.stringify(
-    Object.entries(kept).map(([table, columns]) =>
-      sql
-        .prepare(
-          `SELECT ${columns} FROM ${table} ORDER BY 1, 2`.replace(
-            "settings ORDER BY 1, 2",
-            "settings",
-          ),
-        )
-        .all(),
-    ),
-  );
+  JSON.stringify(kept.map((query) => sql.prepare(query).all()));
