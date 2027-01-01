@@ -83,6 +83,19 @@ it("refuses a page that is called a picture", async () => {
   expect(library.items).toEqual([]);
 });
 
+it("stores a video that staff add in two places at once", async () => {
+  await openSite(siteOf({}));
+  const olga = await openAsOwner();
+  const video = videoOf(17 * mebibyte);
+  const upload = () => olga.upload(video, { accepts: anything });
+  const files = await Promise.all([upload(), upload()]);
+  const sent = await digest(await video.arrayBuffer());
+  for (const { url } of files) {
+    const saved = await olga.get(url);
+    expect(await digest(await saved.arrayBuffer())).toBe(sent);
+  }
+});
+
 it("lets staff cancel a video while the connection is down and send it again", async () => {
   await openSite(siteOf({}));
   const olga = await openAsOwner();

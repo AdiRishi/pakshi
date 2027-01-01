@@ -68,36 +68,53 @@ async function persist<Answer>(send: () => Promise<Answer>, signal: AbortSignal 
  * Sends a small file whole, and any other in parts. When it gives up because the connection is gone, starting the same file
  * again goes on where it stopped, also after the page was closed.
  */
-export async function uploadFile(
-  file: File,
-  { accepts, onStart, onProgress, signal }: UploadOptions,
-  { sendWhole, start, sendPart, finish }: Steps,
-): Promise<Uploaded> {
-  if (file.size <= mostInOneGo) {
-    onProgress?.(0);
-    const uploaded = await persist(() => sendWhole(file, accepts, signal), signal);
-    onProgress?.(1);
-    return uploaded;
-  }
-  const { id, partBytes, arrived } = await start({
-    name: file.name,
-    type: file.type,
-    bytes: file.size,
-    modified: file.lastModified,
-    accepts,
-  });
-  onStart?.(id);
-  const count = Math.ceil(file.size / partBytes);
-  let sent = arrived.length;
-  onProgress?.(sent / count);
-  for (let number = 1; number <= count; number += 1) {
-    if (arrived.includes(number)) continue;
-    signal?.throwIfAborted();
-    const part = file.slice((number - 1) * partBytes, number * partBytes);
-    await persist(() => sendPart(id, number, part, signal), signal);
-    sent += 1;
+export function uploader({ sendWhole, start, sendPart, finish }: Steps) {
+  const underWay = new Map<string, Promise<void>>();
+
+  async function sendParts(
+    file: File,
+    { accepts, onStart, onProgress, signal }: UploadOptions,
+  ): Promise<Uploaded> {
+    const { id, partBytes, arrived } = await start({
+      name: file.name,
+      type: file.type,
+      bytes: file.size,
+      modified: file.lastModified,
+      accepts,
+    });
+    onStart?.(id);
+    const count = Math.ceil(file.size / partBytes);
+    let sent = arrived.length;
     onProgress?.(sent / count);
+    for (let number = 1; number <= count; number += 1) {
+      if (arrived.includes(number)) continue;
+      signal?.throwIfAborted();
+      const part = file.slice((number - 1) * partBytes, number * partBytes);
+      await persist(() => sendPart(id, number, part, signal), signal);
+      sent += 1;
+      onProgress?.(sent / count);
+    }
+    signal?.throwIfAborted();
+    return persist(() => finish(id), signal);
   }
-  signal?.throwIfAborted();
-  return persist(() => finish(id), signal);
+
+  return async (file: File, options: UploadOptions): Promise<Uploaded> => {
+    const { accepts, onProgress, signal } = options;
+    if (file.size <= mostInOneGo) {
+      onProgress?.(0);
+      const uploaded = await persist(() => sendWhole(file, accepts, signal), signal);
+      onProgress?.(1);
+      return uploaded;
+    }
+    // The Runtime knows an unfinished upload by these, so two at once would share its parts.
+    const key = JSON.stringify([file.name, file.type, file.size, file.lastModified]);
+    for (let other = underWay.get(key); other; other = underWay.get(key))
+      await unlessAborted(other, signal);
+    const upload = sendParts(file, options);
+    const end = () => {
+      underWay.delete(key);
+    };
+    underWay.set(key, upload.then(end, end));
+    return upload;
+  };
 }
