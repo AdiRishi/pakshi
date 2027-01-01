@@ -1,4 +1,4 @@
-import { amountReader } from "@repo/definition/values";
+import { amountReader } from "@repo/definition/numbers";
 import { wireMoney } from "@repo/definition/wire";
 import { toast, type Column } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -51,17 +51,17 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
     if (cells.length < 2 && !cells[0]?.includes("\t")) return;
     event.preventDefault();
     const start = ordered.findIndex((one) => one.variant === variant);
-    const amounts = cells.map(amountReader(currency, locale));
+    const amounts = cells.map(amountReader({ source: "localized", locale, currency }));
     if (
       cells.some((cell) => cell.includes("\t")) ||
       start + cells.length > ordered.length ||
-      amounts.some((n) => n === undefined || !Number.isSafeInteger(n) || n < 0)
+      amounts.some(({ state }) => state !== "valid")
     )
       return toast.error(text.pasteProblem);
     for (const [index, amount] of amounts.entries()) {
       const row = ordered[start + index];
-      if (row && amount !== undefined)
-        pricing.type(row.product, [row.variant], "price", wireMoney(amount, currency));
+      if (row && amount.state === "valid")
+        pricing.type(row.product, [row.variant], "price", wireMoney(amount.units, currency));
     }
   }
 

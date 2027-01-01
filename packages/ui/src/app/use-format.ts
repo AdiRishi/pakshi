@@ -1,5 +1,5 @@
+import { moneyText } from "@repo/definition/numbers";
 import { daysBetween, dayOf, dayText, momentText, timeText } from "@repo/definition/time";
-import { moneyText } from "@repo/definition/values";
 
 import { useUi } from "./context.ts";
 import { useNow } from "./use-now.ts";

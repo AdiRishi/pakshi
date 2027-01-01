@@ -64,6 +64,10 @@ export const english = {
     showPassword: "Show the password",
     more: (label: string) => `${label}: one more`,
     less: (label: string) => `${label}: one less`,
+    notNumber: (example: string) =>
+      `Write a number with nothing between the thousands, such as ${example}.`,
+    wholeNumber: "Write a whole number.",
+    tooPrecise: (most: number) => `At most ${most} ${most === 1 ? "decimal" : "decimals"}.`,
     atLeast: (value: string) => `At least ${value}.`,
     atMost: (value: string) => `At most ${value}.`,
     tooLong: (extra: number) =>

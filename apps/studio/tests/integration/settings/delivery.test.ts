@@ -131,7 +131,7 @@ it("keeps a new delivery name and a colleague's revised free shipping threshold"
   const name = await type("Name", "Our vans");
   stored = { ...post, freeFrom: rupees(100_000), revision: 2 };
   await press("Save");
-  await screen.findByDisplayValue("MUR 1,000.00");
+  await screen.findByDisplayValue("MUR 1000.00");
   expect(name).toHaveProperty("value", "Our vans");
   expect(stored.name).toEqual({ "en-GB": "Our drivers" });
 

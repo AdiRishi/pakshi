@@ -1,4 +1,4 @@
-import { decimalsOf } from "@repo/definition/values";
+import { wholeOf } from "@repo/definition/numbers";
 import { wireMoney } from "@repo/definition/wire";
 import {
   CheckField,
@@ -410,7 +410,7 @@ function Example({ values, currency }: { values: Values; currency: string }) {
       : amount !== null && amount > 0 && { amount };
   if (!takes || currency === "") return null;
   const least = values.least ?? 0;
-  const subtotal = Math.max(100 * 10 ** decimalsOf(currency), least);
+  const subtotal = Math.max(100 * wholeOf(currency), least);
   const off = discountOn(subtotal, takes);
   return (
     <Section title={text.example}>

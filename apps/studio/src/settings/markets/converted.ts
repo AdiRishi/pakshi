@@ -1,3 +1,5 @@
+import { decimalsOf, timesFactor, wholeOf } from "@repo/definition/numbers";
+
 export const rounds = ["exact", "whole", "under"] as const;
 export type Round = (typeof rounds)[number];
 
@@ -6,23 +8,14 @@ export type Round = (typeof rounds)[number];
  * smallest unit below a whole amount, such as 28.99.
  */
 export function converted(
-  price: number,
+  price: readonly [units: number, currency: string],
   rate: number,
-  {
-    from,
-    to,
-    round,
-  }: {
-    /** How many decimals each currency has. */
-    readonly from: number;
-    readonly to: number;
-    readonly round: Round;
-  },
+  { currency, round }: { readonly currency: string; readonly round: Round },
 ) {
-  const unit = 10 ** to;
-  // A rate such as 1.17 isn't exact in binary, and must not push 2,340 up to 2,341.
-  const exact = Math.ceil(Number((price * rate * 10 ** (to - from)).toFixed(6)));
+  const [units, from] = price;
+  const exact = timesFactor(units, rate, "up", decimalsOf(currency) - decimalsOf(from));
+  const unit = wholeOf(currency);
   if (round === "exact" || unit === 1 || exact === 0) return exact;
-  if (round === "whole") return Math.ceil(exact / unit) * unit;
-  return Math.ceil((exact + 1) / unit) * unit - 1;
+  const wholeFrom = (least: number) => least + ((unit - (least % unit)) % unit);
+  return round === "whole" ? wholeFrom(exact) : wholeFrom(exact + 1) - 1;
 }

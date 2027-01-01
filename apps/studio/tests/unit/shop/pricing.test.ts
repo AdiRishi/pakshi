@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { converted } from "../../../src/settings/markets/converted.ts";
+import { converted, type Round } from "../../../src/settings/markets/converted.ts";
 import { listsBeside, priceAt, type PriceList } from "../../../src/shop/pricing/rules.ts";
 
 const [friday, saturday, monday] = [
@@ -47,12 +47,15 @@ it("warns only about lists that can meet, in the same market and at the same tim
 });
 
 it("starts prices of another currency without losing any money to the rate or the rounding", () => {
-  const to = (price: number, rate: number, round: "exact" | "whole" | "under", decimals = 2) =>
-    converted(price, rate, { from: 2, to: decimals, round });
+  const to = (price: number, rate: number, round: Round, currency = "EUR") =>
+    converted([price, "GBP"], rate, { currency, round });
   expect(to(2000, 1.17, "exact")).toBe(2340);
   expect(to(2000, 1.17, "whole")).toBe(2400);
   expect(to(2000, 1.17, "under")).toBe(2399);
   expect(to(2000, 1.25, "under")).toBe(2599);
   // A yen has no smaller unit.
-  expect(to(2000, 190, "whole", 0)).toBe(3800);
+  expect(to(2000, 190, "whole", "JPY")).toBe(3800);
+  // A dinar has a thousand.
+  expect(to(2340, 1, "exact", "KWD")).toBe(23_400);
+  expect(to(2340, 1, "under", "KWD")).toBe(23_999);
 });

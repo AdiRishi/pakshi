@@ -1,4 +1,4 @@
-import { amountReader, decimalsOf } from "@repo/definition/values";
+import { decimalsOf, editableAmount, readAmount } from "@repo/definition/numbers";
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import clsx from "clsx";
 import type { ComponentProps } from "react";
@@ -31,15 +31,15 @@ export function AmountInput({
 }: AmountInputProps) {
   const { locale } = useClock();
   const decimals = decimalsOf(currency);
-  const plain = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: decimals,
-    useGrouping: false,
-  });
   const { problem = field.error, input } = useDecimal({
-    value: value?.$money[0],
+    // The same number of units is another price in another currency.
+    value: value?.$money[1] === currency ? value.$money[0] : undefined,
     decimals,
-    read: (text) => amountReader(currency, locale)(text),
-    write: (units) => plain.format(units / 10 ** decimals),
+    read: (text) => {
+      const read = readAmount(text, { source: "localized", locale, currency });
+      return read.state === "valid" ? read.units : undefined;
+    },
+    write: (units) => editableAmount(units, currency, locale),
     onRead: (units) => onChange(units == null ? units : wireMoney(units, currency)),
   });
   const control = ({ className, ...props }: ComponentProps<"input">) => (

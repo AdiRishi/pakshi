@@ -1,4 +1,5 @@
-import { decimalsOf, nameOfThing } from "@repo/definition/values";
+import { decimalsOf } from "@repo/definition/numbers";
+import { nameOfThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { Facts, FormDialog, Loaded, NumberField, RadioField, useForm, useFormat } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -55,12 +56,12 @@ function Filling({ market, usual, variants, hasMore, onClose }: FillingProps) {
   const marketName = useMarketName();
   const { currency } = market;
   const isSame = currency === usual;
-  const [from, to] = [decimalsOf(usual), decimalsOf(currency)];
+  const hasDecimals = decimalsOf(currency) > 0;
   const priceOf = ({ usual: { $money } }: Priced, rate: number, round: Round) =>
-    converted($money[0], rate, { from, to, round });
+    converted($money, rate, { currency, round });
 
   const form = useForm<{ rate: number | null; round: Round }>({
-    saved: { rate: isSame ? 1 : null, round: isSame || to === 0 ? "exact" : "whole" },
+    saved: { rate: isSame ? 1 : null, round: isSame || !hasDecimals ? "exact" : "whole" },
     required: ["rate"],
     check: ({ rate }) => ({ rate: rate !== null && rate <= 0 ? text.aboveZero : undefined }),
     save: async ({ rate, round }) => {
@@ -95,16 +96,14 @@ function Filling({ market, usual, variants, hasMore, onClose }: FillingProps) {
           {...form.field("rate")}
         />
       )}
-      {to > 0 && (
+      {hasDecimals && (
         <RadioField
           label={text.round}
           choices={rounds.map((value) => ({
             value,
             label: text.rounds[value](
-              money(
-                converted(2340, 1, { from: 2, to: 2, round: value }) * 10 ** (to - 2),
-                currency,
-              ),
+              // 23.40 shows what each of them does.
+              money(converted([2340, "EUR"], 1, { currency, round: value }), currency),
             ),
           }))}
           {...form.field("round")}

@@ -1,5 +1,5 @@
+import { moneyFormat } from "@repo/definition/numbers";
 import { timeText } from "@repo/definition/time";
-import { decimalsOf } from "@repo/definition/values";
 import type { WireMoney } from "@repo/definition/wire";
 import { LineChart, useFormat, useUi } from "@repo/ui";
 
@@ -27,6 +27,11 @@ export function MoneyChart({ title, currency, time, now, before }: MoneyChartPro
   const options = { timeZone: clock.timeZone, day: "numeric", month: "short" } as const;
   const short = new Intl.DateTimeFormat(language, options);
   const dates = new Intl.DateTimeFormat(language, { ...options, year: "numeric" });
+  const axis = moneyFormat(currency, language, {
+    notation: "compact",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  });
   const range = (span: ReportTime["now"]) => dates.formatRange(span.from, span.until - 1);
   const end = time.before.until;
   const cutoff = toLocalInput(end, clock).endsWith("T00:00")
@@ -65,14 +70,8 @@ export function MoneyChart({ title, currency, time, now, before }: MoneyChartPro
       points={points}
       names={{ value: range(time.now), ...(before.length > 0 && { before: compared }) }}
       format={(value) => money(value, currency)}
-      formatShort={(value) =>
-        (value / 10 ** decimalsOf(currency)).toLocaleString(language, {
-          style: "currency",
-          currency,
-          notation: "compact",
-          maximumFractionDigits: 1,
-        })
-      }
+      // A mark on the axis can stand between two of the smallest units.
+      formatShort={(value) => axis(Math.round(value))}
     />
   );
 }

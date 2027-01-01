@@ -15,6 +15,7 @@ import { useUi } from "../app/context.ts";
 import { TheirChange, type FieldProps } from "./field.tsx";
 import { useSaving } from "./saving.tsx";
 import {
+  DiscardsContext,
   findUnreadable,
   IsReceivingContext,
   ReceivingContext,
@@ -71,6 +72,7 @@ export function FormElement({
   const element = useRef<HTMLFormElement>(null);
   const { watch, leadsToButton } = useEnter();
   const [hasTried, setHasTried] = useState(false);
+  const [discards, setDiscards] = useState(0);
   const { id, refusals, isSaving } = form;
   const [pending, setPending] = useState<readonly (() => void)[]>([]);
   const receive = useCallback((cancel: () => void) => {
@@ -85,6 +87,7 @@ export function FormElement({
       discard() {
         for (const cancel of pending) cancel();
         form.discard();
+        setDiscards((count) => count + 1);
       },
       check() {
         const isRight = form.check();
@@ -130,7 +133,9 @@ export function FormElement({
     >
       <ReceivingContext value={receive}>
         <IsReceivingContext value={complete.isReceiving}>
-          <TriedContext value={hasTried}>{children}</TriedContext>
+          <TriedContext value={hasTried}>
+            <DiscardsContext value={discards}>{children}</DiscardsContext>
+          </TriedContext>
         </IsReceivingContext>
       </ReceivingContext>
     </form>

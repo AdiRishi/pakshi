@@ -837,3 +837,119 @@ test("a market finds a country by its name without the accents", async () => {
   fireEvent.click(await screen.findByRole("option", { name: "Réunion" }));
   expect(await screen.findByRole("button", { name: "Remove Réunion" })).toBeTruthy();
 });
+
+test.each([
+  { language: "en-GB", typed: "12,50", stored: 1250, shown: "£12.50" },
+  { language: "en-GB", typed: "1,250", stored: 125_000, shown: "£1250.00" },
+  { language: "de-DE", typed: "1.25", stored: 125, shown: "1,25 £" },
+  { language: "de-DE", typed: "1.250,5", stored: 125_050, shown: "1250,50 £" },
+  { language: "fr-FR", typed: "1 250,50 £GB", stored: 125_050, shown: "1250,50 £GB" },
+])(
+  "reads $typed in $language and shows the same amount again",
+  async ({ language, typed, stored, shown }) => {
+    const amounts: (number | null)[] = [];
+    function Price() {
+      const [value, setValue] = useState<number | null>(null);
+      const change = (next: number | null) => {
+        amounts.push(next);
+        setValue(next);
+      };
+      return (
+        <UiClock clock={{ locale: language, timeZone: "UTC" }}>
+          <MoneyField label="Price" currency="GBP" value={value} onChange={change} />
+        </UiClock>
+      );
+    }
+    show(<Price />);
+    await type("Price", typed);
+    const field = screen.getByLabelText<HTMLInputElement>("Price");
+    fireEvent.blur(field);
+    expect(amounts.at(-1)).toBe(stored);
+    expect(field.value.replaceAll(/\s/gu, " ")).toBe(shown);
+  },
+);
+
+test.each(["1,2,5,0", "19.999", "€20", "-5", "12abc"])(
+  "keeps the saved price and the text %j, and saves nothing until it is corrected",
+  async (typed) => {
+    const sent: string[] = [];
+    show(<TwoForms onSend={(what) => void sent.push(what)} />);
+    await type("Title", "Long kurta");
+    await type("Price", typed);
+    fireEvent.blur(screen.getByLabelText("Price"));
+    await press("Save");
+    expect(sent).toEqual([]);
+    const field = screen.getByLabelText<HTMLInputElement>("Price");
+    expect(field.value).toBe(typed);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    await type("Price", "2,499.50");
+    await press("Save");
+    expect(sent.toSorted()).toEqual(["249950 from 2026-12-28", "Long kurta"]);
+  },
+);
+
+test("steps a price by a penny or a pound, and never below nothing", async () => {
+  function Price() {
+    const [value, setValue] = useState<number | null>(101);
+    return <MoneyField label="Price" currency="GBP" value={value} onChange={setValue} />;
+  }
+  show(<Price />);
+  const field = screen.getByLabelText<HTMLInputElement>("Price");
+  const after = (key: string, shiftKey = false) => {
+    fireEvent.keyDown(field, { key, shiftKey });
+    return field.value;
+  };
+  expect(after("ArrowUp")).toBe("£1.02");
+  expect(after("ArrowDown", true)).toBe("£0.02");
+  expect(after("PageDown")).toBe("£0.00");
+});
+
+test("discards a price that can't be read together with the other changes", async () => {
+  show(<TwoForms onSend={() => {}} />);
+  await type("Title", "Long kurta");
+  await type("Price", "12.505");
+  await press("Discard");
+  expect(valueOf("Title")).toBe("Kurta");
+  expect(valueOf("Price")).toBe("₹1899.00");
+});
+
+test("returns to the earlier price while a text can't be read, and not to its first digits", async () => {
+  const amounts: (number | null)[] = [];
+  function Price() {
+    const [value, setValue] = useState<number | null>(1200);
+    const change = (next: number | null) => {
+      amounts.push(next);
+      setValue(next);
+    };
+    return <MoneyField label="Price" currency="JPY" value={value} onChange={change} />;
+  }
+  show(<Price />);
+  const field = screen.getByLabelText("Price");
+  for (const value of ["12", "12.", "12.5"]) fireEvent.input(field, { target: { value } });
+  await settle();
+  expect(amounts.at(-1)).toBe(1200);
+  expect(valueOf("Price")).toBe("12.5");
+});
+
+test("forgets a text in another currency instead of giving it the new one", async () => {
+  function Price() {
+    const [currency, setCurrency] = useState("GBP");
+    const [value, setValue] = useState<number | null>(25_00);
+    return (
+      <>
+        <Button
+          label="Sell in yen"
+          onAction={() => {
+            setCurrency("JPY");
+            setValue(4800);
+          }}
+        />
+        <MoneyField label="Price" currency={currency} value={value} onChange={setValue} />
+      </>
+    );
+  }
+  show(<Price />);
+  await type("Price", "12.505");
+  await press("Sell in yen");
+  expect(screen.getByLabelText<HTMLInputElement>("Price").value).toBe("JP¥4800");
+});

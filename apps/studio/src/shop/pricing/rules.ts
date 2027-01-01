@@ -1,3 +1,5 @@
+import { partOf } from "@repo/definition/numbers";
+
 import type { Answer } from "../../api.ts";
 
 export type PriceList = Answer<"pricing.lists">[number];
@@ -65,10 +67,7 @@ export function priceAt(
 export const discountOn = (
   subtotal: number,
   takes: { readonly percent: number } | { readonly amount: number },
-) =>
-  "percent" in takes
-    ? Math.floor((subtotal * takes.percent + 50) / 100)
-    : Math.min(subtotal, takes.amount);
+) => ("percent" in takes ? partOf(subtotal, takes.percent, 100) : Math.min(subtotal, takes.amount));
 
 /** How many percent a price is below another one. */
 export const percentBelow = (price: number, regular: number) =>

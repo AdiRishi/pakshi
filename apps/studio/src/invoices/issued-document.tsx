@@ -1,3 +1,4 @@
+import { percentOf } from "@repo/definition/numbers";
 import { buyerNumbers } from "@repo/invoices/rules";
 import { Facts, useFormat } from "@repo/ui";
 import type { ReactNode } from "react";
@@ -11,8 +12,6 @@ import { words } from "./words.ts";
 
 type Line = Invoice["document"]["lines"][number];
 
-const million = 1_000_000;
-
 /** What a document says. It never changes, and staff can read it before its buyer can. */
 export function IssuedDocument({ invoice }: { invoice: Invoice }) {
   const text = useWords(words);
@@ -22,7 +21,7 @@ export function IssuedDocument({ invoice }: { invoice: Invoice }) {
   const { document, number, place } = invoice;
   const { kind, seller, buyer, issuedOn, suppliedOn, currency, reason } = document;
   const amount = (value: number) => money(value, currency);
-  const percent = (rate: number) => `${count((rate / million) * 100)}%`;
+  const percent = (rate: number) => `${count(percentOf(rate))}%`;
   const taxOf = ({ taxes, noTax }: Line) =>
     noTax === null ? percent(taxes.reduce((sum, { rate }) => sum + rate, 0)) : text.noTax[noTax];
   return (

@@ -1,5 +1,5 @@
+import { ppmOf, sameNumberIn, wholeOf } from "@repo/definition/numbers";
 import { addDays } from "@repo/definition/time";
-import { decimalsOf } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { type Rate, taxInPiece } from "@repo/shop/tax";
 import {
@@ -29,7 +29,6 @@ import { useState } from "react";
 
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { sameNumberIn } from "../../money/same-number.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
@@ -341,12 +340,11 @@ function RateForm({ place, kind }: RatesPageProps) {
     // The form refuses these, and no tax is worked out with them.
     if ([percent, secondPercent ?? 0, less ?? 0].some((one) => one < 0 || one > 100)) return [];
     const partsOf = (percents: readonly (number | null)[]) =>
-      percents.map((one) => ({ name: "", ppm: Math.round((one ?? 0) * 10_000) }));
+      percents.map((one) => ({ name: "", ppm: ppmOf(one ?? 0) }));
     const parts = partsOf(secondName === null ? [percent] : [percent, secondPercent]);
     const write = (price: number, rate: Rate, currency: string) =>
       text.example(money(price, currency), money(taxInPiece(price, rate).tax, currency));
-    if (!hasLimit || !limit)
-      return [write(100 * 10 ** decimalsOf(usual), { parts, cheaper: null }, usual)];
+    if (!hasLimit || !limit) return [write(100 * wholeOf(usual), { parts, cheaper: null }, usual)];
     const rate = { parts, cheaper: { upTo: limit, currency: limitIn, parts: partsOf([less]) } };
     // The limit is without tax, so the next round price above it can still have the lower rate.
     let above = 10 ** String(limit).length;
