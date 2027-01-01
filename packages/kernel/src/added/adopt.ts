@@ -1,22 +1,21 @@
 import { isModulePermission } from "@repo/definition";
 import { addedProtocol } from "@repo/definition/hosting";
-import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
 import {
   type Added,
   type AddedHost,
   type AddedModule,
-  AttentionItem,
   FailedWork,
   faultInNames,
   fromNow,
   InTransaction,
+  Noticed,
   type Now,
   type PlainAnswer,
   type PlainCall,
   runNow,
   type StartedModule,
-  WaitingItem,
+  Waiting,
 } from "@repo/module/host";
 import {
   Call,
@@ -140,19 +139,6 @@ const asking = (
     );
   });
 
-const { failedJobs: _, ...shownItem } = AttentionItem.fields;
-const inWords = {
-  title: SaidSchema,
-  detail: Schema.optionalKey(SaidSchema),
-  needs: PermissionSchema,
-};
-const FoundItem = Schema.Struct({ ...shownItem, ...inWords });
-const FoundWaiting = Schema.Struct({
-  ...WaitingItem.fields,
-  ...inWords,
-  isNamed: Schema.optionalKey(Schema.Literal(true)),
-});
-
 /** Studio's first page waits for the slowest. */
 const patience = "5 seconds";
 
@@ -163,14 +149,14 @@ const patience = "5 seconds";
 const finding = <Item>(
   { id }: AddedModule,
   find: (module: StartedModule, call: PlainCall) => Now<readonly object[]>,
-  schema: Schema.Codec<Item, unknown>,
+  decode: (items: readonly object[]) => Effect.Effect<readonly Item[], Schema.SchemaError>,
   otherwise: readonly Item[],
 ) =>
   Effect.gen(function* () {
     const module = (yield* AddedModules).get(id);
     const call = yield* describeCall;
     const found = yield* fromNow(() => find(module, call));
-    return yield* Schema.decodeUnknownEffect(Schema.Array(schema))(found);
+    return yield* decode(found);
   }).pipe(
     Effect.timeout(patience),
     Effect.catchCause((cause) =>
@@ -201,6 +187,8 @@ const silent = (id: string) => ({
   opens: null,
 });
 
+const readWaiting = Schema.decodeUnknownEffect(Schema.Array(Waiting));
+const readNoticed = Schema.decodeUnknownEffect(Schema.Array(Noticed));
 const readFailedWork = Schema.decodeUnknownSync(FailedWork);
 /** The list of failed jobs is on the same page. */
 const explaining =
@@ -290,12 +278,16 @@ const adoptOne = (module: AddedModule): Module<Services> => {
     ...(backup && { backup }),
     ...(explainJob && { explainJob: explaining(id, explainJob) }),
     ...(has.waits && {
-      waits: finding(module, (started, call) => started.waits(call), FoundWaiting, []),
+      waits: finding(module, (started, call) => started.waits(call), readWaiting, []),
     }),
     ...(has.attention && {
-      attention: finding(module, (started, call) => started.attention(call), FoundItem, [
-        silent(id),
-      ]),
+      attention: Effect.map(
+        finding(module, (started, call) => started.attention(call), readNoticed, [silent(id)]),
+        (items) =>
+          items.map((item) =>
+            item.kind === undefined ? item : { ...item, kind: JSON.stringify([id, item.kind]) },
+          ),
+      ),
     }),
     ...(has.pages && { pages: pagesOf(module) }),
   };

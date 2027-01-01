@@ -12,7 +12,7 @@ export { tellAt, tellJob } from "./attention/tell-soon.ts";
 export { fromNow, runNow } from "./added/run-now.ts";
 export { faultInNames } from "./added/names.ts";
 export { InTransaction } from "./database/database.ts";
-export { FailedWork } from "./attention/attention.ts";
+export { FailedWork, Noticed, Waiting } from "./attention/attention.ts";
 export { timeOfCopy } from "./backup.ts";
 export { AttentionItem, WaitingItem } from "./attention/item.ts";
 export { Place } from "./attention/place.ts";

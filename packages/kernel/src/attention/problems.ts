@@ -27,8 +27,12 @@ export const findProblems = Effect.fnUntraced(function* <Services>(
     modules,
     ({ id, attention }) =>
       Effect.map(attention ?? Effect.succeed([]), (found) =>
-        found.flatMap(({ section, kind = id, needs, title, detail = "", at }): Problem[] =>
-          section === "problem" && at !== null ? [{ kind, needs, title, detail, at }] : [],
+        // The mailing list has site permissions only. Directory assignments belong to one reader.
+        found.flatMap(
+          ({ section, directory, kind = id, needs, title, detail = "", at }): Problem[] =>
+            section === "problem" && directory === undefined && at !== null
+              ? [{ kind, needs, title, detail, at }]
+              : [],
         ),
       ),
     { concurrency: "unbounded" },

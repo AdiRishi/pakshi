@@ -1,5 +1,5 @@
 import { SaidSchema } from "@repo/definition/schema";
-import { type FailedWork, payloadVersion, runHandler } from "@repo/module/host";
+import { type AttentionItem, type FailedWork, payloadVersion, runHandler } from "@repo/module/host";
 import {
   Call,
   Database,
@@ -96,6 +96,9 @@ const explain = <Services>(
     }),
   };
 };
+
+type FailureNotice = Noticed &
+  Pick<AttentionItem, "failedJobs"> & { nextFailures?: FailurePosition };
 
 interface Group {
   readonly position: FailurePosition;
@@ -249,7 +252,7 @@ export const findFailedJobs = Effect.fnUntraced(function* <Services>(
     const ofMany = count > 1 ? many.get(name)?.title(count) : undefined;
     const often =
       count > 1 ? forStaff.said("job.often", { count, since: { moment: since, timeZone } }) : "";
-    const shown: Noticed & { nextFailures?: FailurePosition } = {
+    const shown: FailureNotice = {
       ...(index === pageSize - 1 && groups.length > page.length && { nextFailures: position }),
       needs,
       section: "problem",

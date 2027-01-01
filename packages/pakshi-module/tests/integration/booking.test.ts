@@ -15,6 +15,7 @@ import {
 } from "@pakshi/module/runtime";
 import { accountsModule } from "@repo/accounts/runtime";
 import { siteFormat } from "@repo/definition";
+import { hour } from "@repo/definition/time";
 import { Email } from "@repo/email";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { filesModule } from "@repo/files/runtime";
@@ -176,8 +177,9 @@ it("keeps only accepted reservations and confirms them after a site release", as
   expect(await call("school-bookings.confirmed", {})).toEqual([5]);
 });
 
-it("shows both booking failures in Studio but leaves the quiet one out of the email", async () => {
-  const staff: Staff = { ...mira, permissions: ["settings.edit"] };
+async function openInbox(installed: ReturnType<typeof connect>, staff: Staff) {
+  const { modules } = adopt(installed, []);
+  const clock = { now: Date.now() };
   const emails: Written[] = [];
   const problems = problemsModule(modules, (kind, factsFor, once) =>
     Email.use(({ tellStaff }) =>
@@ -185,14 +187,91 @@ it("shows both booking failures in Studio but leaves the quiet one out of the em
     ),
   );
   const site = await openModules({
+    clock,
     modules: [...modules, attentionModule(modules), problems],
     layer: (storage) =>
       Layer.merge(
-        AddedModules.layer(added, { storage, address: "https://school.example" }),
+        AddedModules.layer(installed, { storage, address: "https://school.example" }),
         pretendEmail((email) => emails.push(email)),
       ),
     definition: { ...school, email: { from: "hello@school.example" } },
   });
+  return { site, emails, clock };
+}
+
+it("shows booking counts and reminders only under the staff member's directory assignment", async () => {
+  const item = {
+    directory: "schools",
+    needs: "bookings.edit",
+    opens: { place: "collection", collection: "bookings" },
+    count: 2,
+  } as const;
+  const installed = connect([
+    defineModule(contract("school-desk", { operations: {} }), {
+      migrations: [],
+      handlers: {},
+      waits: Effect.succeed([
+        { ...item, title: "Bookings", oldest: null, newest: null, isNamed: true },
+      ]),
+      attention: Effect.succeed([
+        { ...item, section: "problem", title: "Check the pottery class", at: Date.now(), by: null },
+      ] as const),
+    }),
+  ]);
+  const staff: Staff = { ...mira, permissions: ["bookings.edit"] };
+  const { site, emails } = await openInbox(installed, staff);
+  const ask = site.asking<OperationsOf<typeof attention>>({ staff });
+  const assignment = {
+    directory: "schools",
+    role: "tutor",
+    permissions: staff.permissions,
+    revision: "1",
+    all: true,
+  };
+  const tutor = { staff: { ...mira, permissions: [], assignments: [assignment] } };
+  expect(await ask("attention.waiting", {}, tutor)).toMatchObject([
+    { title: "Bookings", count: 2 },
+  ]);
+  expect(await ask("attention.list", {}, tutor)).toMatchObject([
+    { title: "Check the pottery class" },
+  ]);
+  expect(await ask("attention.waiting", {})).toEqual([]);
+  expect(await ask("attention.list", {})).toEqual([]);
+  await site.runJob("problems.tell", {});
+  expect(emails).toEqual([]);
+});
+
+it("emails staff about a second kind of booking problem on the same day", async () => {
+  const problem = {
+    section: "problem",
+    needs: "settings.edit",
+    opens: null,
+    count: null,
+    by: null,
+  } as const;
+  let current = { kind: "printer", title: "Printer offline", at: Date.now() };
+  const installed = connect([
+    defineModule(contract("school-desk", { operations: {} }), {
+      migrations: [],
+      handlers: {},
+      attention: Effect.sync(() => [{ ...problem, ...current }]),
+    }),
+  ]);
+  const { site, emails, clock } = await openInbox(installed, {
+    ...mira,
+    permissions: ["settings.edit"],
+  });
+  await site.runJob("problems.tell", {});
+  expect(emails[0]?.text).toContain("Printer offline");
+  clock.now += 2 * hour;
+  current = { kind: "capacity", title: "Class overbooked", at: clock.now };
+  await site.runJob("problems.tell", {});
+  expect(emails[1]?.text).toContain("Class overbooked");
+});
+
+it("shows both booking failures in Studio but leaves the quiet one out of the email", async () => {
+  const staff: Staff = { ...mira, permissions: ["settings.edit"] };
+  const { site, emails } = await openInbox(added, staff);
   const failed = { key: "5", error: "Offline", says: null, canRunAgain: true };
   await site.during(
     RuntimeJobs.use(({ giveUp }) =>

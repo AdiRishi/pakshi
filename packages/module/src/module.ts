@@ -29,8 +29,7 @@ export type Pages<Services, RequestCall = Call> = Layer.Layer<
 >;
 
 /**
- * One thing that Pakshi can do. The handlers of its calls and jobs are layers, which `apps/runtime`
- * joins. This says the rest: what the module keeps, and what others can ask it for.
+ * What a module keeps, what other modules can ask it for and which handlers the Runtime runs.
  */
 export interface Module<Services = never> extends MigrationsOf {
   /** What `defineModule` makes of its contract and the handlers. */
@@ -98,13 +97,16 @@ export interface Module<Services = never> extends MigrationsOf {
    * name of the operation, such as "records.list".
    */
   readonly chooses?: { readonly [list: string]: Choose<Services> };
-  /** What waits for staff and can be counted, such as orders to send. */
+  /** Count only the items the caller may work on. Set `directory` for counts under a staff assignment. */
   readonly waits?: FindWaiting<Services>;
-  /** What else staff should know when they open Studio, such as an order that failed. */
+  /**
+   * What staff should see when they open Studio. Set `directory` for items selected under the
+   * caller's assignments. These stay in Studio. For other problems, `kind` groups email reminders.
+   */
   readonly attention?: FindAttention<Services>;
   /** Failures reported through `Jobs.giveUp` that have no handler and cannot be retried. */
   readonly failures?: readonly JobWith<unknown>[];
-  /** Tells staff what one of its jobs didn't do. Without it, only owners see that something failed. */
+  /** Tells staff what one of its jobs didn't do. Without it, staff with `settings.edit` see a generic failure. */
   readonly explainJob?: ExplainJob;
   /** Group jobs that failed for the same reason unless each needs a separate decision. */
   readonly explainMany?: {
