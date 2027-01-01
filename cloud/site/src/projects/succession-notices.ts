@@ -21,7 +21,7 @@ export async function notify(claim: Claim) {
     : `Request to change Studio ownership on ${name}`;
   const explanation = done
     ? `${email} is now a Studio owner. Report any problem to the installation administrator immediately.`
-    : `An organization owner asked to make ${email} a Studio owner. You have at least 24 hours to object. In Studio, open Team and object to the request, or contact your installation administrator and give them the case number. An objection stops the change.`;
+    : `An organization owner asked to make ${email} a Studio owner. The 24-hour wait starts after the first attempt to notify owners. To stop the change, object now in Studio under Team or give your installation administrator the case number.`;
   const failed = [];
   for (const contact of pending) {
     try {
