@@ -17,7 +17,7 @@ export const readKnownBrowser = Effect.gen(function* () {
   const { matches } = yield* Signatures;
   const [userId, id, signature] = readCookie(cookie)?.split(".") ?? [];
   if (!userId || !id || !signature) return null;
-  const isOurs = yield* matches(claim(userId, id), decodeURIComponent(signature));
+  const isOurs = yield* matches(claim(userId, id), signature);
   return isOurs ? { userId, id } : null;
 });
 

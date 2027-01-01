@@ -2,6 +2,7 @@ import { askAuth, type AuthRefused } from "@repo/better-auth";
 import type { TextLanguage } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Cookies from "effect/http/Cookies";
 import * as Layer from "effect/Layer";
 
 import { openAuth, staffCookies, type Auth, type AuthOptions } from "../sign-in/better-auth.ts";
@@ -75,11 +76,7 @@ const open = (request: Request, options: Options): Browser["Service"] => {
       newCookies.push(...(headers?.getSetCookie() ?? []));
       return response;
     }),
-    readCookie: (name) => {
-      const start = `${fullName(name)}=`;
-      const found = cookies.split(/;\s*/u).find((cookie) => cookie.startsWith(start));
-      return found === undefined ? null : found.slice(start.length);
-    },
+    readCookie: (name) => Cookies.parseHeader(cookies)[fullName(name)] ?? null,
     setCookie: (name, value, maxAgeSeconds) => {
       const { path, secure } = defaultCookieAttributes;
       newCookies.push(

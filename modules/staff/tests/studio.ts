@@ -216,7 +216,8 @@ export async function beforeSetup(options?: Parameters<typeof openStaffSite>[0])
       return serveRequest(new Request(request.url, { method: "POST", headers, body }));
     });
   };
-  const openBrowser = ({ address = "203.0.113.5" } = {}) => browserAt(address, answer);
+  const openBrowser = ({ address = "203.0.113.5", cookies = new Map<string, string>() } = {}) =>
+    browserAt(address, answer, cookies);
 
   const nominate = (email: string, replace: string | null = null, ownership?: number) =>
     during(

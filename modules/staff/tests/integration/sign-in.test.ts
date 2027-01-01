@@ -6,6 +6,14 @@ import { connectApp, openStaffSite, openStudio, password, refused, tokenOf } fro
 
 const email = "owner@birds.example";
 
+it("lets staff sign in again with a damaged browser cookie", async () => {
+  const { openBrowser } = await openStudio();
+  const cookies = new Map([["__Host-pakshi-staff.browser", "member.browser.truncated%"]]);
+  const browser = openBrowser({ cookies });
+  expect(await browser.start(email)).toEqual({ ok: { needsCode: false } });
+  expect(await browser.get("staff.me")).toMatchObject({ email });
+});
+
 it("keeps sign-in available to a known browser when an office reaches its limit", async () => {
   const { owner, openBrowser } = await openStudio();
   const stranger = openBrowser();
