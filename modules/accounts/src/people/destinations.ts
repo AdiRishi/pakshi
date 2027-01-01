@@ -106,7 +106,11 @@ const resolve = Effect.fnUntraced(
       const previous = unique.get(email);
       if (previous) counts.duplicate++;
       // An account must still own the address at delivery, even if a guest supplied it first.
-      if (!previous || (previous.accountId === null && accountId !== null))
+      if (
+        !previous ||
+        (previous.accountId === null && accountId !== null) ||
+        (previous.source && destination.source && destination.source.id < previous.source.id)
+      )
         unique.set(email, destination);
     }
     return { destinations: [...unique.values()], counts: { eligible: unique.size, ...counts } };

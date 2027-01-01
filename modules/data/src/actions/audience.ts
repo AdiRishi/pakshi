@@ -5,12 +5,14 @@ import { textOf } from "@repo/fields";
 import { decodeInput } from "@repo/module/contract";
 import {
   Call,
+  type Database,
   letOthersIn,
   onlyRefusals,
   Refusal,
   releaseIdentity,
   Site,
   type Staff,
+  staffRefusal,
 } from "@repo/module/runtime";
 import { actionInitiator } from "@repo/staff/runtime";
 import * as Context from "effect/Context";
@@ -21,9 +23,11 @@ import * as Schema from "effect/Schema";
 
 import { data, type Row } from "../contract/index.ts";
 import { type AudienceReader, listForAudience } from "../reading/audience.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { audienceInput, checkAudienceReferences } from "./audience-input.ts";
 
 interface Selection extends AudienceReader {
+  readonly checkSession: Effect.Effect<void, Refusal, Database>;
   readonly pressedBy: PressedBy;
   readonly input: Row;
   readonly release: NonNullable<Effect.Success<ReturnType<typeof releaseIdentity>>>;
@@ -53,6 +57,7 @@ const currentAccess = Effect.fnUntraced(function* (staff: Staff) {
 });
 
 const checkCurrent = Effect.fnUntraced(function* (active: Selection) {
+  yield* active.checkSession;
   if (
     (yield* currentAccess(active.staff)) !== active.accessRevision ||
     !Equal.equals(active.release, yield* releaseIdentity("live"))
@@ -124,11 +129,16 @@ export type AudienceSelection =
       readonly rows: readonly SelectedRow[];
     };
 
+const invalidAnswer = () => staffRefusal("invalid", forStaff.said("audience.failed"));
 const readFilter = decodeInput(Schema.Struct({ where: Schema.JsonObject }));
 const readRecipients = decodeInput(Schema.Struct({ recipients: Schema.Array(Schema.Json) }));
 
 /** The caller checks send rights and resolves the selected values before approval. */
-export const selectAudience = Effect.fnUntraced(function* (name: string, given: Json) {
+export const selectAudience = Effect.fnUntraced(function* (
+  name: string,
+  given: Json,
+  checkSession: Selection["checkSession"],
+) {
   const call = yield* Call;
   const { staff, release } = call;
   const audience = release.definition.handlers.audiences?.find((one) => one.name === name);
@@ -152,6 +162,7 @@ export const selectAudience = Effect.fnUntraced(function* (name: string, given: 
   };
   const site = yield* Site;
   const selection = {
+    checkSession,
     staff,
     pressedBy,
     audience,
@@ -171,11 +182,11 @@ export const selectAudience = Effect.fnUntraced(function* (name: string, given: 
     () => Effect.sync(() => void selections.delete(id)),
   );
   if (audience.kind === "custom") {
-    const { recipients } = yield* readRecipients(answer);
+    const { recipients } = yield* readRecipients(answer).pipe(Effect.mapError(invalidAnswer));
     return { kind: "custom", recipients } satisfies AudienceSelection;
   }
 
-  const { where } = yield* readFilter(answer);
+  const { where } = yield* readFilter(answer).pipe(Effect.mapError(invalidAnswer));
   const { collection, to } = audience;
   const destination = source?.fields.get(to);
   const account = to === "accountId" || destination?.field.kind === "account";
@@ -197,6 +208,11 @@ export const selectAudience = Effect.fnUntraced(function* (name: string, given: 
         isAll: true,
       },
       selection,
+    ).pipe(
+      Effect.catchIf(
+        (failure) => failure._tag === "Refusal" && failure.code === "invalid",
+        invalidAnswer,
+      ),
     );
     if (page.nextCursor !== null) yield* letOthersIn;
     yield* checkCurrent(selection);

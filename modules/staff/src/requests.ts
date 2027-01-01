@@ -341,7 +341,12 @@ export const answerStaff = <Services, Version>(
     if (!ofOwnAccount.has(call)) yield* checkConnected(member);
     const custom = call === "reports.run" || call === "reports.export" || call === "tiles.run";
     // Nested site calls authenticate the member, not the role being previewed.
-    if (member.isLooking && (!reading.has(call) || (custom && member.accessRevision !== undefined)))
+    if (
+      member.isLooking &&
+      (!reading.has(call) ||
+        call === "email.preview_audience" ||
+        (custom && member.accessRevision !== undefined))
+    )
       return yield* onlyLooks(member);
     // Without an app there is no code that could be right.
     const sent = member.hasAuthenticator ? code : undefined;

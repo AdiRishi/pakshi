@@ -1,6 +1,7 @@
 function newSite() {
   return {
     definitions: [],
+    audience: {},
     asked: 0,
     older: 0,
     failed: false,
@@ -35,6 +36,7 @@ function receive({ address, id, event, at }) {
   };
 }
 const answers = {
+  "selection:audience:guests": () => ({ where: {} }),
   "action:bookings.confirm": ({ record, input, staff }) =>
     record.name === "Nobody"
       ? { refused: full }
@@ -95,6 +97,18 @@ export default {
       site.pending = undefined;
       return new Response();
     }
+    if (pathname === "/audience") {
+      if (!site.audience.reply) {
+        site.audience.received = Promise.withResolvers();
+        await site.audience.received.promise;
+      }
+      return Response.json(site.audience.pressedBy);
+    }
+    if (pathname === "/answer-audience") {
+      site.audience.reply.resolve(await request.json());
+      site.audience = {};
+      return new Response();
+    }
     if (pathname === "/seen") return Response.json(site.seen);
     if (pathname === "/deliveries") return Response.json(site.deliveries);
     if (pathname === "/arrivals") return Response.json(site.arrivals);
@@ -117,7 +131,7 @@ export default {
       }
       return Response.json(definition);
     }
-    const { handler, input, run } = await request.json();
+    const { handler, input, run, pressedBy } = await request.json();
     if (site.older > 0) {
       site.older -= 1;
       return Response.json({ failed: "This version has no such handler.", isUnknown: true });
@@ -133,6 +147,12 @@ export default {
       await site.delivery.reply.promise;
     }
     site.seen.push(handler);
+    if (handler === "selection:audience:friends") {
+      site.audience.pressedBy = pressedBy;
+      site.audience.reply = Promise.withResolvers();
+      site.audience.received?.resolve();
+      return Response.json(await site.audience.reply.promise);
+    }
     if (handler === "webhook:arrived") site.arrivals.push(input.body.parcel);
     if (handler.endsWith(":broken")) return Response.json({ failed: "It is broken." });
     return Response.json({ ok: answers[handler]?.(input) ?? null });

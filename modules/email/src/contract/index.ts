@@ -297,6 +297,23 @@ export const email = contract("email", {
       who: settings,
       reads: true,
     }),
+    preview_audience: operation({
+      says: "Counts recipients for a saved draft without sending it. Compare the result again before sending.",
+      input: { ...DraftRevision.fields, audience: Schema.String, input: Schema.JsonObject },
+      output: Schema.Struct({
+        counts: Schema.Struct({
+          eligible: Schema.Int,
+          missing: Schema.Int,
+          invalid: Schema.Int,
+          excluded: Schema.Int,
+          duplicate: Schema.Int,
+        }),
+        comparison: Schema.String,
+      }),
+      who: settings,
+      reads: true,
+      waits: true,
+    }),
     test_draft: operation({
       says: "Queues a test of this saved revision for the staff member who asks. A changed or discarded revision gives `condition`.",
       input: DraftRevision.fields,

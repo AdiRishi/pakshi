@@ -48,15 +48,15 @@ it("counts distinct addresses across a large mix of guests and accounts and send
   expect(await site.emails()).toEqual([]);
 });
 
-it("keeps only the declared collection value and its original email field", async () => {
+it("chooses a stable source for duplicates and keeps the original email field", async () => {
   const site = await openSite();
   const result = await site.during(
     resolveDestinations({
       kind: "collection",
       to: "email",
       rows: [
-        { value: " Asha@home.example ", source },
         { value: asha.email, source: { ...source, id: "sunday" } },
+        { value: " Asha@home.example ", source },
         { value: null, source },
         { value: undefined, source },
         { value: "  ", source },
