@@ -42,7 +42,7 @@ export function HomePage() {
 }
 
 function Home() {
-  const { language, timeZone } = useUi();
+  const { language, timeZone, texts, explain } = useUi();
   const names = usePageNames();
   const me = useMe();
   const mayOpen = useMayOpen();
@@ -63,7 +63,24 @@ function Home() {
       {!me.isLooking && me.role.id === ownerRole && mayOpen("/settings/team") && (
         <OwnerReminder id={me.id} />
       )}
-      <Loaded from={query}>{(items) => <Overview items={items} more={more} />}</Loaded>
+      {query.isRefetchError && (
+        <Notice
+          tone="bad"
+          actions={[
+            {
+              label: texts.tryAgain,
+              onAction: async () => {
+                await query.refetch();
+              },
+            },
+          ]}
+        >
+          {explain(query.error)}
+        </Notice>
+      )}
+      <Loaded from={query}>
+        {(items) => <Overview items={items} more={more} isOutdated={query.isRefetchError} />}
+      </Loaded>
     </Page>
   );
 }
@@ -89,9 +106,12 @@ function OwnerReminder({ id }: { id: string }) {
 function Overview({
   items,
   more,
+  isOutdated,
 }: {
   items: readonly Item[];
   more: (() => Promise<void>) | undefined;
+  /** The last check failed, so nobody knows whether something else waits. */
+  isOutdated: boolean;
 }) {
   const text = useWords(words);
   const { shop, tiles } = useSite();
@@ -113,6 +133,7 @@ function Overview({
   const problems = items.filter(
     ({ section, opens }) => section === "problem" && !(isNew && opens?.place === "deliveries"),
   );
+  const isCalm = !problems.length && !unknown && !isOutdated && !(isNew && canPrepare);
   const oldestOrder = ({ at, opens }: Item) =>
     opens?.place === "orders" ? (at ?? Infinity) : Infinity;
   const waiting = items
@@ -126,9 +147,7 @@ function Overview({
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:has-[>aside:not(:empty)]:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
         <Problems items={problems} more={more} />
-        {(waiting.length > 0 || (!problems.length && !unknown && !(isNew && canPrepare))) && (
-          <Waiting items={waiting} />
-        )}
+        {(waiting.length > 0 || isCalm) && <Waiting items={waiting} />}
         {checkOrders && orders.isPending && <Loading lines={1} />}
         {checkOrders && orders.isError && (
           <Notice

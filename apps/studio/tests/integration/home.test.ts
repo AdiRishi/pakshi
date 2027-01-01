@@ -1,12 +1,14 @@
 import { fireEvent, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import type { Answer } from "../../src/api.ts";
 import { member, renderStudio, site } from "./studio.tsx";
 
 const refused = () => Response.json({ refused: { code: "condition", message: "Try later." } });
 
-function openHome(items: Answer<"attention.list">, orders: () => Response | Promise<Response>) {
+const listing = (items: Answer<"attention.list">) => () => Response.json({ ok: items });
+
+function openHome(attention: () => Response, orders: () => Response | Promise<Response>) {
   renderStudio("", ({ call }) => {
     switch (call) {
       case "staff.me":
@@ -21,7 +23,7 @@ function openHome(items: Answer<"attention.list">, orders: () => Response | Prom
           ok: { ...site, payments: true, tiles: [{ name: "classes", label: "Classes" }] },
         });
       case "attention.list":
-        return Response.json({ ok: items });
+        return attention();
       case "tiles.run":
         return Response.json({ ok: { value: 17, to: null } });
       case "orders.list":
@@ -39,7 +41,7 @@ it("shows failed work, the oldest order queue first and site figures while order
   const waiting = { section: "waiting", detail: "", count: 2, by: null } as const;
   const orders = Promise.withResolvers<Response>();
   openHome(
-    [
+    listing([
       {
         ...waiting,
         title: "Orders to send",
@@ -62,7 +64,7 @@ it("shows failed work, the oldest order queue first and site figures while order
         opens: null,
         failedJobs: { ids: ["receipt"], canRunAgain: true, request: null },
       },
-    ],
+    ]),
     () => orders.promise,
   );
   const queue = await screen.findByRole("list", { name: "Waiting for you" }, { timeout: 4000 });
@@ -77,7 +79,7 @@ it("shows failed work, the oldest order queue first and site figures while order
 
 it("recovers shop setup after a failed order check and distinguishes unavailable delivery from missing payment", async () => {
   let unavailable = true;
-  openHome([], () =>
+  openHome(listing([]), () =>
     unavailable
       ? refused()
       : Response.json({
@@ -98,4 +100,34 @@ it("recovers shop setup after a failed order check and distinguishes unavailable
   expect(await within(setup).findByText("Unavailable")).toBeTruthy();
   expect(delivery?.textContent).toMatch(/reach your buyers.*Unavailable/u);
   expect(payment?.textContent).toMatch(/how people pay.*To do/u);
+});
+
+it("doesn't claim that nothing waits when the last check failed", async () => {
+  let answer = listing([]);
+  openHome(
+    () => answer(),
+    () => Response.json({ ok: { items: [{ id: "1042" }], nextCursor: null } }),
+  );
+  await screen.findByText("Nothing is waiting for you", {}, { timeout: 4000 });
+  answer = () => Response.json({ refused: { code: "condition", message: "Pakshi is busy." } });
+  fireEvent(document, new Event("visibilitychange", { bubbles: true }));
+  const warning = await screen.findByText("Pakshi is busy.");
+  expect(screen.queryByText("Nothing is waiting for you")).toBeNull();
+
+  answer = listing([
+    {
+      section: "waiting",
+      title: "Orders to send",
+      detail: "",
+      count: 1,
+      at: null,
+      by: null,
+      opens: { place: "orders", show: "to_send" },
+    },
+  ]);
+  const alert = warning.closest<HTMLElement>("[role=alert]");
+  assert.isNotNull(alert);
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("link", { name: /Orders to send/u })).toBeTruthy();
+  expect(warning.isConnected).toBe(false);
 });
