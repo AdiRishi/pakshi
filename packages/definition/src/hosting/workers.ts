@@ -20,6 +20,17 @@ export const observability = {
   traces: { enabled: false },
 };
 
+/** What Pakshi reads from VERSION, either Worker metadata or JSON set by Pakshi Cloud. */
+export type VersionBinding = {
+  readonly id: string;
+  /** Only the live Runtime with a search index gets the identity of its project. */
+  readonly search?: {
+    readonly installation: string;
+    readonly projectId: string;
+    readonly previewId: null;
+  };
+};
+
 /** What belongs to the site's Worker `name` in its owner's account, as far as both Workers name it. */
 export const namesBeside = (name: string) => ({
   runtime: `${name}-runtime`,

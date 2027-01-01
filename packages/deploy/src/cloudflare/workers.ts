@@ -1,5 +1,5 @@
 import * as Workers from "@distilled.cloud/cloudflare/workers";
-import { observability } from "@repo/definition/hosting";
+import { type VersionBinding, observability } from "@repo/definition/hosting";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
@@ -77,7 +77,7 @@ export type NewBinding =
   | { readonly type: "inherit"; readonly name: string; readonly version_id: string }
   | { readonly type: "secret_text"; readonly name: string; readonly text: Redacted.Redacted }
   | { readonly type: "plain_text"; readonly name: string; readonly text: string }
-  | { readonly type: "json"; readonly name: string; readonly json: { readonly id: string } }
+  | { readonly type: "json"; readonly name: string; readonly json: VersionBinding }
   | {
       readonly type: "service";
       readonly name: string;

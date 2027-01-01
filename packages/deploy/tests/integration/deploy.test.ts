@@ -844,6 +844,7 @@ it("keeps search and analytics on the Runtime through release and rollback", asy
   expect(binding("shop")).toBeUndefined();
   const instance = { type: "ai_search", instance_name: "shop-search-1" };
   expect(binding("shop", "AI_SEARCH")).toBeUndefined();
+  expect(binding("shop-runtime", "VERSION")?.type).toBe("version_metadata");
   expect(binding("shop-runtime", "AI_SEARCH")).toMatchObject(instance);
   await shop.deployWithVisits(buildOf("winter"), "traffic");
   await shop.rollBack();

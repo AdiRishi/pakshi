@@ -105,19 +105,46 @@ it("waits a minute for a run that died, and then goes on without it", async () =
   expect(await walks.converge()).toMatchObject({ status: "done" });
 });
 
+it("identifies each project only on the Runtime shared by the live site and its candidate", async () => {
+  const walks = await openWalks(undefined, "120e079f-881c-4fbb-9438-86a3c3b50056");
+  const hikes = await openWalks(walks.account, "436652cc-434a-4009-9159-131206aa3f82", "hikes");
+  const build = buildOf("trails", { search });
+  for (const site of [walks, hikes]) foundBy(await site.deploy(build));
+  for (const { account, project, boundTo, cloud } of [walks, hikes]) {
+    expect(
+      await cloud.setSecret(project, { name: "VERSION", value: "other", reader: "runtime" }),
+    ).toMatchObject({ status: "refused" });
+    expect(boundTo("VERSION")?.json?.search).toEqual({
+      installation: "try",
+      projectId: project.id,
+      previewId: null,
+    });
+    for (const namespace of ["sites", "site-candidates"]) {
+      const script = account.scripts.get(scriptOf.site(namespace, project.name));
+      expect(script?.bindings.find(({ name }) => name === "VERSION")?.json).toEqual({
+        id: expect.any(String),
+      });
+    }
+  }
+});
+
 it("keeps the search index usable when rolling back to a searchable build", async () => {
   const walks = await openWalks();
   const original = await walks.wantBuild(buildOf("one", { search }));
   foundBy(await walks.converge());
+  const identity = { installation: "try", projectId: "walks-id", previewId: null };
+  expect(walks.boundTo("VERSION")?.json).toMatchObject({ search: identity });
   const index = walks.boundTo("AI_SEARCH")?.instance_name;
   expect(index).toBeDefined();
   await walks.deploy(buildOf("two"), "second");
   expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe(index);
+  expect(walks.boundTo("VERSION")?.json?.search).toEqual(identity);
   expect(walks.boundTo("AI")).toBeDefined();
   walks.wantAgain(original.build);
   foundBy(await walks.converge());
   expect(await walks.page()).toMatchObject({ page: "one", release: 3 });
   expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe(index);
+  expect(walks.boundTo("VERSION")?.json?.search).toEqual(identity);
 });
 
 it("runs the modules that the site of a project added, until another site is live", async () => {

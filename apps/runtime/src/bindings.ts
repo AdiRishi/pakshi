@@ -6,10 +6,10 @@ import type {
   Fetcher,
   ImagesBinding,
   R2Bucket,
-  WorkerVersionMetadata,
   SendEmail,
   AiSearchInstance,
 } from "@cloudflare/workers-types";
+import type { VersionBinding } from "@repo/definition/hosting";
 import type { VisitsBinding } from "@repo/visits/runtime";
 import * as Context from "effect/Context";
 import * as Predicate from "effect/Predicate";
@@ -54,7 +54,7 @@ export interface Bound {
   /** Where the owner wanted the site's object. Only the shell reads it. */
   readonly LOCATION_HINT?: DurableObjectLocationHint;
   /** The version of this Worker, with its settings. A local Runtime has none. */
-  readonly VERSION?: WorkerVersionMetadata;
+  readonly VERSION?: VersionBinding;
   /** The local Worker and installed modules, which have no deployment version. */
   readonly PAKSHI_VERSION?: string;
   /** The main address of the site, such as "https://millstreet.example". */

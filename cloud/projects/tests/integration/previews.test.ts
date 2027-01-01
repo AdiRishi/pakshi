@@ -174,6 +174,7 @@ it("gives the preview no live secrets or delivery services and never switches pr
   expect([...account.indexes.keys()]).toEqual(["try-walks-id-search-1"]);
   expect(site?.bindings.some(({ name }) => name === "AI_SEARCH")).toBe(false);
   const resources = Object.fromEntries(runtime.bindings.map((binding) => [binding.name, binding]));
+  expect(resources["VERSION"]?.json).toEqual({ id: expect.any(String) });
   expect(resources).toMatchObject({
     SIMULATED: { type: "plain_text", text: "preview" },
     SITE: { entrypoint: "ToSite", props: { project: name } },

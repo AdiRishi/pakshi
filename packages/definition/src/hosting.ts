@@ -59,6 +59,7 @@ export { ownBindings } from "./hosting/own-bindings.ts";
 export {
   embedding,
   hashedAssets,
+  type VersionBinding,
   jobRetries,
   namesBeside,
   observability,
