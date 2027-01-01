@@ -856,7 +856,7 @@ it("filters by a start, by one of several lines, and through a reference", async
     await expect(find(where)).rejects.toMatchObject({ code: "invalid", fields: [field] });
 });
 
-it("brings what isn't published in a language in the first one that it has", async () => {
+async function newsSite() {
   const site = await openSite(
     siteOf(
       {
@@ -896,14 +896,23 @@ it("brings what isn't published in a language in the first one that it has", asy
       revision: revision ?? "",
     });
   };
+  return { site, add };
+}
+
+async function publishedStories() {
+  const { site, add } = await newsSite();
   await add("sections", "port", { fr: { name: "Port" } });
   const story = (title: string) => ({ title, sectionId: "port" });
   await add("stories", "quay", { fr: story("Quai"), en: story("Quay"), hi: story("Ghat") });
   await add("stories", "boat", { fr: story("Bateau"), hi: story("Naav") });
   await add("stories", "wave", { hi: story("Lahar") });
-  await add("front", "front", { hi: { welcome: "Namaste" } });
+  return { site, add, story };
+}
 
-  const inEnglish = { language: "en", fallback: true, orderBy: [["title", "asc"] as const] };
+const inEnglish = { language: "en", fallback: true, orderBy: [["title", "asc"] as const] };
+
+it("pages through each story once in English or its first published language", async () => {
+  const { site } = await publishedStories();
   const all = await site.list("stories", { ...inEnglish, include: ["section"], total: true });
   expect(all).toMatchObject({
     total: 3,
@@ -916,10 +925,22 @@ it("brings what isn't published in a language in the first one that it has", asy
   expect(await site.count("stories", { language: "en" })).toBe(1);
   expect(await site.count("stories", { language: "en", fallback: true })).toBe(3);
   const first = await site.list("stories", { ...inEnglish, limit: 2 });
+  expect(first.items).toMatchObject([{ id: "boat" }, { id: "wave" }]);
   const second = await site.list("stories", { ...inEnglish, limit: 2, cursor: first.nextCursor });
-  expect(second.items).toMatchObject([{ title: "Quay" }]);
+  expect(second.items).toMatchObject([{ id: "quay", title: "Quay" }]);
+  expect(second.nextCursor).toBeNull();
+});
+
+it("filters and counts stories by a French section only when fallback is enabled in English", async () => {
+  const { site, add } = await publishedStories();
+  await add("sections", "park", { en: { name: "Park" } });
+  await add("stories", "tree", { en: { title: "Oak", sectionId: "park" } });
   const inPort = { ...inEnglish, where: { section: { name: "Port" } } };
-  expect((await site.list("stories", inPort)).items).toHaveLength(3);
+  expect((await site.list("stories", inPort)).items.map(({ id }) => id)).toEqual([
+    "boat",
+    "wave",
+    "quay",
+  ]);
   expect(await site.count("stories", { language: "en", fallback: true, where: inPort.where })).toBe(
     3,
   );
@@ -927,32 +948,35 @@ it("brings what isn't published in a language in the first one that it has", asy
     await site.count("stories", { language: "en", fallback: false, where: inPort.where }),
   ).toBe(0);
   expect((await site.list("stories", { ...inPort, fallback: false })).items).toEqual([]);
+});
 
-  // Two of them can have the same slug, and each has an address in English that opens it.
+it("keeps English links distinct when a fallback story shares a slug", async () => {
+  const { site, add, story } = await publishedStories();
   await add("stories", "first-budget", { en: { ...story("Vote"), slug: "budget" } });
   await add("stories", "other-budget", { fr: { ...story("Budget"), slug: "budget" } });
   const { items } = await site.list("stories", inEnglish);
   const urls = new Map(items.map(({ id, url }) => [id, url]));
   expect(urls.get("first-budget")).toEqual({ $path: "/en/news/budget" });
   expect(urls.get("other-budget")).toEqual({ $path: "/en/news/other-budget" });
-  expect(
-    await site.get("stories", { slug: "other-budget" }, { language: "en", fallback: true }),
-  ).toMatchObject({
+  const find = async (slug: string, fallback: boolean) =>
+    site.get("stories", { slug }, { language: "en", fallback });
+  expect(await find("budget", true)).toMatchObject({ id: "first-budget", title: "Vote" });
+  expect(await find("other-budget", true)).toMatchObject({
+    id: "other-budget",
     title: "Budget",
     seo: { url: { $path: "/fr/news/budget" } },
   });
-
-  // The address of another language also finds it, and then it comes in the language asked for.
-  const find = async (slug: string, fallback: boolean) =>
-    site.get("stories", { slug }, { language: "en", fallback });
   expect(await find("bateau", true)).toMatchObject({ id: "boat", language: "fr" });
   expect(await find("ghat", true)).toMatchObject({ id: "quay", title: "Quay", language: "en" });
   expect(await find("bateau", false)).toBeNull();
+});
 
+it("keeps the English home page canonical when its welcome comes from Hindi", async () => {
+  const { site, add } = await newsSite();
+  await add("front", "front", { hi: { welcome: "Namaste" } });
   expect(await site.get("front", "front", { language: "en", fallback: true })).toMatchObject({
     welcome: "Namaste",
     language: "hi",
-    // The page has more on it than these words, so it is no copy of the Hindi one.
     url: { $path: "/en" },
     seo: { url: { $path: "/en" } },
   });
