@@ -140,9 +140,9 @@ export function basin(
     const { start, end, first, until } = window;
     // The first schema has no IDs. Two identical legacy views can be distinct.
     const source = (from: string, to: string) => {
-      const range = `FROM "default"."visits" WHERE site = '${site}' AND local_day >= '${from}' AND local_day < '${to}'`;
+      const range = `FROM "default"."visits" WHERE site = '${site}' AND local_day >= '${from}' AND local_day < '${to}' AND (event_kind IS NULL OR event_kind IN ('page.view', 'check'))`;
       const fields =
-        "site, local_day, time_zone, observed_ms, route, page_view, arrival, referrer, referred, country, located, event_kind, event_name, properties, campaign, anonymous_id, account_key, order_id, amount_minor, currency";
+        "site, local_day, time_zone, observed_ms, route, page_view, arrival, referrer, referred, country, located, event_kind, campaign, anonymous_id, account_key";
       return `FROM (
         SELECT event_id, schema_version, ${fields} ${range} AND schema_version IS NULL
         UNION ALL

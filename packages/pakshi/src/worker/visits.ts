@@ -33,8 +33,11 @@ export function countPage(visit: Context, page: string, waitUntil?: (work: Promi
       request.headers.has("Purpose")
     )
       return;
+    const analytics =
+      visit.site.definition.analytics?.identity === "consent" && visit.visitor?.analytics;
     const visitor = {
-      session: null,
+      ...(analytics && { analytics }),
+      session: analytics ? (visit.visitor?.session ?? null) : null,
       guest: null,
       preview: null,
       address: null,

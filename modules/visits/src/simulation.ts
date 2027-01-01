@@ -31,6 +31,7 @@ export function simulation() {
     };
     for (const event of events) {
       const { local_day: day, time_zone: zone, observed_ms: time } = event;
+      if (event.event_kind !== "page.view" && event.event_kind !== "check") continue;
       if (day < start || day >= end || time > now) continue;
       const row = days.get(day);
       days.set(day, {

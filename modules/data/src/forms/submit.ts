@@ -1,7 +1,7 @@
 import { type Fields, sentByVisitors } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { refuseProblems, textIn } from "@repo/fields";
-import { Call, Refusal, type Problem as RefusedInput } from "@repo/module/runtime";
+import { Call, measure, Refusal, type Problem as RefusedInput } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { readFields } from "../actions/fill-in.ts";
@@ -52,7 +52,10 @@ export const submit = Effect.fn("forms.submit")(function* (
     const replies = yield* replyLater(collection, id, language);
     yield* write(
       { changes: [{ change: "create", collection: name, id, values: all }] },
-      Effect.all(replies),
+      Effect.all(replies).pipe(
+        Effect.andThen(measure({ kind: "form.submitted", form: name, submission: id })),
+        Effect.provideService(Call, call),
+      ),
       { checkIn: language },
     ).pipe(withFiles);
     return;

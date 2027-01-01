@@ -36,7 +36,7 @@ export function isSignedBy(secret: Redacted.Redacted, signature: string, text: s
  */
 export const deriveKey = (
   whole: Redacted.Redacted,
-  purpose: "files" | "jobs" | "limits" | "staff" | "visitors",
+  purpose: "analytics" | "files" | "jobs" | "limits" | "staff" | "visitors",
 ) => Redacted.make(sign(whole, `pakshi ${purpose}`));
 
 const cipher = "aes-256-gcm";

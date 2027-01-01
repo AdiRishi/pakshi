@@ -104,6 +104,7 @@ export interface CallMessage {
    * anything else without a visitor.
    */
   readonly visitor: {
+    readonly analytics?: string;
     readonly session: string | null;
     readonly guest: string | null;
     readonly preview: string | null;

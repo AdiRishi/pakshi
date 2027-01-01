@@ -1,4 +1,4 @@
-import type { SearchFields, StudioPage, SiteDefinition as Definition } from "@repo/definition";
+import type { SearchFields, StudioPage } from "@repo/definition";
 import type {
   EmailAnswer,
   Json,
@@ -122,7 +122,16 @@ export interface SiteDefinition {
   /** What the site stores. Make each one with content(), single(), records() or form(). */
   data: Collections;
   /** Public click labels, campaigns and custom event choices. Set identity to "consent" to offer cross-visit history. */
-  analytics?: NonNullable<Definition["analytics"]>;
+  analytics?: {
+    /** Call setAnalyticsConsent only after asking whether to connect visits and accounts. */
+    identity?: "consent";
+    /** Public utm_campaign values to keep on a document view. */
+    campaigns?: readonly string[];
+    /** Public data-pakshi-target labels on buttons and links. */
+    targets?: readonly string[];
+    /** Each event lists its properties and their permitted values. */
+    events?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+  };
   /**
    * Adds `site.accounts` and `site.access`. If your app signs people in, write `accounts: {}`,
    * set `pages.signIn` and pass your session reader to `withPakshi(handlers, { visitor })`.

@@ -56,3 +56,67 @@ export const Route = createFileRoute("/invitation/$token")({
   ]);
   expect(await page.context().cookies()).toEqual([]);
 }, 60_000);
+
+it("uses a declared campaign and click label and only retains a cookie between consent and withdrawal", async () => {
+  const site = await buildSite({
+    "src/site.ts": `
+import { defineSite, field, single } from "pakshi";
+export const site = defineSite({
+  name: "School", timeZone: "Europe/London", languages: ["en-GB"],
+  data: { home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }) },
+  analytics: { identity: "consent", campaigns: ["spring"], targets: ["enquire"] },
+});
+`,
+    "src/routes/index.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { setAnalyticsConsent } from "pakshi/react";
+export const Route = createFileRoute("/")({
+  component: () => <>
+    <div data-pakshi-private>
+      <button onClick={() => setAnalyticsConsent("allow")}>Allow history</button>
+      <button onClick={() => setAnalyticsConsent("withdraw")}>Forget browser</button>
+    </div>
+    <button data-pakshi-target="enquire">Ask about a class</button>
+  </>,
+});
+`,
+  });
+  const counts: string[] = [];
+  const { address } = await openBuiltSite(site, async (bytes) => {
+    const text = new TextDecoder().decode(bytes);
+    if (text.includes('"visits.count"')) counts.push(text);
+  });
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  const clicks: string[] = [];
+  page.on("request", (request) => {
+    if (request.url() === address + "/pakshi/visit") clicks.push(request.postData() ?? "");
+  });
+  const choose = async (name: string) => {
+    const response = page.waitForResponse("**/pakshi/visit/consent");
+    await page.getByRole("button", { name }).click();
+    expect((await response).status()).toBe(204);
+  };
+  const open = (campaign: string) =>
+    page.goto(address + "/?utm_campaign=" + campaign, { waitUntil: "networkidle" });
+  await open("private");
+  expect(await page.context().cookies()).toEqual([]);
+  await choose("Allow history");
+  expect(
+    (await page.context().cookies()).map(({ name, httpOnly }) => ({ name, httpOnly })),
+  ).toEqual([{ name: "pakshi-analytics", httpOnly: true }]);
+  await open("spring");
+  const clicked = page.waitForResponse("**/pakshi/visit");
+  await page.getByText("Ask about a class").click();
+  await clicked;
+  await choose("Forget browser");
+  await open("private");
+  expect(await page.context().cookies()).toEqual([]);
+  expect(counts.map((text) => text.includes('"analytics":'))).toEqual([false, true, false]);
+  expect(counts.map((text) => text.includes('"campaign":"spring"'))).toEqual([false, true, false]);
+  expect(counts.join("")).not.toContain("private");
+  expect(clicks.map((text) => JSON.parse(text))).toEqual([
+    { kind: "button.click", target: "enquire", page: "/" },
+  ]);
+}, 60_000);

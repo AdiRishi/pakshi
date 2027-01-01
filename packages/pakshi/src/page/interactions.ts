@@ -28,8 +28,13 @@ export function followInteractions(
   listening?.abort();
   listening = new AbortController();
   const page = () => {
-    const path = pathOfPage(router.state.matches);
-    return path && pageName(router, languages, path, headOf(path) !== undefined);
+    try {
+      const path = pathOfPage(router.state.matches);
+      return path && pageName(router, languages, path, headOf(path) !== undefined);
+    } catch {
+      // A malformed escape in an address must not interrupt navigation.
+      return undefined;
+    }
   };
   router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
     if (!fromLocation || fromLocation.pathname === toLocation.pathname) return;

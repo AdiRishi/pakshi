@@ -40,6 +40,7 @@ export const SiteMessage = Schema.Struct({
   /** Also there when the business asks, because the answer can end up in their browser. */
   visitor: Schema.NullOr(
     Schema.Struct({
+      analytics: Schema.optionalKey(Schema.String),
       session: Schema.NullOr(Schema.String),
       guest: Schema.NullOr(Schema.String),
       preview: Schema.NullOr(Schema.String),

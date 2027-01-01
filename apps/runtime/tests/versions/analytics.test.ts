@@ -1,0 +1,260 @@
+import { shopCollections } from "@repo/definition";
+import { appUserHeader, type Json } from "@repo/definition/wire";
+import type { VisitsBinding } from "@repo/visits/runtime";
+import { runDurableObjectAlarm } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { stockSongbooks } from "../support/orders.ts";
+import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { restart, site } from "../support/usage.ts";
+
+type Received = NonNullable<Parameters<VisitsBinding["collect"]>[0]>;
+
+const school = siteOf({
+  email: { from: "hello@site.example", provider: "site" },
+  accounts: { join: "app", signInWith: [], fields: {} },
+  pages: { signIn: "/enter" },
+  collections: { enquiries: { made: "form", fields: { message: { kind: "text" } } } },
+  analytics: {
+    identity: "consent",
+    events: { "lesson.started": { level: ["beginner", "advanced"] } },
+    targets: ["enquire"],
+  },
+});
+
+function bind(receive?: (event: Received, at: number | undefined) => void) {
+  const events: Received[] = [];
+  const service = {
+    async collect(event, _zone, at) {
+      if (event) {
+        events.push(event);
+        receive?.(event, at);
+      }
+    },
+    async look() {
+      throw new Error("No reader");
+    },
+  } satisfies VisitsBinding;
+  Object.assign(env, {
+    VERSION: { id: crypto.randomUUID(), tag: "", timestamp: "2026-01-01T00:00:00Z" },
+    VISITS_SITE: "school",
+    VISITS: service,
+  });
+  return events;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  for (const key of ["VERSION", "VISITS", "VISITS_SITE"]) Reflect.deleteProperty(env, key);
+});
+
+function post(body: string, cookie = "", user = "", path = "/pakshi/visit") {
+  const headers = new Headers({ Cookie: cookie, "Sec-Fetch-Site": "same-origin" });
+  if (user)
+    headers.set(
+      appUserHeader,
+      encodeURIComponent(
+        JSON.stringify({ id: user, name: "Private", email: null, emailVerified: false }),
+      ),
+    );
+  return onSite(path, { method: "POST", headers, body });
+}
+
+async function consent(answer: string, cookie = "") {
+  const response = await post(answer, cookie, "", "/pakshi/visit/consent");
+  expect(response.status).toBe(204);
+  const written = response.headers.get("Set-Cookie");
+  expect(written).toContain("HttpOnly");
+  return written?.split(";")[0] ?? "";
+}
+
+it("links consenting history only to the verified account and isolates the next visitor", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2040, 0, 2, 12) });
+  const events = bind();
+  await openSite(school);
+  await post("/before");
+  expect(events[0]).toEqual({ page: "/before", arrival: null });
+  const cookie = await consent("allow");
+  await post("/monday", cookie);
+  const monday = events.at(-1)?.anonymous;
+  expect(monday).toBeTruthy();
+  await restart(site());
+  vi.setSystemTime(Date.UTC(2040, 0, 6, 12));
+  await post("/friday", cookie, "external-first");
+  const account = events.at(-1)?.account;
+  expect(account).toBeTruthy();
+  expect(events.at(-1)?.anonymous).toBe(monday);
+  await post("/signed-out", cookie);
+  const next = events.at(-1)?.anonymous;
+  expect(next).toBeTruthy();
+  expect(next).not.toBe(monday);
+  expect(events.at(-1)?.account).toBeUndefined();
+  await post("/shared", cookie, "external-second");
+  expect(events.at(-1)?.anonymous).toBe(next);
+  expect(events.at(-1)?.account).toBeTruthy();
+  expect(events.at(-1)?.account).not.toBe(account);
+  await consent("withdraw", cookie);
+  await post("/after", cookie, "external-second");
+  expect(events.at(-1)).toEqual({ page: "/after", arrival: null });
+  expect(JSON.stringify(events)).not.toMatch(/external-|Private/u);
+});
+
+it("distinguishes a click, a rejected form and a saved enquiry and rejects fabricated events", async () => {
+  const events = bind();
+  await openSite(school);
+  const click = { kind: "button.click", target: "enquire", page: "/groups" };
+  await post(JSON.stringify({ ...click, account: "other" }));
+  await post(JSON.stringify({ kind: "order.paid", order: "fake" }));
+  await post(JSON.stringify({ ...click, target: "secret" }));
+  await post(JSON.stringify({ ...click, page: "/pakshi/order/secret" }));
+  await post(JSON.stringify(click));
+  const ask = async (call: string, input: Parameters<typeof askAsSite>[1]) =>
+    (await askAsSite(call, input, null, { guest: "guest" })).json();
+  const submit = async (message: string) =>
+    (
+      await onSite("/pakshi/forms/enquiries", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        body: new URLSearchParams({ message, "pakshi.waited": "60000" }),
+      })
+    ).json();
+  expect(await submit("")).not.toMatchObject({ sent: true });
+  expect(events).toEqual([click]);
+  expect(await submit("private note")).toMatchObject({ sent: true });
+  const name = "lesson.started";
+  await ask("visits.track", { name: "order.paid", properties: {} });
+  await ask("visits.track", { name, properties: { level: "secret" } });
+  await ask("visits.track", { name, properties: { level: "beginner" } });
+  await vi.waitFor(() => expect(events).toHaveLength(3));
+  expect(events).toContainEqual(
+    expect.objectContaining({ kind: "form.submitted", form: "enquiries" }),
+  );
+  expect(events).toContainEqual({ kind: "custom", name, properties: { level: "beginner" } });
+  expect(JSON.stringify(events)).not.toMatch(/private|secret|fake|guest/u);
+});
+
+it("attributes a cash purchase to the buyer only after staff confirm delivery", async () => {
+  const events = bind();
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite({
+    ...school,
+    shop,
+    collections: shopCollections(shop),
+    payments: { currencies: { GBP: "stripe" } },
+  });
+  const owner = await openAsOwner();
+  await stockSongbooks(owner);
+  await owner.call("ways_to_pay.save_cash", {
+    isOn: true,
+    fee: { $money: [0, "GBP"] },
+    most: null,
+    onlyWhole: false,
+    deliveries: null,
+  });
+  const cookie = await consent("allow");
+  await post("/music", cookie);
+  const anonymous = events.at(-1)?.anonymous;
+  expect(anonymous).toBeTruthy();
+  const buyer = {
+    guest: "guest",
+    analytics: cookie.slice(cookie.indexOf("=") + 1),
+    id: "external-first",
+    emailVerified: true,
+    email: "buyer@home.example",
+  };
+  async function ask<A>(name: string, input: Readonly<Record<string, Json>>) {
+    const response = await askAsSite(name, { language: "en", ...input }, null, buyer);
+    const result = await response.json<{ ok: A }>();
+    expect(result).toHaveProperty("ok");
+    return result.ok;
+  }
+  await ask("shop.cart.add", { variantId: "paper", quantity: 2, note: "A private note" });
+  const { url } = await ask<{ url: string }>("shop.checkout", { cameFrom: "/books" });
+  const checkout = new URL(url).pathname.split("/").at(-1) ?? "";
+  const quote = await ask<{ deliveries: { cash: { seen: string } }[] }>("shop.open_checkout", {
+    checkout,
+    chosen: {},
+    from: "GB",
+  });
+  const seen = quote.deliveries[0]?.cash.seen ?? "";
+  const placed = await ask<{ url: string }>("shop.place_order", {
+    checkout,
+    seen,
+    typed: {
+      name: "Asha",
+      email: buyer.email,
+      country: "GB",
+      line1: "1 Mill Street",
+      city: "Leeds",
+      postcode: "LS1 1AA",
+      delivery: "post",
+      payBy: "cash",
+    },
+  });
+  const link = new URL(placed.url).pathname.split("/").at(-1) ?? "";
+  const receipt = await askAsSite("shop.orders.get", { link }, null, buyer);
+  const {
+    ok: { id },
+  } = await receipt.json<{ ok: { id: string } }>();
+  const order = await owner.call("orders.get", { order: id });
+  expect(order.paidAt).toBeNull();
+  const line = order.lines[0]?.id ?? "";
+  await owner.call("orders.send", { id, items: [{ line, quantity: 2 }], tracking: null });
+  expect(events).toEqual([{ page: "/music", arrival: null, anonymous }]);
+  await owner.call("orders.report", { id, parcel: 1, state: "delivered" });
+  const paid = await owner.call("orders.get", { order: id });
+  expect(paid.paidAt).toBeTruthy();
+  await vi.waitFor(() =>
+    expect(events.at(-1)).toMatchObject({
+      kind: "order.paid",
+      order: id,
+      amount: 3600,
+      currency: "GBP",
+      anonymous,
+      account: expect.any(String),
+    }),
+  );
+  expect(JSON.stringify(events)).not.toMatch(/private|Asha|home.example|external-first/u);
+});
+
+it("keeps a submitted enquiry through a lost acknowledgement and retries with its original time and ID", async () => {
+  const sent: { event: Received; at: number | undefined }[] = [];
+  const monday = Date.UTC(2040, 0, 2, 12);
+  vi.useFakeTimers({ toFake: ["Date"], now: monday });
+  bind((event, at) => {
+    sent.push({ event, at });
+    if (sent.length === 1) throw new Error("Acknowledgement lost");
+  });
+  await openSite(school);
+  await runDurableObjectAlarm(site());
+  const saved = await onSite("/pakshi/forms/enquiries", {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    body: new URLSearchParams({ message: "Group lessons", "pakshi.waited": "60000" }),
+  });
+  expect(await saved.json()).toMatchObject({ sent: true });
+  await vi.waitFor(() =>
+    expect(sent[0]).toMatchObject({ at: monday, event: { kind: "form.submitted" } }),
+  );
+  await restart(site());
+  vi.setSystemTime(Date.UTC(2040, 0, 3, 12));
+  await runDurableObjectAlarm(site());
+  await vi.waitFor(() => expect(sent[1]).toEqual(sent[0]));
+});
+
+it("refuses consent without a site policy and keeps each reporting scope separate", async () => {
+  const events = bind();
+  await openSite(school);
+  const cookie = await consent("allow");
+  await post("/first", cookie, "external-first");
+  expect(events.at(-1)?.account).toBeTruthy();
+  await restart(site());
+  Object.assign(env, { VISITS_SITE: "other-school" });
+  await post("/other", cookie, "external-first");
+  expect(events.at(-1)).toEqual({ page: "/other", arrival: null });
+  await openSite({ ...school, analytics: {} });
+  const response = await post("allow", cookie, "", "/pakshi/visit/consent");
+  expect(response.status).toBe(403);
+  expect(response.headers.has("Set-Cookie")).toBe(false);
+});

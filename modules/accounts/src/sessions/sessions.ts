@@ -1,5 +1,5 @@
 import { epochMillis } from "@repo/definition/time";
-import { Call, Database, deriveKey, isSignedBy, log, rowsOf } from "@repo/module/runtime";
+import { Call, Database, deriveKey, isSignedBy, log, measure, rowsOf } from "@repo/module/runtime";
 import type { NewCookie } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -102,12 +102,15 @@ export const whoIsThere = Effect.gen(function* () {
 
 export const noSession: NewCookie = { kept: "session", value: null, seconds: 0 };
 
-export const endSession = Effect.gen(function* () {
+export const replaceSession = Effect.gen(function* () {
   const { sql } = yield* Database;
   yield* sql`DELETE FROM accounts_sessions WHERE token = ${yield* currentToken}`;
 });
 
+export const endSession = Effect.andThen(replaceSession, measure({ kind: "account.signed_out" }));
+
 export const endAllSessions = Effect.fnUntraced(function* (accountId: string) {
   const { sql } = yield* Database;
   yield* sql`DELETE FROM accounts_sessions WHERE account_id = ${accountId}`;
+  yield* measure({ kind: "account.signed_out" });
 });
