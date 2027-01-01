@@ -53,12 +53,18 @@ function result(name: string) {
     ?.split("\n## ")[0];
 }
 
+function field(value: string, name: string) {
+  return result(value)
+    ?.split(/^- /mu)
+    .map((entry) => entry.replaceAll(/\s+/gu, " "))
+    .find((entry) => entry.startsWith("`" + name + ":"));
+}
+
 it("shows which ID identifies a line within an order", () => {
-  expect(result("Order")).toMatch(/lines: [^\n]*\bid: string\b/u);
+  expect(field("Order", "lines")).toMatch(/\bid:\s*string\b/u);
 });
 
 it.each(["Payment", "Subscription"])("shows the amount and access IDs returned by a %s", (name) => {
-  const section = result(name);
-  expect(section).toMatch(/amount: Money\b/u);
-  expect(section).toMatch(/opens: [^\n]*readonly string\[\]/u);
+  expect(field(name, "amount")).toMatch(/:\s*Money\b/u);
+  expect(field(name, "opens")).toMatch(/\[\w+: string\]: readonly string\[\]/u);
 });
