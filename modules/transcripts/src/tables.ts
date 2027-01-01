@@ -18,8 +18,7 @@ export const migrations: Migrations = [
       file_id TEXT NOT NULL REFERENCES transcripts (file_id) ON DELETE CASCADE,
       at REAL NOT NULL, lines TEXT NOT NULL,
       PRIMARY KEY (file_id, at)) STRICT, WITHOUT ROWID`,
-    /* What the model was asked to hear in the last day, where the host pays. It names no recording,
-       because what was heard stays paid for when the recording is deleted. */
+    /* Nothing uses it now that the host counts what the model hears. Migrations never drop a table. */
     `CREATE TABLE transcripts_heard (heard_at INTEGER NOT NULL, seconds REAL NOT NULL CHECK (seconds > 0)) STRICT`,
   ],
 ];

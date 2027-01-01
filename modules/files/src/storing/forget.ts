@@ -19,18 +19,22 @@ export const forgetFiles = (
 ): readonly Statement<object>[] => {
   const gone = sql`(SELECT id FROM files WHERE ${which})`;
   return [
-    ...(removeAt === 0
-      ? [
-          sql`INSERT OR IGNORE INTO files_erased SELECT object FROM files WHERE ${which}
-        UNION ALL SELECT object FROM files_former WHERE file_id IN ${gone}`,
-        ]
-      : []),
     sql`INSERT INTO files_deleted SELECT object,${removeAt} FROM files_former WHERE file_id IN ${gone}`,
     sql`DELETE FROM files_former WHERE file_id IN ${gone}`,
     sql`INSERT INTO files_deleted SELECT object,${removeAt} FROM files WHERE ${which}`,
     sql`DELETE FROM files WHERE ${which}`,
   ];
 };
+
+/**
+ * The same for files that somebody has a right to have erased. Their bytes go at once, and a backup
+ * from before can't bring them back.
+ */
+export const eraseFiles = (sql: Sql, which: Fragment): readonly Statement<object>[] => [
+  sql`INSERT OR IGNORE INTO files_erased SELECT object FROM files WHERE ${which}
+    UNION ALL SELECT object FROM files_former WHERE file_id IN (SELECT id FROM files WHERE ${which})`,
+  ...forgetFiles(sql, which, 0),
+];
 
 /** A restored record can still name a file erased after the snapshot. Its bytes were never copied. */
 export const removeErasedFiles = Effect.gen(function* () {

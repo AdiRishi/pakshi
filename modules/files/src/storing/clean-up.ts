@@ -1,5 +1,5 @@
 import { keepObjects } from "@repo/definition/hosting";
-import { hour } from "@repo/definition/time";
+import { day, hour } from "@repo/definition/time";
 import { job } from "@repo/module/contract";
 import { Database, isOneOf, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -13,8 +13,8 @@ import { Storage } from "./storage.ts";
 
 export const cleanUpJob = job("files.clean_up", {});
 
-const day = 86_400_000;
-const keepUnused = day;
+/** Nothing has named it for so long, such as an upload of a form that nobody sent. */
+export const keepUnused = day;
 /** As long as records and entries that somebody deleted. */
 export const keepFormer = 30 * day;
 /** The bucket deletes 1000 objects at a time, and an image is several. */

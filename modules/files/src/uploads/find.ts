@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/time";
 import { Call, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,7 +8,7 @@ import { Storage } from "../storing/storage.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 // R2 expires unfinished uploads after seven days.
-export const keepUploads = 6 * 86_400_000;
+export const keepUploads = 6 * day;
 
 const Upload = Schema.Struct({
   id: Schema.String,

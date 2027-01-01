@@ -559,6 +559,26 @@ it("checks the reader before serving a private range or a cached resized image",
   expect((await stranger.open(file.url, range)).status).toBe(403);
 });
 
+it("refuses a file that the field can't take before any part is sent", async () => {
+  const site = await openSite();
+  const { call } = site.staff(staff);
+  const mb = 1024 * 1024;
+  const photo = { ...start, name: "owl.jpg", type: "image/jpeg" };
+  const anyImage = { ...start.accepts, image: true };
+  await expect(
+    call("files.start_upload", { ...photo, bytes: 20 * mb + 1, accepts: anyImage }),
+  ).rejects.toThrow("20 MB");
+  expect(
+    await call("files.start_upload", { ...photo, bytes: 20 * mb, accepts: anyImage }),
+  ).toMatchObject({ arrived: [] });
+  const smallPdf = { image: false, types: ["application/pdf"], maxMb: 5 };
+  const pdf = { ...start, name: "walk.pdf", type: "application/pdf", accepts: smallPdf };
+  await expect(call("files.start_upload", { ...pdf, bytes: 5 * mb + 1 })).rejects.toThrow("5 MB");
+  await expect(call("files.start_upload", { ...start, accepts: smallPdf })).rejects.toMatchObject({
+    code: "invalid",
+  });
+});
+
 it("rejects a negative byte count for a multipart upload", async () => {
   const site = await openSite();
   await expect(

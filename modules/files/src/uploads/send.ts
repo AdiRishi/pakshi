@@ -11,7 +11,7 @@ import { Storage } from "../storing/storage.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findUpload, keepUploads, noUpload, partsOf } from "./find.ts";
-import { mostFor, mostMb, partBytes, sizeOf } from "./parts.ts";
+import { acceptsOf, partBytes, sizeOf } from "./parts.ts";
 
 const readLeft = rowsOf(Schema.Struct({ id: Schema.String, state: Schema.String }));
 
@@ -21,13 +21,10 @@ export const startUpload = Effect.fn("files.startUpload")(function* (
 ) {
   const { sql } = yield* Database;
   const storage = yield* Storage;
-  const { bytes, modified, accepts } = input;
-  const { image, types, maxMb } = accepts;
-  const type = yield* checkFile(
-    { size: bytes, type: input.type },
-    types ? { image, types } : { image },
-    mostFor({ image, maxMb: maxMb ?? mostMb }),
-  );
+  const { bytes, modified } = input;
+  const accepts = acceptsOf(input.accepts);
+  const { image } = accepts;
+  const type = yield* checkFile({ size: bytes, type: input.type }, accepts, accepts.maxMb);
   const name = cleanName(input.name);
   const staff = (yield* Call).staff?.id ?? null;
   const now = yield* Clock.currentTimeMillis;
@@ -87,11 +84,7 @@ export const sendPart = Effect.fn("files.sendPart")(function* (
   if (!body || size === 0) return yield* staffRefusal("invalid", forStaff.said("upload.noPart"));
   const etag = yield* storage
     .putPart({ id, upload: upload.r2_upload, number, body, size })
-    .pipe(
-      Effect.catchTag("PartBroken", () =>
-        Effect.fail(staffRefusal("condition", forStaff.said("upload.brokenPart"))),
-      ),
-    );
+    .pipe(Effect.mapError(() => staffRefusal("condition", forStaff.said("upload.brokenPart"))));
   const saved = yield* sql`INSERT INTO files_upload_parts (upload_id, number, etag)
     SELECT id, ${number}, ${etag} FROM files_uploads WHERE id = ${id}
     ON CONFLICT DO UPDATE SET etag = excluded.etag RETURNING number`;

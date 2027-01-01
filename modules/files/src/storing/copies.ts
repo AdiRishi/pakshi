@@ -32,10 +32,7 @@ const shrink = Effect.fnUntraced(function* (
   const bytes = new Uint8Array(yield* Effect.promise(() => original.arrayBuffer()));
   const picture = yield* readPicture(bytes);
   // The turn is in the transformation, so nothing may be left in the photo that turns it again.
-  const photo =
-    picture.type === "image/jpeg"
-      ? yield* cleanPicture(bytes, { ...picture, orientation: 1 })
-      : new Blob([bytes]);
+  const photo = yield* cleanPicture(bytes, { ...picture, orientation: 1 });
   const turn = picture.type === "image/jpeg" ? upright.get(picture.orientation) : undefined;
   return yield* Effect.tryPromise({
     try: async () => {

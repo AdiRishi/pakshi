@@ -1,6 +1,6 @@
 import { permissionOn } from "@repo/definition";
 import { write } from "@repo/definition/texts";
-import { Files } from "@repo/files";
+import { type FileOwner, Files } from "@repo/files";
 import {
   Call,
   Database,
@@ -29,8 +29,9 @@ interface Asked {
 
 const readAsked = Schema.decodeUnknownOption(Schema.Struct({ recording: Schema.String }));
 
-/** For one that is on no page. */
-const unseen = "settings.edit";
+/** What lets staff see a recording by what has it, or one that is on no page. */
+const neededFor = (owner: FileOwner | undefined) =>
+  owner ? permissionOn(owner.collection, "read") : "settings.edit";
 const noEar = forStaff.said("notHere");
 const stopped = forStaff.said("stoppedOnTheWay");
 
@@ -50,8 +51,7 @@ const findRecording = Effect.fnUntraced(function* (id: string) {
       mayDo(staff, permissionOn(collection, "read")),
   );
   if (file.owners.length && !visible) return yield* gone();
-  const needs = visible ? permissionOn(visible.collection, "read") : unseen;
-  return { name: file.name, needs };
+  return { name: file.name, needs: neededFor(visible) };
 });
 
 const show = Effect.fnUntraced(function* (recording: string) {
@@ -109,8 +109,13 @@ export const writeAgain = Effect.fn("transcripts.writeAgain")(function* ({
   yield* sql`DELETE FROM transcripts WHERE file_id = ${recording}`;
   if (!/^(?:audio|video)\//u.test(type) || !(yield* listening)) return;
   const [user] = yield* (yield* Files).usersOf([recording]);
-  const needs = user ? permissionOn(user.owner.collection, "read") : unseen;
-  yield* start({ recording, name, needs, round: crypto.randomUUID(), at: 0 });
+  yield* start({
+    recording,
+    name,
+    needs: neededFor(user?.owner),
+    round: crypto.randomUUID(),
+    at: 0,
+  });
 });
 
 export const ask = Effect.fn("transcripts.ask")(function* ({ recording }: Asked) {
