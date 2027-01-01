@@ -1,5 +1,13 @@
 # create-pakshi
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- New sites and hosting consoles use Cloudflare Turnstile for public forms and email code requests. Existing sites can enable it with `turnstile: true` in `defineSite`. Existing consoles can use `host --turnstile`. Give deployment and Engine tokens Turnstile edit access before enabling protection. ([#965](https://github.com/AdiRishi/pakshi/pull/965))
+
+  Protect individual visitor actions with `turnstile: true`. Set `turnstile: false` on forms that must work without JavaScript. Usage reports separate verification failures, outages and rate limits.
+
 ## 0.1.0-alpha.6
 
 No changes in this release.
