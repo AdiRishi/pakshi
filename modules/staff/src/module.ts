@@ -12,6 +12,9 @@ import {
   ownerEmail,
   passwordEmail,
   passwordResetEmail,
+  recoveredEmail,
+  recoveryEmail,
+  successorEmail,
 } from "./emails.ts";
 import { linkForColleague } from "./sign-in/new-password.ts";
 import { Signatures } from "./signatures.ts";
@@ -35,6 +38,8 @@ export const staffModule = defineModule(team, {
   migrations,
   backup: {
     without: [
+      "staff_recovery_proofs",
+      "staff_recovery",
       "staff_successors",
       "staff_succession",
       "staff_departed_owners",
@@ -50,6 +55,7 @@ export const staffModule = defineModule(team, {
     afterwards: ["UPDATE staff_invitations SET expires_at = 0, token_hash = NULL"],
     // The key locks the secrets of authenticator apps. Staff keep their passwords.
     withoutKey: [
+      `DELETE FROM staff_recovery_proofs`,
       `DELETE FROM staff_succession`,
       `DELETE FROM staff_authenticators`,
       `UPDATE staff_users SET twoFactorEnabled = 0 WHERE twoFactorEnabled = 1`,
@@ -59,7 +65,16 @@ export const staffModule = defineModule(team, {
   remarks: staffScopeRemarks,
   finds: findColleagues,
   attention: findRoleProblems,
-  emails: [colleagueEmail, passwordEmail, passwordResetEmail, guessedEmail, ownerEmail],
+  emails: [
+    colleagueEmail,
+    passwordEmail,
+    passwordResetEmail,
+    guessedEmail,
+    ownerEmail,
+    recoveryEmail,
+    recoveredEmail,
+    successorEmail,
+  ],
   handlers: {
     list: () => list,
     usage,

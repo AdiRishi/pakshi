@@ -1,6 +1,7 @@
 export { drawEmail, prepareDraft, PreparedDraft } from "./changing/draw.ts";
 export { cloudflareDelivery } from "./delivery/cloudflare.ts";
 export { Delivery } from "./delivery/delivery.ts";
+export { summary } from "./delivery/history.ts";
 export { simulatedDelivery, simulatedEmails } from "./delivery/simulated.ts";
 export { siteDelivery } from "./delivery/site.ts";
 export { approvedBatchSize } from "./email.ts";

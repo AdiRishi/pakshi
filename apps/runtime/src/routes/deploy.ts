@@ -34,6 +34,7 @@ import { staffScopeNeeded } from "../staff-scope.ts";
 import { standaloneUsage } from "../usage.ts";
 import { openCandidate } from "./candidate.ts";
 import { orRefuse } from "./only-deployer.ts";
+import { beginRecovery, confirmRecovery, recoveryStatus } from "./recovery.ts";
 
 const status = Effect.gen(function* () {
   const versions = yield* Versions;
@@ -210,6 +211,9 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
         return yield* calling({ actor: "business" }, succession(request));
       }).pipe(orRefuse),
     )
+    .handle("recovery", () => recoveryStatus)
+    .handle("startRecovery", ({ payload }) => beginRecovery(payload))
+    .handle("confirmRecovery", ({ payload }) => confirmRecovery(payload))
     .handle("inviteFirstOwner", ({ payload }) =>
       Effect.gen(function* () {
         const authority = yield* setupAuthority(payload.hosted);

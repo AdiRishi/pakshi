@@ -74,6 +74,8 @@ export interface Bound {
   readonly VERSION?: VersionBinding | WorkerVersionMetadata;
   /** The local Worker and installed modules, which have no deployment version. */
   readonly PAKSHI_VERSION?: string;
+  /** The Cloudflare account into which a standalone site was deployed. */
+  readonly PAKSHI_ACCOUNT?: string;
   /** The main address of the site, such as "https://millstreet.example". */
   readonly SITE_ADDRESS: string;
   /** The address of this Worker, where staff open Studio. No request to the site says it. */

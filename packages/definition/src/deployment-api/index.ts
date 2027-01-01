@@ -14,5 +14,13 @@ export {
   Migrations,
   Sha256,
 } from "./deployment.ts";
+export {
+  recoveryCallback,
+  RecoveryDecision,
+  RecoveryOutcome,
+  RecoveryProof,
+  RecoveryStart,
+  RecoveryStatus,
+} from "./recovery.ts";
 export { Succession, SuccessionResult } from "./succession.ts";
 export { SimulationApi } from "./simulation.ts";

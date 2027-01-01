@@ -64,7 +64,13 @@ export const en = {
   "did.staff.delete_view": "Deleted the list {thing}",
   "did.staff.disconnect_authenticator": "Disconnected their authenticator app",
   "did.staff.invite": "Invited {thing} to the team",
-  "did.staff.succession": "Made {thing} a Studio owner after hosting review",
+  "did.staff.succession": "Made {thing} a Studio owner after an ownership review",
+  "did.staff.request_recovery":
+    "Asked with a Cloudflare administrator sign-in to make {thing} a Studio owner. {note}",
+  "did.staff.approve_recovery":
+    "Invited {thing} to become a Studio owner with a Cloudflare administrator sign-in. {note}",
+  "did.staff.cancel_recovery":
+    "Withdrew the request to make {thing} a Studio owner with a Cloudflare administrator sign-in. {note}",
   "did.staff.invite_first_owner": "Invited {thing} to be the first Studio owner",
   "did.staff.make_password_link": "Made a link for a new password for {thing}",
   "did.staff.remove": "Took {thing} off the team",
@@ -110,11 +116,35 @@ export const en = {
   "email.passwordWhen": "When a colleague asks for a new password.",
   "email.passwordReset": "Password reset confirmation",
   "email.passwordResetWhen": "When a colleague resets their password.",
+  "email.recovery": "Request to change Studio ownership",
+  "email.recoveryWhen": "When a Cloudflare administrator asks to replace an owner who can't act.",
+  "email.recovered": "Studio ownership changed",
+  "email.recoveredWhen": "When a Cloudflare administrator has replaced an owner.",
+  "email.successor": "Invitation to take over Studio",
+  "email.successorWhen": "When a Cloudflare administrator invites a new owner after the wait.",
+  "value.successor": "Email address of the new owner",
   "value.site": "Name of the site",
   "value.minutes": "Minutes",
   "value.name": "Who invited",
   "mail.invited": "{name} invited you to {site}",
   "mail.owner": "Set up Studio for {site}",
+  "mail.recovery": "Request to change Studio ownership on {site}",
+  "mail.recoveryHeading": "Somebody asked to change Studio ownership",
+  "mail.recoveryText":
+    "An administrator of the Cloudflare account that runs {site} asked to make {email} a Studio owner.",
+  "mail.recoveryDo":
+    "Nothing changes for at least 24 hours. If you can still manage Studio or don't recognize this request, open Team in Studio and object. That stops the change.\n\nIf you can't sign in to Studio, contact the administrator of the Cloudflare account.",
+  "mail.recoveryOpen": "Open Team",
+  "mail.recovered": "Studio ownership changed on {site}",
+  "mail.recoveredHeading": "Studio ownership changed",
+  "mail.recoveredText":
+    "{email} is now a Studio owner of {site}. If you didn't expect this, contact the administrator of the site's Cloudflare account now.",
+  "mail.successor": "Become a Studio owner of {site}",
+  "mail.successorText":
+    "As owner you can manage staff, settings and all site data. Sign in, or set up your own account with an authenticator app. The administrator who invited you then confirms the change.",
+  "mail.successorOpen": "Accept ownership",
+  "mail.successorCare":
+    "This works once, for one hour. If you didn't expect this email, you can ignore it.",
   "looking.changesNothing":
     "You see Studio as {role}, so nothing can be changed. Go back to your own first.",
   "looking.notAllowed": "Only an owner can see Studio as somebody else.",
