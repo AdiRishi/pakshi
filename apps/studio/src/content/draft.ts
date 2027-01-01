@@ -73,11 +73,15 @@ export function readIn(fields: Fields, all: Values, name: string, language: stri
   return valueIn(field, name, kept, byName) ?? null;
 }
 
-export const startOfDraft = (fields: Fields, languages: readonly string[]): Values =>
+export const startOfDraft = (
+  fields: Fields,
+  languages: readonly string[],
+  initial = startOf,
+): Values =>
   Object.fromEntries(
     Object.entries(fields).flatMap(([field, definition]) =>
       languages.flatMap((language) =>
-        Object.entries(partsIn(fields, field, language, startOf(fieldIn(definition, language)))),
+        Object.entries(partsIn(fields, field, language, initial(fieldIn(definition, language)))),
       ),
     ),
   );

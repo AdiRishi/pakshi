@@ -1,4 +1,4 @@
-import { differsByLanguage, type Fields } from "@repo/definition";
+import { differsByLanguage, type Fields, isOptional, startOf } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 
 import { api } from "../api.ts";
@@ -14,7 +14,8 @@ import { flatten, seoKey, startOfDraft, type Opened } from "./draft.ts";
 function matchesCopy(fields: Fields, sent: Opened["languages"], saved: Opened) {
   const languages = saved.languages.map(({ language }) => language);
   const expected = {
-    ...startOfDraft(fields, languages),
+    // An untouched translation reads back without optional editor defaults.
+    ...startOfDraft(fields, languages, (field) => (isOptional(field) ? null : startOf(field))),
     ...flatten(fields, { languages: sent }),
     ...Object.fromEntries(languages.map((language) => [seoKey(language), null])),
   };
