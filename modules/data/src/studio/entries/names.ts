@@ -1,9 +1,11 @@
 import { permissionOn } from "@repo/definition";
-import { Call, mayWork } from "@repo/module/runtime";
+import { Call, mayWork, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../../contract/staff.ts";
 import { Collections } from "../../schema/collections.ts";
+import { forStaff } from "../../texts/staff/index.ts";
+import { pointsInto } from "../../titles/references.ts";
 import { titlesOf } from "../../titles/title.ts";
 import { chooseFrom } from "../choices.ts";
 import { findForStaff } from "../find.ts";
@@ -27,13 +29,17 @@ export const titlesOfEntries = Effect.fn("entries.titles")(function* ({
 });
 
 export const findEntries = Effect.fn("entries.find")(function* ({
-  collection,
+  collection: name,
   search,
 }: StaffInput<"entries.find">) {
-  const { languages } = (yield* Call).release.definition;
-  return yield* chooseFrom((yield* findForStaff(collection)).seen, {
-    language: languages[0],
-    search,
-    isDraftFine: false,
-  });
+  const { release, staff } = yield* Call;
+  const { languages, accounts } = release.definition;
+  const { seen } = yield* findForStaff(name);
+  // Whoever edits a person chooses what their fields point at, also where they can't open it.
+  if (
+    !mayWork(staff, permissionOn(name, "read"), seen.staffScope?.directory) &&
+    !pointsInto(accounts?.fields ?? {}, name)
+  )
+    return yield* staffRefusal("not_found", forStaff.said("collectionGone"), { collection: name });
+  return yield* chooseFrom(seen, { language: languages[0], search, isDraftFine: false });
 });
