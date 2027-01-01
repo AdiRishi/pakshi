@@ -27,8 +27,9 @@ export async function backUpSite(
       storage.transactionSync(() => {
         const { sql } = storage;
         sql.exec("PRAGMA defer_foreign_keys = 1");
+        // Deleting a parent can cascade into a child table restored earlier.
+        for (const { name } of saved) sql.exec(`DELETE FROM "${name}"`);
         for (const { name, rows } of saved) {
-          sql.exec(`DELETE FROM "${name}"`);
           for (const row of rows) {
             const columns = Object.keys(row).map((column) => `"${column}"`);
             sql.exec(
