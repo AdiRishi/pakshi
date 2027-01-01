@@ -47,7 +47,7 @@ export const partsOf = (key: string) => {
 const byName = (name: string) => name;
 
 /** The parts of a value that one language has in a field, by `keyFor`. `before` has all of them. */
-export function partsIn(
+function partsIn(
   fields: Fields,
   name: string,
   language: string,
