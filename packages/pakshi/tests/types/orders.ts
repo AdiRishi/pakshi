@@ -1,4 +1,4 @@
-import type { OpenedOrder, Order } from "pakshi";
+import type { Cart, OpenedCheckout, OpenedOrder, Order } from "pakshi";
 import { expectTypeOf } from "vitest";
 
 import type { CallResult } from "../../src/calling/calls.ts";
@@ -6,6 +6,9 @@ import { site } from "../blocks-site/site.ts";
 
 expectTypeOf<NonNullable<CallResult<"orders.one">>>().toEqualTypeOf<Order>();
 expectTypeOf<NonNullable<CallResult<"shop.orders.get">>>().toEqualTypeOf<OpenedOrder>();
+expectTypeOf<CallResult<"shop.cart.get">>().toEqualTypeOf<Cart>();
+type Quote = Extract<CallResult<"shop.open_checkout">, { readonly deliveries: unknown }>;
+expectTypeOf<Omit<Quote, "typed">>().toEqualTypeOf<Omit<OpenedCheckout, "typed">>();
 
 const order = await site.system.shop.orders.get({ id: "order-1" });
 const receipt = await site.shop.orders.get({ link: "receipt-link" });
