@@ -1,4 +1,5 @@
 import { accessServiceLayer } from "@repo/access/runtime";
+import { CurrentAccount } from "@repo/accounts";
 import { Auth, signedInLayer } from "@repo/accounts/runtime";
 import { Collections } from "@repo/data";
 import { AudienceSelections } from "@repo/data/runtime";
@@ -26,7 +27,7 @@ import { Books } from "@repo/payments";
 import { SearchIndex } from "@repo/search/runtime";
 import { couriersThroughSite, pretendCouriers, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
-import { liveVisits, simulatedVisits } from "@repo/visits/runtime";
+import { analyticsLayer, liveVisits, simulatedVisits } from "@repo/visits/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -129,6 +130,11 @@ export const servicesOf = (options: Options) => {
       ),
     ),
     Layer.provideMerge(SearchIndex.layer(mode === "live" ? AI_SEARCH : undefined)),
+    Layer.provideMerge(
+      Layer.unwrap(
+        CurrentAccount.useSync(({ query }) => analyticsLayer(deriveKey(key, "analytics"), query)),
+      ),
+    ),
     Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret: key }))),
     Layer.provideMerge(
       emailServiceLayer.pipe(Layer.provideMerge(filesLayer({ bucket: FILES, secret: key }))),

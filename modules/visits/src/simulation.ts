@@ -31,6 +31,7 @@ export function simulation() {
     };
     for (const event of events) {
       const { local_day: day, time_zone: zone, observed_ms: time } = event;
+      if (event.event_kind !== "page.view" && event.event_kind !== "check") continue;
       if (day < start || day >= end || time > now) continue;
       const row = days.get(day);
       days.set(day, {
@@ -43,7 +44,7 @@ export function simulation() {
         referred: (row?.referred ?? 0) + event.referred,
         located: (row?.located ?? 0) + event.located,
       });
-      if (day >= first && day < until) {
+      if (event.page_view && day >= first && day < until) {
         for (const dimension of ["route", "country", "referrer"] as const) {
           const name = event[dimension];
           const counts = ranks[dimension];

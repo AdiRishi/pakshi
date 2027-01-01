@@ -77,6 +77,9 @@ export function clientOf(
       const { ask } = other === undefined ? visitor : business;
       await ask("limits.take", { name, times, per, for: other ?? null });
     },
+    async track(name: string, properties: Readonly<Record<string, string>>) {
+      await visitor.ask("visits.track", { name, properties }).catch(() => undefined);
+    },
     async emit(...event: Parameters<DescribeEvent>) {
       await business.ask("events.emit", describeEvent(...event));
     },

@@ -4,11 +4,11 @@ import type { HeadAt } from "../calling/context.ts";
 import { forgetForms } from "../form-page.browser.ts";
 import { followLanguage } from "./follow-language.ts";
 import { headOf, keepHeads } from "./heads-in-browser.ts";
-import { fillHeads, pathOfPage } from "./heads.ts";
+import { fillHeads } from "./heads.ts";
+import { followInteractions } from "./interactions.ts";
 import { keepPage } from "./keep-page.ts";
 import { onlyLanguages } from "./only-languages.ts";
 import { keepSite, type SiteInPage } from "./site-in-browser.ts";
-import { pageName } from "./visit.ts";
 
 /** What the router of the server hands over to the one of the browser. */
 export interface HandedOver {
@@ -16,6 +16,7 @@ export interface HandedOver {
     /** The app was there before Pakshi, and its routes for languages are its own. */
     readonly isApp: boolean;
     readonly counts: boolean;
+    readonly targets: readonly string[];
     readonly site: SiteInPage;
     /** About the page that the server made, if it is the one of an entry. */
     readonly head: HeadAt | undefined;
@@ -32,19 +33,7 @@ export const prepareRouter =
       if (data?.pakshi) {
         const { isApp, site, head } = data.pakshi;
         const { languages } = site;
-        if (data.pakshi.counts) {
-          router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
-            if (!fromLocation || fromLocation.pathname === toLocation.pathname) return;
-            try {
-              const path = pathOfPage(router.state.matches);
-              if (!path) return;
-              const page = pageName(router, languages, path, headOf(path) !== undefined);
-              if (page) navigator.sendBeacon("/pakshi/visit", page);
-            } catch {
-              // A browser can block beacons without blocking navigation.
-            }
-          });
-        }
+        if (data.pakshi.counts) followInteractions(router, languages, data.pakshi.targets);
         keepSite(site);
         if (head) keepHeads([head]);
         if (!isApp && languages.length > 1) {

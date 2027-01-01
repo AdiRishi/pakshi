@@ -3,13 +3,19 @@ import type { ReportingObservation } from "@repo/module/usage";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import { type Basin, basin, type Scope } from "./basin.ts";
-import type { Period, View } from "./contract.ts";
+import type { Period } from "./contract.ts";
+import type { Observation } from "./events.ts";
 import { missing, windowOf } from "./report.ts";
 import type { VisitsBinding } from "./runtime.ts";
 
 /** A private service. Only its operator has the pipeline binding and the SQL read credential. */
 export default class Visits extends WorkerEntrypoint<Basin, Scope> implements VisitsBinding {
-  async collect(view: View | null, timeZone: string, occurredAt?: number) {
+  // Cloudflare requires an event handler on the default export, even for an RPC-only service.
+  override fetch() {
+    return new Response(null, { status: 404 });
+  }
+
+  async collect(view: Observation | null, timeZone: string, occurredAt?: number) {
     const observations: ReportingObservation[] = [];
     try {
       await basin(this.env, this.ctx.props, Date.now, fetch, (row) =>

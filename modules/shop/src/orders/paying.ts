@@ -100,7 +100,10 @@ export const followMoney = Effect.fn("orders.followMoney")(function* ({
       yield* sql`UPDATE shop_orders SET released_at = NULL WHERE id=${id}`;
       return;
     case "pay":
-      return yield* payOrder(current, step.at ?? (yield* Clock.currentTimeMillis));
+      return yield* payOrder(current, {
+        paidAt: step.at ?? (yield* Clock.currentTimeMillis),
+        amount: total,
+      });
     case "wait":
       return yield* awaitMoney(current.order, step.until);
     case "cancel":
@@ -132,7 +135,7 @@ const followCash = Effect.fnUntraced(function* (
       .filter((parcel) => parcel.late_cash && parcel.decided !== null)
       .map((parcel) => parcel.cash_payment),
   );
-  const { latest, covered } = cashSettlement(
+  const { latest, covered, net } = cashSettlement(
     payments,
     lines,
     order.cash_unit,
@@ -147,7 +150,11 @@ const followCash = Effect.fnUntraced(function* (
     return;
   }
   if (Boolean(covered) === (order.paid_at !== null)) return;
-  if (covered) yield* payOrder(found, covered.paidAt ?? (yield* Clock.currentTimeMillis));
+  if (covered)
+    yield* payOrder(found, {
+      paidAt: covered.paidAt ?? (yield* Clock.currentTimeMillis),
+      amount: net,
+    });
   else yield* sql`UPDATE shop_orders SET paid_at = NULL WHERE id = ${order.id}`;
 });
 

@@ -13,6 +13,7 @@ export const visits = contract("visits", {
           Schema.isMaxLength(2000),
           Schema.isPattern(/^\/(?!\/)[^?#\\\p{Cc}]*$/u),
         ),
+        campaign: Schema.optionalKey(Schema.String),
         arrival: Schema.NullOr(
           Schema.Struct({
             website: Schema.String.check(
@@ -26,6 +27,16 @@ export const visits = contract("visits", {
       output: Schema.Void,
       who: { visitor: true },
       waits: true,
+      log: "never",
+    }),
+    track: operation({
+      says: "Records a site event with the choices declared in analytics.events.",
+      input: {
+        name: Schema.String,
+        properties: Schema.Record(Schema.String, Schema.String),
+      },
+      output: Schema.Void,
+      who: { visitor: true },
       log: "never",
     }),
     look: operation({

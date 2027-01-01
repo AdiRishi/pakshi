@@ -3,7 +3,7 @@ import { assert } from "vitest";
 import { openDeployer } from "../integration/deployer.ts";
 import { setPrices, settle, type Studio } from "./studio.ts";
 
-export async function stockSongbooks(studio: Studio) {
+export async function stockSongbooks(studio: Studio, { price = 1800, postage = 0 } = {}) {
   const { call } = studio;
   const product = { collection: "shop/products", id: "songbook" };
   const { revision } = await call("content.save_draft", {
@@ -13,7 +13,7 @@ export async function stockSongbooks(studio: Studio) {
     seo: null,
     revision: null,
   });
-  await setPrices(studio, product.id, { paper: 1800 });
+  await setPrices(studio, product.id, { paper: price });
   await call("content.publish", { ...product, languages: ["en"], revision });
   await call("stock.count", {
     once: "opening",
@@ -26,7 +26,7 @@ export async function stockSongbooks(studio: Studio) {
     goesTo: ["GB"],
     notTo: [],
     collects: false,
-    price: { by: "order", price: { $money: [0, "GBP"] } },
+    price: { by: "order", price: { $money: [postage, "GBP"] } },
     freeFrom: null,
     notFor: [],
     revision: 0,

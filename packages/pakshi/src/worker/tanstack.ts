@@ -105,13 +105,14 @@ const prepare =
       const path = pathOfPage(router.state.matches);
       const head = find(path);
       const counts = !context.onlyLooks;
+      const targets = context.site.definition.analytics?.targets ?? [];
       if (counts) {
         const page = pageName(router, languages, path, head !== undefined);
         if (page) context.countPage = countPage(context, page, waitUntil);
       }
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { isApp, site: { languages, timeZone, texts }, head, counts },
+        pakshi: { isApp, site: { languages, timeZone, texts }, head, counts, targets },
       } satisfies HandedOver;
     };
     return router;

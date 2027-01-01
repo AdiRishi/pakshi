@@ -170,7 +170,10 @@ export const reviseFunding = Effect.fnUntraced(function* (id: string, difference
   const current = yield* placedOrder(id);
   if (current.paid_at !== null) return;
   const parcels = (yield* parcelsOf([id])).get(id) ?? [];
-  yield* payOrder({ order: current, lines, parcels }, current.updated_at);
+  yield* payOrder(
+    { order: current, lines, parcels },
+    { paidAt: current.updated_at, amount: total },
+  );
 });
 
 export function summarizeFunding(

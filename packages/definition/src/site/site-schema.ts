@@ -336,6 +336,14 @@ export const SiteDefinitionSchema = Schema.Struct({
   timeZone: Name,
   turnstile: optional(Schema.Boolean),
   turnstileActions: optional(Names),
+  analytics: optional(
+    Schema.Struct({
+      identity: optional(Schema.Literal("consent")),
+      campaigns: optional(Names),
+      targets: optional(Names),
+      events: optional(Schema.Record(Name, Schema.Record(Name, Names))),
+    }),
+  ),
   languages: Schema.NonEmptyArray(Name),
   /** The site's own collections by name, and those of an extension as `<extension's id>/<name>`. */
   collections: Schema.Record(Name, Collection),

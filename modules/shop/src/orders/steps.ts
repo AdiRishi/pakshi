@@ -1,6 +1,6 @@
 import { Accounts } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
-import { ask, Call, Database, Events, readerFor, rowsOf } from "@repo/module/runtime";
+import { ask, Call, Database, Events, measure, readerFor, rowsOf } from "@repo/module/runtime";
 import { type OrderPayment, orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -145,12 +145,20 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
 /** The money covers all of it. */
 export const payOrder = Effect.fnUntraced(function* (
   { order, lines, parcels }: Described,
-  paidAt: number,
+  { paidAt, amount }: { readonly paidAt: number; readonly amount: number },
 ) {
   const { sql } = yield* Database;
   const { save } = yield* Events;
   const paid = { ...order, paid_at: paidAt, released_at: order.released_at ?? paidAt };
   if (paid.pay_by === "online" && !paid.paid_once) yield* invoiceOrder(paid, lines, paidAt);
+  if (!order.paid_once)
+    yield* measure({
+      kind: "order.paid",
+      order: order.id,
+      at: paidAt,
+      amount,
+      currency: order.currency,
+    });
   const waitingPickup =
     order.collects &&
     order.released_at === null &&

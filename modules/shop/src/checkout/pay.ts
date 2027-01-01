@@ -1,5 +1,5 @@
 import type { Place } from "@repo/addresses";
-import { ask, Database, readerFor, Refusal, transaction } from "@repo/module/runtime";
+import { ask, Database, measure, readerFor, Refusal, transaction } from "@repo/module/runtime";
 import { closeUnpaid, holdFor, isSettled } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
@@ -148,6 +148,7 @@ export const draftOf = Effect.fnUntraced(function* (
       code: "condition",
       message: "Review the changed cart before paying.",
     });
+  yield* measure({ kind: "checkout", order: id });
   const cash = payBy === "cash" ? delivery.cash : null;
   const { seen, terms, taxes } = cash ?? delivery;
   const lines = yield* linesFor(order, quote, {

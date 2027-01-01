@@ -39,6 +39,7 @@ export function cashSettlement(
   // Cancelling part of the order can leave a balance smaller than one cash unit.
   return {
     latest: receipts.at(-1),
+    net,
     covered: toCollect === 0 && net + unit > due ? active.at(-1) : undefined,
   };
 }

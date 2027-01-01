@@ -58,6 +58,8 @@ type Emit<Events, Sent> = <const E extends keyof Events & string>(
   options?: { readonly once?: string },
 ) => Sent;
 
+type AnalyticsEvents<S> = S extends { analytics: { events: infer Events } } ? Events : {};
+
 type SecretName<S extends SiteDefinition> = S["secrets"] extends readonly string[]
   ? S["secrets"][number]
   : never;
@@ -196,6 +198,15 @@ export interface Site<S extends SiteDefinition>
    * that `batch` gives you.
    */
   readonly emit: Emit<S["events"], Promise<void>>;
+  /** Records a custom analytics event from a visitor action. Only declared choices enter reports. */
+  track<const E extends keyof AnalyticsEvents<S> & string>(
+    name: E,
+    properties: {
+      [P in keyof AnalyticsEvents<S>[E]]: AnalyticsEvents<S>[E][P] extends readonly (infer Value)[]
+        ? Value
+        : never;
+    },
+  ): Promise<void>;
   /** Runs on a schedule. `cron` follows the site's time zone: "0 6 * * *" is six in the morning. */
   job(
     name: string,

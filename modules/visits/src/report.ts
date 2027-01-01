@@ -1,7 +1,8 @@
 import { dayOf, firstOfMonth, addDays } from "@repo/definition/time";
 import * as Data from "effect/Data";
 
-import type { Period, Report, View } from "./contract.ts";
+import type { Period, Report } from "./contract.ts";
+import type { Observation } from "./events.ts";
 
 export function windowOf(period: Period, timeZone: string, now: number) {
   const today = dayOf(now, timeZone);
@@ -29,14 +30,33 @@ export function windowOf(period: Period, timeZone: string, now: number) {
 
 export type Window = ReturnType<typeof windowOf>;
 
-export function eventOf(view: View | null, timeZone: string, now: number) {
+export function eventOf(event: Observation | null, timeZone: string, now: number) {
+  const view = event && "arrival" in event ? event : null;
+  const action = event && "kind" in event ? event : null;
+  const paid = action?.kind === "order.paid" ? action : null;
   const website = view?.arrival?.website ?? "";
   const country = view?.arrival?.country ?? "";
   return {
     local_day: dayOf(now, timeZone),
     time_zone: timeZone,
     observed_ms: now,
-    route: view?.page ?? "",
+    route: event && "page" in event ? event.page : "",
+    event_kind: action?.kind ?? (view ? "page.view" : "check"),
+    event_name:
+      action && "target" in action
+        ? action.target
+        : action?.kind === "form.submitted"
+          ? action.form
+          : action?.kind === "custom"
+            ? action.name
+            : null,
+    properties: action?.kind === "custom" ? JSON.stringify(action.properties) : null,
+    campaign: view?.campaign ?? null,
+    anonymous_id: event?.anonymous ?? null,
+    account_key: event?.account ?? null,
+    order_id: paid?.order ?? null,
+    amount_minor: paid?.amount ?? null,
+    currency: paid?.currency ?? null,
     page_view: view ? 1 : 0,
     arrival: view?.arrival ? 1 : 0,
     referrer: website,

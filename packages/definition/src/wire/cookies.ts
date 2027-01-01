@@ -5,6 +5,7 @@
  * on the site's own sign-in page. `language` is the one in which somebody came to Pakshi's own pages.
  */
 export type VisitorCookie =
+  | "analytics"
   | "session"
   | "guest"
   | "preview"

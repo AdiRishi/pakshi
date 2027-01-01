@@ -1,4 +1,5 @@
 export { lastRestore } from "./usage/tables.ts";
+export { measure, Measurements, type BusinessEvent } from "./analytics.ts";
 export { ActivityRecords } from "./activity/records.ts";
 export type { LoggedField, LoggedValue, ReadThing, Thing } from "./activity/thing.ts";
 export { savedWith, writeLineNow } from "./activity/alongside.ts";

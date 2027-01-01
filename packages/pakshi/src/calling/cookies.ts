@@ -13,7 +13,9 @@ export interface NewCookie {
 /** A browser that Pakshi doesn't know gets a new ID, which it only keeps if `leaveCookies` gives it one. */
 export function visitorOf({ headers, url }: Request): Visitor {
   const address = new URL(url);
+  const analytics = readVisitorCookie(headers, "analytics", address);
   return {
+    ...(analytics && { analytics }),
     session: readVisitorCookie(headers, "session", address),
     guest: readVisitorCookie(headers, "guest", address) ?? crypto.randomUUID(),
     preview: readVisitorCookie(headers, "preview", address),

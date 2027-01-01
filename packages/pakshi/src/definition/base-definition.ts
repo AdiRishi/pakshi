@@ -69,6 +69,7 @@ export function baseDefinition(
   return {
     format: siteFormat,
     ...(site.turnstile !== undefined && { turnstile: site.turnstile }),
+    ...(site.analytics && { analytics: site.analytics }),
     name,
     timeZone,
     languages,

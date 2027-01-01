@@ -60,6 +60,11 @@ function warehouse({ onTestFinished }: TestContext) {
   return {
     clock,
     service,
+    purchases: () =>
+      db
+        .prepare(`SELECT DISTINCT site, event_id, order_id, currency, amount_minor
+      FROM "default".visits WHERE event_kind = 'order.paid'`)
+        .all(),
     publish,
     // A large historical partition at the ingestion boundary.
     populate: (sql: string) => {
@@ -257,4 +262,28 @@ it("refuses conflicting deliveries of the same observation", async (context) => 
   populate(`INSERT INTO "default".visits SELECT * FROM "default".visits;
  UPDATE "default".visits SET route = '/different' WHERE rowid = 2`);
   await expect(shop.look("today", zone)).rejects.toBeInstanceOf(Error);
+});
+
+it("keeps interactions and replayed purchases separate from page rankings and arrivals", async (context) => {
+  const { publish, service, purchases } = warehouse(context);
+  const club = service("club");
+  await club.collect({ page: "/classes", arrival }, zone);
+  await club.collect({ kind: "link.click", page: "/classes", target: "enquire" }, zone);
+  const paid = { kind: "order.paid", order: "order-1", amount: 7900, currency: "AUD" } as const;
+  await club.collect(paid, zone);
+  await club.collect(paid, zone);
+  publish();
+  expect(purchases()).toEqual([
+    {
+      site: "club",
+      event_id: "order.paid:order-1",
+      order_id: "order-1",
+      currency: "AUD",
+      amount_minor: 7900,
+    },
+  ]);
+  expect(await club.look("today", zone)).toMatchObject({
+    now: { views: 1, visits: 1 },
+    pages: [{ name: "/classes", count: 1 }],
+  });
 });

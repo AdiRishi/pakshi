@@ -2,21 +2,24 @@ import { assert, expect } from "vitest";
 
 import { onSite, readEmails, settle } from "./studio.ts";
 
-export function openVisitor() {
+export function openVisitor(initial?: string) {
   const cookies = new Map<string, string>();
 
+  function remember(value: string) {
+    const [name = "", token = ""] = value.split(";")[0]?.split("=") ?? [];
+    cookies.set(name, token);
+  }
+  if (initial) remember(initial);
+  const cookie = () => [...cookies].map((pair) => pair.join("=")).join("; ");
+
   async function visit(path: string, form: Record<string, string>) {
-    const Cookie = [...cookies].map((pair) => pair.join("=")).join("; ");
     const answer = await onSite(`/pakshi${path}`, {
       method: "POST",
-      headers: { Cookie, Origin: "https://site.example" },
+      headers: { Cookie: cookie(), Origin: "https://site.example" },
       redirect: "manual",
       body: new URLSearchParams(form),
     });
-    for (const cookie of answer.headers.getSetCookie()) {
-      const [name = "", value = ""] = cookie.split(";")[0]?.split("=") ?? [];
-      cookies.set(name, value);
-    }
+    for (const value of answer.headers.getSetCookie()) remember(value);
     return answer;
   }
 
@@ -32,5 +35,5 @@ export function openVisitor() {
     return { email, returnTo, code: code[0] };
   }
 
-  return { visit, requestCode, session: () => cookies.get("__Host-pakshi-session") };
+  return { cookie, visit, requestCode, session: () => cookies.get("__Host-pakshi-session") };
 }
