@@ -133,15 +133,16 @@ interface Visit {
 /** A place in a class, paid or free. `null` if nobody can book this meeting any more. */
 export async function bookPlace(buyer: Buyer, { classId, ...visit }: Visit & { classId: string }) {
   const paysIn = await settleCurrency(buyer);
-  const { starts, who, timeZone } = visit;
+  const { starts, timeZone } = visit;
   const meeting = (await listOpenMeetings(paysIn)).find(
     ({ weekly, starts: at }) => weekly.id === classId && +at === +starts,
   );
   if (!meeting) return null;
 
   const { weekly } = meeting;
+  // The payment outlives a deleted account, so only the booking says who sings.
   const sale = {
-    title: `${weekly.title} for ${who}, ${momentIn(timeZone, starts)}`,
+    title: `${weekly.title}, ${momentIn(timeZone, starts)}`,
     returnTo: "/you",
   } as const;
   const booking = { classId, ...visit };
@@ -171,7 +172,7 @@ export async function bookLesson(buyer: Buyer, visit: Visit) {
   const time = (await listFreeTimes()).find(({ starts }) => +starts === +visit.starts);
   if (!time) return null;
   return site.payments.start({
-    title: `A lesson alone for ${visit.who}, ${momentIn(visit.timeZone, visit.starts)}`,
+    title: `A lesson alone, ${momentIn(visit.timeZone, visit.starts)}`,
     price: { teaching: true, field: "lesson" },
     currency: paysIn,
     creates: { lessons: { ...visit, ends: time.ends } },
