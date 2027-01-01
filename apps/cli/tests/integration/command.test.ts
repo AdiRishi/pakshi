@@ -102,6 +102,16 @@ it("names a missing backup before it builds the site", async ({ onTestFinished }
   await expect(folder.read("output")).rejects.toThrow("ENOENT");
 });
 
+it("refuses a limit that would report no failures", async ({ onTestFinished }) => {
+  const { pakshi, write } = await openFolder(onTestFinished);
+  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  await write("pakshi.json", JSON.stringify({ account: "0".repeat(32), name: "shop" }));
+  const none = await pakshi("failures", "--limit", "0");
+  expect(none.code).toBe(1);
+  expect(none.stdout + none.stderr).toContain("--limit");
+  expect((await pakshi("failures", "--limit", "1")).stderr).toContain("CLOUDFLARE_API_TOKEN");
+});
+
 it("asks where to sign in before it shares the name of this computer", async ({
   onTestFinished,
 }) => {
