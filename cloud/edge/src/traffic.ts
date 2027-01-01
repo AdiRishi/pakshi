@@ -82,6 +82,8 @@ function group({ method, url, headers }: Request, studio: boolean): TrafficClass
     return "callback";
   if (method === "POST" && /^\/pakshi\/hooks\/[a-z][a-z0-9-]*$/u.test(pathname)) return "webhook";
   if (method !== "GET" && method !== "POST") return "visitor";
+  if (method === "GET" && (pathname === "/pakshi/turnstile.js" || pathname === "/pakshi/turnstile"))
+    return "turnstile";
   if (/^\/pakshi\/sign-in(?:\/(?:code|google|passkey|link|details))?$/u.test(pathname))
     return "recovery";
   if (

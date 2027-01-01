@@ -126,6 +126,17 @@ it("keeps bounded, unprivileged capacity for built-in routes without accepting i
   }
 });
 
+it("keeps Turnstile available for email sign-in during a visitor burst", async () => {
+  const ask = open({ LIVE_BURST: pool(2) });
+  await ask(site);
+  await ask(site);
+  expect((await ask(site + "/pakshi/turnstile", { method: "POST" })).status).toBe(429);
+  expect((await ask(site + "/pakshi/turnstile.js")).status).toBe(200);
+  expect((await ask(site + "/pakshi/turnstile")).status).toBe(200);
+  expect((await ask(site + "/pakshi/turnstile")).status).toBe(429);
+  expect((await ask(site + "/pakshi/sign-in", { method: "POST" })).status).toBe(200);
+});
+
 it("reports observed bursts without refusing requests or lowering private compute", async () => {
   const ask = open({ TRAFFIC: "observe", LIVE_BURST: pool(0) });
   expect(await (await ask("https://lake.sites.example")).json()).toMatchObject({

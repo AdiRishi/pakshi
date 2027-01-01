@@ -49,6 +49,7 @@ export const trafficClasses = [
   "callback",
   "webhook",
   "recovery",
+  "turnstile",
   "studio",
   "staff",
   "signIn",
