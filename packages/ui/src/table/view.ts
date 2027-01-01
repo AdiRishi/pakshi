@@ -26,7 +26,7 @@ export type Filter = {
     }
   /** The bounds are in the smallest unit of the currency. */
   | { readonly kind: "amount"; readonly currency: string }
-  | { readonly kind: "number"; readonly unit?: string }
+  | { readonly kind: "number"; readonly unit?: string; readonly decimals?: number }
   /** Records that only the server knows, such as the class of a booking. */
   | { readonly kind: "pick"; readonly search: SearchFound }
 );

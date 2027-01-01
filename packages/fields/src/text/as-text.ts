@@ -9,7 +9,7 @@ import {
   type Clock,
   clockTimeOf,
 } from "@repo/definition/time";
-import { decimalsOf, moneyText } from "@repo/definition/values";
+import { decimalsOf, moneyText, numberText } from "@repo/definition/values";
 import { linkedPage, type Json, type WireMoney } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -120,7 +120,7 @@ function inWords(field: FieldDefinition, value: Json, clock: Clock) {
     case "boolean":
       return forVisitors.in(readerOf(locale, {}))(value === 1 ? "yes" : "no");
     case "number":
-      return Number(value).toLocaleString(locale);
+      return numberText(Number(value), locale, field.decimals ?? 0);
     case "money":
     case "amount":
     case "price":

@@ -1,4 +1,5 @@
 import { ownFolder } from "../deployment-api/deployers.ts";
+import { day } from "../time/instants.ts";
 import { sha256 } from "../values/secrets.ts";
 
 export const nights = `${ownFolder}backups/`;
@@ -117,7 +118,7 @@ export const readSchemaSql = `SELECT type, name, sql FROM sqlite_schema WHERE sq
   ORDER BY type, name`;
 
 export const keptNights = 7;
-export const keepObjects = (keptNights + 1) * 86_400_000;
+export const keepObjects = (keptNights + 1) * day;
 
 export interface Night {
   readonly day: string;

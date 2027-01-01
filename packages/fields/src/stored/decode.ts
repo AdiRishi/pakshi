@@ -1,5 +1,5 @@
 import { addressLines } from "@repo/addresses/world";
-import { type FieldDefinition, type Fields, isOptional } from "@repo/definition";
+import { type FieldDefinition, type Fields, isOptional, isPrivate } from "@repo/definition";
 import { TranscriptLines } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
 import type { Accepts, DescribedFile } from "@repo/files";
@@ -48,11 +48,11 @@ const pictureUse = (value: Json, isPrivate: boolean): readonly FileUse[] => {
 };
 
 /** The files that these values name. */
-export function filesIn(fields: Fields, stored: Stored, isPrivate = false): readonly FileUse[] {
+export function filesIn(fields: Fields, stored: Stored, insidePrivate = false): readonly FileUse[] {
   return Object.entries(fields).flatMap(([name, field]): readonly FileUse[] => {
     const value = stored[keyOf(name, field)] ?? null;
     if (value === null) return [];
-    const hidden = isPrivate || ("private" in field && field.private === true);
+    const hidden = insidePrivate || isPrivate(field);
     const inItems = () =>
       itemsIn(field, value).flatMap((item) => filesIn(item.fields, item.values, hidden));
     switch (field.kind) {
@@ -155,7 +155,6 @@ export const describeImage = (
 };
 
 type FileOf = (use: Pick<FileUse, "id" | "private">) => FoundFile | undefined;
-const isHidden = (field: FieldDefinition) => "private" in field && field.private === true;
 
 /** Whether subtitles are of what their recording was before somebody replaced it. */
 export function isOutdated(
@@ -164,7 +163,7 @@ export function isOutdated(
   stored: Stored,
   value: Json,
   fileOf: FileOf,
-  isPrivate = false,
+  insidePrivate = false,
 ) {
   if (field.kind !== "transcript" || field.from === undefined) return false;
   const source = fields[field.from];
@@ -172,11 +171,11 @@ export function isOutdated(
     source &&
     fileOf({
       id: textOf(stored[keyOf(field.from, source)] ?? null),
-      private: isPrivate || isHidden(source),
+      private: insidePrivate || isPrivate(source),
     });
   const words = fileOf({
     id: readTranscript(value)?.[0] ?? "",
-    private: isPrivate || isHidden(field),
+    private: insidePrivate || isPrivate(field),
   });
   return Boolean(words && recording?.replacedAt && words.addedAt < recording.replacedAt);
 }
@@ -214,7 +213,7 @@ export function decode(
   fields: Fields,
   stored: Stored,
   options: Decoding,
-  isPrivate = false,
+  insidePrivate = false,
 ): Values {
   const {
     withPrivate,
@@ -330,7 +329,7 @@ export function decode(
 
   const values = Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
     if (options.copyingFor && (field.kind === "privateLink" || field.kind === "account")) return [];
-    const isSecret = field.kind === "privateLink" || ("private" in field && field.private === true);
+    const isSecret = field.kind === "privateLink" || isPrivate(field);
     if (!needs(name) || (isSecret && !withPrivate) || (field.kind === "transcript" && !whole))
       return [];
     const value = isOutdated(
@@ -339,7 +338,7 @@ export function decode(
       stored,
       stored[keyOf(name, field)] ?? null,
       fileOf,
-      isPrivate,
+      insidePrivate,
     )
       ? null
       : storedOr(name, field, stored);
@@ -351,7 +350,7 @@ export function decode(
       !options.copyingFor.includes(value.toLowerCase())
     )
       return [];
-    if (value !== null) return [[name, decodeValue(field, value, isPrivate || isSecret)]];
+    if (value !== null) return [[name, decodeValue(field, value, insidePrivate || isSecret)]];
     // Nobody has to ask whether a list is there before going through it.
     return [[name, field.kind === "list" || field.kind === "blocks" ? [] : null]];
   });

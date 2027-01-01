@@ -1,4 +1,4 @@
-import { decimalsOf, readDecimal } from "@repo/definition/values";
+import { amountReader } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { toast, type Column } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +13,7 @@ import { useWords } from "../../i18n/words.ts";
 import { AmountInput } from "../../money/amount-input.tsx";
 import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
-import { useSite } from "../../shell/site.ts";
+import { useClock, useSite } from "../../shell/site.ts";
 import { useMainMarketName } from "../markets.ts";
 import { words as availabilityWords } from "./availability-words.ts";
 import { words } from "./list-words.ts";
@@ -27,6 +27,7 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
   const { marketName } = useWords(availabilityWords);
   const mainMarketName = useMainMarketName();
   const { shop } = useSite();
+  const { locale } = useClock();
   const money = useMoney();
   const explain = useExplain();
   const can = useCan();
@@ -50,7 +51,7 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
     if (cells.length < 2 && !cells[0]?.includes("\t")) return;
     event.preventDefault();
     const start = ordered.findIndex((one) => one.variant === variant);
-    const amounts = cells.map((cell) => readDecimal(cell, decimalsOf(currency))?.units);
+    const amounts = cells.map(amountReader(currency, locale));
     if (
       cells.some((cell) => cell.includes("\t")) ||
       start + cells.length > ordered.length ||

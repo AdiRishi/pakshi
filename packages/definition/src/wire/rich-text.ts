@@ -8,9 +8,8 @@ const isInLine = (value: Json) =>
   isNode(value) && (value.type === "text" || value.type === "hardBreak");
 
 /**
- * The words of a formatted text without their formatting, with a line for each paragraph
- * and each row of a table. The site's
- * own blocks have none, unless `wordsOf` finds some.
+ * The words of a formatted text without their formatting, with a line for each paragraph and
+ * each row of a table. The site's own blocks have none, unless `wordsOf` finds some.
  */
 export function wordsIn(node: Json, wordsOf: (block: Node) => string = () => ""): string {
   if (!isNode(node)) return "";

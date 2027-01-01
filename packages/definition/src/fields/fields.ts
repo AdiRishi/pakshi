@@ -33,7 +33,8 @@ export const referenceKey = (name: string, to: string, many = false) =>
 export const isOptional = (field: FieldDefinition) =>
   "optional" in field && field.optional === true;
 
-const isPrivate = (field: FieldDefinition) => "private" in field && field.private === true;
+/** Whether reads leave it out until the site's code asks for it with `withPrivate`. */
+export const isPrivate = (field: FieldDefinition) => "private" in field && field.private === true;
 
 export function isEmailDestination(source: CollectionDefinition, to: string) {
   if (to === "accountId") return source.made === "records" && source.owned;
@@ -41,7 +42,7 @@ export function isEmailDestination(source: CollectionDefinition, to: string) {
   return (
     (field?.kind === "account" || (field?.kind === "text" && field.format === "email")) &&
     field.staff !== "hidden" &&
-    !("private" in field && field.private)
+    !isPrivate(field)
   );
 }
 

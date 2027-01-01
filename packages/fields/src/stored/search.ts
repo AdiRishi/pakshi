@@ -1,4 +1,4 @@
-import { foldText, type FieldDefinition } from "@repo/definition";
+import { foldText, isPrivate, type FieldDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 
 import { itemsIn } from "./decode.ts";
@@ -32,7 +32,7 @@ export const isSearchText = ({ kind }: FieldDefinition) =>
 export function searchableIn(group: FieldDefinition): readonly Field[] {
   if (group.kind !== "group") return [];
   return Object.entries(group.fields).flatMap(([name, field]) => {
-    if ("private" in field && field.private) return [];
+    if (isPrivate(field)) return [];
     if (!isSearchText(field) && field.kind !== "group" && field.kind !== "address") return [];
     return [{ key: keyOf(name, field), field }];
   });

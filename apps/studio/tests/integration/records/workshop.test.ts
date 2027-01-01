@@ -1,9 +1,9 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import type { Answer } from "../../../src/api.ts";
 import type { Collection } from "../../../src/shell/site.ts";
-import { member, renderStudio, site } from "../studio.tsx";
+import { member, renderStudio, site, type StaffRequest } from "../studio.tsx";
 
 const requests: Collection = {
   name: "requests",
@@ -13,6 +13,7 @@ const requests: Collection = {
     company: { kind: "text", label: "Company" },
     email: { kind: "text", label: "Contact email", private: true, format: "email" },
     teamSize: { kind: "number", label: "Team size", optional: true },
+    latitude: { kind: "number", label: "Latitude", decimals: 6, optional: true },
     date: { kind: "date", label: "Requested date" },
     agreedDate: { kind: "date", label: "Agreed date", visitor: "hidden", staff: "read" },
     confirmed: { kind: "boolean", label: "Confirmed", visitor: "hidden", staff: "read" },
@@ -22,7 +23,7 @@ const requests: Collection = {
   showIf: {},
   title: "company",
   columns: ["company", "email", "teamSize", "date", "agreedDate", "confirmed"],
-  filters: ["teamSize", "date", "agreedDate", "confirmed"],
+  filters: ["teamSize", "latitude", "date", "agreedDate", "confirmed"],
   todo: { confirmed: false },
   views: [],
   moderated: false,
@@ -33,8 +34,9 @@ const requests: Collection = {
 type Operation = "staff.me" | "studio.open" | "attention.waiting" | "staff.views" | "records.list";
 
 async function openDesk(views: Collection["views"]) {
-  renderStudio<Operation>("records/requests", ({ call }) => {
-    switch (call) {
+  const asked: StaffRequest<"records.list">["input"][] = [];
+  renderStudio<Operation>("records/requests", (request) => {
+    switch (request.call) {
       case "staff.me":
         return Response.json({ ok: { ...member, permissions: ["requests.read"] } });
       case "studio.open":
@@ -59,6 +61,7 @@ async function openDesk(views: Collection["views"]) {
         return Response.json({ ok: views });
       }
       case "records.list": {
+        asked.push(request.input);
         const list: Answer<"records.list"> = {
           items: [
             {
@@ -92,6 +95,7 @@ async function openDesk(views: Collection["views"]) {
     }
   });
   await screen.findByRole("link", { name: "Willow Labs" });
+  return asked;
 }
 
 const headers = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent);
@@ -109,4 +113,33 @@ it("shows both dates and confirmation by default and restores the surviving save
   await waitFor(() => expect(headers()).toEqual(["Company", "Confirmed", "Team size"]));
   fireEvent.click(screen.getByRole("radio", { name: "Willow" }));
   await waitFor(() => expect(headers()).toEqual(desk));
+});
+
+function enter(label: string, value: string) {
+  const input = screen.getByLabelText(label);
+  act(() => input.focus());
+  fireEvent.input(input, { target: { value } });
+  act(() => input.blur());
+}
+
+it("finds workshops between two exact latitudes and shows the same bounds on the filter", async () => {
+  const asked = await openDesk([]);
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  enter("Latitude from", "-20.164722");
+  await screen.findByRole("button", { name: "Remove the filter Latitude: from -20.164722" });
+  enter("Latitude up to", "-20.101234");
+  await screen.findByRole("button", {
+    name: "Remove the filter Latitude: -20.164722 – -20.101234",
+  });
+  await waitFor(() =>
+    expect(asked.at(-1)?.where).toEqual({ latitude: { gte: -20.164722, lte: -20.101234 } }),
+  );
+});
+
+it("keeps whole numbers in a team size filter", async () => {
+  const asked = await openDesk([]);
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  enter("Team size from", "1250");
+  await screen.findByRole("button", { name: "Remove the filter Team size: from 1,250" });
+  await waitFor(() => expect(asked.at(-1)?.where).toEqual({ teamSize: { gte: 1250 } }));
 });

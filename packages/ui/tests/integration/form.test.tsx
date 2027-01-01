@@ -7,6 +7,7 @@ import {
   FormDialog,
   MomentField,
   MoneyField,
+  NumberField,
   Page,
   PhoneField,
   PickField,
@@ -371,6 +372,20 @@ test("a text field describes how many characters exceed its limit", async () => 
   await act(() => vi.advanceTimersByTimeAsync(250));
   const field = screen.getByRole("textbox", { name: "Name", description: /2/u });
   expect(field.getAttribute("aria-invalid")).toBe("true");
+});
+
+test("a number field names its exact limit, which has more places than it accepts", async () => {
+  controlTimeouts();
+  function Dose() {
+    const [value, setValue] = useState<number | null>(null);
+    return (
+      <NumberField label="Dose" decimals={4} max={1.23456} value={value} onChange={setValue} />
+    );
+  }
+  show(<Dose />);
+  await type("Dose", "1.2346");
+  await act(() => vi.advanceTimersByTimeAsync(250));
+  expect(screen.getByText("At most 1.23456.")).toBeTruthy();
 });
 
 test("an impossible sale date blocks every section until corrected", async () => {

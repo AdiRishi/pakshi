@@ -1,6 +1,6 @@
 import type { FieldDefinition } from "@repo/definition";
 import { momentOf } from "@repo/definition/time";
-import { decimalsOf, readDecimal } from "@repo/definition/values";
+import { amountReader, readDecimal } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 
 type Typed = Extract<FieldDefinition, { readonly kind: "number" | "money" | "datetime" }>;
@@ -21,8 +21,8 @@ export function fromText(field: Typed, typed: string, timeZone: string): Json {
         readDecimal(text, field.decimals ?? 0)?.value ?? (tooExact.test(text) ? Number(text) : text)
       );
     case "money": {
-      const amount = readDecimal(text, decimalsOf(field.currency));
-      return amount ? wireMoney(amount.units, field.currency) : text;
+      const units = amountReader(field.currency)(text);
+      return units === undefined ? text : wireMoney(units, field.currency);
     }
     // A clock's time where the business is, such as "2027-03-01T09:00".
     case "datetime": {

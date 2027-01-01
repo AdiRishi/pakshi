@@ -21,6 +21,7 @@ import { checkStudio } from "./check/studio.ts";
 import { checkTodo } from "./check/todo.ts";
 import { checkViews } from "./check/views.ts";
 import { checkWebhooks } from "./check/webhooks.ts";
+import { isPrivate } from "./fields/fields.ts";
 import { findSameLabel } from "./fields/labels.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
@@ -122,7 +123,7 @@ function checkModerated(
         ([name, field]) =>
           "staff" in field &&
           field.staff === "hidden" &&
-          !("private" in field && field.private) &&
+          !isPrivate(field) &&
           !except.includes(name),
       )
       .map(

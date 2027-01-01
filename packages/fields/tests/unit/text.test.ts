@@ -1,6 +1,7 @@
+import { inEnglish } from "@repo/definition/texts";
 import { expect, it } from "vitest";
 
-import { asText, fromText } from "../../src/index.ts";
+import { asText, fromText, sayTo } from "../../src/index.ts";
 import { toSlug } from "../../src/text/slugs.ts";
 import { decodeSubtitles, readSubtitles } from "../../src/text/subtitles.ts";
 
@@ -63,4 +64,22 @@ it("keeps the exact second occurrence of a repeated hour in spreadsheet exports"
   const timeZone = "Europe/London";
   const written = asText(field, time, { timeZone, nameOf: () => undefined });
   expect(fromText(field, written, timeZone)).toEqual({ $date: "2027-10-31T01:30:55.123Z" });
+});
+
+it("shows every decimal place that a coordinate can have", () => {
+  const field = { kind: "number", decimals: 6 } as const;
+  const reading = { timeZone: "Indian/Mauritius", nameOf: () => undefined };
+  expect(asText(field, -20.164722, { ...reading, locale: "en-GB" })).toBe("-20.164722");
+  expect(asText(field, -20.164722, { ...reading, locale: "fr" })).toBe("-20,164722");
+});
+
+it("names a limit exactly, even with more places than the field accepts", () => {
+  expect(inEnglish(sayTo({ is: "too small", least: 0.0001 }))).toContain("0.0001");
+  expect(inEnglish(sayTo({ is: "too large", most: 1.23456 }))).toContain("1.23456");
+});
+
+it("reads a rupee amount from a form and leaves one in pounds for the check to refuse", () => {
+  const field = { kind: "money", currency: "INR" } as const;
+  expect(fromText(field, "₹1,23,456.78", "Asia/Kolkata")).toEqual({ $money: [12_345_678, "INR"] });
+  expect(fromText(field, "£1,250.50", "Asia/Kolkata")).toBe("£1,250.50");
 });
