@@ -11,6 +11,8 @@ it.each([
   ["1.250,50", 1250.5, 125_050],
   ["1,250,000", 1_250_000, 125_000_000],
   ["١٬٢٥٠٫٥٠", 1250.5, 125_050],
+  ["1,23,456.78", 123_456.78, 12_345_678],
+  ["12,34,567", 1_234_567, 123_456_700],
 ])("reads %s as %s or %i minor units", (text, value, units) => {
   expect(readDecimal(text, 2)).toEqual({ value, units });
 });
@@ -32,7 +34,7 @@ it.each([
   expect(readDecimal(text, 2, language)).toBeUndefined();
 });
 
-it.each(["1,250", "12.505", "nope", "", "1,25,0.5", "12.", "1.2.3"])(
+it.each(["1,250", "12.505", "nope", "", "1,25,0.5", "1,23,45", "1.23.456", "12.", "1.2.3"])(
   "rejects ambiguous or malformed input %j without a locale",
   (text) => {
     expect(readDecimal(text, 2)).toBeUndefined();

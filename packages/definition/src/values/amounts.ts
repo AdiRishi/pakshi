@@ -7,6 +7,9 @@ const groupSign = (language: string) =>
     .find(({ type }) => type === "group")
     ?.value.replace("٬", ",");
 
+/** Thousands in threes, or after the first thousand in twos, as India writes "1,23,456". */
+const grouped = /^-?(?:\d{1,3}([.,])\d{3}(?:\1\d{3})*|\d{1,2}(?:,\d{2})+,\d{3})$/u;
+
 /**
  * Reads a number as people type it: "12.50", "12,5", "1 250" and "1,250.50". Without a second sign only
  * the language says whether "1,250" has a thousand in it. If that says no, or if nobody gives one, a
@@ -28,7 +31,7 @@ export function readDecimal(text: string, decimals: number, language?: string) {
   const isAllGroups = isThousand || (signs.length > 1 && new Set(signs).size === 1);
   const at = isAllGroups || !last ? plain.length : plain.lastIndexOf(last);
   const [head, part] = [plain.slice(0, at), plain.slice(at + 1)];
-  if (isGrouped && !/^-?\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*$/u.test(head)) return undefined;
+  if (isGrouped && !grouped.test(head)) return undefined;
   const whole = head.replaceAll(/[.,]/gu, "");
   if (!/^-?\d+$/u.test(whole) || (last && !isAllGroups && !/^\d+$/u.test(part))) return undefined;
   if (part.length > decimals) return undefined;
