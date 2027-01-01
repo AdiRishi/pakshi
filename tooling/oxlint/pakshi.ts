@@ -170,20 +170,42 @@ const calendarMath = defineRule({
 const callsDecimalsOf = (node: ESTree.Node) =>
   node.type === "CallExpression" && nameIn(node.callee) === "decimalsOf";
 
+/** `price.minorUnits` and `price.$money[0]`, which carry a currency that a plain sum would forget. */
+const isAmount = (node: ESTree.Node) =>
+  node.type === "MemberExpression" &&
+  (nameIn(node) === "minorUnits" ||
+    (node.property.type === "Literal" &&
+      node.property.value === 0 &&
+      nameIn(node.object) === "$money"));
+
+/** A sort only looks at the sign of the difference. */
+const isInSort = ({ parent }: ESTree.BinaryExpression) =>
+  parent.type === "ArrowFunctionExpression" &&
+  parent.parent.type === "CallExpression" &&
+  ["sort", "toSorted"].includes(nameIn(parent.parent.callee) ?? "");
+
 const numberMath = defineRule({
   meta: {
     type: "problem",
     messages: {
       precision:
-        "Fewer digits hide an error of binary fractions, and change large amounts. Use timesFactor or proportion from @repo/definition/numbers.",
+        "Fewer digits hide an error of binary fractions, and change large amounts. Use exact or proportion from @repo/definition/numbers/server, or from numbers/site in a browser or a site.",
       scale:
-        "Use decimalText, unitsIn, rescaled, wholeOf or moneyFormat from @repo/definition/numbers. They never go through a binary fraction.",
+        "Use decimalText, unitsIn, wholeOf or moneyFormat from @repo/definition/numbers. They never go through a binary fraction.",
+      amount:
+        "Math with an amount loses its currency, and digits once it is large. Use moneyOf or fromWire from @repo/definition/numbers/server, or from numbers/site in a browser or a site.",
       marks:
         "A comma can stand between thousands. Use readDecimal or readAmount from @repo/definition/numbers and say who wrote the text.",
     },
   },
   create: (context) => ({
     BinaryExpression(node) {
+      if (
+        ["+", "-", "*", "/", "%"].includes(node.operator) &&
+        (isAmount(node.left) || isAmount(node.right)) &&
+        !isInSort(node)
+      )
+        context.report({ node, messageId: "amount" });
       if (
         node.operator === "**" &&
         node.left.type === "Literal" &&

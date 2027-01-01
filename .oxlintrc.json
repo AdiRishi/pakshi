@@ -265,6 +265,33 @@
               {
                 "group": ["@repo/kernel", "@repo/kernel/*"],
                 "message": "Only the Runtime uses the kernel. A module finds what it needs in `@repo/module`."
+              },
+              {
+                "group": ["@repo/definition/numbers/site"],
+                "message": "The Runtime counts with `@repo/definition/numbers/server`."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Effect would be in the browser of every visitor.
+      "files": [
+        "apps/studio/src/**",
+        "cloud/site/src/**",
+        "packages/module/src/site/**",
+        "packages/pakshi/src/**",
+        "packages/ui/src/**"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@repo/definition/numbers/server"],
+                "message": "A browser and a site count with `@repo/definition/numbers/site`."
               }
             ]
           }
