@@ -428,6 +428,61 @@ export const orderLink = defineEmail({
   real: lastOrder((sql) => sql`paid_at IS NOT NULL`, orderNews),
 });
 
+export const orderReturn = defineEmail({
+  id: "shop.return",
+  title: forStaff.said("email.return"),
+  when: forStaff.said("email.returnWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.return",
+    heading: "return.title",
+    opening: "mail.returnText",
+    button: "page.see",
+  },
+  labels,
+  write: (
+    order: OrderNews & {
+      approved: boolean;
+      message: string;
+      deduction: number;
+      currency: string;
+      shipping: string;
+    },
+    reader,
+  ) => {
+    const say = forVisitors.in(reader);
+    return {
+      values: { number: order.number, name: order.name },
+      url: order.url,
+      parts: [
+        thingsOf(order),
+        { text: say(order.approved ? "return.approved" : "return.declined") },
+        { text: order.message },
+        ...(order.approved
+          ? [
+              { text: order.shipping },
+              {
+                text: !order.deduction
+                  ? say("return.noDeduction")
+                  : say("return.deduction", {
+                      amount: moneyText(order.deduction, order.currency, reader.locale),
+                    }),
+              },
+            ]
+          : []),
+      ],
+    };
+  },
+  example: Effect.succeed({
+    ...asha,
+    approved: true,
+    message: "Bring the items to the shop.",
+    deduction: 0,
+    currency: "INR",
+    shipping: "In person",
+  }),
+});
+
 interface StockNews extends Pick<OrderNews, "number" | "name" | "url"> {
   readonly lines: readonly (Pick<LineRow, "title" | "options"> & Shortage)[];
 }

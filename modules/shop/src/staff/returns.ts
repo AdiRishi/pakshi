@@ -23,6 +23,7 @@ import { describe, followMoney } from "../orders/paying.ts";
 import { samePieces, unitsOf } from "../orders/pieces.ts";
 import { refundablePieces } from "../orders/refund-sources.ts";
 import { deliveredInstead, ifStill } from "../orders/replacements.ts";
+import { requestsOf } from "../orders/requests.ts";
 import {
   readReturns,
   recoveredParcels,
@@ -47,6 +48,7 @@ import { cancelOrder } from "../orders/steps.ts";
 import { drop, take, add, type Pool } from "../rules/books.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
 import { giveBack } from "../stock/change.ts";
+import { activeLocation } from "../stock/levels.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { prepareCombined, reserveCombined } from "./refunds.ts";
 import { placedOrder, refuseWith, saveOnce } from "./refuse.ts";
@@ -56,6 +58,8 @@ type Things = InputOf<typeof orders, "take_back">["things"];
 /** What comes back or is left out, and where it was. */
 interface Taken {
   readonly parcel?: number;
+  readonly request?: string;
+  readonly location?: string;
   readonly revision?: number;
   readonly from: InputOf<typeof orders, "take_back">["from"] | ParcelRow;
   readonly things: Things;
@@ -144,6 +148,8 @@ const isTakenIn = Effect.fnUntraced(function* (
   if (
     saved.order_id === id &&
     saved.amount === amount &&
+    saved.request === (taken.request ?? null) &&
+    saved.location === (taken.location ?? null) &&
     saved.origin === (typeof taken.from === "string" ? taken.from : "carrier") &&
     saved.revision === (taken.revision ?? null) &&
     saved.parcel ===
@@ -162,7 +168,22 @@ const takeIn = Effect.fnUntraced(function* (
   amount: number | null,
 ) {
   const { id, status, pay_by: pays } = order;
-  const { from, things } = taken;
+  const { from, things, request, location } = taken;
+  if (location) yield* activeLocation(location);
+  const requested = request ? (yield* requestsOf(id)).find((row) => row.id === request) : undefined;
+  if (
+    request &&
+    (from !== "buyer" ||
+      requested?.state !== "approved" ||
+      requested.parcel !== taken.parcel ||
+      things.some(
+        ({ line }) =>
+          !requested.things.some(
+            (item) => item.line === line && unitsOf(things, line) <= item.outstanding,
+          ),
+      ))
+  )
+    return yield* staffRefusal("condition", forStaff.said("order.changed"));
   const parcel = typeof from === "string" ? null : from;
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
@@ -198,6 +219,7 @@ const takeIn = Effect.fnUntraced(function* (
             id,
             parcel?.number ?? taken.parcel ?? null,
             parcel !== null || late,
+            request,
           ),
         };
   for (const [line, some] of Map.groupBy(things, (thing) => thing.line)) {
@@ -254,6 +276,7 @@ const takeIn = Effect.fnUntraced(function* (
       ...(yield* giveBack([{ variant: found.variant, units: Math.max(released, restocked) }], {
         reason: parcel ? "parcel" : from === "shelf" ? "cancelled" : "returned",
         order: id,
+        ...(location && { location }),
       })),
     );
   }
@@ -294,6 +317,8 @@ const takeIn = Effect.fnUntraced(function* (
     sql<object>`INSERT INTO shop_returns ${sql.insert({
       id: once,
       order_id: id,
+      request: request ?? null,
+      location: location ?? null,
       things: writeThings(things),
       amount,
       at,
@@ -317,6 +342,10 @@ const takeIn = Effect.fnUntraced(function* (
           yield* ifStill(parcel),
           sql<object>`UPDATE shop_parcels SET decided = 'cancelled' WHERE id = ${parcel.id}`,
         ]
+      : []),
+    ...(requested &&
+    requested.things.every((item) => item.outstanding === unitsOf(things, item.line))
+      ? [sql<object>`UPDATE shop_return_requests SET state='received' WHERE id=${requested.id}`]
       : []),
     ...statements,
     ...countParcels(sql, id),
@@ -433,6 +462,8 @@ export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
   from,
   parcel,
   things,
+  request,
+  location,
 }: InputOf<typeof orders, "inspect_return">) {
   yield* checkPerson("orders.edit");
   const { sql } = yield* Database;
@@ -441,6 +472,8 @@ export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
     if (
       saved.order_id === id &&
       saved.origin === from &&
+      saved.request === (request ?? null) &&
+      saved.location === (location ?? null) &&
       saved.parcel === parcel &&
       saved.revision === revision &&
       Equal.equals(saved.things, things)
@@ -452,6 +485,7 @@ export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
   if (revision !== order.revision)
     return yield* staffRefusal("condition", forStaff.said("order.changed"));
   if (from === "carrier") {
+    if (request || location) return yield* staffRefusal("invalid", forStaff.said("order.changed"));
     const original = yield* parcelToReport(id, parcel);
     if (
       original.state !== "back" ||
@@ -467,6 +501,8 @@ export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
       return yield* staffRefusal("condition", forStaff.said("order.changed"));
   }
   const taken = {
+    ...(request && { request }),
+    ...(location && { location }),
     revision,
     parcel,
     things,

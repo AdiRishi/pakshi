@@ -20,6 +20,10 @@ export const copyOrders = Effect.fnUntraced(function* (who: Subject) {
   const parcels = yield* parcelsOf(ids);
   const returns = yield* readCopyRows(sql`SELECT order_id, things, amount, at
     FROM shop_returns WHERE ${isOneOf(sql, "order_id", ids)}`);
+  const returnRequests =
+    yield* readCopyRows(sql`SELECT order_id, parcel, things, reason, shipping, deduction,
+    state, CASE WHEN state <> 'pending' THEN message END AS message, at
+    FROM shop_return_requests WHERE ${isOneOf(sql, "order_id", ids)}`);
   const cart =
     yield* readCopyRows(sql`SELECT title, variant, options, price, note, quantity, added_at
     FROM shop_cart_lines WHERE owner IN (${cartsOf(sql, who)})`);
@@ -28,6 +32,7 @@ export const copyOrders = Effect.fnUntraced(function* (who: Subject) {
       shop: {
         cart,
         returns,
+        returnRequests,
         orders: orders.map((order) => ({
           id: order.id,
           number: order.reference,

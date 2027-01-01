@@ -16,6 +16,52 @@ export const Things = Schema.Array(
   }),
 ).check(Schema.isMinLength(1));
 
+const Count = Schema.Int.check(Schema.isGreaterThan(0));
+const Requested = Schema.Struct({ line: id, quantity: Count });
+const RequestedItems = Schema.Array(Requested).check(Schema.isMinLength(1));
+/** Staff may undo dispatch and edit or remove the original order line. */
+export const RequestedThing = Schema.Struct({
+  ...Requested.fields,
+  title: Schema.String,
+  options: Schema.Record(Schema.String, Schema.String),
+});
+export const requestFields = {
+  once: id.check(Schema.isMaxLength(100)),
+  parcel: Count,
+  things: RequestedItems,
+  reason: id,
+  shipping: id,
+  /** The amount shown to the buyer, in minor units of the order currency. */
+  deduction: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+};
+export const RequestState = Schema.Literals(["pending", "approved", "declined", "received"]);
+export const ReturnRequests = Schema.Struct({
+  offers: Schema.Array(Schema.Struct({ parcel: Count, things: RequestedItems })),
+  reasons: Schema.Array(id),
+  shipping: Schema.Array(Schema.Struct({ name: id, deduction: WireMoney })),
+  automatic: Schema.Boolean,
+  requests: Schema.Array(
+    Schema.Struct({
+      id,
+      parcel: Count,
+      reason: id,
+      shipping: id,
+      deduction: WireMoney,
+      state: RequestState,
+      message: text,
+      things: Schema.Array(
+        Schema.Struct({
+          ...RequestedThing.fields,
+          received: Schema.Int,
+          damaged: Schema.Int,
+          outstanding: Schema.Int,
+        }),
+      ),
+    }),
+  ),
+});
+export type ReturnRequests = typeof ReturnRequests.Type;
+
 const review = {
   id,
   for: Schema.Union([
@@ -46,9 +92,39 @@ export const RefundParts = Schema.Array(
 const saved = Schema.Struct({ id });
 
 export const returnOperations = {
+  request_return: operation({
+    says: "Record a return request on the buyer's behalf for items in one parcel.",
+    input: { id, ...requestFields },
+    output: saved,
+    who: { business: true, staff: { can: "orders.edit" } },
+    thing: "order",
+  }),
+  decide_return: operation({
+    says: "Send instructions or decline a return request. No goods or money move.",
+    input: {
+      id,
+      request: id,
+      decision: Schema.Literals(["approved", "declined"]),
+      message: id.check(Schema.isTrimmed(), Schema.isMaxLength(2000)),
+    },
+    output: Schema.Void,
+    who: { business: true, staff: { can: "orders.edit" } },
+    thing: "order",
+  }),
   inspect_return: operation({
     says: "Receive items from one parcel. Record the condition of every unit without moving money.",
-    input: { id, once: id, revision: Schema.Int, from: source, parcel: Schema.Int, things: Things },
+    input: {
+      id,
+      once: id,
+      revision: Schema.Int,
+      from: source,
+      parcel: Schema.Int,
+      things: Things,
+      /** The approved request for these items. Omit for direct inspection. */
+      request: Schema.optionalKey(id),
+      /** Active receiving location for buyer returns. Defaults to main. */
+      location: Schema.optionalKey(id),
+    },
     output: saved,
     who: { business: true, staff: { can: "orders.edit" } },
     thing: "order",
@@ -58,6 +134,7 @@ export const returnOperations = {
     input: review,
     output: Schema.Struct({
       seen: id,
+      shippingDeduction: Schema.optionalKey(WireMoney),
       ...totals,
       parts: RefundParts,
     }),

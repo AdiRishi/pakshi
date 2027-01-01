@@ -1,6 +1,8 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "did.orders.request_return": "Requested a return for order {thing}",
+  "did.orders.decide_return": "Replied to a return request for order {thing}",
   "did.orders.inspect_return": "Inspected a return for order {thing}",
   "did.orders.approve_refund": "Approved a refund for order {thing}",
   "did.orders.check_refund": "Checked a refund for order {thing}",
@@ -147,6 +149,8 @@ const en = {
   "email.placedWhen": "When somebody orders and chooses cash on delivery.",
   "email.sent": "A parcel is on its way",
   "email.sentWhen": "When staff mark a parcel as sent or resend its tracking details.",
+  "email.return": "Return decision",
+  "email.returnWhen": "A return request is approved or declined.",
   "email.link": "The order has a new link",
   "email.linkWhen":
     "When somebody on the team sends the buyer a new link, or corrects their email address.",
@@ -174,6 +178,8 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "did.orders.request_return": "A demandé un retour pour la commande {thing}",
+  "did.orders.decide_return": "A répondu à une demande de retour pour la commande {thing}",
   "did.orders.inspect_return": "A inspecté un retour de la commande {thing}",
   "did.orders.approve_refund": "A approuvé un remboursement de la commande {thing}",
   "did.orders.check_refund": "A vérifié un remboursement de la commande {thing}",
@@ -330,6 +336,8 @@ const fr = translation<typeof en>()({
   "email.sent": "Un colis est en route",
   "email.sentWhen":
     "Quand l'équipe marque un colis comme envoyé ou renvoie ses informations de suivi.",
+  "email.return": "Décision de retour",
+  "email.returnWhen": "Une demande de retour est acceptée ou refusée.",
   "email.link": "La commande a un nouveau lien",
   "email.linkWhen":
     "Quand quelqu'un de l'équipe envoie un nouveau lien à l'acheteur, ou corrige son adresse e-mail.",

@@ -1,13 +1,11 @@
-import { createStaffClient } from "@repo/staff-client";
+import { createStaffClient, type StaffClient } from "@repo/staff-client";
 import { assert, expect } from "vitest";
 
 import { test } from "../support/local.ts";
 import { seller } from "../support/seller.ts";
 import { site } from "../types/sites/shop/src/site.ts";
 
-test("asks for an Australian company's ABN on a guest's British pickup", async ({ local }) => {
-  const { visit, runtime } = await local.site(site);
-  const staff = createStaffClient({ send: runtime.askAsStaff });
+async function pickup(staff: StaffClient) {
   const entry = { collection: "shop/products", id: "jumpers" };
   const { revision } = await staff.call("content.save_draft", {
     ...entry,
@@ -23,7 +21,7 @@ test("asks for an Australian company's ABN on a guest's British pickup", async (
   });
   await staff.call("stock.count", {
     once: "count",
-    changes: [{ product: entry.id, variant: "small", revision: 0, from: 0, to: 1 }],
+    changes: [{ product: entry.id, variant: "small", revision: 0, from: 0, to: 2 }],
   });
   await staff.call("content.publish", { ...entry, languages: ["en-GB"], revision });
   await staff.call("shop.save_delivery", {
@@ -38,7 +36,14 @@ test("asks for an Australian company's ABN on a guest's British pickup", async (
     price: { by: "order", price: { $money: [0, "GBP"] } },
     freeFrom: null,
   });
-  const cookie = "__Host-pakshi-guest=asha";
+}
+
+const cookie = "__Host-pakshi-guest=asha";
+
+test("asks for an Australian company's ABN on a guest's British pickup", async ({ local }) => {
+  const { visit, runtime } = await local.site(site);
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  await pickup(staff);
   const { result } = await visit(async () => {
     await site.shop.cart.add("small");
     return site.shop.checkout.start();
@@ -92,4 +97,72 @@ test("asks for an Australian company's ABN on a guest's British pickup", async (
     place({ ...saved, taxNumber: { name: "ABN", number: "123" } }),
   ).rejects.toMatchObject({ code: "invalid" });
   expect((await place(saved)).result.url).toContain("/go");
+});
+
+test("a custom order page can request a return and show the shop's reply", async ({ local }) => {
+  const { visit, runtime } = await local.site(site);
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  await pickup(staff);
+  const { result: checkout } = await visit(async () => {
+    await site.shop.cart.add("small", 2);
+    return site.shop.checkout.start();
+  }, cookie);
+  const path = "/checkout?checkout=" + new URL(checkout.url).pathname.split("/").at(-1);
+  const { result: page } = await visit(() => site.shop.checkout.open(), cookie, path);
+  const seen = page?.deliveries[0]?.seen;
+  assert.isDefined(seen);
+  const { result: payment } = await visit(
+    () =>
+      site.shop.checkout.place({
+        seen,
+        name: "Asha Verma",
+        email: "asha@home.example",
+        delivery: "collect",
+      }),
+    cookie,
+    path,
+  );
+  await runtime.pay(payment.url, "paid");
+  await runtime.settle();
+  const {
+    items: [placed],
+  } = await staff.call("orders.list", { show: "all", search: null, cursor: null });
+  assert.isDefined(placed);
+  const { id } = placed;
+  await staff.call("orders.ready", { id });
+  await staff.call("orders.collected", { id });
+  const { result: order } = await visit(() => site.system.shop.orders.get({ id }));
+  assert.isNotNull(order);
+  const link = new URL(order.url).searchParams.get("order");
+  assert.isNotNull(link);
+  const open = () => visit(() => site.shop.orders.get({ link }));
+  const choices = (await open()).result?.returnRequests;
+  assert.isDefined(choices);
+  const offer = choices.offers[0]!;
+  const option = choices.shipping[0]!;
+  expect(option.deduction).toMatchObject({ minorUnits: 400, currency: "GBP" });
+  const { result: request } = await visit(() =>
+    site.shop.orders.requestReturn({
+      link,
+      ...offer,
+      once: crypto.randomUUID(),
+      shipping: option.name,
+      deduction: option.deduction.minorUnits,
+      reason: "Damaged",
+    }),
+  );
+  await visit(() =>
+    site.system.shop.orders.decideReturn({
+      id,
+      request: request.id,
+      decision: "approved",
+      message: "Bring both items to the counter.",
+    }),
+  );
+  expect((await open()).result?.returnRequests?.requests).toMatchObject([
+    {
+      message: "Bring both items to the counter.",
+      things: [{ outstanding: 2 }],
+    },
+  ]);
 });

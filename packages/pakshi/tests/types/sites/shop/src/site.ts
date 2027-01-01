@@ -30,6 +30,11 @@ export const site = defineSite({
   shop: {
     path: "/products/$slug",
     deliverTo: ["GB", "IE"],
+    returns: {
+      days: 14,
+      reasons: ["Damaged"],
+      shipping: [{ name: "Post", instructions: "Post to the pottery.", deduction: 400 }],
+    },
     fields: { care: field.text({ optional: true, label: "Care instructions" }) },
   },
 });

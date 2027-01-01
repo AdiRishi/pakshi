@@ -128,6 +128,7 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, team }: O
     team,
     lists: [
       list("to_send", waiting.toSend),
+      ...(waiting.returns || search.list === "returns" ? [list("returns", waiting.returns)] : []),
       ...(decides ? [list("to_decide", waiting.toDecide)] : []),
       ...(collects ? [list("to_collect", waiting.toCollect)] : []),
       ...(drafts ? [list("drafts")] : []),

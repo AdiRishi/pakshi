@@ -1,7 +1,6 @@
 import { Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { SqlClient } from "effect/sql/SqlClient";
 
 import { ReturnedThings } from "../contract/orders.ts";
 import { Origin, Resolution } from "../contract/returns.ts";
@@ -10,6 +9,7 @@ import { parcelStates } from "../rules/order.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Coverage, portionOfParcel } from "./coverage.ts";
 import { isStranded, type ParcelRow } from "./parcels.ts";
+import { expected, requestsOf } from "./requests.ts";
 import { hereOf, type LineRow, Taxes } from "./rows.ts";
 
 const Piece = Schema.Struct({
@@ -44,6 +44,8 @@ export const readReturns = rowsOf(
     id: Schema.String,
     order_id: Schema.String,
     things: ReturnedThings,
+    request: Schema.NullOr(Schema.String),
+    location: Schema.NullOr(Schema.String),
     amount: Schema.NullOr(Schema.Int),
     at: Schema.Int,
     by: Schema.NullOr(Schema.String),
@@ -53,11 +55,6 @@ export const readReturns = rowsOf(
     parcel: Schema.NullOr(Schema.Int),
   }),
 );
-
-export const cameBack = (sql: SqlClient, order: string, parcel: number) =>
-  sql`SELECT 1 FROM shop_parcels p JOIN shop_return_pieces x ON x.parcel_id=p.id
-    JOIN shop_returns r ON r.id=x.inspection WHERE p.order_id=${order}
-    AND r.origin='buyer' AND p.number=${parcel} LIMIT 1`;
 
 /** A returned parcel can already be on the shelf. Only lost originals are still outstanding. */
 export function paidOriginals(parcels: readonly ParcelRow[]) {
@@ -165,6 +162,7 @@ export const returnedPieces = Effect.fnUntraced(function* (
   order: string,
   parcel: number | null,
   stranded: boolean,
+  request?: string,
 ) {
   const { sql } = yield* Database;
   const sent = yield* shipped(sql`SELECT p.id AS parcel_id,p.number AS parcel,x.line_id AS line,
@@ -173,6 +171,7 @@ export const returnedPieces = Effect.fnUntraced(function* (
     WHERE p.order_id=${order} AND p.state <> 'packed' AND (${Number(!stranded)} OR p.state IN ('back','lost'))
       AND (${parcel} IS NULL OR p.number=${parcel}) ORDER BY p.number`);
   const used = yield* buyerReturns(order);
+  const requests = request || stranded ? [] : yield* requestsOf(order);
   return Effect.fnUntraced(function* (line: string, units: number) {
     const pieces: Received[] = [];
     for (const item of sent) {
@@ -184,8 +183,9 @@ export const returnedPieces = Effect.fnUntraced(function* (
           one.line === line && one.parcel === item.parcel ? take(pool, one).left : pool,
         drop(item, count).gone,
       );
-      if (!left.units) continue;
-      const { gone } = drop(left, Math.min(left.units, units));
+      const available = left.units - expected(requests, item.parcel, line);
+      if (available <= 0) continue;
+      const { gone } = drop(left, Math.min(available, units));
       pieces.push({
         line,
         parcel_id: item.parcel_id,

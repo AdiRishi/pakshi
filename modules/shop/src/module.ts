@@ -42,7 +42,7 @@ import { courierRoute, followParcel, followParcelJob } from "./couriers/follow.t
 import type { Couriers } from "./couriers/service.ts";
 import { copyOrders } from "./customers/copy.ts";
 import { buyers, eraseOrders } from "./customers/orders-of.ts";
-import { getOrder } from "./order-page/open.ts";
+import { buyerRequest, getOrder } from "./order-page/open.ts";
 import { orderRoutes } from "./order-page/page.ts";
 import { closeUnpaidJob, closeUnpaidOrder } from "./orders/close-unpaid.ts";
 import {
@@ -53,6 +53,7 @@ import {
   orderReady,
   orderRevised,
   orderProposal,
+  orderReturn,
   orderSent,
   orderUnpaid,
 } from "./orders/emails.ts";
@@ -219,12 +220,23 @@ export const shopModule: Module<
     orderReady,
     orderRevised,
     orderProposal,
+    orderReturn,
     orderUnpaid,
     draftLink,
     orderLink,
     lowStockEmail,
   ],
   prepare: ({ shop }) => {
+    const policy = shop?.returns;
+    if (
+      policy &&
+      (new Set(policy.reasons).size !== policy.reasons.length ||
+        new Set(policy.shipping.map((method) => method.name)).size !== policy.shipping.length)
+    )
+      return new Refusal({
+        code: "invalid",
+        message: "Use a different name for each return reason and each shipping option.",
+      });
     const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
     return unknown.length
       ? new Refusal({
@@ -257,6 +269,7 @@ const CallsLayer = ShopCalls.toLayer(
     "shop.open_checkout": handle(openCheckout),
     "shop.place_order": handle(placeFromSite),
     "shop.orders.respond": handle(respondToEdit),
+    "shop.orders.requestReturn": handle(buyerRequest),
     "shop.orders.get": handle(getOrder),
     "shop.orders.mine": handle(listMine),
   })),

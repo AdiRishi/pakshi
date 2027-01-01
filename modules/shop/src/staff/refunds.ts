@@ -125,8 +125,18 @@ const reviewOrder = Effect.fnUntraced(function* ({ id, for: target }: Review) {
 });
 
 export const reviewRefund = Effect.fn("orders.reviewRefund")(function* (input: Review) {
-  const { seen, amount, creditAmount, credits, tax, parts } = yield* reviewOrder(input);
-  return { seen, amount, creditAmount, credits, tax, parts };
+  const { seen, amount, creditAmount, credits, tax, parts, plan } = yield* reviewOrder(input);
+  return {
+    seen,
+    amount,
+    creditAmount,
+    credits,
+    tax,
+    parts,
+    ...(plan.shippingDeduction && {
+      shippingDeduction: wireMoney(plan.shippingDeduction, plan.currency),
+    }),
+  };
 });
 
 const already = Effect.fnUntraced(function* (id: string, once: string, intent: string) {
@@ -150,7 +160,7 @@ const reserve = Effect.fnUntraced(function* (
     inspection: string | null;
     decision?: Approval;
   },
-  plan: Pick<Plan, "parts" | "lines" | "notes" | "amount">,
+  plan: Pick<Plan, "parts" | "lines" | "notes" | "amount"> & { shippingDeduction?: number },
   checks: ReadonlyMap<string, Prepared>,
 ) {
   const { id, currency } = order;
@@ -179,6 +189,7 @@ const reserve = Effect.fnUntraced(function* (
     intent,
     at: approval.at,
     approval: approval.id,
+    shipping_deduction: plan.shippingDeduction ?? 0,
     lines: JSON.stringify(plan.lines),
   })}`;
   for (const [position, { request, uses }] of parts.entries()) {

@@ -25,7 +25,8 @@ import { isStranded } from "../orders/parcels.ts";
 import { stockNotices } from "../orders/stock-notice.ts";
 import { respondToEdit } from "../staff/edits.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
-import { describeOrder, orderOfLink } from "./open.ts";
+import { buyerRequest, describeOrder, orderOfLink } from "./open.ts";
+import { returnForms, submittedReturn } from "./returns.ts";
 import { builtInOrderUrl, orderUrl } from "./url.ts";
 
 type Parcel = OpenedOrder["parcels"][number];
@@ -85,7 +86,13 @@ function newsIn(
   }
 }
 
-function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
+function orderPage(
+  order: OpenedOrder,
+  language: Reader,
+  timeZone: string,
+  path: string,
+  invalid: boolean,
+) {
   const say = forVisitors.in(language);
   const money = ({ $money: [amount, currency] }: WireMoney) =>
     moneyText(amount, currency, language.locale);
@@ -199,6 +206,10 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
 .proposal:first-child{margin-top:0;padding-top:0;border:0}
 .proposal form+form{margin-top:0}
 .proposal .sums+.sums{font-weight:600;border-top:1px solid var(--rule)}
+.instructions{white-space:pre-line}
+.return-options{border:0;min-width:0;padding:0;margin:0}
+.return-options legend{padding:0;margin-bottom:.25rem}
+.return-options .help{display:block}
 .place bdi,.receipt .help,.summary .item dt{display:block}
 .summary .item br{display:none}
 .receipt .help{font-weight:400}
@@ -216,7 +227,8 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     ...(checkingPayment && { refreshAfter: 60 }),
     body: html`<div class="purchase">
         <div>
-          ${proposal()} ${why !== undefined && html`<p class="lead">${why}</p>`}
+          ${proposal()} ${invalid && notice(say("return.invalid"), true)}
+          ${why !== undefined && html`<p class="lead">${why}</p>`}
           ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
           ${
             panel &&
@@ -270,6 +282,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
             </section>`
           }
           ${!collect && parcels.toSorted((a, b) => Number(isStranded(a)) - Number(isStranded(b)) || b.number - a.number).map(aboutParcel)}
+          ${returnForms(order, path, say, money)}
           ${
             status === "part_sent" &&
             toCome.length > 0 &&
@@ -370,7 +383,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
   };
 }
 
-const showOrder = Effect.fnUntraced(function* (asked: Visit, check = false) {
+const showOrder = Effect.fnUntraced(function* (asked: Visit, check = false, invalid = false) {
   const order = yield* orderOfLink(asked.params["link"] ?? "");
   if (!order) {
     const say = forVisitors.in(asked.language);
@@ -385,7 +398,23 @@ const showOrder = Effect.fnUntraced(function* (asked: Visit, check = false) {
   const language = order.follows_browser ? asked.language : yield* readerFor(order.language);
   return yield* show(
     { ...asked, language },
-    orderPage(yield* describeOrder(order), language, timeZone),
+    orderPage(
+      yield* describeOrder(order),
+      language,
+      timeZone,
+      `/pakshi/order/${order.link}`,
+      invalid,
+    ),
+  );
+});
+
+const submitReturn = Effect.fnUntraced(function* (visit: Visit, data: FormData) {
+  const link = visit.params["link"] ?? "";
+  const input = submittedReturn(data);
+  if (!input) return yield* showOrder(visit, false, true);
+  return yield* buyerRequest({ link, ...input }).pipe(
+    Effect.flatMap(() => goOn(visit, builtInOrderUrl(link, visit.url).href)),
+    Effect.catchTag("Refusal", () => showOrder(visit, false, true)),
   );
 });
 
@@ -411,6 +440,11 @@ const decide = Effect.fnUntraced(function* (visit: Visit, body: FormData) {
 /** Pakshi's own page of an order, for the thanks and for everything that comes later. */
 export const orderRoutes = pageRoutes([
   {
+    method: "POST",
+    path: "/pakshi/order/:link/return",
+    answer: (visit, data) => Effect.orDie(submitReturn(visit, data)),
+  },
+  {
     method: "GET",
     path: "/pakshi/order/:link",
     answer: (visit) => Effect.orDie(showOrder(visit)),
@@ -425,4 +459,6 @@ export const orderRoutes = pageRoutes([
     path: "/pakshi/order/:link/edit",
     answer: (visit, body) => Effect.orDie(decide(visit, body)),
   },
-] satisfies readonly PageRoute<Effect.Services<ReturnType<typeof showOrder | typeof decide>>>[]);
+] satisfies readonly PageRoute<
+  Effect.Services<ReturnType<typeof showOrder | typeof decide | typeof submitReturn>>
+>[]);

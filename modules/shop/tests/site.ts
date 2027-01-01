@@ -228,6 +228,7 @@ const kendal: IssuerForm = {
 
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 interface ShopOptions {
+  readonly returns?: NonNullable<SiteDefinition["shop"]>["returns"];
   readonly hear?: readonly string[];
   /** What another service hears, which the site's own code doesn't. */
   readonly tells?: readonly string[];
@@ -248,6 +249,7 @@ interface ShopOptions {
   readonly also?: Module<never>;
 }
 export async function openShop({
+  returns,
   hear = [],
   tells = [],
   courier,
@@ -271,6 +273,7 @@ export async function openShop({
     shop: {
       ...shop,
       deliverTo,
+      ...(returns && { returns }),
       ...(tax && {
         taxProviders: {
           postcode: {

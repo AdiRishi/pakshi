@@ -184,6 +184,7 @@ const returns = createRoute({
     ),
     parcel: z.optional(z.number()),
     inspection: z.optional(z.string()),
+    request: z.optional(z.string()),
   }),
   component: lazyPage(() => import("./orders/returns/page.tsx"), "ReturnsPage"),
 });

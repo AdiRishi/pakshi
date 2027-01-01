@@ -17,6 +17,7 @@ import { Returns } from "./history.tsx";
 import { Inspect } from "./inspect.tsx";
 import { toInspect, useOptions, useReceiptName } from "./options.ts";
 import { Amount, Goodwill, ReviewRefund } from "./refund.tsx";
+import { Requests, NewRequest } from "./requests.tsx";
 import { Stock } from "./stock.tsx";
 import { words } from "./words.ts";
 
@@ -43,7 +44,7 @@ function Workflow({ order }: { order: Order }) {
   const describe = useThings();
   const money = useMoney();
   const entry = options.refund ? text.start : text.goods;
-  const { step, inspection, parcel } = route.useSearch();
+  const { step, inspection, parcel, request } = route.useSearch();
   const params = { order: nameOf(order) };
   const back = <Link to="/orders/$order" params={params} />;
   const start = <Link to="/orders/$order/returns" params={params} />;
@@ -58,14 +59,14 @@ function Workflow({ order }: { order: Order }) {
     exchange: text.exchange,
   };
   const saved = options.pending.find((one) => one.id === inspection);
-  const funding = order.funding;
+  const { funding, returnRequests } = order;
   useEffect(() => {
     const heading = document.querySelector("main h1");
     if (heading instanceof HTMLElement) {
       heading.tabIndex = -1;
       heading.focus();
     }
-  }, [step, parcel, inspection]);
+  }, [step, parcel, inspection, request]);
 
   function content() {
     if (!step) {
@@ -96,7 +97,12 @@ function Workflow({ order }: { order: Order }) {
         });
       return (
         <>
+          <Requests order={order} />
           <Returns order={order} pendingOnly />
+          {returnRequests &&
+            returnRequests.offers.map((offer) => (
+              <NewRequest key={offer.parcel} order={order} choices={returnRequests} offer={offer} />
+            ))}
           {rows.length ? (
             <Section title={text.what}>
               <LinkList rows={rows} label={text.what} />
@@ -105,6 +111,26 @@ function Workflow({ order }: { order: Order }) {
             !options.available && <Notice>{text.changed}</Notice>
           )}
         </>
+      );
+    }
+    if (step === "buyer" && request) {
+      const row = order.returnRequests?.requests.find(
+        (one) => one.id === request && one.state === "approved",
+      );
+      const sent = order.parcels.find((one) => one.number === row?.parcel);
+      if (!sent || !row) return <Notice tone="waiting">{text.changed}</Notice>;
+      const things = sent.things.map((item) => ({
+        ...item,
+        returnable: row.things.find((one) => one.line === item.line)?.outstanding ?? 0,
+      }));
+      return (
+        <Inspect
+          key={request}
+          order={order}
+          parcel={{ ...sent, things }}
+          from="buyer"
+          request={request}
+        />
       );
     }
     if (step === "goodwill" && options.goodwill.length && funding)

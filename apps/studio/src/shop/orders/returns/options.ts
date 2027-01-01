@@ -101,6 +101,10 @@ export function useOptions(order: Order) {
     replace,
     refund,
     available: Boolean(
+      order.returnRequests?.offers.length ||
+      order.returnRequests?.requests.some(
+        (row) => row.state === "pending" || row.state === "approved",
+      ) ||
       buyer.length ||
       carrier.length ||
       lost.length ||

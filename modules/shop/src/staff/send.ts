@@ -24,7 +24,6 @@ import {
   unitsOf,
 } from "../orders/pieces.ts";
 import { fillReservations } from "../orders/replacements.ts";
-import { cameBack } from "../orders/returned.ts";
 import {
   hereOf,
   itemsIn,
@@ -39,6 +38,7 @@ import { revertPick } from "../stock/levels.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
 import { onlyIf, releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { reverseShipmentReturns } from "./requests.ts";
 
 const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", id: string) {
   const order = yield* releasedOrder(id);
@@ -277,7 +277,6 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
   from,
 }: InputOf<typeof orders, "step_back">) {
   const { sql } = yield* Database;
-  const refuse = yield* refuseWith;
   const parcels = (yield* parcelsOf([id])).get(id) ?? [];
   const found = parcels.find((one) => one.id === parcel);
   if (!found) return yield* noParcel;
@@ -301,7 +300,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
       sql`status = 'placed' AND EXISTS (SELECT 1 FROM shop_parcels
         WHERE id = ${parcel} AND state = ${stateBefore[from]})`,
     ),
-    refuse(forStaff.said("order.cameBack"), cameBack(sql, id, found.number)),
+    ...(yield* reverseShipmentReturns(found)),
     ...(yield* moveValues(found, yield* linesOfOrder(id), moves.back)),
     ...(booking ? [sql`UPDATE shop_bookings SET parcel = NULL WHERE id = ${booking.id}`] : []),
     ...revertPick(sql, parcel),
