@@ -1,5 +1,5 @@
 import { published } from "@repo/data/contract";
-import { searchFields, type SearchFields } from "@repo/definition";
+import { isPrivate, searchFields, type SearchFields } from "@repo/definition";
 import { embedding } from "@repo/definition/hosting";
 import { ask, Call, Database, hash, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -34,7 +34,7 @@ export const currentPassages = Effect.fnUntraced(function* (
       const selected = fields[field];
       if (!selected) continue;
       const named = collections[collection]?.fields[field];
-      const hidden = named && "private" in named && named.private === true;
+      const hidden = named && isPrivate(named);
       const indexing = hidden ? "fullText" : selected;
       for (const { at, text } of cutIntoPassages(lines, language)) {
         const passage = {

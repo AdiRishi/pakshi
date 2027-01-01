@@ -1,4 +1,4 @@
-import { blockLabelOf, labelOf, type Fields } from "@repo/definition";
+import { blockLabelOf, isPrivate, labelOf, type Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as z from "zod/mini";
 
@@ -51,7 +51,7 @@ export function fieldTargets(fields: Fields, values: Values, parent?: FieldTarge
     )
       return [];
     const target = {
-      private: Boolean(parent?.private || ("private" in field && field.private)),
+      private: parent?.private || isPrivate(field),
       path: parent ? `${parent.path}.${name}` : name,
       keys: [...(parent?.keys ?? []), name],
       label: [parent?.label, labelOf(name, field)].filter(Boolean).join(" / "),

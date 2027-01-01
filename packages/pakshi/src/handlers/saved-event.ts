@@ -1,4 +1,4 @@
-import { isOptional, type FieldDefinition, type Fields } from "@repo/definition";
+import { isOptional, isPrivate, type FieldDefinition, type Fields } from "@repo/definition";
 import { nameWithOwner, type Json } from "@repo/definition/wire";
 import type { JsonObject } from "@repo/module/site";
 
@@ -102,7 +102,7 @@ function snapshot(
   for (const [name, field] of Object.entries(fields)) {
     if (
       (source === "public" || source === "partial") &&
-      (field.kind === "privateLink" || ("private" in field && field.private))
+      (field.kind === "privateLink" || isPrivate(field))
     ) {
       delete result[name];
       continue;

@@ -1,4 +1,5 @@
 import { readPublished } from "@repo/data";
+import { isPrivate } from "@repo/definition";
 import { WireMoney } from "@repo/definition/schema";
 import { epochMillis } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
@@ -54,7 +55,7 @@ const amountOf = Effect.fnUntraced(function* (amount: InputOf<typeof payments, "
     ids: [id],
     language,
     currency,
-    withPrivate: !!chosen && "private" in chosen && chosen.private === true,
+    withPrivate: !!chosen && isPrivate(chosen),
     needs: (key) => key === name,
   });
   const price = entries[id]?.[name];

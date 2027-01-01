@@ -1,3 +1,4 @@
+import { isPrivate } from "@repo/definition";
 import type { Json, StoredImage } from "@repo/definition/wire";
 import { ProgressBar, useUi } from "@repo/ui";
 import clsx from "clsx";
@@ -213,7 +214,7 @@ export const changeImage =
 /** The language of the library's descriptions, for a field whose files visitors may see. */
 export function useLibraryIn({ field }: Pick<EditProps, "field">) {
   const { area, language } = useEditing();
-  return area === "content" && !("private" in field && field.private) ? language : null;
+  return area === "content" && !isPrivate(field) ? language : null;
 }
 
 export function ImageField(props: EditProps<"image">) {

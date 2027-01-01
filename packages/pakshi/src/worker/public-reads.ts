@@ -1,4 +1,4 @@
-import { isOfShop } from "@repo/definition";
+import { isOfShop, isPrivate } from "@repo/definition";
 import { sha256 } from "@repo/definition/values";
 import {
   type CallAnswer,
@@ -34,7 +34,7 @@ function isPublic({ site, onlyLooks, isOpened }: Context, message: CallMessage) 
     input.where &&
     Object.keys(input.where).every((name) => {
       const field = collection.fields[name];
-      return field && !("private" in field && field.private);
+      return field && !isPrivate(field);
     })
   );
 }
