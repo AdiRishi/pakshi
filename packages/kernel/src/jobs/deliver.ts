@@ -100,9 +100,10 @@ const complete = Effect.fnUntraced(function* (
     return outcome.status;
   }
   const request = (yield* CurrentWork)?.request ?? null;
-  const kept = JSON.stringify(shown ?? payload);
+  const isSecret = shown !== undefined;
+  const kept = JSON.stringify(isSecret ? shown : payload);
   const says = outcome.says && JSON.stringify(outcome.says);
-  const canRetry = Number(outcome.canRunAgain && shown === undefined);
+  const canRetry = Number(outcome.canRunAgain && !isSecret);
   const revision = claim?.revision ?? id;
   const sameRevision = sql`pakshi_jobs_failed.revision = excluded.revision`;
   const forgotten = sql`(${sameRevision} AND pakshi_jobs_failed.is_forgotten)`;

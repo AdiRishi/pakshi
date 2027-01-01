@@ -351,7 +351,7 @@ export const forgetThings = Effect.fnUntraced(function* (things: Forgotten) {
       OR (from_collection = ${collection} AND from_id IN (${ids}))
       OR (account_id IS NULL AND address IN (${addresses}))`,
     items: sql`thing_id IN (${ids})`,
-    failures: { addresses, ...(collection !== null && { records: { collection, ids } }) },
+    failures: { addresses, collection, ids },
   });
 });
 
