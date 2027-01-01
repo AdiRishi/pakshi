@@ -16,8 +16,15 @@ interface Period {
 
 const overlap = (one: Period, two: Period) => one.starts < two.ends && two.starts < one.ends;
 
-/** An hour before, the link goes out, so nobody can book after that. */
-const soonest = () => hoursAfter(site.now(), 1);
+function bookingWindow() {
+  const now = site.now();
+  const today = now.toTemporalInstant().toZonedDateTimeISO(site.timeZone).toPlainDate();
+  const days = Array.from({ length: DAYS_AHEAD }, (_, days) => today.add({ days }).toString());
+  const from = site.dayRange(today.toString()).gte;
+  const until = site.dayRange(today.add({ days: DAYS_AHEAD }).toString()).gte;
+  // The link goes out an hour before the start.
+  return { days, from, until, soonest: hoursAfter(now, 1) };
+}
 
 export function meetingOn(weekly: RecordOf<typeof site.data.classes>, day: string) {
   if (
@@ -36,16 +43,18 @@ export const calledOff = (daysOff: readonly DayOff[], classId: string, starts: D
   daysOff.some((off) => off.classId === classId && +off.starts === +starts);
 
 /** Every meeting of the weekly classes in the next four weeks, soonest first. */
-async function listMeetings(currency: Pays = "INR") {
+async function listMeetings(
+  { days, from, until }: ReturnType<typeof bookingWindow>,
+  currency: Pays = "INR",
+) {
   const [classes, daysOff] = await Promise.all([
     site.data.classes.all({ currency }),
-    site.system.data.daysOff.all({ where: { starts: { gt: site.now() } } }),
+    site.system.data.daysOff.all({ where: { starts: { gte: from, lt: until } } }),
   ]);
-  const days = Array.from({ length: DAYS_AHEAD }, (_, ahead) => site.today({ days: ahead }));
   return classes
     .flatMap((weekly) => days.map((day) => meetingOn(weekly, day)))
     .filter((meeting) => meeting !== undefined)
-    .filter(({ weekly, starts }) => starts > soonest() && !calledOff(daysOff, weekly.id, starts))
+    .filter(({ weekly, starts }) => !calledOff(daysOff, weekly.id, starts))
     .toSorted((one, two) => +one.starts - +two.starts);
 }
 
@@ -56,18 +65,22 @@ const keepFree = async <P extends Period>(periods: P[]) => {
   return periods.filter((_, index) => left[index]);
 };
 
-/** The meetings that people can book. One that a lesson alone has taken isn't among them. */
-/** The price of each class is in `currency`. */
-export const listOpenMeetings = async (currency?: Pays) => keepFree(await listMeetings(currency));
+/** A class still occupies its whole time after bookings close. */
+export async function listOpenMeetings(currency?: Pays) {
+  const window = bookingWindow();
+  const meetings = await listMeetings(window, currency);
+  return keepFree(meetings.filter(({ starts }) => starts > window.soonest));
+}
 
 /** The free 45 minutes in the hours that Asha has opened, around her classes. */
 export async function listFreeTimes() {
+  const window = bookingWindow();
   const [meetings, windows] = await Promise.all([
-    listMeetings(),
+    listMeetings(window),
     site.system.data.openHours.all({
       where: {
-        ends: { gt: site.now() },
-        starts: { lt: site.at(site.today({ days: DAYS_AHEAD }), "00:00") },
+        ends: { gt: window.soonest },
+        starts: { lt: window.until },
       },
       orderBy: { starts: "asc" },
     }),
@@ -81,7 +94,10 @@ export async function listFreeTimes() {
   });
   return keepFree(
     times.filter(
-      (time) => time.starts > soonest() && !meetings.some((meeting) => overlap(meeting, time)),
+      (time) =>
+        time.starts > window.soonest &&
+        time.starts < window.until &&
+        !meetings.some((meeting) => overlap(meeting, time)),
     ),
   );
 }
