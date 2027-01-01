@@ -93,6 +93,8 @@ interface Parts<S extends SiteDefinition, A extends Actor> {
 
 /** `site.system`: the business itself. */
 export interface System<S extends SiteDefinition> extends Parts<S, "business"> {
+  /** Changes on each restore or rewind. Before the first restore this is null. */
+  restoreId(): Promise<string | null>;
   readonly accounts: S["accounts"] extends object ? AccountsSystem<S> : TurnedOff<Say<"accounts">>;
   readonly access: S["accounts"] extends object ? AccessSystem<S> : TurnedOff<Say<"access">>;
   readonly invoices: S["payments"] extends object ? Invoices : TurnedOff<Say<"payments">>;

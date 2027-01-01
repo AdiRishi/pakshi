@@ -9,6 +9,7 @@ import { job } from "@repo/module/contract";
 import {
   Call,
   nightly,
+  lastRestore,
   answerTo,
   choosing,
   defineModule,
@@ -155,6 +156,10 @@ const siteModules = [
   defineModule(data, {
     migrations: [],
     handlers: {
+      restore_id: () =>
+        Effect.map(lastRestore, (last) =>
+          last ? JSON.stringify([last.id, last.restored_at]) : null,
+        ),
       get: reading(get),
       list: reading(list),
       count: reading(count),

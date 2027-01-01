@@ -6,7 +6,7 @@ import { assert, expect, it } from "vitest";
 import type { Door } from "../../src/door.ts";
 import { inDatabase, rows } from "../support/database.ts";
 import { advanceTo, askAsSite, openAsOwner, openSite, settle } from "../support/studio.ts";
-import { backupInfo, openDeployer, withKey } from "./deployer.ts";
+import { applyRestoreRules, backupInfo, openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
   format: siteFormat,
@@ -25,6 +25,24 @@ it("can disconnect a site with no payment provider before and after deployment",
   expect(await disconnect()).toEqual({ webhooks: [] });
   await openSite(definition);
   expect(await disconnect()).toEqual({ webhooks: [] });
+});
+
+it("refuses hosted succession with an ordinary standalone deployment credential", async () => {
+  await openSite(definition);
+  const { post } = await openDeployer();
+  const payload = {
+    studio: "https://studio.example",
+    request: { id: crypto.randomUUID(), ownership: 0, decision: { kind: "read" } },
+  };
+  expect((await post("/deploy/studio-succession", JSON.stringify(payload))).status).toBe(422);
+});
+
+it("changes the restore identity used to reject approvals from the previous database", async () => {
+  await openSite(definition);
+  const restore = async () => (await askAsSite("data.restore_id", {}, null)).json();
+  expect(await restore()).toMatchObject({ ok: null });
+  await applyRestoreRules();
+  expect(await restore()).toMatchObject({ ok: expect.stringContaining("choir") });
 });
 
 it("only has rules for a backup that fit the tables of the modules", async () => {
