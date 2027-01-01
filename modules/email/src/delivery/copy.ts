@@ -14,6 +14,7 @@ const readCopies = rowsOf(
     state: Schema.String,
     key: Schema.NullOr(Schema.String),
     expiresAt: Schema.Int,
+    queuedAt: Schema.Int,
     omission: Schema.NullOr(Schema.String),
     collection: Schema.NullOr(Schema.String),
     record: Schema.NullOr(Schema.String),
@@ -27,14 +28,13 @@ const findCopy = Effect.fnUntraced(function* <Services>(
   canRead: CanReadSource<Services>,
 ) {
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
   const [copy] = yield* readCopies(sql`SELECT c.state, c.key, c.expires_at AS expiresAt, c.omission,
-      s.collection, s.record, s.field
+      d.queued_at AS queuedAt, s.collection, s.record, s.field
     FROM email_deliveries d
     JOIN email_copies c ON c.delivery = d.id
       AND c.attempt = (SELECT max(number) FROM email_attempts WHERE delivery = d.id)
     LEFT JOIN email_sources s ON s.delivery = d.id
-    WHERE d.id = ${delivery} AND d.queued_at >= ${now - remember}`);
+    WHERE d.id = ${delivery}`);
   if (!copy) return unavailable;
   const { collection, record, field, expiresAt, key, omission } = copy;
   if (
@@ -43,7 +43,9 @@ const findCopy = Effect.fnUntraced(function* <Services>(
     !(yield* canRead({ collection, id: record, field }))
   )
     return unavailable;
-  if (expiresAt <= (yield* Clock.currentTimeMillis)) return { state: "expired" } as const;
+  const now = yield* Clock.currentTimeMillis;
+  if (copy.queuedAt < now - remember) return unavailable;
+  if (expiresAt <= now) return { state: "expired" } as const;
   if (copy.state === "omitted")
     return { state: omission === "disabled" ? "disabled" : "sensitive" } as const;
   if (copy.state === "writing") return { state: "writing" } as const;

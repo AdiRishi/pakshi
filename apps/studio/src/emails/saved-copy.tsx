@@ -1,4 +1,5 @@
-import { Button, Failed, Loading, useFormat } from "@repo/ui";
+import { day } from "@repo/definition/time";
+import { Button, Failed, Loading, useFormat, useNow } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -14,6 +15,7 @@ export function SavedCopy({ delivery }: { delivery: Delivery }) {
   const [open, setOpen] = useState(false);
   const [look, setLook] = useState<Look>(usePreviewRoom() ? "wide" : "narrow");
   const { moment } = useFormat();
+  const now = useNow();
   const { data, error, refetch, isFetching } = useQuery({
     ...ask("email.copy", { delivery: delivery.id }),
     enabled: open,
@@ -23,8 +25,8 @@ export function SavedCopy({ delivery }: { delivery: Delivery }) {
     refetchInterval: ({ state }) => {
       const copy = state.data;
       if (copy?.state === "writing") return 3000;
-      if (copy?.state !== "available") return false;
-      return Math.min(86_400_000, Math.max(1000, copy.expiresAt - Date.now()));
+      if (copy?.state !== "available" || copy.expiresAt <= state.dataUpdatedAt) return false;
+      return Math.min(day, copy.expiresAt - state.dataUpdatedAt);
     },
   });
   if (!open) return <Button label={text.viewCopy} onAction={() => setOpen(true)} />;
@@ -39,6 +41,7 @@ export function SavedCopy({ delivery }: { delivery: Delivery }) {
     );
   if (!data || isFetching) return <Loading />;
   if (data.state !== "available") return <p>{text.copies[data.state]}</p>;
+  if (data.expiresAt <= now) return <p>{text.copies.expired}</p>;
   return (
     <section
       aria-label={text.savedCopy}

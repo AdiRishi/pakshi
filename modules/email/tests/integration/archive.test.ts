@@ -1,4 +1,5 @@
 import { readerOf } from "@repo/definition/texts";
+import { day } from "@repo/definition/time";
 import { Database } from "@repo/module/runtime";
 import { isolatedBucket } from "@repo/testing/bucket";
 import { env } from "cloudflare:workers";
@@ -9,7 +10,6 @@ import { Email } from "../../src/index.ts";
 import { asEditor, openSite, parcel } from "../site.ts";
 
 const to = "asha@home.example";
-const day = 86_400_000;
 
 async function readCopy(bucket: R2Bucket, key: string) {
   const stored = await bucket.get(key);
@@ -20,7 +20,7 @@ async function readCopy(bucket: R2Bucket, key: string) {
 
 it("keeps exactly the wording submitted to the provider without copying the attachment", async () => {
   const bucket = isolatedBucket(env.FILES);
-  const clock = { now: Date.UTC(2027, 0, 4) };
+  const clock = { now: Date.UTC(2027, 2, 27, 12) };
   const sent: EmailMessageBuilder[] = [];
   const site = await openSite({
     clock,
@@ -70,7 +70,7 @@ it("keeps exactly the wording submitted to the provider without copying the atta
   assert.isDefined(one);
   expect(await site.asStaff("email.copy", { delivery: one.id }, asEditor)).toEqual({
     state: "available",
-    expiresAt: clock.now + 31 * day,
+    expiresAt: Date.UTC(2027, 3, 27, 12),
     omitted: false,
     message: { subject: message.subject, html: message.html, text: message.text },
   });

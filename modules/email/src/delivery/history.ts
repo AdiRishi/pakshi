@@ -1,3 +1,4 @@
+import { day, minute } from "@repo/definition/time";
 import type { InputOf } from "@repo/module/contract";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -7,9 +8,9 @@ import * as Schema from "effect/Schema";
 import { DeliveryCount, DeliveryRecord, type email } from "../contract/index.ts";
 
 /** Longer than a job or a colleague can bring an email back. */
-export const remember = 31 * 86_400_000;
+export const remember = 31 * day;
 
-export const providerTimeout = 60_000;
+export const providerTimeout = minute;
 
 const records = rowsOf(Schema.Struct({ ...DeliveryRecord.fields, test: Schema.BooleanFromBit }));
 const counts = rowsOf(DeliveryCount);

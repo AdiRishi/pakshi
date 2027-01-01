@@ -1,3 +1,4 @@
+import { hour } from "@repo/definition/time";
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
@@ -94,7 +95,7 @@ it("shows inactive saved wording and drops it if access is lost on reopening", a
     if (call === "email.copy")
       return Response.json({
         ok: allowed
-          ? { state: "available", message, omitted: true, expiresAt: Date.now() + 3600000 }
+          ? { state: "available", message, omitted: true, expiresAt: Date.now() + hour }
           : { state: "unavailable" },
       });
     return Response.error();
