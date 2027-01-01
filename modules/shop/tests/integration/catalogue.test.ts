@@ -94,7 +94,12 @@ it("updates postage, tax and barcode search and withdraws a format on republicat
     },
   });
   const book = { id: "paper", options: [{ name: "Format", value: "Paper" }], price: pounds(900) };
-  const audio = { id: "audio", options: [{ name: "Format", value: "Audio" }], price: pounds(700) };
+  const audio = {
+    id: "audio",
+    options: [{ name: "Format", value: "Audio" }],
+    price: pounds(700),
+    barcode: "9780140328721",
+  };
   const barcode = "9780306406157";
   const title = "Moor tales";
   const first = await shop.publishProduct({}, { title, variants: [book, audio] });
@@ -128,6 +133,11 @@ it("updates postage, tax and barcode search and withdraws a format on republicat
     await shop.staff("stock.list", { show: "all", search: barcode, cursor: null }),
   ).toMatchObject({
     items: [{ variant: book.id }],
+  });
+  expect(
+    await shop.staff("stock.items", { show: "all", search: audio.barcode, cursor: null }),
+  ).toMatchObject({
+    items: [{ id: audio.id, free: 3 }],
   });
   expect(await buy("second")).toMatchObject({
     item: { code: "4901.99", taxes: [{ amount: 0 }] },
