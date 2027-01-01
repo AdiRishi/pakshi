@@ -1,7 +1,6 @@
 import { Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { SqlClient } from "effect/sql/SqlClient";
 
 import { ReturnedThings } from "../contract/orders.ts";
 import { Origin, Resolution } from "../contract/returns.ts";
@@ -56,13 +55,6 @@ export const readReturns = rowsOf(
     parcel: Schema.NullOr(Schema.Int),
   }),
 );
-
-export const cameBack = (sql: SqlClient, order: string, parcel: number) =>
-  sql`SELECT 1 FROM shop_parcels p JOIN shop_return_pieces x ON x.parcel_id=p.id
-    JOIN shop_returns r ON r.id=x.inspection WHERE p.order_id=${order}
-    AND r.origin='buyer' AND p.number=${parcel}
-    UNION ALL SELECT 1 FROM shop_return_requests WHERE order_id=${order}
-      AND parcel=${parcel} AND state IN ('pending','approved') LIMIT 1`;
 
 /** A returned parcel can already be on the shelf. Only lost originals are still outstanding. */
 export function paidOriginals(parcels: readonly ParcelRow[]) {

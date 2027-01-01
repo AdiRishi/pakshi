@@ -25,12 +25,12 @@ import {
   promoteOriginal,
   replacementStock,
 } from "../orders/replacements.ts";
-import { cameBack, lateUnits } from "../orders/returned.ts";
+import { lateUnits } from "../orders/returned.ts";
 import { itemsIn, type LineRow, linesOf, type OrderRow, statusOf } from "../orders/rows.ts";
 import { add, drop } from "../rules/books.ts";
 import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { placedOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { ifNoReturn, placedOrder, saveOnce } from "./refuse.ts";
 
 const refused = (why: Said) => staffRefusal("condition", why);
 
@@ -158,7 +158,6 @@ const endPieces = Effect.fnUntraced(function* ({ id }: ParcelRow, partial: boole
 export const reportParcel = Effect.fn("orders.report")(function* (said: Report) {
   const { id, parcel: number, at: told, state, source, unfit: given } = said;
   const { sql } = yield* Database;
-  const refuse = yield* refuseWith;
   const order = yield* placedOrder(id);
   if (order.collects) return yield* refused(forStaff.said("order.isCollected"));
   const inspection = given ? JSON.stringify(given) : null;
@@ -231,7 +230,7 @@ export const reportParcel = Effect.fn("orders.report")(function* (said: Report) 
     yield* ifStill(parcel),
     ...((strands && (isOut(parcel) || parcel.late_cash || partial)) ||
     (mixed && state !== "delivered")
-      ? [refuse(forStaff.said("order.cameBack"), cameBack(sql, id, parcel.number))]
+      ? yield* ifNoReturn(id, parcel.number)
       : []),
     ...movements,
     // What can be sold after all goes into the stock, and what can't leaves it.
