@@ -338,16 +338,20 @@ function RateForm({ place, kind }: RatesPageProps) {
     const { percent, secondName, secondPercent, hasLimit, limit, limitIn, lower: less } = values;
     const [usual] = currencies;
     if (percent === null || !usual || (hasLimit && (!limit || less === null))) return [];
+    // The form refuses these, and no tax is worked out with them.
+    if ([percent, secondPercent ?? 0, less ?? 0].some((one) => one < 0 || one > 100)) return [];
     const partsOf = (percents: readonly (number | null)[]) =>
       percents.map((one) => ({ name: "", ppm: Math.round((one ?? 0) * 10_000) }));
     const parts = partsOf(secondName === null ? [percent] : [percent, secondPercent]);
     const write = (price: number, rate: Rate, currency: string) =>
-      text.example(money(price, currency), money(taxInPiece(price, rate), currency));
+      text.example(money(price, currency), money(taxInPiece(price, rate).tax, currency));
     if (!hasLimit || !limit)
       return [write(100 * 10 ** decimalsOf(usual), { parts, cheaper: null }, usual)];
     const rate = { parts, cheaper: { upTo: limit, currency: limitIn, parts: partsOf([less]) } };
-    const below = 10 ** (String(limit).length - 1);
-    return [write(below, rate, limitIn), write(below * 10, rate, limitIn)];
+    // The limit is without tax, so the next round price above it can still have the lower rate.
+    let above = 10 ** String(limit).length;
+    while (taxInPiece(above, rate).isLower) above *= 10;
+    return [write(above / 10, rate, limitIn), write(above, rate, limitIn)];
   };
   const others = currencies.filter((one) => one !== values.limitIn);
   const rateField = { min: 0, max: 100, decimals: 4, unit: "%", isRequired: true } as const;

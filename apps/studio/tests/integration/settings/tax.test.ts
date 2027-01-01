@@ -207,4 +207,10 @@ it("works out the tax on each side of a limit as an order would", async () => {
   type("Up to this price a piece", "2500");
   await screen.findByText(/^Of a price of ₹1,000, ₹47.62 is tax/u);
   screen.getByText(/^Of a price of ₹10,000, ₹1,525.42 is tax/u);
+  // With the lower tax, a piece for ₹100 is still below a limit of ₹99 without tax.
+  type("Rate", "20");
+  type("Lower rate", "10");
+  type("Up to this price a piece", "99");
+  await screen.findByText(/^Of a price of ₹100, ₹9.09 is tax/u);
+  screen.getByText(/^Of a price of ₹1,000, ₹166.67 is tax/u);
 });

@@ -65,9 +65,11 @@ const partsFor = (
     ? cheaper.parts
     : parts;
 
-/** The tax in the price of one piece, as an order would have it. */
-export const taxInPiece = (price: number, rate: Rate) =>
-  taxTotal(taxInside(price, partsFor(rate, { value: price, quantity: 1 })));
+/** The tax in the price of one piece, as an order would have it, and whether the lower rate counts. */
+export function taxInPiece(price: number, rate: Rate) {
+  const parts = partsFor(rate, { value: price, quantity: 1 });
+  return { tax: taxTotal(taxInside(price, parts)), isLower: parts === rate.cheaper?.parts };
+}
 
 /** The kind that delivery is, in places that tax it in a way of its own. */
 export const deliveryKind = "delivery" as const;
