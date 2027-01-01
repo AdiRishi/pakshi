@@ -5,7 +5,7 @@ Build extensions, Runtime modules and providers for [Pakshi](https://github.com/
 For a new project, use Node 26.
 
 ```sh
-npm install --save-exact @pakshi/module pakshi effect@4.2.1
+npm install --save-exact @pakshi/module pakshi effect@4.2.3
 ```
 
 Follow the [module author guide](https://adirishi.github.io/pakshi/module-actions/) or read `node_modules/pakshi/docs/module-actions.md` for the installed release.
