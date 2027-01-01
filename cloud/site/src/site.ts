@@ -263,6 +263,7 @@ export const site = defineSite({
             handoff: field.boolean(),
           },
         }),
+        reviewId: field.text({ optional: true }),
         invitation: field.text({ optional: true }),
         delivery: field.text({ optional: true }),
         outcome: field.text({ optional: true }),

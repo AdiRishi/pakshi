@@ -441,6 +441,7 @@ export async function decide(account: Account, action: Decision, code: string | 
       );
     const proof = await verify(project, action, claim.version, restore, code);
     if (!proof) return { sent: true };
+    const reviewId = crypto.randomUUID();
     const review = {
       account: actor.accountId,
       email: actor.email,
@@ -457,14 +458,22 @@ export async function decide(account: Account, action: Decision, code: string | 
       authorizeReview(project, claim, { actor, right }, proof, choice, {
         state: "reviewed",
         review,
+        reviewId,
         invitation: null,
         delivery: "unknown",
       }),
     );
     if (result.state !== "pending" || !result.invitation?.url) throw hasChanged();
     const { url, expiresAt, id: invitation } = result.invitation;
-    let delivery = "private";
+    await save(null, (data) => {
+      data.studioClaims.update(
+        claim.id,
+        { invitation, delivery: review.handoff ? "private" : "unknown" },
+        { if: { state: "reviewed", reviewId } },
+      );
+    });
     if (!review.handoff) {
+      let delivery: string;
       try {
         await site.system.email.send({
           to: claim.email,
@@ -476,12 +485,10 @@ export async function decide(account: Account, action: Decision, code: string | 
       } catch {
         delivery = "failed";
       }
+      await site.system.data.studioClaims
+        .update(claim.id, { delivery }, { if: { state: "reviewed", reviewId } })
+        .catch(ignore("condition"));
     }
-    await site.system.data.studioClaims.update(
-      claim.id,
-      { invitation, delivery },
-      { if: { state: "reviewed" } },
-    );
     await checkCaller(project);
     return review.handoff ? { sent: false, url, expiresAt } : { sent: false };
   }

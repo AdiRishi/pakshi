@@ -46,8 +46,7 @@ export async function recovery(name: string) {
   let accepted = false;
   let finished = false;
   let frozen = false;
-  let invited = false;
-  const invitation = crypto.randomUUID();
+  let invitation: string | null = null;
   const privateUrl = "https://studio.example/studio/succession#controlled";
   // The hosted Worker is a separate service. Its staff integration tests exercise acceptance.
   intercept(async (request) => {
@@ -58,14 +57,17 @@ export async function recovery(name: string) {
     if (decision.kind === "cancel") return Response.json({ state: "absent" });
     if (decision.kind === "object") frozen = true;
     if (frozen) return Response.json({ state: "frozen" });
-    if (decision.kind === "invite") invited = true;
+    if (decision.kind === "invite") {
+      invitation = crypto.randomUUID();
+      accepted = false;
+    }
     if (decision.kind === "finish" && accepted) finished = true;
     if (finished)
       return Response.json({ state: "completed", member: "maya", at: site.now().getTime() });
     return Response.json({
       state: "pending",
       contacts: [first],
-      invitation: invited
+      invitation: invitation
         ? {
             id: invitation,
             accepted,
@@ -110,7 +112,6 @@ export async function recovery(name: string) {
     confirm,
     view,
     start,
-    invitation,
     privateUrl,
     accept: () => {
       accepted = true;
@@ -120,20 +121,8 @@ export async function recovery(name: string) {
 }
 
 export async function acceptedClaim(name: string) {
-  const {
-    operator,
-    project,
-    owner,
-    input,
-    change,
-    confirm,
-    view,
-    start,
-    invitation,
-    privateUrl,
-    accept,
-    url,
-  } = await recovery(name);
+  const { operator, project, owner, input, change, confirm, view, start, privateUrl, accept, url } =
+    await recovery(name);
   expect(await change(operator, input)).toMatchObject({ ok: false });
   const { claim, review, deadline } = await start();
   const notices = async () =>
@@ -161,7 +150,12 @@ export async function acceptedClaim(name: string) {
     value: { url: privateUrl },
   });
   expect(JSON.stringify(await view())).not.toContain(privateUrl);
-  const finish: Action = { ...review, choice: "finish", operator: false, invitation };
+  const finish: Action = {
+    ...review,
+    choice: "finish",
+    operator: false,
+    invitation: (await view()).claim?.invitation?.id,
+  };
   expect(await change(owner, finish)).toMatchObject({ ok: false });
   accept();
   expect((await draw(owner, url)).text).toContain("The successor accepted");
