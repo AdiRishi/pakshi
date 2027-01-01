@@ -1,3 +1,4 @@
+import { foldText } from "@repo/definition";
 import {
   Select,
   SelectContent,
@@ -26,15 +27,9 @@ interface SearchSelectProps {
   className?: string | undefined;
 }
 
-const plain = (text: string) =>
-  text
-    .normalize("NFD")
-    .replaceAll(/[\u0300-\u036F]/gu, "")
-    .toLowerCase();
-
 /** A name that begins with the text comes first, then one with a word that does, then any other. */
 function rank({ label }: ListItem, typed: string) {
-  const [name, wanted] = [plain(label), plain(typed.trim())];
+  const [name, wanted] = [foldText(label), foldText(typed.trim())];
   if (name.startsWith(wanted)) return 3;
   const at = name.indexOf(wanted);
   if (at < 0) return 0;

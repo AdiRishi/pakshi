@@ -2,6 +2,7 @@ import type { Place } from "@repo/addresses";
 import {
   AddressField,
   Button,
+  CountriesField,
   DateField,
   Form,
   FormDialog,
@@ -823,4 +824,16 @@ test("a skipped hour blocks saving an optional concert time without clearing it"
   changeDay("29/03/2027");
   await press("Save");
   expect(saved).toEqual(["2027-03-29T01:30"]);
+});
+
+test("a market finds a country by its name without the accents", async () => {
+  function Market() {
+    const [countries, setCountries] = useState<readonly string[]>([]);
+    return <CountriesField label="Countries" value={countries} onChange={setCountries} />;
+  }
+  show(<Market />);
+  const search = screen.getByRole("combobox", { name: "Countries" });
+  fireEvent.input(search, { target: { value: "reunion" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Réunion" }));
+  expect(await screen.findByRole("button", { name: "Remove Réunion" })).toBeTruthy();
 });
