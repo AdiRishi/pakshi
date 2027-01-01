@@ -373,6 +373,113 @@ it("stops offering an expired file for preview or restore even when cleanup is l
   await expect(site.bringBack(id, previous.id)).rejects.toMatchObject({ code: "not_found" });
 });
 
+it("finds library photos whose names or descriptions have accents, however staff type them", async () => {
+  const site = await openSite();
+  const visitor = site.browser({});
+  // A Mac writes the accent of a file name as a character of its own.
+  const named = new File([await png().arrayBuffer()], "École.png".normalize("NFD"), {
+    type: "image/png",
+  });
+  const school = await visitor.save(named, image);
+  await site.keep(school, { en: "The gate" });
+  const beach = await visitor.save(png(), image);
+  await site.keep(beach, { en: "Été à la plage" });
+  const found = async (search: string) => (await site.list({ search })).items.map(({ id }) => id);
+  for (const typed of ["école", "ECOLE", "gate"]) expect(await found(typed)).toEqual([school]);
+  for (const typed of ["été à", "ete a la"]) expect(await found(typed)).toEqual([beach]);
+  expect(await found("gate été")).toEqual([]);
+});
+
+it("keeps the search in step when staff rename, describe, replace and bring back a photo", async () => {
+  const site = await openSite();
+  const visitor = site.browser({});
+  const owl = await visitor.save(png(), image);
+  const found = async (search: string) => (await site.list({ search })).items.map(({ id }) => id);
+
+  await site.keep(owl, { en: "A barn owl" });
+  // A page in another language adds its words, and doesn't change the ones that are there.
+  await site.keep(owl, { fr: "Une chouette effraie", en: "A snowy owl" });
+  for (const words of ["barn", "chouette"]) expect(await found(words)).toEqual([owl]);
+  expect(await found("snowy")).toEqual([]);
+
+  await site.change(owl, "Étang.png", { en: "The pond" });
+  for (const words of ["etang", "pond"]) expect(await found(words)).toEqual([owl]);
+  expect(await found("barn")).toEqual([]);
+  // Nothing changes in how it is found.
+  await site.change(owl, "etang.png", { en: "the pond" });
+  for (const words of ["Étang", "Pond"]) expect(await found(words)).toEqual([owl]);
+
+  const kite = await visitor.save(new File([png()], "Kite.png", { type: "image/png" }), image);
+  await site.replace(owl, kite, { en: "A red kite" });
+  for (const words of ["kite.png", "red"]) expect(await found(words)).toEqual([owl]);
+  expect(await found("etang")).toEqual([]);
+  await site.bringBack(owl, owl);
+  for (const words of ["etang", "pond"]) expect(await found(words)).toEqual([owl]);
+  expect(await found("kite")).toEqual([]);
+});
+
+it("finds photos that an earlier Runtime saved, renamed or had in its backup", async () => {
+  const earlier = await openSite(undefined, { isEarlier: true });
+  const write = (statement: string) =>
+    earlier.inObject(({ sql }) => void sql.exec(statement).toArray());
+  await write(`WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 1001)
+    INSERT INTO files (id, public_id, object, name, type, bytes, width, height, added_at, uploaded_at, in_library, alt)
+    SELECT 'photo-' || n, 'public-' || n, 'photo-' || n, 'Église ' || n || '.png', 'image/png', 1, 1, 1, n, n, 1,
+      '{"fr":"Vue de la tour"}' FROM numbers`);
+
+  const updated = await openSite(undefined, { inObject: earlier.inObject });
+  const count = async (site: typeof updated, search: string) =>
+    (await site.list({ search, total: true })).total;
+  expect(await count(updated, "eglise")).toBe(1001);
+  expect(await count(updated, "VUE DE")).toBe(1001);
+
+  // The old Runtime can still serve Studio between preparation and activation.
+  await write(`UPDATE files SET name = 'Musée.png' WHERE id = 'photo-8'`);
+  expect((await updated.list({ search: "musee" })).items).toMatchObject([{ id: "photo-8" }]);
+  expect(await count(updated, "VUE DE")).toBe(1001);
+
+  // It went back to the earlier Runtime for a while, and staff renamed one there.
+  await write(`UPDATE files SET name = 'Château.png' WHERE id = 'photo-7'`);
+  const again = await openSite(undefined, { inObject: earlier.inObject });
+  expect((await again.list({ search: "chateau" })).items).toMatchObject([{ id: "photo-7" }]);
+  expect(await count(again, "eglise")).toBe(999);
+
+  const restore = await again.backUp();
+  await again.change("photo-7", "Gare.png", {});
+  await restore();
+  expect((await again.list({ search: "chateau" })).items).toMatchObject([{ id: "photo-7" }]);
+  expect((await again.list({ search: "gare" })).items).toEqual([]);
+});
+
+it("counts and pages through what matches, in order and without what staff may not see", async () => {
+  const site = await openSite();
+  const visitor = site.browser({});
+  const add = async (name: string, size: number) => {
+    const id = await visitor.save(new File(["x".repeat(size)], name), document);
+    await site.keep(id, {});
+    return id;
+  };
+  const middle = await add("Été 2.txt", 20);
+  const largest = await add("été 1.txt", 30);
+  const smallest = await add("ETE 3.txt", 10);
+  await add("Hiver.txt", 40);
+  const hidden = await add("Été privé.txt", 50);
+  await site.use(owner("first"), [hidden]);
+
+  const asked = {
+    search: "ete",
+    orderBy: "largest",
+    limit: 2,
+    sight: { theirs: ["pages"], others: ["sightings"] },
+  } as const;
+  const first = await site.list({ ...asked, total: true });
+  expect(first.items.map(({ id }) => id)).toEqual([largest, middle]);
+  expect(first.total).toBe(3);
+  const next = await site.list({ ...asked, cursor: first.nextCursor });
+  expect(next.items.map(({ id }) => id)).toEqual([smallest]);
+  expect(next.nextCursor).toBeNull();
+});
+
 it("keeps a live photo after the draft changes but lets staff remove it from history", async () => {
   const site = await openSite();
   const visitor = site.browser({});

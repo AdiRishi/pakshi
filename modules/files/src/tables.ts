@@ -53,4 +53,14 @@ export const migrations: Migrations = [
     `CREATE INDEX files_upload_receipts_due ON files_upload_receipts (expires_at)`,
   ],
   ["ALTER TABLE files_uploads ADD COLUMN state TEXT NOT NULL DEFAULT 'prior'"],
+  [
+    /* The name and the description without capitals and accents, for the search. It is null
+       until `prepareFiles` has read a row that an earlier Runtime wrote. */
+    "ALTER TABLE files ADD COLUMN folded TEXT",
+    "CREATE INDEX files_to_fold ON files (id) WHERE folded IS NULL",
+    /* An earlier Runtime can still change a file, and doesn't know the column. */
+    `CREATE TRIGGER files_refold AFTER UPDATE OF name, alt ON files
+      WHEN new.folded IS old.folded AND (new.name <> old.name OR new.alt <> old.alt)
+      BEGIN UPDATE files SET folded = NULL WHERE id = new.id; END`,
+  ],
 ];

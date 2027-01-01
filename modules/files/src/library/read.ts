@@ -1,3 +1,4 @@
+import { foldText } from "@repo/definition";
 import type { InputOf } from "@repo/module/contract";
 import { Call, checkLimit, checkRows, Database, readPage, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -6,6 +7,7 @@ import * as Schema from "effect/Schema";
 import type { files } from "../contract/index.ts";
 import { Addresses } from "../serving/addresses.ts";
 import { keepFormer, restorable } from "../storing/clean-up.ts";
+import { prepareFiles } from "../storing/folded.ts";
 import { columns, findFormer, findRow, findRows, isUsed, Row, seenBy, showing } from "./rows.ts";
 
 type Wanted = InputOf<typeof files, "list">;
@@ -23,8 +25,8 @@ const shows = {
   undescribed: `f.width > 0 AND EXISTS (SELECT 1 FROM json_each(?) l
     WHERE NOT EXISTS (SELECT 1 FROM json_each(f.alt) a WHERE a.key = l.value))`,
 };
-const hasWords = `(instr(lower(f.name), lower(?)) OR EXISTS (
-  SELECT 1 FROM json_each(f.alt) a WHERE instr(lower(a.value), lower(?))))`;
+const hasWords = `(instr(f.folded ->> '$.name', ?) OR EXISTS (
+  SELECT 1 FROM json_each(f.folded, '$.alt') a WHERE instr(a.value, ?)))`;
 const orders = {
   newest: { value: "f.added_at", direction: "desc" },
   oldest: { value: "f.added_at", direction: "asc" },
@@ -53,6 +55,9 @@ export const list = Effect.fn("files.list")(function* ({
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
   const words = search?.trim();
+  const folded = words && foldText(words);
+  // The previous Runtime can still accept edits between preparation and activation.
+  if (folded) yield* prepareFiles();
   const conditions: readonly Condition[] = [
     { text: "f.in_library" },
     seenBy(sight),
@@ -62,7 +67,7 @@ export const list = Effect.fn("files.list")(function* ({
       ? [{ text: "f.type IN (SELECT value FROM json_each(?))", values: [JSON.stringify(types)] }]
       : []),
     ...(maxBytes === undefined ? [] : [{ text: `f.bytes <= ${Math.floor(maxBytes)}` }]),
-    ...(words ? [{ text: hasWords, values: [words, words] }] : []),
+    ...(folded ? [{ text: hasWords, values: [folded, folded] }] : []),
   ];
   const { rows, ...found } = yield* readPage({
     columns,

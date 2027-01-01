@@ -12,6 +12,7 @@ import { cleanPicture, readPicture } from "../pictures/image.ts";
 import { Addresses, publicIdIn } from "../serving/addresses.ts";
 import { checkFile, cleanName, megabyte } from "./checks.ts";
 import { cleanUpJob, keepUnused } from "./clean-up.ts";
+import { foldedAlt } from "./folded.ts";
 import { eraseFiles, isUnused } from "./forget.ts";
 import { saveFile } from "./save.ts";
 import { Storage } from "./storage.ts";
@@ -218,10 +219,13 @@ const make = Effect.gen(function* () {
 
     // Subtitles belong to their recording, and nobody looks for them by themselves.
     keep: (files) => {
-      const list = JSON.stringify(files);
+      const list = JSON.stringify(
+        files.map(({ id, alt }) => ({ id, alt, folded: { alt: foldedAlt(alt) } })),
+      );
       return sql`UPDATE files SET in_library = 1, unused_since = NULL,
-        alt = (SELECT json_patch(v.value -> 'alt', files.alt) FROM json_each(${list}) v
-          WHERE v.value ->> 'id' = files.id)
+        (alt, folded) = (SELECT json_patch(v.value -> 'alt', files.alt),
+            json_patch(v.value -> 'folded', files.folded)
+          FROM json_each(${list}) v WHERE v.value ->> 'id' = files.id)
         WHERE type <> 'text/vtt' AND id IN (SELECT value ->> 'id' FROM json_each(${list}))`;
     },
 

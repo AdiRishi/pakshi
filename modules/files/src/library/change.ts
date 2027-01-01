@@ -11,6 +11,7 @@ import { files } from "../contract/index.ts";
 import { Files } from "../files.ts";
 import { cleanName } from "../storing/checks.ts";
 import { cleanUpJob } from "../storing/clean-up.ts";
+import { foldedFile } from "../storing/folded.ts";
 import { forgetFiles, isUnused } from "../storing/forget.ts";
 import { contents, Stored } from "../storing/stored.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -25,7 +26,12 @@ const readAny = rowsOf(Schema.Struct({ id: Schema.String }));
 
 const saidIn = (alt: Contents["alt"]) =>
   Object.fromEntries(Object.entries(alt).filter(([, words]) => words.trim()));
-const writeAlt = (alt: Contents["alt"]) => JSON.stringify(saidIn(alt));
+
+/** After any change of them, because a trigger forgets what was folded before. */
+const fold = Effect.fnUntraced(function* (id: string, file: Pick<Contents, "name" | "alt">) {
+  const { sql } = yield* Database;
+  yield* sql`UPDATE files SET folded = ${foldedFile(file)} WHERE id = ${id}`;
+});
 
 export const change = Effect.fn("files.change")(function* ({
   id,
@@ -35,8 +41,10 @@ export const change = Effect.fn("files.change")(function* ({
 }: Input<"change">) {
   const { sql } = yield* Database;
   yield* findRow(id);
-  yield* sql`UPDATE files SET name = ${cleanName(name)}, alt = ${writeAlt(alt)},
+  const next = { name: cleanName(name), alt: saidIn(alt) };
+  yield* sql`UPDATE files SET name = ${next.name}, alt = ${JSON.stringify(next.alt)},
     focus_x = ${focus.x}, focus_y = ${focus.y} WHERE id = ${id}`;
+  yield* fold(id, next);
 });
 
 /**
@@ -55,8 +63,10 @@ const exchange = Effect.fnUntraced(function* (
   yield* sql`INSERT INTO files_former (${former}, file_id, replaced_at)
     SELECT ${former}, id, ${yield* Clock.currentTimeMillis} FROM files WHERE id = ${id}`;
   yield* taken;
-  yield* sql`UPDATE files SET ${sql.update({ ...next, alt: writeAlt(next.alt) })}
+  const alt = saidIn(next.alt);
+  yield* sql`UPDATE files SET ${sql.update({ ...next, alt: JSON.stringify(alt) })}
     WHERE id = ${id}`;
+  yield* fold(id, { name: next.name, alt });
   yield* tell(files, "replaced", { id, name: next.name, type: next.type });
 });
 
