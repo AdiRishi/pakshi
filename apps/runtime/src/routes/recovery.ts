@@ -235,6 +235,6 @@ export const confirmRecovery = Effect.fnUntraced(function* ({
   const claimant = yield* confirmAdministrator(proof, code, account);
   // The site can have been rewound, and the staff changed, while Cloudflare answered.
   yield* standaloneAccount;
-  const url = yield* decideRecovery(proof.decision, claimant, yield* isNoticed);
+  const url = yield* decideRecovery(proof, claimant, yield* isNoticed);
   return { status: yield* readStatus, url };
 }, inCall);

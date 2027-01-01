@@ -19,7 +19,7 @@ export const RecoveryDecision = Schema.Union([
     previous: Schema.NullOr(SuccessionId),
     /** Gives the operator the link instead of emailing it. */
     handoff: Schema.Boolean,
-    /** The operator confirms the case although no notice is known to have gone out. */
+    /** The operator goes on although no notice to the owners is confirmed. */
     unnotified: Schema.Boolean,
   }),
   Schema.Struct({

@@ -20,6 +20,7 @@ import {
   simulateCloudflare,
   siteAccount,
 } from "../support/cloudflare-sign-in.ts";
+import { rows } from "../support/database.ts";
 import {
   openAsColleague,
   openAsOwner,
@@ -209,6 +210,32 @@ it("takes each authorization once, for the newest decision and for ten minutes",
   expect(await site.confirm(proof)).toHaveProperty("refused");
 });
 
+it.each<[string, (site: Site) => Promise<void>]>([
+  [
+    "a newer authorization starts",
+    async (site) => {
+      await site.authorize({ ...ask, email: "sam@site.example" });
+    },
+  ],
+  [
+    "the site gets another key",
+    async () => {
+      const { post } = await openDeployer(studioAddress);
+      expect((await post("/deploy/key", JSON.stringify({ duringRewind: false }))).ok).toBe(true);
+    },
+  ],
+  ["it runs out", async () => void vi.setSystemTime(start + 10 * 60_000)],
+])("drops an approval if %s while Cloudflare answers", async (_, change) => {
+  const site = await setup();
+  const during = () => change(site);
+  expect(await site.decide(ask, [ada], { during })).toMatchObject({
+    refused: expect.stringContaining("start again"),
+  });
+  expect((await site.status()).pending).toBeNull();
+  expect(site.cloudflare.liveTokens()).toBe(0);
+  expect(await site.decide(ask)).toHaveProperty("ok");
+});
+
 it("keeps the 24 hours and lets only the same administrator go on", async () => {
   const site = await setup();
   const { id } = await requested(site);
@@ -228,17 +255,21 @@ it("keeps the 24 hours and lets only the same administrator go on", async () => 
   expect(await site.begin(invitation(id))).toHaveProperty("refused");
 });
 
-it("needs a confirmation that the owners were told when no notice went out", async () => {
+it("recovers without mail or a reachable owner once the administrator accepts that no notice is confirmed", async () => {
   const site = await setup(Struct.omit(siteOf({}), ["email"]));
   const { id, deadline, notices } = await requested(site);
   expect(notices).toEqual({ accepted: 0, waiting: 0, failed: 0 });
   vi.setSystemTime(deadline);
   expect(await site.begin(invitation(id, { unnotified: false }))).toMatchObject({
-    refused: expect.stringContaining("another way"),
+    refused: expect.stringContaining("without a confirmed notice"),
   });
   expect(await site.decide(invitation(id))).toMatchObject({
     ok: { url: expect.stringContaining("/studio/succession#") },
   });
+  const [line] = await rows(
+    "SELECT note FROM pakshi_activity WHERE operation = 'staff.approve_recovery'",
+  );
+  expect(line?.["note"]).toContain("without a confirmed notice");
 });
 
 it("tells the owners at the request and emails the invitation without showing its link", async () => {

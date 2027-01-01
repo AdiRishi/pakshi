@@ -22,6 +22,8 @@ export interface Approval {
   readonly scope?: string;
   /** Loses the connection for one of the requests, as if the Worker or Cloudflare stopped there. */
   readonly loses?: "memberships" | "revocation";
+  /** What happens at the site while Cloudflare reads the memberships. */
+  readonly during?: () => Promise<void>;
 }
 
 /** Cloudflare's OAuth and membership endpoints, as their documentation and the live trial describe them. */
@@ -71,6 +73,7 @@ export function simulateCloudflare() {
           { status: 403 },
         );
       if (grant.loses === "memberships") throw new TypeError("Connection lost");
+      await grant.during?.();
       const result = grant.person.filter(
         ({ account }) => account.name === url.searchParams.get("account.name"),
       );

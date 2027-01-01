@@ -170,7 +170,7 @@ Any owner can object under **Team** in Studio. An objection freezes the request,
 ### Invite the successor and finish
 
 1. Run `npx pakshi recover status`. It shows the deadline, what became of the notices and the next step. The wait lasts 24 hours.
-2. After the deadline, confirm the successor's identity outside Pakshi. Run `npx pakshi recover invite --client CLIENT_ID`. If no notice went out, tell the owners another way and add `--owners-told`.
+2. After the deadline, confirm the successor's identity outside Pakshi. Run `npx pakshi recover invite --client CLIENT_ID`. If no notice is confirmed, contact any owner you can reach. If you still can't confirm one, add `--without-notice`. Studio's activity log records that you went on without it.
 3. Studio emails the invitation. If the site has no email configured, or you add `--link`, your browser shows a private link once. Give it to the successor yourself.
 4. The successor has one hour to accept. A current colleague signs in again. Somebody new sets a password and connects an authenticator app.
 5. Within the same hour, run `npx pakshi recover finish --client CLIENT_ID`. The successor becomes an owner. The replaced owner loses all Studio access, and other owners stay.

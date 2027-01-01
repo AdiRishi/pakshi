@@ -465,9 +465,11 @@ const recover = Command.make("recover").pipe(
           Flag.withDefault(false),
           Flag.withDescription("Show a private link in your browser instead of emailing it"),
         ),
-        ownersTold: Flag.Boolean("owners-told").pipe(
+        withoutNotice: Flag.Boolean("without-notice").pipe(
           Flag.withDefault(false),
-          Flag.withDescription("Confirm that you told the owners yourself, if no notice went out"),
+          Flag.withDescription(
+            "Go on although no notice to the owners is confirmed. Studio records this",
+          ),
         ),
       },
       answerWith(() => import("./commands/recover.ts").then(({ invite }) => invite)),

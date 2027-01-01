@@ -78,7 +78,16 @@ const confirmed = <E>(
               `Reason: ${decision.reason}`,
               "Owners can object for 24 hours. Nobody gets access with this step.",
             ]
-          : describe(before);
+          : [
+              ...describe(before),
+              ...(decision.kind === "invite" &&
+              decision.unnotified &&
+              before.pending?.notices.accepted === 0
+                ? [
+                    "You are going on without a confirmed notice to the owners. Studio records this.",
+                  ]
+                : []),
+            ];
       const { status } = yield* askAdministrator(
         yield* recovery.start(client, decision),
         { title, lines },
@@ -110,11 +119,11 @@ export const request = ({
 export const invite = ({
   client,
   link,
-  ownersTold,
+  withoutNotice,
 }: {
   readonly client: string;
   readonly link: boolean;
-  readonly ownersTold: boolean;
+  readonly withoutNotice: boolean;
 }) =>
   confirmed(client, "Invite the new Studio owner", (pending) =>
     pending
@@ -123,7 +132,7 @@ export const invite = ({
           id: pending.id,
           previous: pending.invitation?.id ?? null,
           handoff: link,
-          unnotified: ownersTold,
+          unnotified: withoutNotice,
         })
       : noRequest(),
   );

@@ -124,7 +124,7 @@ const check = Effect.fnUntraced(function* (decision: Decision, isNoticed: boolea
   if ((request.invitation?.id ?? null) !== decision.previous) return yield* stale();
   if (!isNoticed && !decision.unnotified)
     return yield* refused(
-      "No notice about this request is known to have gone out. Contact the owners another way, then confirm that you did.",
+      "No notice to the owners is confirmed. Contact any owner you can reach. To go on without a confirmed notice, add `--without-notice`.",
     );
   return { kind: "invite", decision, ownership, request } as const;
 });
@@ -159,21 +159,27 @@ const readProof = rowsOf(
     client: Schema.String,
     accountName: Schema.String,
     decision: Schema.fromJsonString(RecoveryDecision),
-    expiresAt: Schema.Int,
   }),
 );
 
-/** Uses it up before anybody asks Cloudflare, so an interrupted or repeated reply can't run twice. */
+const notCurrent = () =>
+  refused(
+    "This Cloudflare authorization was used or replaced already, or has run out. Check the request and start again.",
+  );
+
+/**
+ * Uses up the state before anybody asks Cloudflare, so a repeated reply can't run twice. The row
+ * stays under the new name `attempt`. Whatever ends the authorization meanwhile deletes it.
+ */
 export const claimProof = Effect.fn("claimProof")(function* (state: string) {
   const { sql } = yield* Database;
-  const [proof] = yield* readProof(sql`DELETE FROM staff_recovery_proofs
-    WHERE state = ${yield* hash(state)} RETURNING verifier, client, account_name AS accountName,
-      decision, expires_at AS expiresAt`);
-  if (!proof || proof.expiresAt <= (yield* Clock.currentTimeMillis))
-    return yield* refused(
-      "This Cloudflare authorization was used already or has run out. Check the request and start again.",
-    );
-  return { ...proof, verifier: yield* (yield* Signatures).unlock(proof.verifier) };
+  const attempt = newSecret();
+  const [proof] = yield* readProof(sql`UPDATE staff_recovery_proofs SET state = ${attempt}
+    WHERE state = ${yield* hash(state)} AND expires_at > ${yield* Clock.currentTimeMillis}
+    RETURNING verifier, client, account_name AS accountName,
+      decision`);
+  if (!proof) return yield* notCurrent();
+  return { ...proof, attempt, verifier: yield* (yield* Signatures).unlock(proof.verifier) };
 });
 
 const writeLine = Effect.fnUntraced(function* (
@@ -200,12 +206,15 @@ const writeLine = Effect.fnUntraced(function* (
 
 /** `claimant` is the ID of the membership that Cloudflare confirmed for this one decision. */
 export const decideRecovery = Effect.fn("decideRecovery")(function* (
-  input: Decision,
+  proof: Pick<Effect.Success<ReturnType<typeof claimProof>>, "attempt" | "decision">,
   claimant: string,
   isNoticed: boolean,
 ) {
-  const checked = yield* check(input, isNoticed);
   const { sql } = yield* Database;
+  const [current] = yield* sql`DELETE FROM staff_recovery_proofs WHERE state = ${proof.attempt}
+    AND expires_at > ${yield* Clock.currentTimeMillis} RETURNING state`;
+  if (!current) return yield* notCurrent();
+  const checked = yield* check(proof.decision, isNoticed);
   const { definition } = (yield* Call).release;
   const email = yield* Email;
   const site = definition.name;
@@ -255,7 +264,7 @@ export const decideRecovery = Effect.fn("decideRecovery")(function* (
     yield* writeLine(
       "approve",
       request,
-      isNoticed ? by : `No notice is known to have gone out. ${by}`,
+      isNoticed ? by : `Went on without a confirmed notice to the owners. ${by}`,
     );
     if (handoff || !definition.email) return url;
     yield* email.tellStaff(successorEmail, () => ({ site, link: url }), {
