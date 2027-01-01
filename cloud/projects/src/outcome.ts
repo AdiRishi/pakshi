@@ -12,6 +12,8 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { Platform } from "./platform.ts";
+
 /** What was asked for can't be done. The reason is for the person who asked, and says what to do. */
 export class ProjectRefused extends Schema.TaggedError<
   ProjectRefused,
@@ -30,6 +32,16 @@ export class ProjectRefused extends Schema.TaggedError<
 export class Later extends Schema.TaggedError<Later, { readonly brand: unique symbol }>(
   "@repo/cloud-projects/Later",
 )("Later", { reason: Schema.String, isTried: Schema.optionalKey(Schema.Literal(true)) }) {
+  override get message() {
+    return this.reason;
+  }
+}
+
+/** Nobody but the operator can change this, so it fails the call. */
+export class PlatformFailed extends Schema.TaggedError<
+  PlatformFailed,
+  { readonly brand: unique symbol }
+>("@repo/cloud-projects/PlatformFailed")("PlatformFailed", { reason: Schema.String }) {
   override get message() {
     return this.reason;
   }
@@ -63,10 +75,22 @@ const isTried = (error: { readonly message: string }) =>
   error instanceof DefinitionRefused ||
   ((error instanceof ProjectRefused || error instanceof Later) && error.isTried === true);
 
-const replaceToken = "An administrator has to replace it with `npx @pakshi/cli host token`.";
-/** The operator gave the engine its token, so nobody can help with a sign-in of their own. */
-export const askForPermission = ({ doing, permission }: PermissionMissing) =>
-  `The Engine's Cloudflare token isn't allowed to ${doing}, because it has no permission "${permission}". ${replaceToken}`;
+type TokenProblem = PermissionMissing | SignInNeeded;
+/**
+ * The operator gave the engine its token, so nobody can help with a sign-in of their own. Without
+ * its name, the command would replace the token of the default installation.
+ */
+export const askForToken = (error: TokenProblem) =>
+  Effect.map(Platform, ({ prefix }) => {
+    const why =
+      error instanceof SignInNeeded
+        ? "Cloudflare no longer accepts the Engine's token."
+        : `The Engine's Cloudflare token isn't allowed to ${error.doing}, because it has no permission "${error.permission}".`;
+    return `${why} An administrator has to replace it with \`npx @pakshi/cli host token --name ${prefix}\`.`;
+  });
+/** For what only reads, so that whoever asked hears why there is no answer. */
+export const refuseForToken = (error: TokenProblem) =>
+  Effect.flatMap(askForToken(error), (reason) => Effect.fail(new ProjectRefused({ reason })));
 
 /**
  * `@repo/deploy` words these errors for somebody at a terminal who owns the Cloudflare account. Here
@@ -75,11 +99,6 @@ export const askForPermission = ({ doing, permission }: PermissionMissing) =>
 const reasonOf = (error: { readonly message: string }) => {
   if (error instanceof NoAnswer)
     return `${error.who} didn't answer as it should. The last answer was ${error.last}.`;
-  if (error instanceof RuntimeFailed)
-    return `Pakshi's Runtime failed to ${error.doing}: ${error.detail}`;
-  if (error instanceof PermissionMissing) return askForPermission(error);
-  if (error instanceof SignInNeeded)
-    return `Cloudflare no longer accepts the Engine's token. ${replaceToken}`;
   if (error instanceof CloudflareError)
     return error.status === 0
       ? `Cloudflare didn't answer when asked to ${error.doing}.`
@@ -103,11 +122,15 @@ export const outcomeOf = <Found extends object, E extends { readonly message: st
         }),
     ),
     // Only the message of an error reaches the Cloud site, which shows it to administrators.
-    Effect.mapError((error) =>
-      error instanceof PermissionMissing ||
-      error instanceof SignInNeeded ||
-      error instanceof RuntimeFailed
-        ? new Error(reasonOf(error), { cause: error })
-        : error,
+    Effect.catch(
+      Effect.fnUntraced(function* (error) {
+        if (error instanceof PermissionMissing || error instanceof SignInNeeded)
+          return yield* new PlatformFailed({ reason: yield* askForToken(error) });
+        if (error instanceof RuntimeFailed)
+          return yield* new PlatformFailed({
+            reason: `Pakshi's Runtime failed to ${error.doing}: ${error.detail}`,
+          });
+        return yield* Effect.fail(error);
+      }),
     ),
   );

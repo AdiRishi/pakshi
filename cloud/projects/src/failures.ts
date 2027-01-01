@@ -1,8 +1,8 @@
-import { failuresIn, type LogOfSite, type PermissionMissing, requestIn } from "@repo/deploy/shared";
+import { failuresIn, type LogOfSite, requestIn } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { scriptsOf } from "./deploy/look.ts";
-import { askForPermission, ProjectRefused } from "./outcome.ts";
+import { refuseForToken } from "./outcome.ts";
 import type { Project } from "./platform.ts";
 
 /** A release that no visitor gets yet has the site's name too, and is in a namespace of its own. */
@@ -13,16 +13,15 @@ const logOf = (project: Project) =>
     namespaces: [site.namespace, runtime.namespace],
   }));
 
-/** Everything else works without this permission, so only whoever wants to read a log hears of it. */
-const mayNotRead = (error: PermissionMissing) =>
-  new ProjectRefused({ reason: askForPermission(error) });
+/** Everything else works without the permission for logs, so only whoever reads one hears of it. */
+const tokenProblems = ["PermissionMissing", "SignInNeeded"] as const;
 
 /** The last failures of a project, the newest first. */
 export const findFailures = Effect.fn("findFailures")(
   function* (project: Project, most: number) {
     return yield* failuresIn(yield* logOf(project), most);
   },
-  Effect.catchTag("PermissionMissing", (error) => Effect.fail(mayNotRead(error))),
+  Effect.catchTag(tokenProblems, refuseForToken),
 );
 
 /** All lines of one request or one job of a project, the first one first. */
@@ -30,5 +29,5 @@ export const findRequest = Effect.fn("findRequest")(
   function* (project: Project, request: string) {
     return { lines: yield* requestIn(yield* logOf(project), request) };
   },
-  Effect.catchTag("PermissionMissing", (error) => Effect.fail(mayNotRead(error))),
+  Effect.catchTag(tokenProblems, refuseForToken),
 );

@@ -13,7 +13,7 @@ import { listClaims } from "./claims.ts";
 import { readOwner, readRuntimeLabel, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
 import { type Seen, seenIn } from "./deploy/look.ts";
 import type { Wanted } from "./deploy/step.ts";
-import { askForPermission } from "./outcome.ts";
+import { askForToken } from "./outcome.ts";
 import { nameInMark, Platform, type Project, siteAddress } from "./platform.ts";
 import { listSourceOwners } from "./source.ts";
 
@@ -117,7 +117,7 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
   const sources = yield* listSourceOwners.pipe(
     Effect.map((ids) => ({ ids, problems: [] })),
     Effect.catchTag("PermissionMissing", (error) =>
-      Effect.succeed({ ids: [], problems: [askForPermission(error)] }),
+      Effect.map(askForToken(error), (problem) => ({ ids: [], problems: [problem] })),
     ),
   );
   const claims = yield* listClaims;

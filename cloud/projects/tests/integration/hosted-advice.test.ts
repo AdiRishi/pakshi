@@ -4,6 +4,8 @@ import { buildOf, foundBy, openWalks } from "../project.ts";
 
 /** Advice for somebody who runs `pakshi` with their own Cloudflare account. */
 const standalone = /run the command|dashboard|check the connection|CLOUDFLARE_API_TOKEN/iu;
+/** Without the name, the command would replace the token of the installation called "pakshi". */
+const replaceToken = "`npx @pakshi/cli host token --name try`";
 
 it("asks a console user to wait for a silent Runtime without naming the host's Cloudflare account", async () => {
   const walks = await openWalks();
@@ -51,7 +53,7 @@ it("tells the host's administrator which permission the installation's token nee
   const failure = await cloud.openSource(project).catch((error: Error) => error.message);
   for (const words of [...problems, failure]) {
     expect(words).toContain('"Artifacts: Edit"');
-    expect(words).toContain("npx @pakshi/cli host token");
+    expect(words).toContain(replaceToken);
     expect(words).not.toMatch(standalone);
   }
   expect(problems).toHaveLength(1);
@@ -69,6 +71,26 @@ it("tells the host's administrator to replace a token that Cloudflare no longer 
       : walks.account.fetch(request);
   });
   const failure = await cloud.openSource(walks.project).catch((error: Error) => error.message);
-  expect(failure).toContain("npx @pakshi/cli host token");
+  expect(failure).toContain(replaceToken);
   expect(failure).not.toMatch(standalone);
+});
+
+it("explains a rejected token to whoever opens a site's problems, and fails a deployment as before", async () => {
+  const walks = await openWalks();
+  const { account, project, record } = walks;
+  foundBy(await walks.deploy(buildOf("one")));
+  const cloud = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    return new URL(request.url).hostname === "api.cloudflare.com"
+      ? Response.json(
+          { success: false, errors: [{ code: 10000, message: "Authentication error" }] },
+          { status: 401 },
+        )
+      : account.fetch(request);
+  });
+  const refused = { status: "refused", reason: expect.stringContaining(replaceToken) };
+  expect(await cloud.findFailures(project, 20)).toEqual(refused);
+  expect(await cloud.findRequest(project, "77aa")).toEqual(refused);
+  expect(await cloud.findGivenUp(project)).toEqual(refused);
+  await expect(cloud.converge(project, record)).rejects.toThrow(replaceToken);
 });

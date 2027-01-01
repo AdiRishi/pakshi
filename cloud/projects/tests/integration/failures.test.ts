@@ -41,6 +41,6 @@ it("reads what broke in a project, and says whose code it was", async () => {
   account.access.mayReadLogs = false;
   expect(await cloud.findFailures(project, 20)).toEqual({
     status: "refused",
-    reason: expect.stringContaining("Workers Observability: Read"),
+    reason: expect.stringMatching(/"Workers Observability: Read".*host token --name try`/u),
   });
 });
