@@ -82,6 +82,38 @@ it("notifies the chosen desk and falls back to English only for the missing Fren
   expect(desk[0]?.text.replaceAll(/https:\S+/gu, "")).not.toContain("120");
 });
 
+it("keeps the budget in the owner's form notice private from staff who cannot see amounts", async () => {
+  await openSite({
+    ...site,
+    roles: {
+      desk: { label: "Desk", can: ["settings.edit", "settings.email_copies", "enquiries.read"] },
+    },
+  });
+  const owner = await openAsOwner();
+  await owner.call("forms.save_settings", { ...settings, notify: null });
+  await send({ name: "Asha", email: "asha@home.example", budget: "120" });
+
+  const desk = await openAsColleague(owner, "Hal", "desk");
+  const history = await desk.call("email.history", {});
+  const notice = history.find(({ template }) => template === "data.form");
+  assert.isDefined(notice);
+  expect(notice.state).toBe("captured");
+  const delivery = { delivery: notice.id };
+  expect(await desk.call("email.source", delivery)).toMatchObject({ collection });
+  expect(await owner.call("email.copy", delivery)).toMatchObject({
+    state: "available",
+    message: { text: expect.stringContaining("£120.00") },
+  });
+  expect(await desk.call("email.copy", delivery)).toEqual({ state: "unavailable" });
+
+  const answer = history.find(({ template }) => template === null);
+  assert.isDefined(answer);
+  expect(await desk.call("email.copy", { delivery: answer.id })).toMatchObject({
+    state: "available",
+    message: { text: expect.stringContaining("Hello Asha") },
+  });
+});
+
 it("groups the desk notices separately from the reply and rechecks access to the enquiry", async () => {
   await openSite({
     ...site,

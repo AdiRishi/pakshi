@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Bucket, checkPerson, Database, rowsOf } from "@repo/module/runtime";
+import { Bucket, Call, checkPerson, Database, rowsOf, seesAmounts } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -15,6 +15,7 @@ const readCopies = rowsOf(
     key: Schema.NullOr(Schema.String),
     expiresAt: Schema.Int,
     queuedAt: Schema.Int,
+    template: Schema.NullOr(Schema.String),
     omission: Schema.NullOr(Schema.String),
     collection: Schema.NullOr(Schema.String),
     record: Schema.NullOr(Schema.String),
@@ -29,13 +30,13 @@ const findCopy = Effect.fnUntraced(function* <Services>(
 ) {
   const { sql } = yield* Database;
   const [copy] = yield* readCopies(sql`SELECT c.state, c.key, c.expires_at AS expiresAt, c.omission,
-      d.queued_at AS queuedAt, s.collection, s.record, s.field
+      d.queued_at AS queuedAt, d.template, s.collection, s.record, s.field
     FROM email_deliveries d
     JOIN email_copies c ON c.delivery = d.id
       AND c.attempt = (SELECT max(number) FROM email_attempts WHERE delivery = d.id)
     LEFT JOIN email_sources s ON s.delivery = d.id
     WHERE d.id = ${delivery}`);
-  if (!copy) return unavailable;
+  if (!copy || (copy.template === "data.form" && !seesAmounts(yield* Call))) return unavailable;
   const { collection, record, field, expiresAt, key, omission } = copy;
   if (
     collection !== null &&

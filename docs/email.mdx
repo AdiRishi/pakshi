@@ -190,7 +190,7 @@ For a problem linked to a booking or form, choose **Open record** to follow up. 
 
 In delivery history, open a delivery and choose **View saved copy**. Switch between **Wide**, **Narrow** and **Text** to check the wording of the latest attempt, even after someone edits the template. Links are inactive. The recipient's email app can display the message differently.
 
-Delivery history requires `settings.edit`. To read copies, staff also need `settings.email_copies` and access to the original record when there is one. Only owners have both permissions by default. Grant access carefully. Copies can include personal details and amounts.
+Delivery history requires `settings.edit`. To read copies, staff also need `settings.email_copies` and access to the original record when there is one. Only owners have both permissions by default. On sites that take payments, staff also need `payments.read` to open saved form notifications. Grant access carefully. Copies can include personal details and amounts.
 
 Pakshi saves the subject, HTML and plain text it submitted for each eligible delivery attempt. The compressed copy lives in the site's private bucket. It excludes attachments, headers and the contents of remote images. A missing copy does not trigger another send.
 
