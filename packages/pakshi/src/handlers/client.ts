@@ -129,15 +129,16 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   /** Where a tile leads, by the names in the definition. */
   function destinationOf(tile: string, to: TileDestination) {
     if ("page" in to) return { page: to.page };
-    if ("collection" in to)
-      return {
-        collection: collectionOf(scope, to.collection).fullName,
-        where: encodeFilter(to.collection, to.where ?? {}),
-      };
-    const report = nameWithOwner(to.report, extension);
-    if (!listed.reports.some((one) => one.name === report))
-      throw new Error(`The tile "${tile}" leads to a report "${report}", and there is none.`);
-    return { report };
+    if ("report" in to) {
+      const report = nameWithOwner(to.report, extension);
+      if (!listed.reports.some((one) => one.name === report))
+        throw new Error(`The tile "${tile}" leads to a report "${report}", and there is none.`);
+      return { report };
+    }
+    return {
+      collection: collectionOf(scope, to.collection).fullName,
+      where: encodeFilter(to.collection, to.where ?? {}),
+    };
   }
 
   return {
