@@ -13,14 +13,20 @@ import { useWords } from "../../i18n/words.ts";
 import { AmountInput } from "../../money/amount-input.tsx";
 import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
+import { useSite } from "../../shell/site.ts";
+import { useMainMarketName } from "../markets.ts";
+import { words as availabilityWords } from "./availability-words.ts";
 import { words } from "./list-words.ts";
 import { usePricing } from "./use-pricing.ts";
 
-/** What each product costs, with a field for each size when somebody edits the column. */
+/** The product list edits regular prices in the main market, regardless of the availability filter. */
 export function usePriceColumn<Row extends { readonly id: string; readonly title: string }>(
   rows: readonly Row[],
 ) {
   const text = useWords(words);
+  const { marketName } = useWords(availabilityWords);
+  const mainMarketName = useMainMarketName();
+  const { shop } = useSite();
   const money = useMoney();
   const explain = useExplain();
   const can = useCan();
@@ -36,6 +42,8 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
   );
   const pricing = usePricing(ordered);
   const { currency, count, save } = pricing;
+  const market = marketName(mainMarketName(shop?.deliverTo ?? []), currency);
+  const label = `${text.price} · ${market}`;
 
   function paste(event: ClipboardEvent, variant: string) {
     const cells = event.clipboardData.getData("text/plain").trimEnd().split(/\r?\n/u);
@@ -60,9 +68,17 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
     const price = prices.get(id);
     if (!price) return "";
     if (!editing) {
-      if (!price.from || !price.to) return text.noPrice;
-      const [from, to] = [money(price.from), money(price.to)];
-      return from === to ? from : text.fromTo(from, to);
+      let amount = text.noPrice;
+      if (price.from && price.to) {
+        const [from, to] = [money(price.from), money(price.to)];
+        amount = from === to ? from : text.fromTo(from, to);
+      }
+      return (
+        <>
+          <span className="@2xl:hidden">{label} · </span>
+          {amount}
+        </>
+      );
     }
     return (
       <div className="grid justify-items-end gap-2">
@@ -75,7 +91,7 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
             {name && <span className="text-muted-foreground text-sm">{name}</span>}
             <span className="w-36">
               <AmountInput
-                label={[title, name, text.price].filter(Boolean).join(", ")}
+                label={[title, name, label].filter(Boolean).join(", ")}
                 column="price"
                 currency={currency}
                 value={pricing.value(variant, "price")}
@@ -88,21 +104,20 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
       </div>
     );
   };
-  const columns: Column<Row>[] = seesMoney
-    ? [{ name: "price", label: text.price, isNumber: true, cell }]
-    : [];
+  const columns: Column<Row>[] = seesMoney ? [{ name: "price", label, isNumber: true, cell }] : [];
   const problem = error ?? save.error;
   return {
     columns,
     choice: can("prices.edit") && (
       <Button
+        wraps
         disabled={save.isPending}
         onClick={() => {
           if (editing) pricing.discard();
           setEditing(!editing);
         }}
       >
-        {editing ? (count ? text.discardPrices : text.done) : text.editPrices}
+        {editing ? (count ? text.discardPrices : text.done) : `${text.editPrices} · ${market}`}
       </Button>
     ),
     footer: (
@@ -112,11 +127,12 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
           <div className="bg-paper border-line sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t py-3">
             <Button
               variant="primary"
+              wraps
               pending={save.isPending}
               disabled={!count || pricing.isWrong}
               onClick={() => save.mutate(undefined)}
             >
-              {text.savePrices}
+              {text.savePrices} · {market}
             </Button>
             <p className="text-muted-foreground flex-1 basis-60 text-sm text-pretty">
               {text.priceHelp}

@@ -36,6 +36,13 @@ it("lets an editor write about sizes, and only whoever may change prices gives t
   expect(await ed.call("shop.prices", { products: [hat.id] })).toMatchObject([
     { variant: "s", isOnSale: true, price: { $money: null } },
   ]);
+  expect(await ed.call("shop.price_list", { products: [hat.id] })).toMatchObject([
+    {
+      from: { $money: null },
+      to: { $money: null },
+      variants: [{ variant: "s", price: { $money: null } }],
+    },
+  ]);
 });
 
 it("shows an owner what a role sees, and lets them change nothing meanwhile", async () => {
