@@ -119,4 +119,6 @@ export const migrations: Migrations = [
     `CREATE TABLE staff_succession_receipts (
       id TEXT PRIMARY KEY, member TEXT NOT NULL, displaced TEXT, at INTEGER NOT NULL) STRICT`,
   ],
+  // The Runtime before this one reads `names`, which can hold only permissions.
+  [`ALTER TABLE staff_views ADD COLUMN needs TEXT`],
 ];

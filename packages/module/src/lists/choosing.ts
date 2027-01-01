@@ -1,9 +1,9 @@
-import type { Permission } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import type * as Schema from "effect/Schema";
 
+import type { Named } from "../activity/thing.ts";
 import type { Call } from "../calls/call.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
 import { decodeInput } from "../calls/input.ts";
@@ -24,7 +24,7 @@ export interface Chosen extends Pick<PageAsked, "from" | "where" | "order" | "se
   /** The same two for what somebody reads there before they decide about it. */
   readonly reads?: { readonly version: string; readonly changedAt: string };
   /** What somebody has to be allowed to read to know the question, because it names some of it. */
-  readonly names: readonly Permission[];
+  readonly names: readonly Named[];
 }
 
 /** Refuses a question that the list can't answer, or not for whoever asks. */

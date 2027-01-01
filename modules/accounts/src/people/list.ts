@@ -1,4 +1,4 @@
-import { foldText, type Permission, permissionOn, type Where } from "@repo/definition";
+import { foldText, type Where } from "@repo/definition";
 import { epochMillis } from "@repo/definition/time";
 import type { Json } from "@repo/definition/wire";
 import {
@@ -21,6 +21,7 @@ import {
   isOneOf,
   type HowMuch,
   mayDo,
+  type Named,
   type Order,
   readPage,
   Refusal,
@@ -288,13 +289,13 @@ export const chooseAccounts = Effect.fnUntraced(function* (asked: Wanted) {
   const { definition } = (yield* Call).release;
   const own = accountFields(definition);
   const rows = yield* rowsOf(wanted, asked.orderBy);
-  yield* checkNamedLinks(own, fields);
   const names = [
+    ...(yield* checkNamedLinks(own, fields)),
     ...sets.map(({ needs }) => needs),
-    ...Object.keys(fields).flatMap((name): readonly Permission[] => {
+    ...Object.keys(fields).flatMap((name): readonly Named[] => {
       const field = own[name];
       if (field?.kind === "reference" && !definition.collections[field.to]?.staffScope)
-        return [permissionOn(field.to, "read")];
+        return [{ collection: field.to }];
       return field && holdsMoney(field) ? ["payments.read"] : [];
     }),
   ];

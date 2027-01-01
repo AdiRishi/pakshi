@@ -60,18 +60,32 @@ export const visibleRecords = Effect.fnUntraced(function* (
   return ({ collection, id }: LinkedRecord) => visible.get(collection)?.has(id) ?? true;
 });
 
-/** A saved filter can disclose a record ID even when the list has no matches. */
-export const checkNamedLinks = Effect.fnUntraced(function* (fields: Fields, where: Where) {
-  const { collections } = (yield* Call).release.definition;
+/**
+ * The records that a filter names. A saved one can disclose an ID even when the list has no matches, so
+ * it refuses those that this person may not see.
+ */
+export const checkNamedLinks = Effect.fnUntraced(function* (
+  fields: Fields,
+  where: Where,
+  collection?: string,
+) {
   const links = Object.entries(where).flatMap(([name, asked]) => {
     const field = fields[name];
-    if (field?.kind !== "reference" || !collections[field.to]?.staffScope) return [];
+    const target = name === "id" ? collection : field?.kind === "reference" ? field.to : undefined;
+    if (!target) return [];
     const values =
-      typeof asked === "object" && asked !== null ? Object.values(asked).flat() : [asked];
-    return values.flatMap((id) => (typeof id === "string" ? [{ collection: field.to, id }] : []));
+      typeof asked === "object" && asked !== null
+        ? Object.entries(asked).flatMap(([operator, value]) =>
+            name !== "id" || operator === "in" || operator === "not" || operator === "notIn"
+              ? value
+              : [],
+          )
+        : [asked];
+    return values.flatMap((id) => (typeof id === "string" ? [{ collection: target, id }] : []));
   });
   if (links.length && !links.every(yield* visibleRecords(links)))
     return yield* staffRefusal("not_allowed", forStaff.said("person.noSet"));
+  return links;
 });
 
 export const accountLinks = Effect.fnUntraced(function* (fields: Fields, rows: readonly Stored[]) {

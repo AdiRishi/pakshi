@@ -1,5 +1,5 @@
 import type { Needs, Permission } from "@repo/definition";
-import { SaidSchema, WireDate, WireMoney } from "@repo/definition/schema";
+import { PermissionSchema, SaidSchema, WireDate, WireMoney } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
 import type * as Effect from "effect/Effect";
@@ -22,6 +22,16 @@ export type LoggedValue = typeof LoggedValue.Type;
 /** The same as the log keeps it. A name that Pakshi gave, such as that of a role, has no language yet. */
 export const KeptValue = Schema.Union([LoggedValue, Schema.Struct({ $says: SaidSchema })]);
 export type KeptValue = typeof KeptValue.Type;
+
+/**
+ * What a saved filter names: a permission, a collection or one of its records. Whoever may not read
+ * all of it may not know the filter, nor what somebody called it.
+ */
+export const Named = Schema.Union([
+  PermissionSchema,
+  Schema.Struct({ collection: Schema.String, id: Schema.optionalKey(Schema.String) }),
+]);
+export type Named = typeof Named.Type;
 
 export interface LoggedField {
   /** A text of Pakshi, or what somebody wrote. */
@@ -51,6 +61,8 @@ export interface Thing {
    * that shows it to them elsewhere. "any staff" is for everybody who reads the log.
    */
   readonly needs: Needs;
+  /** What else they have to be allowed to read, because the thing names it. */
+  readonly names?: readonly Named[];
   /** The account that it is about. The log forgets the name and the values together with it. */
   readonly accountId?: string | null;
   /**

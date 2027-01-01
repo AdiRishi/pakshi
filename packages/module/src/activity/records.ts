@@ -6,7 +6,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import { Call } from "../calls/call.ts";
 import type { Thing } from "./thing.ts";
 
-interface RecordHistory {
+export interface RecordHistory {
   readonly selections: (
     call: Call["Service"],
     bind: (value: string) => string,
