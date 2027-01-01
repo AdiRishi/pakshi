@@ -17,7 +17,7 @@ import type { DescribeEvent } from "./handlers/emit.ts";
 import { webhooksClient } from "./handlers/outgoing.ts";
 import type { HandlerRegistry } from "./handlers/registry.ts";
 import { languageHere, type Scope } from "./scope.ts";
-import { at, now, today } from "./time.ts";
+import { at, now, today, onDay } from "./time.ts";
 
 /** The same site for the visitor and for the business. */
 export interface Scopes {
@@ -61,6 +61,7 @@ export function clientOf(
       return languageHere(definition);
     },
     now,
+    dayRange: (day?: string) => onDay(timeZone, day),
     today: (shift?: { readonly days: number }) => today(timeZone, shift),
     at: (day: string, time: string) => at(timeZone, day, time),
     url: (path: string) => originOf(currentContext()) + path,

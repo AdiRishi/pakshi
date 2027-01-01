@@ -1,3 +1,4 @@
+import { epochMillis } from "@repo/definition/time";
 import { copyValues } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, tell, readCopyRows } from "@repo/module/runtime";
@@ -42,8 +43,8 @@ export const copyPerson = Effect.fn("accounts.copy")(function* ({
         hasAccount: row.may_sign_in,
         emailVerified: row.email_proven,
         blockedAt: row.blocked_at,
-        createdAt: Date.parse(row.created_at),
-        updatedAt: Date.parse(row.updated_at),
+        createdAt: epochMillis(row.created_at),
+        updatedAt: epochMillis(row.updated_at),
         joinedAt: row.joined_at,
         invitedAt: row.invited_at,
         fields: values[0] ?? {},

@@ -1,5 +1,6 @@
 import { readPublished } from "@repo/data";
 import { WireMoney } from "@repo/definition/schema";
+import { epochMillis } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Refusal } from "@repo/module/runtime";
@@ -125,7 +126,7 @@ export const readSale = Effect.fnUntraced(function* (input: InputOf<typeof payme
     bill: null,
     creates: records,
     opens: opens && opensOf(opens),
-    until: until && Date.parse(until.$date),
+    until: until && epochMillis(until.$date),
     every,
     times,
     first: first && first.$money[0],

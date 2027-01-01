@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { asText, fromText } from "../../src/index.ts";
 import { toSlug } from "../../src/text/slugs.ts";
 import { decodeSubtitles, readSubtitles } from "../../src/text/subtitles.ts";
 
@@ -25,4 +26,12 @@ it("keeps both WebVTT cues when a speaker repeats the same words", () => {
     { at: 1, end: 2, text: "Encore" },
     { at: 2, end: 3, text: "Encore" },
   ]);
+});
+
+it("keeps the exact second occurrence of a repeated hour in spreadsheet exports", () => {
+  const time = Date.parse("2027-10-31T01:30:55.123Z");
+  const field = { kind: "datetime" } as const;
+  const timeZone = "Europe/London";
+  const written = asText(field, time, { timeZone, nameOf: () => undefined });
+  expect(fromText(field, written, timeZone)).toEqual({ $date: "2027-10-31T01:30:55.123Z" });
 });

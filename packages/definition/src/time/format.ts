@@ -31,7 +31,7 @@ export const timeText = (time: number, { locale, timeZone }: Clock) =>
 
 /** A time of day such as "18:30", which no time zone changes. */
 export const timeOfDayText = (time: string, locale: string) =>
-  Temporal.PlainTime.from(time).toLocaleString(locale, { timeStyle: "short" });
+  time ? Temporal.PlainTime.from(time).toLocaleString(locale, { timeStyle: "short" }) : "";
 
 /** Such as "Tue, 29 Dec, 5:00 pm". It never says "tomorrow", so it stays right. */
 export const momentText = (time: number, clock: Clock) =>

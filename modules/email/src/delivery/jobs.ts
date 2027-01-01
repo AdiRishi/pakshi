@@ -141,14 +141,15 @@ export const deliver = Effect.fn("email.deliver")(
     if (!queued) return;
     if (queued.uncertain) return yield* hold;
     const now = yield* Clock.currentTimeMillis;
-    if (!site.email || (until !== null && now >= until)) {
+    const skip = Effect.fnUntraced(function* (now: number) {
       yield* sql`UPDATE email_deliveries SET skipped_at = ${now} WHERE id = ${id}`;
       return yield* new Refusal({
         code: "invalid",
         message: site.email ? "The email has expired." : "This site no longer sends email.",
         says: forStaff.said(site.email ? "tooLate" : "stopped"),
       });
-    }
+    });
+    if (!site.email || (until !== null && now >= until)) return yield* skip(now);
     const delivery = yield* Delivery;
     const provider = yield* delivery.state;
     if (provider === "missing")
@@ -176,6 +177,7 @@ export const deliver = Effect.fn("email.deliver")(
     }
     // A lost response or an interrupted worker cannot prove that the provider rejected this attempt.
     const at = yield* Clock.currentTimeMillis;
+    if (until !== null && at >= until) return yield* skip(at);
     const [attempt] = yield* readAttempt(sql`INSERT INTO email_attempts
       (delivery, sender, updated_at, state, missing_files)
       SELECT ${id}, ${from.address}, ${at}, 'sending',

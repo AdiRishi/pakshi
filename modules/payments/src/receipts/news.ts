@@ -1,5 +1,5 @@
 import { type RecordName, records } from "@repo/data/contract";
-import { dayOf, hour } from "@repo/definition/time";
+import { startOfDay, dayOf, hour } from "@repo/definition/time";
 import { nameWithOwner, wireMoney } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import {
@@ -453,7 +453,7 @@ const sendEmail = Effect.fnUntraced(
 
 /** A date as it stands on a calendar is the same everywhere. */
 const dayIn = (date: string | null) =>
-  date === null ? null : { day: Date.parse(date), timeZone: "UTC" };
+  date === null ? null : { day: startOfDay(date, "UTC"), timeZone: "UTC" };
 
 const wasTakenByHand = Effect.fnUntraced(function* (payment: Payment | null) {
   const attempt = yield* (yield* Books).attempts.one(payment?.paidBy ?? null);

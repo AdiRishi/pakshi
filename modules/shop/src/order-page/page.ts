@@ -1,4 +1,5 @@
 import type { Reader, Value } from "@repo/definition/texts";
+import { epochMillis } from "@repo/definition/time";
 import { describeThing, moneyText } from "@repo/definition/values";
 import type { WireDate, WireMoney } from "@repo/definition/wire";
 import { Call, readerFor } from "@repo/module/runtime";
@@ -99,7 +100,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     html`<ul>
       ${things.map((thing) => html`<li>${describeThing(thing)}</li>`)}
     </ul>`;
-  const dayOf = ({ $date }: WireDate) => ({ day: { day: Date.parse($date), timeZone } });
+  const dayOf = ({ $date }: WireDate) => ({ day: { day: epochMillis($date), timeZone } });
   const aboutParcel = (parcel: Parcel) => {
     const { number: place, things, tracking, trackingUrl, courier, state, history } = parcel;
     const isComing = state === "sent" || state === "refused";

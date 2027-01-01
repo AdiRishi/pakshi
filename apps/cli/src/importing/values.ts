@@ -1,7 +1,5 @@
 import { type FieldDefinition, type Fields, productsCollection } from "@repo/definition";
-import { startOfDay } from "@repo/definition/time";
-import { isDay, isTimeOfDay } from "@repo/definition/time";
-import { momentOf } from "@repo/definition/time";
+import { startOfDay, isDay, isTimeOfDay, momentOf } from "@repo/definition/time";
 import { decimalsOf, isEmailAddress, readDecimal } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
 import { readHtml } from "@repo/formatted-text";

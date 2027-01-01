@@ -1,9 +1,14 @@
 import { addressLines } from "@repo/addresses/world";
 import { type FieldDefinition, labelOf } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
-import { momentOf } from "@repo/definition/time";
-import { dayText, momentText, timeOfDayText, type Clock } from "@repo/definition/time";
-import { clockTimeOf } from "@repo/definition/time";
+import {
+  momentOf,
+  dayText,
+  momentText,
+  timeOfDayText,
+  type Clock,
+  clockTimeOf,
+} from "@repo/definition/time";
 import { decimalsOf, moneyText } from "@repo/definition/values";
 import { linkedPage, type Json, type WireMoney } from "@repo/definition/wire";
 import * as Option from "effect/Option";

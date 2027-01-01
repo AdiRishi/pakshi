@@ -1,3 +1,4 @@
+import { momentOf } from "@repo/definition/time";
 import {
   type Checkout,
   type Opened,
@@ -28,8 +29,8 @@ const PaymentZone = Schema.Struct({
 /** Such as "2026-12-25 14:03:59", in Mauritius. The present if mIPS doesn't say. */
 const paidAt = Effect.fnUntraced(function* ({ last_transaction_date: date }: typeof Order.Type) {
   const now = yield* Clock.currentTimeMillis;
-  const time = date ? Date.parse(`${date.replace(" ", "T")}+04:00`) : Number.NaN;
-  return new Date(Number.isNaN(time) ? now : Math.min(time, now));
+  const time = date ? momentOf(date.replace(" ", "T"), "Indian/Mauritius") : undefined;
+  return new Date(time === undefined ? now : Math.min(time, now));
 });
 
 const framed = (url: string): Opened => ({ entrance: { kind: "frame", url }, reference: null });

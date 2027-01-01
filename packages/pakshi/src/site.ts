@@ -172,6 +172,8 @@ export interface Site<S extends SiteDefinition>
   now(): Date;
   /** Today's date where the business is, as "2027-02-14". `site.today({ days: 14 })` is two weeks from now. */
   today(shift?: { days: number }): string;
+  /** A datetime filter for one business day. Defaults to today. The next day starts outside the range. */
+  dayRange(day?: string): { gte: Date; lt: Date };
   /** That time where the business is, as in `site.at("2027-06-01", "09:00")`. A time that the clocks skip is refused as "invalid". One that comes twice is the first. The server's clock is UTC, so `new Date("2027-06-01T09:00")` is another hour. */
   at(day: string, time: string): Date;
   /** The full address of a page, for emails and feeds. */

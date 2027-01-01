@@ -28,14 +28,11 @@ export const bookingFields: BookingFields = {
   present: field.boolean({ default: false }),
 };
 
-type Clock = Pick<Site<SiteDefinition>, "today" | "at">;
+type Clock = Pick<Site<SiteDefinition>, "dayRange">;
 
-/** A range for a starts filter, including the first midnight and excluding the next. */
+/** All starts on today's register, even where the clock skips midnight. */
 export function today(clock: Clock) {
-  return {
-    gte: clock.at(clock.today(), "00:00"),
-    lt: clock.at(clock.today({ days: 1 }), "00:00"),
-  };
+  return clock.dayRange();
 }
 
 interface AttendanceAction {

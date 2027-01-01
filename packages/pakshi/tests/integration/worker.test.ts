@@ -521,3 +521,12 @@ it("lets the configured Studio frame both a live page and a draft", async () => 
     expect(response.headers.get("X-Robots-Tag")).toBe(Cookie ? "noindex" : null);
   }
 });
+
+it("queries the entire spring Sunday in London without including Monday", () => {
+  const site = makeSite();
+  expect(site.dayRange("2027-03-28")).toEqual({
+    gte: new Date("2027-03-28T00:00Z"),
+    lt: new Date("2027-03-28T23:00Z"),
+  });
+  expect(() => site.dayRange("2027-02-29")).toThrow("calendar day");
+});

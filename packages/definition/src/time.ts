@@ -1,5 +1,5 @@
 export { addDays, daysBetween, firstOfMonth, isDay, isTimeOfDay } from "./time/calendar.ts";
-export { day, hour, minute, parseInstant } from "./time/instants.ts";
+export { day, hour, minute, epochMillis, parseInstant } from "./time/instants.ts";
 export {
   isTimeZone,
   zoned,

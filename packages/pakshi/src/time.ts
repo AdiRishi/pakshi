@@ -1,4 +1,12 @@
-import { addDays, dayOf, startOfDay, readLocal, resolveLocal } from "@repo/definition/time";
+import {
+  dayRange,
+  isDay,
+  addDays,
+  dayOf,
+  startOfDay,
+  readLocal,
+  resolveLocal,
+} from "@repo/definition/time";
 
 import { RefusalError } from "./refusal.ts";
 
@@ -25,6 +33,12 @@ export const today = (timeZone: string, { days }: { readonly days: number } = { 
 
 /** When a day begins in that time zone. */
 export const startOf = (timeZone: string, day: string) => new Date(startOfDay(day, timeZone));
+
+export function onDay(timeZone: string, day = today(timeZone)) {
+  if (!isDay(day)) throw invalid(`"${day}" isn't a calendar day.`);
+  const { from, until } = dayRange(day, timeZone);
+  return { gte: new Date(from), lt: new Date(until) };
+}
 
 /** The moment when a clock in that time zone shows this time. */
 export function at(timeZone: string, day: string, time: string) {

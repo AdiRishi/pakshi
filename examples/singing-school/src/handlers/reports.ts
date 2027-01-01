@@ -2,13 +2,15 @@ import { field } from "pakshi";
 
 import { listQuietStudents, openBooks } from "../numbers";
 import { site } from "../site";
-import { dateInChennai, hoursAfter, monthOf } from "../when";
+import { dateInChennai, monthOf } from "../when";
 
 site.job("first-of-the-month", {
   cron: "0 7 1 * *",
   async run({ now }) {
     const [readMonth, quiet] = await Promise.all([openBooks(), listQuietStudents()]);
-    const month = readMonth(monthOf(hoursAfter(now, -24)));
+    const month = readMonth(
+      Temporal.PlainYearMonth.from(monthOf(now)).subtract({ months: 1 }).toString(),
+    );
     await site.system.email.send({
       to: { staff: "payments.read" },
       subject: `Membership and payments in ${month.month}`,
@@ -51,9 +53,9 @@ export const months = site.report("months", {
   },
   async rows() {
     const readMonth = await openBooks();
-    const [year = 0, month = 0] = site.today().split("-").map(Number);
+    const current = Temporal.PlainDate.from(site.today()).toPlainYearMonth();
     return Array.from({ length: 12 }, (_, ago) =>
-      readMonth(new Date(Date.UTC(year, month - 1 - ago)).toISOString().slice(0, 7)),
+      readMonth(current.subtract({ months: ago }).toString()),
     );
   },
 });

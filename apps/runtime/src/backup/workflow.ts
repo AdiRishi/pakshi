@@ -1,5 +1,6 @@
 import type { DurableObjectNamespace } from "@cloudflare/workers-types";
 import { type BackupAction, copyNight, type Night, siteObjectName } from "@repo/definition/hosting";
+import { dayOf } from "@repo/definition/time";
 import { type WorkflowEvent, WorkflowEntrypoint, type WorkflowStep } from "cloudflare:workers";
 
 interface Bound {
@@ -16,7 +17,7 @@ export function sendBackup({ OBJECT }: Bound, night: Night, action: BackupAction
 
 export class NightlyBackup extends WorkflowEntrypoint<Bound> {
   override run({ timestamp, instanceId }: WorkflowEvent<unknown>, step: WorkflowStep) {
-    const night = { day: timestamp.toISOString().slice(0, 10), id: instanceId };
+    const night = { day: dayOf(timestamp.getTime(), "UTC"), id: instanceId };
     return copyNight((name, action) => step.do(name, () => sendBackup(this.env, night, action)));
   }
 }

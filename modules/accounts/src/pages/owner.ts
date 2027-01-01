@@ -1,3 +1,4 @@
+import { epochMillis } from "@repo/definition/time";
 import { Call } from "@repo/module/runtime";
 import { goOn, type NewCookie, type Visit } from "@repo/pages";
 import * as Clock from "effect/Clock";
@@ -56,7 +57,7 @@ const recentMinutes = 10;
 export const isRecent = ({ signed_in_at }: SignedInRow, more = 0) =>
   Effect.map(
     Clock.currentTimeMillis,
-    (now) => now - Date.parse(signed_in_at) < (recentMinutes + more) * 60_000,
+    (now) => now - epochMillis(signed_in_at) < (recentMinutes + more) * 60_000,
   );
 
 /** Ends the session, and leads back to a page after another sign-in. */

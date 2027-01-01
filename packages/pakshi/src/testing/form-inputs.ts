@@ -1,3 +1,4 @@
+import { clockTimeOf } from "@repo/definition/time";
 import { decimalsOf } from "@repo/definition/values";
 import { formInputs } from "@repo/definition/wire";
 import type { Money, Value, ValueObject } from "@repo/module/site";
@@ -30,11 +31,7 @@ const hasParts = (value: Value): value is ValueObject =>
 function writeInput(value: Value, timeZone: string): string | File | null {
   if (value === undefined || value === null) return null;
   if (value instanceof File) return value;
-  if (value instanceof Date)
-    return Temporal.Instant.fromEpochMilliseconds(value.getTime())
-      .toZonedDateTimeISO(timeZone)
-      .toPlainDateTime()
-      .toString({ smallestUnit: "minute" });
+  if (value instanceof Date) return clockTimeOf(value.getTime(), timeZone);
   if (!(value instanceof Object)) return String(value);
   // SAFETY: A form has no lists, and `hasParts` has taken groups and addresses, so this is an amount.
   const { minorUnits, currency } = value as Money;

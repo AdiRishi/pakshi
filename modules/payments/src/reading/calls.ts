@@ -1,4 +1,5 @@
 import { visibleRecords } from "@repo/accounts";
+import { epochMillis } from "@repo/definition/time";
 import { wireDate, wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { afterPosition, Call, isOneOf, Refusal, takePage } from "@repo/module/runtime";
@@ -68,8 +69,8 @@ export const listArrived = Effect.fnUntraced(function* ({
   const found = yield* payments.find(
     sql`${sql.and([
       sql`state = 'paid' AND extension IS ${extension}`,
-      ...(from ? [sql`paid_at >= ${Date.parse(from.$date)}`] : []),
-      ...(until ? [sql`paid_at < ${Date.parse(until.$date)}`] : []),
+      ...(from ? [sql`paid_at >= ${epochMillis(from.$date)}`] : []),
+      ...(until ? [sql`paid_at < ${epochMillis(until.$date)}`] : []),
       ...(accountId === null ? [] : [sql`account_id = ${accountId}`]),
       ...(visitor ? [theirs] : []),
       afterPosition(sql, cursor, sql`(paid_at, id)`, "asc"),
