@@ -88,6 +88,8 @@ const door = {
   suspendUnassigned: [Id],
   pausedTransfers: [],
   readSiteUsage: usageArguments,
+  audioWarnings: [],
+  audioAllowances: [SearchAdministrator, SearchSites, SearchRequest, Callback],
   searchWarnings: [],
   searchAllowances: [SearchAdministrator, SearchSites, SearchRequest, Callback],
   readBilling: [Schema.NonEmptyString, UsageDays, Schema.Boolean],

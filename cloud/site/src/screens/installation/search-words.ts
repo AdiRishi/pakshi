@@ -177,3 +177,51 @@ export const mailWords = inLanguages({
       "Une exception ne permet pas de relever les limites partagées ni de modifier un autre quota.",
   },
 });
+
+export const audioWords = inLanguages({
+  en: {
+    title: "Daily transcription limits",
+    description:
+      "Only updated Runtimes report usage and enforce these limits. Older versions keep their own 24-hour limit. Each submission counts in whole seconds rounded up, including overlap and retries. Dedicated previews do not transcribe audio.",
+    help: "Enter seconds per UTC day. Leave a field empty to count without a limit. Zero pauses transcription. A piece must fit in every pool before it starts.",
+    remaining: "Seconds left",
+    reset: "Daily reset",
+    undoHelp: "Review the previous limits with today's usage.",
+    confirm: "Review transcription limits",
+    consequence:
+      "Check the Runtime rollout before relying on a pause. Updated sites apply the change to the next piece and keep today's count.",
+    local: (n: number) => `Sites with no seconds left (${n})`,
+    fallback: "New pieces wait for enough time. Completed transcripts stay available.",
+    remedy: "Ask the installation administrator to review the transcription limits.",
+    warnings: "Transcription warnings",
+    count: (used: string, limit: string, refused: string) =>
+      `${used} seconds used · ${limit} · ${refused} pieces deferred`,
+    submitted: "Submitted seconds",
+    transferred:
+      "This site changed owners today. Its remaining seconds carry over. Today's total stays hidden until the reset.",
+    deferred: "Deferred attempts",
+  },
+  fr: {
+    title: "Limites quotidiennes de transcription",
+    description:
+      "Seuls les Runtimes à jour signalent la consommation et appliquent ces limites. Les anciennes versions gardent leur propre limite sur 24 heures. Chaque envoi compte en secondes arrondies au supérieur, y compris les chevauchements et les nouvelles tentatives. Les aperçus dédiés ne transcrivent pas les enregistrements.",
+    help: "Indiquez un nombre de secondes par jour UTC. Laissez un champ vide pour compter sans limite. Zéro suspend la transcription. Chaque quota doit couvrir l’extrait entier.",
+    remaining: "Secondes restantes",
+    reset: "Réinitialisation quotidienne",
+    undoHelp: "Vérifiez les limites précédentes avec les chiffres du jour.",
+    confirm: "Vérifier les limites de transcription",
+    consequence:
+      "Vérifiez le déploiement du Runtime avant de compter sur une suspension. Les sites à jour appliquent la modification dès le prochain extrait et conservent le décompte du jour.",
+    local: (n) => `Sites sans seconde restante (${n})`,
+    fallback:
+      "Les nouveaux extraits attendent que le quota suffise. Les transcriptions terminées restent disponibles.",
+    remedy: "Demandez à l’administrateur de l’installation de revoir les limites de transcription.",
+    warnings: "Alertes de transcription",
+    count: (used, limit, refused) =>
+      `${used} secondes utilisées · ${limit} · ${refused} extraits reportés`,
+    submitted: "Secondes envoyées",
+    transferred:
+      "Ce site a changé de propriétaire aujourd’hui. Il conserve ses secondes restantes. Le total du jour reste masqué jusqu’à la réinitialisation.",
+    deferred: "Tentatives reportées",
+  },
+});

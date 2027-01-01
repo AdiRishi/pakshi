@@ -124,6 +124,10 @@ export function recordRequest(
   increment(sql, meter, at, 1, owner);
 }
 
+export function recordAudio(sql: SiteStorage["sql"], at: number, seconds: number, owner?: Owner) {
+  increment(sql, "audio.submitted", at, seconds, owner);
+}
+
 export function recordReporting(
   sql: SiteStorage["sql"],
   observations: readonly ReportingObservation[],
@@ -154,7 +158,12 @@ export function recordReporting(
 /** Standalone restores and hosted transfers both split the current UTC day. */
 function increment(
   sql: SiteStorage["sql"],
-  meter: RequestMeter | "analytics.events" | "analytics.ingested" | "analytics.queries",
+  meter:
+    | RequestMeter
+    | "audio.submitted"
+    | "analytics.events"
+    | "analytics.ingested"
+    | "analytics.queries",
   at: number,
   quantity: number,
   owner: Owner | undefined,

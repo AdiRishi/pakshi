@@ -11,7 +11,13 @@ import { files } from "@repo/files/contract";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import type { OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
-import { ask as askModule, Database, type Staff, WorkersAi } from "@repo/module/runtime";
+import {
+  ask as askModule,
+  type AudioService,
+  Database,
+  type Staff,
+  WorkersAi,
+} from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -83,16 +89,21 @@ function secondsOf(sound: Uint8Array, type: string) {
 }
 
 interface Model {
-  readonly hoursADay?: number | null;
+  readonly submit?: AudioService["submit"];
   /** How much the model has room for in each half minute, as Whisper with Hindi. */
   readonly room?: number;
 }
+
+const allow: AudioService["submit"] = async (_seconds, _deadline, start) => {
+  await start();
+  return { kind: "started" };
+};
 
 /**
  * Whisper returns one phrase per ten seconds. When it runs out of room, its last
  * word lasts until the half minute ends. Unmarked audio stands for "row".
  */
-export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
+export function pretendModel({ submit = allow, room = 30 }: Model = {}) {
   let untimed: string | undefined;
   let submitted = 0;
   let beforeReply: (() => Promise<void>) | undefined;
@@ -152,7 +163,7 @@ export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
       };
     },
     // SAFETY: Nothing else is asked of Workers AI here.
-    layer: Layer.succeed(WorkersAi, { ai: ai as Ai, hoursHeardADay: hoursADay }),
+    layer: Layer.succeed(WorkersAi, { ai: ai as Ai, audio: { submit } }),
   };
 }
 

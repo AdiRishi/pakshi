@@ -9,8 +9,9 @@ import { say } from "../say";
 import { site } from "../site";
 import { type Alert, notifyLimits } from "./limit-warnings";
 
-type Snapshot = Awaited<ReturnType<Engine["searchWarnings"]>> & { meter?: EmailMeter };
+type Snapshot = Awaited<ReturnType<Engine["searchWarnings"]>> & { meter?: EmailMeter | "audio" };
 const names = {
+  audio: "Transcription",
   code: "Sign-in codes",
   notice: "Notices",
   letter: "Letters",
@@ -82,6 +83,12 @@ export async function warnAboutMail() {
   for (const snapshot of await openPlatform().mailWarnings()) await notify(snapshot, now);
 }
 
+export async function warnAboutAudio() {
+  const now = site.now();
+  for (const snapshot of await openPlatform().audioWarnings())
+    await notify({ ...snapshot, meter: "audio" }, now);
+}
+
 async function notify(snapshot: Snapshot, now: Date) {
   const { meter, until } = snapshot;
   const { alerts, organizations } = await activeAlerts(snapshot);
@@ -91,8 +98,11 @@ async function notify(snapshot: Snapshot, now: Date) {
 
   if (meter) for (const alert of alerts.values()) alert.resource = names[meter];
   await notifyLimits({
-    topic: meter ? "mail" : "search",
-    period: (meter ? "email." + meter : "search.remote") + ":" + until,
+    topic: meter === "audio" ? "audio" : meter ? "mail" : "search",
+    period:
+      (meter === "audio" ? "audio.submitted" : meter ? "email." + meter : "search.remote") +
+      ":" +
+      until,
     until: expires,
     ended,
     alerts,
@@ -104,6 +114,15 @@ async function notify(snapshot: Snapshot, now: Date) {
     },
     subject: meter ? names[meter] : "Remote search",
     help(operator) {
+      if (meter === "audio") {
+        const next = operator
+          ? "Review transcription limits under Installation."
+          : "Ask the installation administrator to review transcription limits.";
+        const reset = say(new Date(until));
+        return ended
+          ? `This count reset on ${reset}. Check Usage for current limits.\n\n${next}`
+          : `New pieces wait until enough seconds are available. Completed transcripts stay readable. Daily counts reset on ${reset}. A pause stays in place until the limit changes.\n\n${next}`;
+      }
       if (meter) {
         const next = operator
           ? "Review email limits under Installation."

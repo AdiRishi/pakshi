@@ -108,7 +108,7 @@ export { Studio } from "./studio.ts";
 export { CurrentWork, log, note } from "./log/work.ts";
 export type { TextLanguage } from "./words.ts";
 export { CodesADay } from "./codes-a-day.ts";
-export { WorkersAi } from "./workers-ai.ts";
+export { WorkersAi, type AudioService } from "./workers-ai.ts";
 export {
   Turnstile,
   siteverify,

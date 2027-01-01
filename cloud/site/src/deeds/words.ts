@@ -104,6 +104,12 @@ const words = inLanguages<Words>({
           .join(" · "),
       "limits.projects_paused": (site, about, { organization }) =>
         [site || organization, projectResource("en", about), "paused"].filter(Boolean).join(" · "),
+      "limits.audio_near": (site, _, { organization }) =>
+        `Transcription reached 80% of the daily limit for ${site || organization || "the installation"}`,
+      "limits.audio_spent": (site, _, { organization }) =>
+        `Transcription reached the daily limit for ${site || organization || "the installation"}`,
+      "limits.audio_paused": (site, _, { organization }) =>
+        `Transcription paused for ${site || organization || "the installation"}`,
       "limits.mail_near": (site, about, { organization }) =>
         `Email reached 80% of the daily limit for ${site || organization || "the installation"} · ${about}`,
       "limits.mail_spent": (site, about, { organization }) =>
@@ -222,6 +228,12 @@ const words = inLanguages<Words>({
         [site || organization, projectResource("fr", about), "suspension"]
           .filter(Boolean)
           .join(" · "),
+      "limits.audio_near": (site, _, { organization }) =>
+        `80 % du quota quotidien de transcription atteint pour ${site || organization || "l’installation"}`,
+      "limits.audio_spent": (site, _, { organization }) =>
+        `Quota quotidien de transcription atteint pour ${site || organization || "l’installation"}`,
+      "limits.audio_paused": (site, _, { organization }) =>
+        `Transcription suspendue pour ${site || organization || "l’installation"}`,
       "limits.mail_near": (site, about, { organization }) =>
         `80 % du quota quotidien d’e-mails atteint pour ${site || organization || "l’installation"} · ${about}`,
       "limits.mail_spent": (site, about, { organization }) =>

@@ -25,7 +25,7 @@ const status = {
 };
 
 interface Digest {
-  topic: "search" | "projects" | "mail";
+  topic: "search" | "projects" | "mail" | "audio";
   period: string;
   ended?: boolean;
   until: number;
@@ -131,7 +131,8 @@ async function sendDigest(
   }
   const description = (level: Level, ended = false) => {
     if (ended) return level === "near" ? "reached 80%" : "reached the limit";
-    if (level === "spent" && snapshot.topic === "mail") return "daily limit reached";
+    if (level === "spent" && (snapshot.topic === "mail" || snapshot.topic === "audio"))
+      return "daily limit reached";
     if (level === "spent" && snapshot.topic === "projects") return "limit reached";
     return status[level];
   };

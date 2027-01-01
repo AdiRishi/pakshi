@@ -119,6 +119,11 @@ it("identifies each project only on the Runtime shared by the live site and its 
       projectId: project.id,
       previewId: null,
     });
+    expect(boundTo("HOSTED_AUDIO")).toMatchObject({
+      service: "try-engine",
+      entrypoint: "HostedAudio",
+      props: { projectId: project.id },
+    });
     expect(boundTo("HOSTED_SEARCH")).toMatchObject({
       service: "try-engine",
       entrypoint: "HostedSearch",
@@ -126,6 +131,7 @@ it("identifies each project only on the Runtime shared by the live site and its 
     });
     for (const namespace of ["sites", "site-candidates"]) {
       const script = account.scripts.get(scriptOf.site(namespace, project.name));
+      expect(script?.bindings.some(({ name }) => name === "HOSTED_AUDIO")).toBe(false);
       expect(script?.bindings.some(({ name }) => name === "HOSTED_SEARCH")).toBe(false);
       expect(script?.bindings.find(({ name }) => name === "VERSION")?.json).toEqual({
         id: expect.any(String),

@@ -74,5 +74,5 @@ const listenWith =
 /** The model that writes down speech. A computer without Workers AI has `null`. */
 export const listening = Effect.map(
   WorkersAi,
-  (found) => found && { listen: listenWith(found.ai), hoursADay: found.hoursHeardADay },
+  (found) => found && { listen: listenWith(found.ai), audio: found.audio },
 );

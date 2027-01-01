@@ -21,6 +21,7 @@ export type Book = {
   kv: Store;
   at: number;
   resource: string;
+  initial?: SearchPolicy;
   until: number;
   read: (scope: string) => Count | undefined;
   write: (scope: string, count: Count, first?: boolean) => void;
@@ -120,11 +121,11 @@ function counters({ read, write, until, total, combined }: Book, policy: SearchP
   return {
     installation,
     forSite,
-    start(this: void, owner: Site, blocked = false, counts = forSite(owner)) {
+    start(this: void, owner: Site, blocked = false, counts = forSite(owner), units = 1) {
       const { site, organization, remaining } = counts;
-      const admitted = !blocked && remaining !== 0;
+      const admitted = !blocked && (remaining === null || units <= remaining);
       const add = ({ used, refused, until }: Count) => ({
-        used: used + Number(admitted),
+        used: used + (admitted ? units : 0),
         refused: refused + Number(!admitted),
         ...(until !== undefined && { until }),
       });
@@ -150,7 +151,8 @@ function counters({ read, write, until, total, combined }: Book, policy: SearchP
   };
 }
 
-const policyOf = ({ kv, resource }: Book) => kv.get<SearchPolicy>(resource + ":current") ?? observe;
+const policyOf = ({ kv, resource, initial = observe }: Book) =>
+  kv.get<SearchPolicy>(resource + ":current") ?? initial;
 
 export function warning({
   limit,

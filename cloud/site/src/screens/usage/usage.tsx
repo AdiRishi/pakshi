@@ -10,7 +10,7 @@ import { useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { words as frameWords } from "../frame/words";
-import { searchWords, mailWords } from "../installation/search-words";
+import { audioWords, searchWords, mailWords } from "../installation/search-words";
 import { Billing } from "./billing";
 import { ProjectLimits, SiteCapacity } from "./project-limits";
 import { InstallationTraffic, SiteTraffic } from "./traffic";
@@ -162,37 +162,44 @@ function recordedChange(report: Report, meter: Meter) {
   return latest.quantity - previous.quantity;
 }
 
-function SearchAllowance({
+function Allowance({
+  meter,
   items,
   days,
   time,
 }: {
+  meter: "audio" | "search";
   items: readonly Site[];
   days: number | undefined;
   time: Time;
 }) {
   const text = useWords(words);
-  const labels = useWords(searchWords);
+  const search = useWords(searchWords);
+  const audio = useWords(audioWords);
+  const labels = meter === "audio" ? { ...search, ...audio } : search;
+  const title = meter === "audio" ? audio.warnings : text.warnings;
   const siteLink = useSiteLink();
   const { language } = useUi();
   const quantity = (n: number | null) => (n === null ? labels.observe : n.toLocaleString(language));
   const scopes = ["site", "organization", "installation"] as const;
   const rows = items.flatMap(({ name, report }) => {
     if (!report) return [];
-    const { search } = report;
+    const balance = report[meter];
     const warnings = scopes.flatMap((scope) => {
-      const level = search.warnings[scope];
+      const level = balance.warnings[scope];
       return level ? [text[scope] + " · " + text[level]] : [];
     });
-    return [{ name, search, warnings, checked: text.read(time(report.readAt)) }];
+    if ("refused" in balance && balance.refused)
+      warnings.push(audio.deferred + " · " + quantity(balance.refused));
+    return [{ name, balance, warnings, checked: text.read(time(report.readAt)) }];
   });
   if (days !== undefined) {
     const affected = rows.filter((row) => row.warnings.length);
     if (!affected.length) return null;
     return (
-      <Section title={text.warnings} description={text.review}>
-        <Rows label={text.warnings}>
-          {affected.map(({ name, warnings, checked, search }) => (
+      <Section title={title} description={text.review}>
+        <Rows label={title}>
+          {affected.map(({ name, warnings, checked, balance }) => (
             <Row
               key={name}
               title={name}
@@ -200,12 +207,12 @@ function SearchAllowance({
               detail={checked}
               state={{
                 tone: "waiting",
-                label: labels.remaining + " · " + quantity(search.remaining),
+                label: labels.remaining + " · " + quantity(balance.remaining),
               }}
             >
               <p>{warnings.join(". ")}</p>
               <p className="text-muted-foreground">
-                {labels.reset} · {time(search.until)}
+                {labels.reset} · {time(balance.until)}
               </p>
             </Row>
           ))}
@@ -215,23 +222,24 @@ function SearchAllowance({
   }
   const row = rows[0];
   if (!row) return null;
-  const { search, warnings, checked } = row;
-  const { limit, remaining, limiting, until, exception } = search;
+  const { balance, warnings, checked } = row;
+  const { limit, remaining, limiting, until, exception } = balance;
   return (
-    <Section title={text.allowance} description={checked}>
+    <Section title={meter === "audio" ? audio.title : text.allowance} description={checked}>
       {warnings.length > 0 && (
         <Notice tone="waiting">
           {warnings.map((line) => (
             <p key={line}>{line}</p>
           ))}
-          {remaining === 0 && <p>{labels.fallback}</p>}
-          <p>{text.remedy}</p>
+          {(meter === "audio" || remaining === 0) && <p>{labels.fallback}</p>}
+          <p>{meter === "audio" ? audio.remedy : text.remedy}</p>
         </Notice>
       )}
       <Facts
         items={[
           [labels.remaining, <strong key="remaining">{quantity(remaining)}</strong>],
           [text.site, quantity(limit)],
+          [audio.submitted, "used" in balance && balance.used !== null && quantity(balance.used)],
           [
             labels.own,
             exception &&
@@ -243,6 +251,7 @@ function SearchAllowance({
           [labels.reset, time(until)],
         ]}
       />
+      {"used" in balance && balance.used === null && <p>{audio.transferred}</p>}
       <p className="text-muted-foreground">{labels.description}</p>
     </Section>
   );
@@ -385,7 +394,8 @@ function Measurements({
   return (
     <>
       <MailAllowance items={items} days={days} time={time} />
-      <SearchAllowance items={items} days={days} time={time} />
+      <Allowance meter="search" items={items} days={days} time={time} />
+      <Allowance meter="audio" items={items} days={days} time={time} />
       <div>
         <h2>{text.live}</h2>
         <p className="text-muted-foreground">{text.scope}</p>

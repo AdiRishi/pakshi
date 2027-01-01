@@ -22,19 +22,22 @@ import { applyAllowances, readAllowances, reviewAllowances } from "../../pages/a
 import { useWords } from "../../words";
 import { refusedForm } from "../use-do";
 import { ConfirmLimits } from "./confirm-limits";
-import { mailWords, searchWords } from "./search-words";
+import { audioWords, mailWords, searchWords } from "./search-words";
 
-type Current = Awaited<ReturnType<typeof readAllowances>> & { meter: EmailMeter | "search" };
+type Meter = EmailMeter | "search" | "audio";
+type Current = Awaited<ReturnType<typeof readAllowances>> & { meter: Meter };
 type Review = Extract<Awaited<ReturnType<typeof reviewAllowances>>, { ok: true }>["value"] & {
-  meter: EmailMeter | "search";
+  meter: Meter;
 };
 type Target = { kind: "defaults" | "undo" } | { kind: "exception" | "inherit"; projectId: string };
 
 const utc = (at: number) => dayOf(at, "UTC") + " 00:00 UTC";
 
-function useLabels(meter: EmailMeter | "search") {
+function useLabels(meter: Meter) {
   const search = useWords(searchWords);
   const mail = useWords(mailWords);
+  const audio = useWords(audioWords);
+  if (meter === "audio") return { ...search, ...audio };
   return meter !== "search"
     ? { ...search, ...mail, title: mail[meter], confirm: mail.confirm + " · " + mail[meter] }
     : search;
@@ -100,7 +103,7 @@ export function MailAllowances() {
   );
 }
 
-export function AllowanceSettings({ meter = "search" }: { meter?: EmailMeter | "search" }) {
+export function AllowanceSettings({ meter = "search" }: { meter?: Meter }) {
   const text = useLabels(meter);
   const [current, setCurrent] = useState<Current>();
   const [failed, setFailed] = useState(false);
@@ -116,7 +119,7 @@ export function AllowanceSettings({ meter = "search" }: { meter?: EmailMeter | "
   return (
     <Section
       title={text.title}
-      description={meter === "search" ? text.description : text.help}
+      description={meter === "search" || meter === "audio" ? text.description : text.help}
       action={{ label: current || failed ? text.refresh : text.load, onAction: refresh }}
     >
       {failed && <Notice tone="bad">{text.failed}</Notice>}
@@ -179,6 +182,7 @@ function Limits({ current, refresh }: { current: Current; refresh: () => Promise
               [
                 mail.siteReset,
                 current.meter !== "search" &&
+                  current.meter !== "audio" &&
                   !entry.site.pending &&
                   (current.meter === "recipients"
                     ? utc(current.until)
