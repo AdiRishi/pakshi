@@ -41,6 +41,7 @@ export interface ProjectProps {
 export const previewName = (id: string) => `p--${id}`;
 export const isPreviewName = (name: string) => /^p--[0-9a-f]{32}$/u.test(name);
 export const previewFolder = (name: string) => `previews/${name}/`;
+export const previewParent = (name: string) => previewFolder(name) + "parent";
 export const previewExpiry = (name: string) => previewFolder(name) + "until";
 
 /** The keys of the KV namespace. */

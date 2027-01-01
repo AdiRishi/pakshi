@@ -5,11 +5,10 @@ import type { Bindings } from "./bindings.ts";
 import { isMissing } from "./errors.ts";
 import { directory, isPreviewName, previewFolder } from "./names.ts";
 import { previewIsOpen, runtimeOf, siteOf } from "./project-workers.ts";
+import { admit, type Traffic } from "./traffic.ts";
 
-type Addresses = Pick<
-  Bindings,
-  "BUILDS" | "INSTALLATION" | "SITES" | "PREVIEWS" | "RUNTIMES" | "DIRECTORY" | "SITES_DOMAIN"
->;
+type Addresses = Traffic &
+  Pick<Bindings, "SITES" | "PREVIEWS" | "RUNTIMES" | "DIRECTORY" | "SITES_DOMAIN">;
 
 /** Only Cloudflare writes this part of a request. */
 type Visit = Request<unknown, { readonly country?: string | undefined }>;
@@ -23,15 +22,15 @@ const changesNothing = new Set(["GET", "HEAD", "OPTIONS"]);
 const isFromAnotherProject = ({ method, headers }: Request) =>
   !changesNothing.has(method) && headers.get("Sec-Fetch-Site") === "same-site";
 
-async function askSite(
-  request: Request,
-  env: Addresses,
-  where: "SITES" | "PREVIEWS",
-  name: string | null,
-) {
-  if (name === null) return null;
+async function askSite(request: Request, env: Addresses, name: string, studio: boolean) {
+  const profile = await admit(env, request, name, studio);
+  if (profile instanceof Response) return profile;
+  if (studio) return runtimeOf(env, name).fetch(request);
   try {
-    return await siteOf(env, where, name).fetch(request);
+    const site = await siteOf(env, isPreviewName(name) ? "PREVIEWS" : "SITES", name, {
+      admitted: profile,
+    });
+    return await site.fetch(request);
   } catch (error) {
     if (error instanceof Error && isMissing(error)) return null;
     // It is the customer's mistake, and their logs have it. Those of the edge are for the platform.
@@ -50,12 +49,10 @@ async function showPreview(request: Request, env: Addresses, name: string, studi
     const key = /^Bearer (.+)$/u.exec(request.headers.get("Authorization") ?? "")?.[1];
     const file = key && (await deployerFileOf(key, ["everything"], Date.now()));
     if (!file || !(await env.BUILDS.head(previewFolder(name) + file))) return null;
-    return runtimeOf(env, name).fetch(request);
+    return askSite(request, env, name, true);
   }
   if (!(await previewIsOpen(env, name))) return null;
-  const answer = studio
-    ? await runtimeOf(env, name).fetch(request)
-    : await askSite(request, env, "PREVIEWS", name);
+  const answer = await askSite(request, env, name, studio);
   if (!answer) return null;
   const shown = new Response(answer.body, answer);
   shown.headers.set("Cache-Control", "private, no-store");
@@ -90,15 +87,16 @@ async function answer(request: Request, env: Addresses) {
       const project = name.slice(0, -studioSuffix.length);
       if (isPreviewName(project)) return showPreview(request, env, project, true);
       if (refuseProjectName(project)) return null;
-      return runtimeOf(env, project).fetch(request);
+      return askSite(request, env, project, true);
     }
     if (isFromAnotherProject(request))
       return new Response("Another site can't send this.", { status: 403 });
     if (isPreviewName(name)) return showPreview(request, env, name, false);
     if (refuseProjectName(name)) return null;
-    return askSite(request, env, "SITES", name);
+    return askSite(request, env, name, false);
   }
-  return askSite(request, env, "SITES", await projectAt(env, hostname));
+  const project = await projectAt(env, hostname);
+  return project && !refuseProjectName(project) ? askSite(request, env, project, false) : null;
 }
 
 /**

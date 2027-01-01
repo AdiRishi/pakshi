@@ -41,3 +41,33 @@ export function installedTraffic(
   }
   return profile.text;
 }
+
+export const trafficChoices = [...trafficProfiles, "paused", "inherit"] as const;
+export const trafficClasses = [
+  "visitor",
+  "checkout",
+  "callback",
+  "webhook",
+  "recovery",
+  "studio",
+  "staff",
+  "signIn",
+  "backup",
+  "operator",
+] as const;
+export type TrafficClass = (typeof trafficClasses)[number];
+export const trafficKey = (name: string) => `traffic/${name}/policy`;
+export const burstKey = (name: string, preview: boolean) =>
+  `traffic/${name}/${preview ? "previews" : "live"}`;
+export const trafficCacheSeconds = 30;
+
+export interface TrafficRule {
+  readonly choice: (typeof trafficChoices)[number];
+  readonly expires: number | null;
+}
+
+export function effectiveTraffic(profile: TrafficProfile, rule: TrafficRule | null, now: number) {
+  return !rule || rule.choice === "inherit" || (rule.expires !== null && rule.expires <= now)
+    ? profile
+    : rule.choice;
+}

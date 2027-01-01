@@ -40,6 +40,10 @@ const worker = createSiteWorker({
         const account = await site.accounts.current();
         return account ? new Response(account.id) : new Response(null, { status: 401 });
       }
+      if (new URL(request.url).pathname === "/buy") {
+        await site.shop.cart.add("1");
+        return new Response((await site.shop.checkout.start()).url);
+      }
       const photo = (await request.formData()).get("photo");
       const booking = await site.system.data.bookings.create({
         name: "Asha",
@@ -312,7 +316,7 @@ const addOrders = (order: Order) =>
   );
 
 /** The project "walks" with release 1 online. */
-export async function openWalks() {
+export async function openWalks(pilot?: RateLimit) {
   const order = await openDeployer();
   const definition = await readDefinition();
   await order("prepare", JSON.stringify(definition));
@@ -323,6 +327,7 @@ export async function openWalks() {
   const runtime = (release: number) => exports.ToRuntime({ props: { project: "walks", release } });
   const edge = {
     ...env,
+    ...(pilot && { TRAFFIC: "pilot" as const, LIVE_BURST: pilot }),
     SITES_DOMAIN: "sites.example",
     SITES: fakeNamespace({
       "try-walks": (request) => worker.fetch(request, { PAKSHI: runtime(1) }),
@@ -336,6 +341,7 @@ export async function openWalks() {
       edge,
     );
   return {
+    ask,
     prepare: (menus: SiteDefinition["menus"]) =>
       order<{ release: number }>("prepare", JSON.stringify({ ...definition, menus })),
     activate: (release: number) => order<{ live: number }>("activate", JSON.stringify({ release })),
