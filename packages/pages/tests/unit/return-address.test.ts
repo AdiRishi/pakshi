@@ -1,5 +1,6 @@
-import { returnAddress } from "@repo/pages";
 import { expect, it } from "vitest";
+
+import { returnAddress } from "../../src/index.ts";
 
 it.each([
   "https://evil.example/courses",

@@ -5,6 +5,8 @@ import { expect, vi } from "vitest";
 import type { Browser } from "./browser.ts";
 import { openSite } from "./site.ts";
 
+export const googleAccessToken = "simulated-google-access-token";
+
 /** Each provider callback gets an independent code, even when two sites sign in at once. */
 export function simulateGoogle() {
   const part = (value: Json) =>
@@ -29,7 +31,12 @@ export function simulateGoogle() {
       ...google,
     };
     const id_token = `${part({ alg: "RS256", kid: "1" })}.${part(claims)}.x`;
-    return Response.json({ id_token, access_token: "at", token_type: "Bearer", expires_in: 3599 });
+    return Response.json({
+      id_token,
+      access_token: googleAccessToken,
+      token_type: "Bearer",
+      expires_in: 3599,
+    });
   });
   return () => {
     provider.mockRestore();

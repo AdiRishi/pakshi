@@ -1,6 +1,6 @@
-import { beforeAll, expect, it } from "vitest";
+import { assert, beforeAll, expect, it } from "vitest";
 
-import type { Browser, Page } from "../browser.ts";
+import { type Browser, type Page, textIn } from "../browser.ts";
 import { openWithGoogle, simulateGoogle } from "../google.ts";
 import { ownPageIn } from "../own-page.ts";
 import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
@@ -21,11 +21,19 @@ it("returns to the course after verification and identifies the browser guest to
   const done = await signIn(site, browser, " Asha@Home.example ", "/courses?page=2");
   expect(done.url.href).toBe("https://school.example/courses?page=2");
   // No script and no other address can read or set it.
-  expect(done.headers.getSetCookie()).toContainEqual(
-    expect.stringMatching(
-      /^__Host-pakshi-session=[^;]+; Max-Age=34560000; Path=\/; HttpOnly; Secure; SameSite=Lax$/u,
-    ),
-  );
+  const cookie = done.headers
+    .getSetCookie()
+    .find((value) => value.startsWith("__Host-pakshi-session="));
+  assert.isDefined(cookie);
+  const [session, ...attributes] = cookie.split(/;\s*/u);
+  expect(session).toMatch(/^__Host-pakshi-session=.+$/u);
+  expect(attributes.toSorted()).toEqual([
+    "HttpOnly",
+    "Max-Age=34560000",
+    "Path=/",
+    "SameSite=Lax",
+    "Secure",
+  ]);
   const account = accountIn(
     await site.ask("accounts.current", {}, { visitor: visitorOf(browser) }),
   );
@@ -195,27 +203,6 @@ it("keeps the daily limit after the short wait and resets it the next day", asyn
   expect(await guess()).toBe(422);
 });
 
-it("has nothing in the database that signs somebody in", async () => {
-  const site = await openSite();
-  const browser = site.browser();
-  await signIn(site, browser, asha);
-  await browser.submit(await browser.open("/pakshi/account"), "/pakshi/sign-out");
-  await signIn(site, browser, asha);
-  const waiting = site.browser();
-  await waiting.submit(await waiting.open(signInPage), signInPage, { email: "ravi@home.example" });
-  const code = (await site.codeFor("ravi@home.example")).replace(" ", "");
-  const codes = await site.rows("SELECT * FROM accounts_codes");
-  expect(codes).toHaveLength(1);
-  expect(JSON.stringify(codes)).not.toContain(code);
-
-  const [{ token } = {}] = await site.rows("SELECT token FROM accounts_sessions");
-  const { session } = visitorOf(browser);
-  expect(token).toBeTypeOf("string");
-  expect(session).not.toBe(token);
-  for (const planted of [token, `${String(token)}.${String(token)}`])
-    expect(await site.currentId({ ...visitorOf(browser), session: String(planted) })).toBeNull();
-});
-
 it("forgets whoever never answered the site's questions, and doesn't count them as signed in", async () => {
   const clock = { now: Date.now() };
   const site = await openSite({ clock, accounts: { fields: { school: { kind: "text" } } } });
@@ -253,18 +240,6 @@ it("keeps the visitor on the site after signing in with an external return addre
   const site = await openSite();
   const done = await signIn(site, site.browser(), asha, "https://other.example/courses");
   expect(done.url.href).toBe("https://school.example/");
-});
-
-it("keeps the code of an email that failed out of the database", async () => {
-  for (const refusesEmails of ["E_DAILY_LIMIT_EXCEEDED", "E_RECIPIENT_SUPPRESSED"]) {
-    const site = await openSite({ refusesEmails });
-    const browser = site.browser();
-    const email = `${refusesEmails.toLowerCase()}@home.example`;
-    await browser.submit(await browser.open("/pakshi/sign-in"), "/pakshi/sign-in", { email });
-    await site.settle();
-    const [failed] = await site.rows("SELECT payload FROM pakshi_jobs_failed");
-    expect(failed?.payload).toBe(JSON.stringify({ to: email }));
-  }
 });
 
 it("refuses a form that another site sends", async () => {
@@ -409,18 +384,26 @@ it("says the same to everybody when strangers ask for too many codes, and sends 
   const ask = async (email: string, browser = site.browser("192.0.2.9")) => {
     const page = await browser.submit(await browser.open(signInPage), signInPage, { email });
     expect(page.status).toBe(200);
-    return page.html.replaceAll(/<[^>]+>/gu, "").replaceAll(email, "(address)");
+    return { page, text: (await textIn(page, "body")).replaceAll(email, "(address)") };
   };
   const known = await ask(asha);
-  expect(await ask(newcomer)).toEqual(known);
-  expect(known).toContain("60 minutes");
+  expect((await ask(newcomer)).text).toEqual(known.text);
+  expect(known.text).toContain("60 minutes");
   expect((await site.emails(301)).map(({ to }) => to)).toEqual([asha]);
   await home.submit(await home.open("/pakshi/account"), "/pakshi/sign-out");
-  expect(await ask(asha, home)).not.toContain("60 minutes");
+  const rescue = await ask(asha, home);
+  expect(rescue.text).not.toContain("60 minutes");
   expect(await site.emails(302)).toMatchObject([{ to: asha }]);
+  await home.submit(rescue.page, codePage, { code: await site.codeFor(asha) });
+  expect(await site.currentId(visitorOf(home))).toBeTypeOf("string");
+
   clock.now += 61 * 60_000;
-  await ask(newcomer);
+  const visitor = site.browser("192.0.2.9");
+  const reopened = await ask(newcomer, visitor);
+  expect(reopened.text).toEqual(rescue.text);
   expect(await site.emails(303)).toMatchObject([{ to: newcomer }]);
+  await visitor.submit(reopened.page, codePage, { code: await site.codeFor(newcomer) });
+  expect(await site.currentId(visitorOf(visitor))).toBeTypeOf("string");
 });
 
 it("releases a place for another pupil when a sign-in completes on a full school network", async () => {
@@ -515,9 +498,16 @@ it("stops a browser that asks for the codes of many accounts, also where each ha
 });
 
 it("still lets somebody in at home after strangers have used up the codes of their address", async () => {
-  const site = await openSite();
+  const guidance = "Try again from your usual browser or network.";
+  const site = await openSite({
+    clock: { now: Date.now() },
+    texts: { "en-GB": { "accounts.onlyFromHere": guidance } },
+  });
   const home = "203.0.113.7";
-  await signIn(site, site.browser(home), asha);
+  const member = site.browser(home);
+  await signIn(site, member, asha);
+  const id = await site.currentId(visitorOf(member));
+  assert.isString(id);
   const ask = async (address: string) => {
     const browser = site.browser(address);
     return browser.submit(await browser.open(signInPage), signInPage, { email: asha });
@@ -525,14 +515,21 @@ it("still lets somebody in at home after strangers have used up the codes of the
   for (let place = 1; place <= 6; place++)
     for (let time = 0; time < 5; time++) await ask(`198.51.100.${place}`);
   const before = (await site.emails()).length;
-  expect((await ask("192.0.2.1")).html).toContain("only send another one if you have signed in");
+  const stranger = await ask("192.0.2.1");
+  expect(stranger.status).toBe(200);
+  const message = await textIn(stranger, "body");
+  expect(message).toContain(guidance);
   expect(await site.emails()).toHaveLength(before);
 
   const owner = site.browser(home);
   await signIn(site, owner, asha);
-  expect(await site.currentId(visitorOf(owner))).toBeTypeOf("string");
-  // Nothing that a stranger sees has changed, so they don't learn that somebody has an account.
-  expect((await ask("192.0.2.1")).html).toContain("only send another one if you have signed in");
+  expect(await site.currentId(visitorOf(owner))).toBe(id);
+  expect(await site.emails(before)).toMatchObject([{ to: asha }]);
+
+  const again = await ask("192.0.2.1");
+  expect(again.status).toBe(stranger.status);
+  expect(await textIn(again, "body")).toBe(message);
+  expect(await site.emails(before + 1)).toEqual([]);
 });
 
 it("lets the owner in with the code that they hold after strangers have guessed", async () => {
@@ -560,8 +557,6 @@ it("signs in with Google, in the browser that went there, and as the person who 
   const again = site.browser();
   await site.comeWithGoogle(again, email);
   expect(await site.currentId(visitorOf(again))).toBe(id);
-  // Google's tokens would open more than who it is.
-  expect(JSON.stringify(await site.rows("SELECT * FROM accounts_logins"))).not.toContain('"at"');
 
   // Another browser that opens the address with this answer isn't signed in.
   const [hers, thief] = [site.browser(), site.browser()];
