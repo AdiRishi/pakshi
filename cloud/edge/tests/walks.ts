@@ -1,5 +1,11 @@
 import { productsCollection, type SiteDefinition } from "@repo/definition";
-import { fromPakshi, newDeployerKey, siteObjectName } from "@repo/definition/hosting";
+import {
+  fromPakshi,
+  newDeployerKey,
+  nights,
+  quoted,
+  siteObjectName,
+} from "@repo/definition/hosting";
 import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { firstOwnerInvitation } from "@repo/testing/first-owner";
@@ -82,6 +88,34 @@ async function readDefinition() {
 }
 
 type Order = Awaited<ReturnType<typeof openDeployer>>;
+
+/** Replay only the bookings from the published snapshot into the empty collection. */
+async function restoreBookings(order: Order) {
+  const { objects } = await env.FILES.list({ prefix: nights });
+  const marker = objects.find(({ key }) =>
+    /^\d{4}-\d{2}-\d{2}\.json$/u.test(key.slice(nights.length)),
+  );
+  assert.isDefined(marker);
+  const file = async (key: string) => {
+    const object = await env.FILES.get(key);
+    assert.isNotNull(object);
+    return object;
+  };
+  const { id, pages } = await (await file(marker.key)).json<{ id: string; pages: number }>();
+  const folder = marker.key.slice(0, -5) + "/" + id + "/";
+  const header = await file(folder + "database.json");
+  const { tables } = await header.json<{ tables: { name: string; columns: string[] }[] }>();
+  for (let page = 0; page < pages; page++) {
+    const records = await (await file(folder + "records/" + page)).text();
+    for (const line of records.split("\n").filter(Boolean)) {
+      const [index, params]: [number, (string | number | null)[]] = JSON.parse(line);
+      const table = tables[index];
+      if (table?.name !== "records_bookings") continue;
+      const sql = `INSERT INTO ${quoted(table.name)} (${table.columns.join(",")}) VALUES (${params.map(() => "?").join(",")})`;
+      await order("database", JSON.stringify({ batch: [{ sql, params }] }));
+    }
+  }
+}
 
 const seller = {
   legalName: "Walks Ltd",
@@ -364,6 +398,9 @@ export async function openWalks(pilot?: RateLimit) {
       expect(response.status).toBe(200);
       return response.text();
     },
+    clearBookings: () =>
+      order("database", JSON.stringify({ batch: [{ sql: "DELETE FROM records_bookings" }] })),
+    restoreBookings: () => restoreBookings(order),
     async signIn(email: string) {
       const { url = "" } = (await order("sign-in", JSON.stringify({ email }))) ?? {};
       const { searchParams } = new URL(url);

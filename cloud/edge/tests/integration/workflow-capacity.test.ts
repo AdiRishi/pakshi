@@ -7,9 +7,9 @@ import { Usage } from "../../src/usage.ts";
 import type { ProjectRun } from "../../src/workflows.ts";
 
 const slots = async () => (await env.BUILDS.list({ prefix: "slots/" })).objects;
-const create = () =>
+const create = (id: string) =>
   exports.Workflows({ props: { project: "walks" } }).createBatch({
-    instances: [{ id: "late", params: {} }],
+    instances: [{ id, params: {} }],
   });
 
 it("waits for room without failing a site's request when this minute is full", async () => {
@@ -17,24 +17,30 @@ it("waits for room without failing a site's request when this minute is full", a
   await runInDurableObject(usage, (_, state) =>
     state.storage.kv.put("workflows", { amount: 300, until: Date.now() + 60_000 }),
   );
-  expect(await create()).toEqual({ errors: [] });
+  expect(await create("late")).toEqual({ errors: [] });
   expect(await slots()).toHaveLength(0);
-  await runInDurableObject(usage, (_, state) => state.storage.kv.delete("workflows"));
+  await runInDurableObject(usage, (_, state) =>
+    state.storage.kv.put("workflows", { amount: 300, until: Date.now() - 1 }),
+  );
   expect(await runDurableObjectAlarm(usage)).toBe(true);
   expect(await slots()).toHaveLength(1);
-  expect(await create()).toEqual({ errors: [] });
+  expect(await create("late")).toEqual({ errors: [] });
   expect(await slots()).toHaveLength(1);
+  await (await env.WORKFLOWS.get("walks_late")).terminate();
+  expect(await runDurableObjectAlarm(usage)).toBe(true);
+  expect(await slots()).toHaveLength(0);
+  expect(await runDurableObjectAlarm(usage)).toBe(false);
 });
 
 it("keeps a single pending start through a meter outage and the site's retry", async () => {
   await env.BUILDS.put("walks/live/down", "1");
-  await Promise.all([create(), create()]);
+  await Promise.all([create("retry"), create("retry")]);
   expect(await slots()).toHaveLength(0);
   await env.BUILDS.delete("walks/live/down");
   const usage = env.USAGE.getByName("walks");
   await runDurableObjectAlarm(usage);
   expect(await slots()).toHaveLength(1);
-  const instance = await env.WORKFLOWS.get("walks_late");
+  const instance = await env.WORKFLOWS.get("walks_retry");
   await instance.terminate();
   await runDurableObjectAlarm(usage);
   expect(await slots()).toHaveLength(0);
