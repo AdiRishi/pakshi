@@ -1,5 +1,6 @@
 import { shopCollections } from "@repo/definition";
 import { appUserHeader, type Json } from "@repo/definition/wire";
+import { Database } from "@repo/module/runtime";
 import type { VisitsBinding } from "@repo/visits/runtime";
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -8,7 +9,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { openDeployer } from "../integration/deployer.ts";
 import { stockSongbooks } from "../support/orders.ts";
 import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
-import { restart, site } from "../support/usage.ts";
+import { restart, run, site } from "../support/usage.ts";
 import { openVisitor } from "../support/visitor.ts";
 
 type Received = NonNullable<Parameters<VisitsBinding["collect"]>[0]>;
@@ -360,6 +361,34 @@ it("keeps a submitted enquiry through a lost acknowledgement and retries with it
   vi.setSystemTime(Date.UTC(2040, 0, 3, 12));
   await runDurableObjectAlarm(site());
   await vi.waitFor(() => expect(sent[1]).toEqual(sent[0]));
+});
+
+it("forgets expired visitor histories and old events even while reporting is offline", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2040, 0, 2, 12) });
+  const offline = async () => {
+    throw new Error("Reporting offline");
+  };
+  bind();
+  Object.assign(env, { VISITS: { collect: offline, explore: offline, look: offline } });
+  await openSite(school);
+  await runDurableObjectAlarm(site());
+  const saved = await onSite("/pakshi/forms/enquiries", {
+    method: "POST",
+    headers: { Accept: "application/json", Cookie: await consent("allow") },
+    body: new URLSearchParams({ message: "Group lessons", "pakshi.waited": "60000" }),
+  });
+  expect(await saved.json()).toMatchObject({ sent: true });
+  const kept = () =>
+    run(
+      Database.use(
+        ({ sql }) => sql`SELECT (SELECT count(*) FROM visits_browsers) AS histories,
+          (SELECT count(*) FROM visits_pending) AS events`,
+      ),
+    );
+  expect(await kept()).toEqual([{ histories: 1, events: 1 }]);
+  vi.setSystemTime(Date.UTC(2040, 3, 2, 12));
+  await runDurableObjectAlarm(site());
+  await vi.waitFor(async () => expect(await kept()).toEqual([{ histories: 0, events: 0 }]));
 });
 
 it("refuses consent without a site policy and keeps each reporting scope separate", async () => {

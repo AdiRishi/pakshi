@@ -7,12 +7,12 @@ import { type Day, type Dimension, type Event, reportOf, type Window } from "./r
 /** A local or preview Runtime owns its sample until it stops or reaches the sample limit. */
 export function simulation() {
   let events: Event[] = [];
-  let oldest = "";
+  let lastDay = "";
   let discarded = "";
   function send(event: Event) {
-    if (event.local_day !== oldest) {
-      oldest = event.local_day;
-      const floor = keepVisitsFrom(oldest);
+    if (event.local_day !== lastDay) {
+      lastDay = event.local_day;
+      const floor = keepVisitsFrom(lastDay);
       events = events.filter((row) => row.local_day >= floor);
     }
     if (events.length >= 10_000) {

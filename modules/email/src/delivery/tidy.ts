@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { forgetAbandoned } from "../sending/dispatch.ts";
-import { cleanCopies } from "./cleanup.ts";
+import { canStillRun, cleanCopies } from "./cleanup.ts";
 import { remember } from "./history.ts";
 
 export const tidyJob = job("email.tidy", {});
@@ -26,8 +26,8 @@ export const tidy = Effect.fn("email.tidy")(function* () {
   const deliveries = transaction(
     Effect.gen(function* () {
       const removed = yield* readIds(sql`DELETE FROM email_deliveries WHERE sequence IN (
-        SELECT sequence FROM email_deliveries WHERE queued_at < ${now - remember}
-          AND NOT EXISTS (SELECT 1 FROM pakshi_jobs WHERE id = email_deliveries.job)
+        SELECT sequence FROM email_deliveries d WHERE queued_at < ${now - remember}
+          AND NOT ${canStillRun(sql)}
         ORDER BY queued_at, sequence LIMIT ${batch}) RETURNING id`);
       if (removed.length)
         yield* files.forget(

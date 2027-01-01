@@ -32,6 +32,7 @@ export const en = {
     "The site's Cloudflare plan only sends to verified addresses. Whoever looks after the site can change the plan.",
   "refused.secret":
     "The email service refused this message. Check the address {to} before requesting a new code or link.",
+  "refused.settingUp": "Cloudflare is still setting up email sending for this site.",
   "refused.stopped":
     "Cloudflare no longer sends to {to}, because an email came back or somebody complained. Check the address.",
   "refused.theirServer": "The mail server of {to} did not accept the email. Check the address.",

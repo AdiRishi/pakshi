@@ -38,6 +38,7 @@ export const fr = translation<typeof en>()({
     "L'abonnement Cloudflare du site n'envoie qu'à des adresses vérifiées. La personne qui s'occupe du site peut changer d'abonnement.",
   "refused.secret":
     "Le service de messagerie a refusé cet e-mail. Vérifiez l'adresse {to} avant de demander un nouveau code ou un nouveau lien.",
+  "refused.settingUp": "Cloudflare configure encore l'envoi des e-mails de ce site.",
   "refused.stopped":
     "Cloudflare n'envoie plus rien à {to}, parce qu'un e-mail est revenu ou que quelqu'un s'est plaint. Vérifiez l'adresse.",
   "refused.theirServer": "Le serveur de {to} n'a pas accepté l'e-mail. Vérifiez l'adresse.",

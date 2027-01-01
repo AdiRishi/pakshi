@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/time";
 import { writeCookie } from "@repo/definition/wire";
 import {
   type BusinessEvent,
@@ -36,7 +37,8 @@ export const tables = [
   "CREATE INDEX visits_waiting ON visits_pending (site, queued_at)",
 ] as const;
 
-const seconds = 90 * 86_400;
+const consentLasts = 90 * day;
+const keepPending = 30 * day;
 const read = rowsOf(
   Schema.Struct({ anonymous: Schema.String, account: Schema.NullOr(Schema.String) }),
 );
@@ -80,14 +82,17 @@ export const choice = Effect.gen(function* () {
       if (value && site) {
         const token = yield* hash(value);
         yield* sql`INSERT INTO visits_browsers (token, site, anonymous, expires)
-        VALUES (${token}, ${site}, ${crypto.randomUUID()}, ${now + seconds * 1000})`;
+        VALUES (${token}, ${site}, ${crypto.randomUUID()}, ${now + consentLasts})`;
       }
     }),
   );
   const address = new URL((yield* HttpServerRequest.toWeb(request)).url);
   return HttpServerResponse.empty({
     headers: {
-      "Set-Cookie": writeCookie({ kept: "analytics", value, seconds }, address),
+      "Set-Cookie": writeCookie(
+        { kept: "analytics", value, seconds: consentLasts / 1000 },
+        address,
+      ),
       "Cache-Control": "no-store",
     },
   });
@@ -122,14 +127,15 @@ const deliver = Effect.fnUntraced(
   Effect.catchCause(() => log.warning("Could not deliver confirmed events")),
 );
 
-export const maintenance = Effect.gen(function* () {
+export const retryPending = deliver(undefined);
+
+export const forgetExpired = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
   const { sql } = yield* Database;
   yield* sql`DELETE FROM visits_browsers WHERE expires <= ${now}`;
   yield* sql`DELETE FROM visits_checkouts WHERE NOT EXISTS
     (SELECT 1 FROM visits_browsers b WHERE b.anonymous = visits_checkouts.anonymous)`;
-  yield* sql`DELETE FROM visits_pending WHERE queued_at < ${now - 30 * 86_400_000}`;
-  yield* deliver(undefined);
+  yield* sql`DELETE FROM visits_pending WHERE queued_at < ${now - keepPending}`;
 }).pipe(Effect.orDie);
 
 export const analyticsLayer = (

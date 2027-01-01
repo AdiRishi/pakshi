@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { type Period, type View, visits } from "./contract.ts";
 import * as dashboards from "./dashboards.ts";
 import { interaction, type Observation } from "./events.ts";
-import { choice, identify, maintenance, tables } from "./history.ts";
+import { choice, forgetExpired, identify, retryPending, tables } from "./history.ts";
 import { Traffic } from "./traffic.ts";
 
 export { liveVisits, simulatedVisits, Traffic, type VisitsBinding } from "./traffic.ts";
@@ -118,6 +118,11 @@ export const visitsModule = defineModule(visits, {
   handlers: { count, track, look, ...dashboards.handlers },
   pages: beacons,
   whenLive: () => send(null),
-  jobs: [doing(check, () => Effect.andThen(send(null), maintenance))],
+  jobs: [
+    // An outage must not extend how long the site keeps visitor histories.
+    doing(check, () =>
+      forgetExpired.pipe(Effect.andThen(send(null)), Effect.andThen(retryPending)),
+    ),
+  ],
   schedules: (site) => [nightly(check, site)],
 });
