@@ -30,6 +30,18 @@ async function openTeam(standing: Response | Promise<Response>, me: Answer<"staf
         return Response.json({ ok: me });
       case "studio.open":
         return Response.json({ ok: site });
+      case "staff.connect_authenticator":
+        return Response.json({
+          ok: {
+            address: "otpauth://totp/tea?secret=TEST",
+            recoveryCodes: ["test-code"],
+          } satisfies Answer<"staff.connect_authenticator">,
+        });
+      case "staff.confirm_authenticator":
+        me = { ...me, hasAuthenticator: true, needsAuthenticator: false };
+        return Response.json({ ok: null });
+      case "staff.roles":
+        return Response.json({ ok: { studio: {}, roles: [] } });
       case "staff.list":
         return Response.json({
           ok: {
@@ -87,7 +99,20 @@ it("helps an owner set up an authenticator before making a password link", async
   fireEvent.click(await screen.findByRole("menuitem", { name: "Make a link for a new password" }));
   const setup = await screen.findByRole("dialog", { name: "First, a code from your phone" });
   fireEvent.click(within(setup).getByRole("button", { name: "Set it up" }));
-  await screen.findByRole("dialog", { name: "Connect an authenticator app" });
+  const connect = within(
+    await screen.findByRole("dialog", { name: "Connect an authenticator app" }),
+  );
+  fireEvent.input(connect.getByLabelText("Your password now"), {
+    target: { value: "test password" },
+  });
+  fireEvent.click(connect.getByRole("button", { name: "Next" }));
+  fireEvent.input(await screen.findByRole("textbox", { name: "Code" }), {
+    target: { value: "123456" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  fireEvent.click(await screen.findByRole("button", { name: "I've kept them" }));
+  fireEvent.click(screen.getByRole("button", { name: "Invite someone" }));
+  await screen.findByRole("dialog", { name: "Invite someone" });
   expect(screen.queryByText(link.url)).toBeNull();
 });
 

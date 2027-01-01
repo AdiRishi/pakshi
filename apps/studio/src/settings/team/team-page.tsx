@@ -44,7 +44,6 @@ type Open =
   | { kind: "invite"; again?: Invitation }
   | { kind: "role"; member: Member }
   | { kind: "release" }
-  | { kind: "connect" }
   | ({ kind: "link" } & NewLink);
 
 /** Somebody who is here, or who was invited. */
@@ -73,6 +72,7 @@ export function TeamPage() {
   const navigate = useNavigate();
   const other = recovery && !me.isLooking && query.isSuccess && otherOwner(query.data, me.id);
   const [chosen, setOpen] = useState<Open>();
+  const [isConnecting, setIsConnecting] = useState(false);
   const open = chosen ?? (invites && ({ kind: "invite" } satisfies Open));
   function close() {
     setOpen(undefined);
@@ -132,7 +132,7 @@ export function TeamPage() {
     label: text.passwordLink,
     onAction: async () => {
       if (!hasSecondStep) {
-        setOpen({ kind: "connect" });
+        setIsConnecting(true);
         return;
       }
       const link = await api.call("staff.make_password_link", { id: member.id });
@@ -285,7 +285,7 @@ export function TeamPage() {
       )}
       {open?.kind === "role" && <RoleDialog member={open.member} onClose={close} />}
       {open?.kind === "release" && <ReleaseDialog onClose={close} />}
-      {open?.kind === "connect" && <SecondStep onClose={close}>{null}</SecondStep>}
+      {isConnecting && <SecondStep onClose={() => setIsConnecting(false)}>{null}</SecondStep>}
       {open?.kind === "link" && <LinkDialog {...open} onClose={close} />}
     </Page>
   );
