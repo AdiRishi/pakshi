@@ -128,12 +128,13 @@ it("reports a deleted block without bringing it back on update", async ({ onTest
   await expect(read(file)).rejects.toThrow("ENOENT");
 });
 
-it("recovers a stale block after a merge by updating with its original record", async ({
+it("recovers a stale block after a merge with its own entry and keeps the newer blocks", async ({
   onTestFinished,
 }) => {
   const { pakshi, read, write, install } = await movedBlocks(onTestFinished);
   const file = "src/ui/header.tsx";
-  const record = await read("pakshi.blocks.json");
+  const entries = async () => JSON.parse(await read("pakshi.blocks.json"));
+  const before = await entries();
   const mine = (await read(file)).replace("Sign in", "Come in");
   await install("1.10.0", newer);
   expect((await pakshi("update")).code).toBe(0);
@@ -143,16 +144,21 @@ it("recovers a stale block after a merge by updating with its original record", 
     behind: [file],
   });
   // A later version must not count the corrections of this one as something the site took out.
-  await install("1.11.0", { ...newer, "parts.ts": 'export const quiet = "rounded-xl";\n' });
+  const menu = (label: string) => ({ "menu.tsx": `export const menu = "${label}";\n` });
+  await install("1.11.0", { ...newer, ...menu("Courses") });
   const updated = await pakshi("update", "--json");
   expect(JSON.parse(updated.stdout)).toMatchObject({
     behind: [file],
-    updated: [{ path: "src/ui/parts.ts", clashes: 0 }],
+    added: ["src/ui/menu.tsx"],
   });
   expect(await read(file)).toBe(mine);
 
-  await write("pakshi.blocks.json", record);
-  expect((await pakshi("update")).code).toBe(0);
+  const now = await entries();
+  const recovered = { ...now, files: { ...now.files, [file]: before.files[file] } };
+  await write("pakshi.blocks.json", JSON.stringify(recovered));
+  await install("1.12.0", { ...newer, ...menu("Classes") });
+  expect(await pakshi("update")).toMatchObject({ code: 0, stderr: "" });
+  expect(await read("src/ui/menu.tsx")).toContain('"Classes"');
   const merged = await read(file);
   expect(merged).toContain('const label = "Come in";');
   expect(merged).toContain('<header className="b">');
