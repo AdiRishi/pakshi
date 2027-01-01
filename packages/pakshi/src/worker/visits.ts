@@ -40,7 +40,13 @@ export function countPage(visit: Context, page: string, waitUntil?: (work: Promi
       address: null,
     };
     const work = runIn({ ...visit, visitor }, async () => {
-      await visit.site.ask("visits.count", { page, arrival: arrival(request) });
+      const campaign = new URL(request.url).searchParams.get("utm_campaign");
+      const known = visit.site.definition.analytics?.campaigns;
+      await visit.site.ask("visits.count", {
+        page,
+        arrival: arrival(request),
+        ...(campaign && known?.includes(campaign) && { campaign }),
+      });
     }).catch(() => undefined);
     waitUntil?.(work);
   };

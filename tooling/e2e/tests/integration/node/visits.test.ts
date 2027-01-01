@@ -15,7 +15,14 @@ export const Route = createFileRoute("/")({
     "src/routes/invitation.$token.tsx": `
 import { createFileRoute, Link } from "@tanstack/react-router";
 export const Route = createFileRoute("/invitation/$token")({
-  component: () => <Link from={Route.fullPath} to="." search={{tab:"schedule"}}>Schedule</Link>,
+  component: () => <>
+    <Link from={Route.fullPath} to="." search={{tab:"schedule"}}>Schedule</Link>
+    <form><input defaultValue="secret" />
+      <button type="button" id="private" data-pakshi-target="private" value="secret">
+        <span>reader@example.org</span>
+      </button>
+    </form>
+  </>,
 });
 `,
   });
@@ -24,10 +31,23 @@ export const Route = createFileRoute("/invitation/$token")({
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
   const page = await browser.newPage();
+  const clicks: string[] = [];
+  page.on("request", (request) => {
+    if (request.url() === address + "/pakshi/visit" && request.postData()?.startsWith("{"))
+      clicks.push(request.postData() ?? "");
+  });
   await page.goto(address + "/?token=secret", { waitUntil: "networkidle" });
   await page.getByRole("link", { name: "Open invitation" }).click();
   await page.getByRole("link", { name: "Schedule" }).click();
   await page.waitForURL("**/invitation/private?tab=schedule", { waitUntil: "networkidle" });
+  const sent = page.waitForResponse("**/pakshi/visit", { timeout: 5000 });
+  await page.getByText("reader@example.org").click();
+  await sent;
+  expect(clicks.map((text) => JSON.parse(text))).toEqual([
+    { kind: "link.click", page: "/", target: "#1" },
+    { kind: "link.click", page: "/invitation/…", target: "#1" },
+    { kind: "button.click", page: "/invitation/…", target: "#1" },
+  ]);
   const report = await staff.call("visits.look", { period: "today" });
   expect(report.now).toEqual({ views: 2, visits: 1 });
   expect(report.pages).toEqual([

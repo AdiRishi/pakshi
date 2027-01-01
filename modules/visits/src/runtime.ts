@@ -1,3 +1,4 @@
+import { strictly } from "@repo/definition/schema";
 import { minute } from "@repo/definition/time";
 import { job } from "@repo/module/contract";
 import { Call, defineModule, doing, log, nightly } from "@repo/module/runtime";
@@ -13,7 +14,7 @@ import * as Schema from "effect/Schema";
 
 import { type Period, type Report, type View, visits } from "./contract.ts";
 import { coverageFor } from "./coverage.ts";
-import type { Observation } from "./events.ts";
+import { interaction, type Observation } from "./events.ts";
 import { eventOf, missing, windowOf } from "./report.ts";
 import { simulation } from "./simulation.ts";
 
@@ -157,6 +158,7 @@ const look = Effect.fn("visits.look")(function* ({ period }: { readonly period: 
   return yield* (yield* Traffic).read(period, timeZone, yield* Clock.currentTimeMillis);
 });
 
+const readClick = Schema.decodeUnknownEffect(Schema.fromJsonString(interaction), strictly);
 const readCount = Schema.decodeUnknownEffect(visits.operations.count.input);
 const beacons = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
@@ -169,7 +171,15 @@ const beacons = HttpRouter.use(
         !(Number(headers["content-length"]) <= 8000)
       )
         return;
-      const input = yield* readCount({ page: yield* request.text, arrival: null });
+      const text = yield* request.text;
+      const input = text.startsWith("{")
+        ? yield* readClick(text)
+        : yield* readCount({ page: text, arrival: null });
+      if (input.page.startsWith("/pakshi/") || /[@%]/u.test(input.page)) return;
+      if ("target" in input && !input.target.startsWith("#")) {
+        const { analytics } = (yield* Call).release.definition;
+        if (!analytics?.targets?.includes(input.target)) return;
+      }
       yield* send(input);
     });
     yield* router.add(
