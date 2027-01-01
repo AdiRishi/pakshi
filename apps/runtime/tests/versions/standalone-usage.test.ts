@@ -225,10 +225,11 @@ it("meters event reports, hides amounts from analysts and keeps the dashboard th
       },
     },
   });
+  const roles = { analyst: { label: "Analyst", can: ["website.analytics"] } } as const;
   await openSite({
     ...school,
     payments: { currencies: { GBP: "stripe" } },
-    roles: { analyst: { label: "Analyst", can: ["website.analytics"] } },
+    roles,
   });
   const owner = await openAsOwner();
   const analyst = await openAsColleague(owner, "Analyst", "analyst");
@@ -255,5 +256,10 @@ it("meters event reports, hides amounts from analysts and keeps the dashboard th
   const usage = await owner.call("staff.usage", { days: 1 });
   expect(usage.meters.find(({ meter }) => meter === "analytics.queries")?.today).toMatchObject({
     total: 2,
+  });
+
+  await openSite({ ...school, roles });
+  expect(await analyst.call("visits.explore", { query })).toMatchObject({
+    series: [{ rows: [{ count: 1, paid: [{ $money: null }] }] }],
   });
 });

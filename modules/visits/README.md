@@ -32,7 +32,7 @@ Schedule `pakshi basin prune` under the catalog operator's identity. Keep the cu
 
 ## Explore events
 
-The staff client and Studio share [the Visits operations](./src/questions.ts). The site-wide permission is `website.analytics`. The staff response uses the standard money representation so that staff without `payments.read` see no amounts. A site's SQLite backup includes the dashboard definitions. It contains no report results. The reader uses only the site in the private binding, even after a restore.
+The staff client and Studio share [the Visits operations](./src/questions.ts). The site-wide permission is `website.analytics`. The staff response uses the standard money representation so that staff without `payments.read` see no amounts, even when the current release no longer takes payments. A site's SQLite backup includes the dashboard definitions. It contains no report results. The reader uses only the site in the private binding, even after a restore.
 
 Each exploration runs one [Basin SQL query](https://developers.cloudflare.com/basin-sql/sql-reference/) with an 18 second deadline. The reader deduplicates deliveries before it groups events. Conflicting payloads for one ID fail the read. Only the validated binding scope and ISO days supply values to SQL. One read covers all six reports and the adjacent coverage days. Linked reports retain individual consenting observations inside the reporting Worker to preserve order. Other observations with the same day and dimensions share a row. Above 10,000 rows the reader asks for a shorter period. A truncated response or failed read is unavailable. Check the [Basin SQL constraints](https://developers.cloudflare.com/basin-sql/reference/limitations-best-practices/) before testing a high-volume site.
 
