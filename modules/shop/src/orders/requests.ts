@@ -4,7 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { RequestedItems, RequestState, type ReturnRequests } from "../contract/returns.ts";
+import { RequestedThing, RequestState, type ReturnRequests } from "../contract/returns.ts";
 import { bringsCash } from "./cash.ts";
 import type { ParcelRow } from "./parcels.ts";
 import type { ReturnedPiece } from "./returned.ts";
@@ -21,7 +21,7 @@ const requests = rowsOf(
     shipping: Schema.String,
     deduction: Schema.Int,
     message: Schema.String,
-    things: Schema.fromJsonString(RequestedItems),
+    things: Schema.fromJsonString(Schema.Array(RequestedThing)),
   }),
 );
 const pieces = rowsOf(
@@ -46,15 +46,14 @@ export const requestsOf = Effect.fnUntraced(function* (order: string) {
   const byRequest = Map.groupBy(receipts, (row) => row.request);
   return rows.map((row) => ({
     ...row,
-    things: row.things.map(({ line, quantity }) => {
-      const receipt = byRequest.get(row.id)?.find((piece) => piece.line === line);
+    things: row.things.map((thing) => {
+      const receipt = byRequest.get(row.id)?.find((piece) => piece.line === thing.line);
       const received = receipt?.received ?? 0;
       return {
-        line,
-        quantity,
+        ...thing,
         received,
         damaged: receipt?.damaged ?? 0,
-        outstanding: row.state === "declined" ? 0 : quantity - received,
+        outstanding: row.state === "declined" ? 0 : thing.quantity - received,
       };
     }),
   }));

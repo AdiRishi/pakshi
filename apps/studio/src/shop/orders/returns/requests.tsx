@@ -195,7 +195,7 @@ export function Requests({ order }: { order: Order }) {
         {request.things.map((item) => (
           <li key={item.line} className="flex flex-wrap justify-between gap-2 py-2">
             <strong>
-              {item.quantity} × {nameOfThing(order.lines.find((line) => line.id === item.line)!)}
+              {item.quantity} × {nameOfThing(item)}
             </strong>
             {request.state !== "declined" && (
               <span>{text.progress(item.received, item.damaged, item.outstanding)}</span>

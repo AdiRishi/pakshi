@@ -110,15 +110,11 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     if (what.about === "return") {
       const request = (yield* requestsOf(id)).find((row) => row.id === what.request);
       if (!request || request.state === "pending") return;
-      const lines = (yield* linesOf([id])).get(id) ?? [];
       return yield* tell(
         orderReturn,
         {
           ...(yield* orderNews(order)),
-          things: request.things.map(({ line, quantity }) => ({
-            ...lines.find((item) => item.id === line)!,
-            quantity,
-          })),
+          things: request.things,
           approved: request.state !== "declined",
           message: request.message,
           deduction: request.deduction,

@@ -29,13 +29,13 @@ export function returnForms(
           </h2>
           <p><strong>${say(`return.${row.state}`)}</strong></p>
           <ul>
-            ${row.things.map(
-              ({ line, quantity, received, damaged, outstanding }) =>
-                html`<li>
-                  ${describeThing({ ...item(line), quantity })}
-                  ${received > 0 && html`<div class="help">${say("return.progress", { received: String(received), damaged: String(damaged), outstanding: String(outstanding) })}</div>`}
-                </li>`,
-            )}
+            ${row.things.map((thing) => {
+              const { received, damaged, outstanding } = thing;
+              return html`<li>
+                ${describeThing(thing)}
+                ${received > 0 && html`<div class="help">${say("return.progress", { received: String(received), damaged: String(damaged), outstanding: String(outstanding) })}</div>`}
+              </li>`;
+            })}
           </ul>
           <p>${row.reason} · ${row.shipping}</p>
           ${row.state !== "declined" && html`<p>${deductionText(row.deduction)}</p>`}

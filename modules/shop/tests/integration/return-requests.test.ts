@@ -331,3 +331,29 @@ it("recalculates shipping before approval when another inspection used part of t
   await shop.settle();
   expect((await shop.refunds()).map((row) => row.minorUnits)).toEqual([2600]);
 });
+
+it("keeps the original items in a closed request after staff undo dispatch and replace them", async () => {
+  const { shop, buyer, id, line, item, show, url } = await cups();
+  const replacement = await addProduct(shop, { title: "Porcelain bowl", sizes: { "": [5600, 1] } });
+  const parcel = (await show()).parcels[0]!.id;
+  await shop.staff("orders.request_return", { id, ...choice(line) });
+  await shop.staff("orders.step_back", { id, parcel, from: "sent" });
+  await shop.staff("orders.step_back", { id, parcel, from: "ready" });
+  const edit = {
+    id,
+    revision: (await show()).revision,
+    changes: [{ line, variant: item, quantity: 0 }],
+    additions: [{ variant: replacement.ids[""]!, quantity: 1 }],
+  };
+  const { reviewed } = await shop.staff("orders.review_edit", edit);
+  await shop.staff("orders.submit_edit", {
+    ...edit,
+    reviewed,
+    action: { kind: "confirm", buyerApproved: true },
+  });
+  expect((await show()).lines).toMatchObject([{ title: "Porcelain bowl" }]);
+  expect((await buyer.get(url)).text).toContain("Ceramic cup × 2");
+  expect((await show()).returnRequests?.requests).toMatchObject([
+    { state: "declined", things: [{ title: "Ceramic cup", quantity: 2 }] },
+  ]);
+});

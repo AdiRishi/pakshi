@@ -116,7 +116,12 @@ export const recordRequest = Effect.fnUntraced(function* (
     once: key,
     source,
     parcel,
-    things: JSON.stringify(things),
+    things: JSON.stringify(
+      things.map(({ line, quantity }) => {
+        const { title, options } = lines.find((item) => item.id === line)!;
+        return { line, quantity, title, options };
+      }),
+    ),
     reason,
     shipping,
     deduction,

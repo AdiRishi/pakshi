@@ -18,7 +18,13 @@ export const Things = Schema.Array(
 
 const Count = Schema.Int.check(Schema.isGreaterThan(0));
 const Requested = Schema.Struct({ line: id, quantity: Count });
-export const RequestedItems = Schema.Array(Requested).check(Schema.isMinLength(1));
+const RequestedItems = Schema.Array(Requested).check(Schema.isMinLength(1));
+/** Staff may undo dispatch and edit or remove the original order line. */
+export const RequestedThing = Schema.Struct({
+  ...Requested.fields,
+  title: Schema.String,
+  options: Schema.Record(Schema.String, Schema.String),
+});
 export const requestFields = {
   once: id.check(Schema.isMaxLength(100)),
   parcel: Count,
@@ -45,7 +51,7 @@ export const ReturnRequests = Schema.Struct({
       message: text,
       things: Schema.Array(
         Schema.Struct({
-          ...Requested.fields,
+          ...RequestedThing.fields,
           received: Schema.Int,
           damaged: Schema.Int,
           outstanding: Schema.Int,

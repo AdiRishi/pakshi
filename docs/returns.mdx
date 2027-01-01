@@ -86,7 +86,7 @@ export const requestReturn = action({
 });
 ```
 
-Use the private order link, including for guests. Generate `once` with `crypto.randomUUID()` when the buyer starts a request. Reuse it after a lost reply. Reload the order to show `returnRequests.requests`. Each item reports `quantity`, `received`, `damaged` and `outstanding`. Open requests and previous receipts reduce the remaining offer.
+Use the private order link, including for guests. Generate `once` with `crypto.randomUUID()` when the buyer starts a request. Reuse it after a lost reply. Reload the order to show `returnRequests.requests`. Each item keeps its original `title` and `options` even if staff later edit the order. It reports `quantity`, `received`, `damaged` and `outstanding`. Open requests and previous receipts reduce the remaining offer.
 
 The shop's return window can outlast [access to private order details](./checkout.mdx#show-the-order). A guest link hides return details and stops accepting requests 30 days after the final dispatch, delivery, collection or cancellation. If the return window is still open, contact the shop with the order number and items. Staff can verify the buyer and record the request in Studio.
 
