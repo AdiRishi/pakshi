@@ -1,10 +1,16 @@
-import { type Fields, isPrivate, labelOf, permissionOn, sentByVisitors } from "@repo/definition";
+import {
+  type Fields,
+  labelOf,
+  openFields,
+  permissionOn,
+  sentByVisitors,
+  staysInStudio,
+} from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
 import { isEmailAddress } from "@repo/definition/values";
 import type { EmailRow } from "@repo/definition/wire";
 import { cut, Email, type StaffReader } from "@repo/email";
 import {
-  changeWithin,
   fieldsWithin,
   filesIn,
   holdsMoney,
@@ -60,17 +66,10 @@ export const notifyAbout = Effect.fnUntraced(function* (collection: Collection, 
   return [yield* (yield* Jobs).save(notifyJob, payload, { key: id })];
 });
 
-/** The fields that an email may have, also inside a list. */
-const openFields = (fields: Fields): Fields =>
-  Object.fromEntries(
-    Object.entries(fields).flatMap(([name, field]) => {
-      if (isPrivate(field)) return [];
-      return [[name, changeWithin(field, openFields)]];
-    }),
-  );
-
 const hasPrivate = (fields: Fields): boolean =>
-  Object.values(fields).some((field) => isPrivate(field) || fieldsWithin(field).some(hasPrivate));
+  Object.values(fields).some(
+    (field) => staysInStudio(field) || fieldsWithin(field).some(hasPrivate),
+  );
 
 /** What the visitor sent, without the private fields. So none of them is in the subject or in "Reply-To" either. */
 function withoutPrivate({ fields, definition, ...collection }: ShownCollection): ShownCollection {

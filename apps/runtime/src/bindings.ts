@@ -58,8 +58,8 @@ export interface Bound {
   readonly HOSTED_AUDIO?: AudioService;
   /** How many codes for signing in Pakshi Cloud sends for a site in a day. */
   readonly CODES_A_DAY?: string;
-  /** Cloudflare Email Service. */
-  readonly EMAIL?: SendEmail;
+  /** Cloudflare Email Service. Pakshi Cloud passes emails on, and says which address they get. */
+  readonly EMAIL?: SendEmail & { readonly sender?: () => Promise<string> };
   /** Each says `fromPakshi`, so that the site runs what the Runtime asks for. */
   readonly SITE: Fetcher;
   /** "true" if the owner deploys the site by themselves, so that nobody says which release is live. */

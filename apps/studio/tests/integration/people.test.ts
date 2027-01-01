@@ -294,3 +294,59 @@ it("refreshes People after a partial deletion on a scoped site", async () => {
   await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Select Asha" })).toBeNull());
   screen.getByRole("checkbox", { name: "Select Ines" });
 });
+
+it("doesn't call a given class gone while its name is on the way", async () => {
+  const name = Promise.withResolvers<void>();
+  const held = {
+    accountId: "ines",
+    collection: "classes",
+    opens: "clay",
+    because: "gift",
+  } as const;
+  renderStudio<"accounts.open" | "access.list" | "entries.titles" | "staff.me" | "studio.open">(
+    "people/ines",
+    async ({ call }) => {
+      switch (call) {
+        case "accounts.open":
+          return Response.json({
+            ok: {
+              ...student,
+              version: "1",
+              sameMailbox: [],
+              joinedAt: 1,
+              invitedAt: null,
+              hasSignedIn: true,
+            } satisfies Answer<"accounts.open">,
+          });
+        case "studio.open":
+          return Response.json({
+            ok: {
+              ...school,
+              collections: [
+                {
+                  name: "classes",
+                  label: "Classes",
+                  made: "records",
+                  fields: {},
+                  columns: [],
+                  can: { create: false },
+                },
+              ],
+            },
+          });
+        case "access.list":
+          return Response.json({ ok: [{ ...held, since: 1, until: null, through: null }] });
+        case "entries.titles":
+          await name.promise;
+          return Response.json({ ok: [{ collection: "classes", id: "clay", title: "Ceramics" }] });
+        default:
+          return schoolResponse(call);
+      }
+    },
+  );
+  const given = await screen.findByRole("list", { name: "What they can open" }, { timeout: 4000 });
+  expect(given.textContent).toContain("Classes");
+  expect(given.textContent).not.toContain("Not there any more");
+  name.resolve();
+  await within(given).findByText(/Ceramics/u);
+});

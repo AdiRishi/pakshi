@@ -1,4 +1,4 @@
-import { labelOf, sentByVisitors } from "@repo/definition";
+import { labelOf, openFields, sentByVisitors } from "@repo/definition";
 import {
   ActionMenu,
   Button,
@@ -95,22 +95,22 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
   const { name: site } = useSite();
   const describe = useDescribe();
   const { answers: _, ...fields } = collection.fields;
-  const theirs = sentByVisitors(fields);
   const [isChanging, setIsChanging] = useState(false);
   const actions = useSiteActions({ collection, record, titles });
   const deleting = useDeleting(collection, record, async () => onGone());
   const { values, deletedAt } = record;
 
   const given = Object.entries(fields).filter(([name]) => !isBlank(values[name]));
-  const sent = given.filter(([name]) => name in theirs);
+  // What is private stays in Studio, so the reply neither quotes it nor goes to it.
+  const open = Object.entries(openFields(sentByVisitors(fields)));
   /** Where the answer goes: the first email address that the visitor wrote. */
-  const [to] = sent.flatMap(([name, field]) =>
-    field.kind === "text" && field.format === "email" ? [readText(values[name]) ?? ""] : [],
+  const [to] = open.flatMap(([name, field]) =>
+    field.kind === "text" && field.format === "email" ? (readText(values[name]) ?? []) : [],
   );
-  const quoted = sent
-    .map(([name, field]) => {
-      const said = describe(field, values[name], titles).replaceAll("\n", "\n> ");
-      return `> ${labelOf(name, field)}: ${said}`;
+  const quoted = open
+    .flatMap(([name, field]) => {
+      const said = describe(field, values[name], null).replaceAll("\n", "\n> ");
+      return said ? [`> ${labelOf(name, field)}: ${said}`] : [];
     })
     .join("\n");
   const subject = encodeURIComponent(text.subject(collection.label, site));

@@ -36,6 +36,40 @@ export const isOptional = (field: FieldDefinition) =>
 /** Whether reads leave it out until the site's code asks for it with `withPrivate`. */
 export const isPrivate = (field: FieldDefinition) => "private" in field && field.private === true;
 
+/** The same field with other fields inside, at every place that has some. */
+export function changeWithin(
+  field: FieldDefinition,
+  change: (fields: Fields, type?: string) => Fields,
+): FieldDefinition {
+  const each = (inside: { readonly [name: string]: Fields }) =>
+    Object.fromEntries(
+      Object.entries(inside).map(([type, fields]) => [type, change(fields, type)]),
+    );
+  switch (field.kind) {
+    case "list":
+    case "group":
+      return { ...field, fields: change(field.fields) };
+    case "blocks":
+      return { ...field, types: each(field.types) };
+    case "richText":
+      return field.blocks ? { ...field, blocks: each(field.blocks) } : field;
+    default:
+      return field;
+  }
+}
+
+/** Whether only Studio shows it. Whoever has a private link can open what it leads to. */
+export const staysInStudio = (field: FieldDefinition) =>
+  isPrivate(field) || field.kind === "privateLink";
+
+/** The fields that an email to staff or a reply may quote, also inside a group or a list. */
+export const openFields = (fields: Fields): Fields =>
+  Object.fromEntries(
+    Object.entries(fields).flatMap(([name, field]) =>
+      staysInStudio(field) ? [] : [[name, changeWithin(field, openFields)]],
+    ),
+  );
+
 export function isEmailDestination(source: CollectionDefinition, to: string) {
   if (to === "accountId") return source.made === "records" && source.owned;
   const field = source.fields[to];

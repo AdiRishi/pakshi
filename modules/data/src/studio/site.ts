@@ -1,4 +1,5 @@
 import {
+  changeWithin,
   type FieldDefinition,
   type Fields,
   isOfShop,
@@ -14,7 +15,7 @@ import {
   type StudioPage,
   studioPages,
 } from "@repo/definition";
-import { changeWithin, holdsMoney, isComparable, isMoney } from "@repo/fields";
+import { holdsMoney, isComparable, isMoney } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
 import {
   asksForCode,

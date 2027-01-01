@@ -50,6 +50,8 @@ export const fr = translation<typeof en>()({
     "Il n'a pas pu partir avant que son code ou son lien cesse de fonctionner. Cette personne peut en demander un autre.",
   "refused.sender":
     "Cloudflare n'autorise pas encore le site à envoyer des e-mails depuis {from}, donc personne ne les reçoit. La personne qui s'occupe du site doit configurer le domaine de cette adresse dans Cloudflare Email Service.",
+  "refused.hostSender":
+    "Cloudflare n'autorise pas encore Pakshi Cloud à envoyer des e-mails depuis {from}, donc personne ne reçoit ceux de ce site. Il n'y a rien à changer sur le site. Demandez à l'administrateur de l'installation de configurer le domaine de cette adresse dans Cloudflare Email Service.",
   "draft.missing": "Ce brouillon d'e-mail n'existe plus.",
   "draft.changed":
     "Quelqu'un a modifié ou supprimé ce brouillon. Rouvrez-le ou enregistrez un nouveau brouillon.",

@@ -1,7 +1,7 @@
 import { addDays } from "@repo/definition/time";
 import { decimalsOf } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { partOf } from "@repo/invoices/rules";
+import { type Rate, taxInPiece } from "@repo/shop/tax";
 import {
   Button,
   CheckField,
@@ -29,6 +29,7 @@ import { useState } from "react";
 
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
+import { sameNumberIn } from "../../money/same-number.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
@@ -329,16 +330,29 @@ function RateForm({ place, kind }: RatesPageProps) {
     }
     return now?.id && now.from && from < now.from ? text.onlyBefore(rate(now)) : text.atOnce;
   };
-  /** What a round price has in it, because a rate of 20% isn't a fifth of the price. */
-  const exampleIn = (currency: string) => {
-    const percent =
-      (values.percent ?? 0) + (values.secondName === null ? 0 : (values.secondPercent ?? 0));
-    const ppm = Math.round(percent * 10_000);
-    const price = 100 * 10 ** decimalsOf(currency);
-    const inside = partOf(price, ppm, 1_000_000 + ppm);
-    return text.example(money(price, currency), money(inside, currency));
+  /**
+   * What round prices have in them, because a rate of 20% isn't a fifth of the price. With a limit, there
+   * is one price on each side of it.
+   */
+  const examples = () => {
+    const { percent, secondName, secondPercent, hasLimit, limit, limitIn, lower: less } = values;
+    const [usual] = currencies;
+    if (percent === null || !usual || (hasLimit && (!limit || less === null))) return [];
+    // The form refuses these, and no tax is worked out with them.
+    if ([percent, secondPercent ?? 0, less ?? 0].some((one) => one < 0 || one > 100)) return [];
+    const partsOf = (percents: readonly (number | null)[]) =>
+      percents.map((one) => ({ name: "", ppm: Math.round((one ?? 0) * 10_000) }));
+    const parts = partsOf(secondName === null ? [percent] : [percent, secondPercent]);
+    const write = (price: number, rate: Rate, currency: string) =>
+      text.example(money(price, currency), money(taxInPiece(price, rate).tax, currency));
+    if (!hasLimit || !limit)
+      return [write(100 * 10 ** decimalsOf(usual), { parts, cheaper: null }, usual)];
+    const rate = { parts, cheaper: { upTo: limit, currency: limitIn, parts: partsOf([less]) } };
+    // The limit is without tax, so the next round price above it can still have the lower rate.
+    let above = 10 ** String(limit).length;
+    while (taxInPiece(above, rate).isLower) above *= 10;
+    return [write(above / 10, rate, limitIn), write(above, rate, limitIn)];
   };
-  const [currency] = currencies;
   const others = currencies.filter((one) => one !== values.limitIn);
   const rateField = { min: 0, max: 100, decimals: 4, unit: "%", isRequired: true } as const;
   return (
@@ -388,11 +402,6 @@ function RateForm({ place, kind }: RatesPageProps) {
                 onAction={() => change("secondName", values.secondName === null ? "" : null)}
               />
             </div>
-            {values.percent !== null && currency && (
-              <p className="text-muted-foreground" aria-live="polite">
-                {exampleIn(currency)}
-              </p>
-            )}
             {seesAmounts && <CheckField label={text.hasLimit} {...form.field("hasLimit")} />}
             {values.hasLimit && (
               <FieldRow>
@@ -415,13 +424,23 @@ function RateForm({ place, kind }: RatesPageProps) {
                     label: value,
                   }))}
                   {...form.field("limitIn")}
-                  onChange={(chosen) => chosen && change("limitIn", chosen)}
+                  onChange={(chosen) => {
+                    if (!chosen) return;
+                    if (values.limit !== null)
+                      change("limit", sameNumberIn(chosen, values.limit, values.limitIn));
+                    change("limitIn", chosen);
+                  }}
                 />
                 <Notice tone="waiting">
                   {text.limitOnly(values.limitIn, new Intl.ListFormat(language).format(others))}
                 </Notice>
               </>
             )}
+            <div className="text-muted-foreground grid gap-1 empty:hidden" aria-live="polite">
+              {examples().map((example) => (
+                <p key={example}>{example}</p>
+              ))}
+            </div>
           </>
         )}
         <DateField label={text.from} hint={effectOf(values.from)} {...form.field("from")} />

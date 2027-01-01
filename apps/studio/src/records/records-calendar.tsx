@@ -229,6 +229,7 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
         view={{ day, span }}
         onView={onView}
         events={rows.flatMap(eventOf)}
+        isLoading={found.some(({ data, isPlaceholderData }) => !data || isPlaceholderData)}
         canStretch={end !== undefined}
         linkTo={linkTo}
         {...(canChange &&

@@ -10,6 +10,7 @@ import { useWidth } from "../app/use-width.ts";
 import { SelectField } from "../form/choice-field.tsx";
 import type { Day } from "../form/date-field.tsx";
 import type { Tone } from "../page/mark.tsx";
+import { Loading } from "../page/states.tsx";
 import { Agenda } from "./agenda.tsx";
 import { daysAround, momentOf } from "./days.ts";
 import { Month } from "./month.tsx";
@@ -39,6 +40,8 @@ export interface CalendarProps {
   view: CalendarView;
   onView: (view: CalendarView) => void;
   events: readonly CalendarEvent[];
+  /** Nobody knows yet what is on these days, so they aren't shown as if they were free. */
+  isLoading?: boolean;
   linkTo: (event: CalendarEvent) => ReactElement;
   /** Stores that an event moved. The calendar shows it there when `events` has it. */
   onMove?: (event: CalendarEvent, to: Pick<CalendarEvent, "start" | "end">) => void | Promise<void>;
@@ -63,7 +66,7 @@ export function Calendar(props: CalendarProps) {
   const { language, timeZone, texts } = useUi();
   const { ref, width } = useWidth();
   const now = useNow();
-  const { onView, onAdd, hours = [8, 20], isByDay = false } = props;
+  const { onView, onAdd, hours = [8, 20], isByDay = false, isLoading = false } = props;
   const view = isByDay ? { ...props.view, span: "month" as const } : props.view;
   const { day, span } = view;
   const days = calendarDays(view, language);
@@ -131,8 +134,12 @@ export function Calendar(props: CalendarProps) {
           />
         )}
       </header>
-      {width > 0 && (
-        <Shown {...props} view={view} days={days} today={today} now={now} hours={hours} />
+      {isLoading ? (
+        <Loading lines={8} />
+      ) : (
+        width > 0 && (
+          <Shown {...props} view={view} days={days} today={today} now={now} hours={hours} />
+        )
       )}
     </section>
   );

@@ -10,6 +10,7 @@ import { recordOrLog } from "./failures.ts";
 
 const notConnected = Layer.succeed(Delivery, {
   state: Effect.succeed("missing" as const),
+  sender: Effect.succeed,
   deliver: () =>
     Effect.die(new Error("This Runtime can't send emails yet. Deploy the site again.")),
 });
@@ -26,13 +27,14 @@ export const delivery = (bound: Bound, sql: SiteStorage["sql"]) =>
       const site = yield* Effect.provide(Delivery, siteDelivery);
       const cloudflare = yield* Effect.provide(
         Delivery,
-        EMAIL ? cloudflareDelivery(EMAIL) : notConnected,
+        EMAIL ? cloudflareDelivery(EMAIL, bound.DEPLOYERS && EMAIL.sender) : notConnected,
       );
       const chosen = Effect.map(Call, ({ release }) =>
         release.definition.email?.provider === "site" ? site : cloudflare,
       );
       return Delivery.of({
         state: Effect.flatMap(chosen, ({ state }) => state),
+        sender: (address) => Effect.flatMap(chosen, ({ sender }) => sender(address)),
         deliver: Effect.fnUntraced(function* (email, isSecret) {
           const provider = yield* chosen;
           if (!standalone) return yield* provider.deliver(email, isSecret);

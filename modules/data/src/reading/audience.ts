@@ -1,4 +1,5 @@
 import {
+  changeWithin,
   type FieldDefinition,
   type Fields,
   type Handlers,
@@ -6,7 +7,6 @@ import {
   permissionOn,
 } from "@repo/definition";
 import { ownerOf } from "@repo/definition/wire";
-import { changeWithin } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
 import { Call, mayWork, Refusal, seesAmounts, type Staff } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";

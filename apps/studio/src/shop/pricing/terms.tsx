@@ -33,7 +33,7 @@ export function useTerms() {
       return text.members(found.name, found.people, number(found.people));
     },
     nameOfGroup: (group: string | null) =>
-      group === null ? text.everyone : (groupOf(group)?.name ?? text.groupGone),
+      group === null ? text.everyone : (groupOf(group)?.name ?? (groups ? text.groupGone : "")),
     when: ({ from, until }: Period) => {
       if (from !== null && until !== null) return text.fromUntil(moment(from), moment(until));
       if (from !== null) return text.from(moment(from));
@@ -56,10 +56,10 @@ export function useWallTime() {
 export function WhoField(field: FormField<string | null>) {
   const text = useWords(words);
   const mayOpen = useMayOpen();
-  const { data: groups = [] } = useQuery(groupsQuery);
+  const { data: groups } = useQuery(groupsQuery);
   const { isGone, who } = useTerms();
   const { value } = field;
-  if (!groups.length && value === null)
+  if (groups?.length === 0 && value === null)
     return mayOpen("/people/groups") ? (
       <p className="text-muted-foreground">
         {text.noGroups} <TextLink link={<Link to="/people/groups" />}>{text.toGroups}</TextLink>
@@ -71,7 +71,7 @@ export function WhoField(field: FormField<string | null>) {
       hint={value === null ? undefined : isGone(value) ? text.groupGoneWhy : text.whoWhy}
       none={text.everyone}
       choices={[
-        ...groups.map(({ id }) => ({ value: id, label: who(id) })),
+        ...(groups ?? []).map(({ id }) => ({ value: id, label: who(id) })),
         ...(value !== null && isGone(value) ? [{ value, label: text.groupGone }] : []),
       ]}
       {...field}

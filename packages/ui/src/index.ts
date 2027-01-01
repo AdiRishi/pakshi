@@ -3,6 +3,7 @@ export { toast } from "@ui-sdk/react/toast";
 export { pageAgent } from "./app/agent.ts";
 export { useColorScheme } from "./app/color-scheme.ts";
 export { useUi, type UiSettings } from "./app/context.ts";
+export { useLatest } from "./app/use-latest.ts";
 export { useNow } from "./app/use-now.ts";
 export { useFormat } from "./app/use-format.ts";
 export { useSettledChange } from "./app/use-settled-change.ts";

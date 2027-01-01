@@ -36,8 +36,11 @@ export const valuesOf = ({ values, name, email, phone, language }: Person): Valu
 export const everything = "all";
 
 /** What entries are called, also those in a part of Studio that this person doesn't have. */
-export const useTitles = (entries: Question<"entries.titles">["entries"]) =>
-  useQuery({ ...ask("entries.titles", { entries }), enabled: entries.length > 0 }).data ?? [];
+export function useTitles(entries: Question<"entries.titles">["entries"]) {
+  const { data } = useQuery({ ...ask("entries.titles", { entries }), enabled: entries.length > 0 });
+  // An answer leaves out those that are gone, and until there is one nobody knows which.
+  return data ?? entries.map((entry) => ({ ...entry, title: "…" }));
+}
 
 /** What people call somebody who may never have told the site a name. */
 export const nameOfPerson = ({

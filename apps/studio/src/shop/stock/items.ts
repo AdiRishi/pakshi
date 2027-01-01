@@ -1,7 +1,11 @@
+import type { SearchFound } from "@repo/ui";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api, ask, type Answer } from "../../api.ts";
+import { useWords } from "../../i18n/words.ts";
+import { useCursors } from "../../lists/use-cursors.ts";
 import { followsSales } from "../data.ts";
+import { words } from "./words.ts";
 
 export type Item = Answer<"stock.items">["items"][number];
 export type Level = Item["levels"][number];
@@ -41,17 +45,24 @@ export function useItems(ids: readonly string[]) {
 export const readItem = (client: QueryClient, item: string) =>
   client.query({ ...ask("stock.item", { item }), staleTime: 0 });
 
-/** What somebody can pick, by a name, a SKU or a barcode. */
-export async function searchItems(
-  text: string,
-  { signal }: { readonly signal: AbortSignal; readonly page: number },
-) {
-  const { items, nextCursor } = await api.call(
-    "stock.items",
-    { show: "all", search: text || null, limit: 20, cursor: null },
-    { signal },
-  );
-  return { items, hasMore: nextCursor !== null };
+/** Finds what somebody can pick, by a name, a SKU or a barcode. `onFound` gets all that is known of it. */
+export function useItemSearch(onFound?: (items: readonly Item[]) => void): SearchFound {
+  const { unnamed } = useWords(words);
+  const readPage = useCursors();
+  return async (typed, options) => {
+    const { items, nextCursor } = await readPage(options, (cursor) =>
+      api.call("stock.items", { show: "all", search: typed || null, limit: 20, cursor }, options),
+    );
+    onFound?.(items);
+    return {
+      items: items.map(({ id, name, sku }) => ({
+        value: id,
+        label: name ?? unnamed,
+        ...(sku !== null && { hint: sku }),
+      })),
+      hasMore: nextCursor !== null,
+    };
+  };
 }
 
 export const levelAt = ({ levels }: Pick<Item, "levels">, location: string) =>

@@ -15,7 +15,6 @@ export { partsOfAddress } from "./address.ts";
 export { changesHiddenLinks, checkLocked, refuseUnseenAmounts, withHiddenValues } from "./locks.ts";
 export {
   amountsOf,
-  changeWithin,
   fieldsWithin,
   holdsMoney,
   isMoney,

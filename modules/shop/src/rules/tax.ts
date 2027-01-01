@@ -55,12 +55,21 @@ const taxInside = (amount: number, parts: readonly TaxPart[]): readonly TaxEntry
 };
 
 /** The limit is about the price of a piece without the lower tax, and nothing here is rounded. */
-const partsFor = ({ parts, cheaper }: Rate, { value, quantity }: TaxedLine): readonly TaxPart[] =>
+const partsFor = (
+  { parts, cheaper }: Rate,
+  { value, quantity }: Pick<TaxedLine, "value" | "quantity">,
+): readonly TaxPart[] =>
   cheaper &&
   BigInt(value) * BigInt(million) <=
     BigInt(cheaper.upTo) * BigInt(quantity) * BigInt(million + wholeOf(cheaper.parts))
     ? cheaper.parts
     : parts;
+
+/** The tax in the price of one piece, as an order would have it, and whether the lower rate counts. */
+export function taxInPiece(price: number, rate: Rate) {
+  const parts = partsFor(rate, { value: price, quantity: 1 });
+  return { tax: taxTotal(taxInside(price, parts)), isLower: parts === rate.cheaper?.parts };
+}
 
 /** The kind that delivery is, in places that tax it in a way of its own. */
 export const deliveryKind = "delivery" as const;

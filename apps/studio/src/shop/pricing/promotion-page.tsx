@@ -34,7 +34,7 @@ import { followsSales } from "../data.ts";
 import { listsQuery, promotionQuery, saving } from "./data.ts";
 import { words } from "./promotion-words.ts";
 import { StandingMark, useGives } from "./promotions-page.tsx";
-import { discountOn, isTogether, stateOfList, type Promotion } from "./rules.ts";
+import { discountOn, isTogether, stateOfList, type PriceList, type Promotion } from "./rules.ts";
 import { MarketField, useCurrencyOf, useWallTime, WhenFields, WhoField } from "./terms.tsx";
 import { words as termWords } from "./words.ts";
 
@@ -168,14 +168,14 @@ function PromotionForm({ promotion, replaces }: PromotionFormProps) {
   const marketId = values.market ?? "default";
   const currency = currencyOf(marketId);
   const now = useNow();
-  const { data: lists = [] } = useQuery(listsQuery);
+  const lists = useQuery(listsQuery);
   const period = { from: toTime(values.from), until: toTime(values.until) };
-  const beside = lists.filter(
-    (list) =>
-      list.market === marketId &&
-      isTogether(list, period) &&
-      ["active", "scheduled"].includes(stateOfList(list, now)),
-  );
+  const inMarket = (all: readonly PriceList[]) => all.filter((list) => list.market === marketId);
+  const beside = (all: readonly PriceList[]) =>
+    inMarket(all).filter(
+      (list) =>
+        isTogether(list, period) && ["active", "scheduled"].includes(stateOfList(list, now)),
+    );
 
   const title = promotion?.code ?? (replaces ? text.anotherTitle(replaces.code) : text.add);
   return (
@@ -231,16 +231,19 @@ function PromotionForm({ promotion, replaces }: PromotionFormProps) {
         <>
           <Example values={values} currency={currency} />
           <Section title={text.rules}>
-            <ul className="grid gap-2 text-pretty">
-              <li>{text.oneCode}</li>
-              <li>
-                {beside.length === 0
-                  ? text.noLists
-                  : (values.combines ? text.listsToo : text.listsStop)(
-                      beside.map(({ name }) => name),
-                    )}
-              </li>
-            </ul>
+            <p className="text-pretty">{text.oneCode}</p>
+            <Loaded from={lists}>
+              {(all) => {
+                const names = beside(all).map(({ name }) => name);
+                return (
+                  <p className="text-pretty">
+                    {names.length === 0
+                      ? text.noLists
+                      : (values.combines ? text.listsToo : text.listsStop)(names)}
+                  </p>
+                );
+              }}
+            </Loaded>
           </Section>
           {promotion && (
             <Section title={text.used}>
@@ -364,7 +367,7 @@ function PromotionForm({ promotion, replaces }: PromotionFormProps) {
               {...form.field("most")}
             />
           )}
-          {(lists.some((list) => list.market === marketId) || values.combines) && (
+          {(inMarket(lists.data ?? []).length > 0 || values.combines) && (
             <CheckField
               label={text.combines}
               hint={text.combinesHint}

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import type { ManyAsked } from "@repo/module/contract";
 import { it } from "vitest";
 
@@ -121,6 +121,37 @@ it("keeps what somebody writes while a film is on its way", async () => {
       { type: "film", video: { $stored: { name: "open day.mp4" } } },
     ],
   });
+});
+
+it("offers to remove the old film only when no new one is on its way", async () => {
+  const page = await openStudio();
+  await openPage(page, "Website", "About us");
+  await page.getByRole("button", { name: "Add a section" }).click();
+  await page.getByRole("menuitem", { name: "Film" }).click();
+  const choose = async (name: string) =>
+    page
+      .locator("input[type=file]")
+      .last()
+      .setInputFiles({
+        name,
+        mimeType: "video/mp4",
+        // Only a file above 2 MB travels in the parts that this test holds back.
+        buffer: Buffer.alloc(3 * 1024 * 1024, name),
+      });
+  const film = page.getByRole("group", { name: "Video" });
+  const remove = film.getByRole("button", { name: "Remove", exact: true });
+  await choose("old.mp4");
+  await expect(film.getByRole("link", { name: "old.mp4" })).toBeVisible();
+  await expect(remove).toBeVisible();
+
+  await page.route("**/staff/uploads/**", () => {});
+  await choose("new.mp4");
+  await expect(film.getByRole("progressbar")).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await film.getByRole("button", { name: "Cancel" }).click();
+  await remove.click();
+  await expect(film.getByRole("link", { name: "old.mp4" })).toHaveCount(0);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });
 
 it("corrects a line of the subtitles of a film", async () => {
@@ -1011,6 +1042,67 @@ it("replaces a picture wherever the website shows it, and goes back to the searc
   await expect(page.getByRole("searchbox")).toHaveValue("fair");
 });
 
+it("puts a removed menu entry back without losing what changed since", async () => {
+  await staff.call("menus.save", {
+    name: "main",
+    revision: null,
+    entries: ["Home", "Visit us", "Clubs", "Contact"].map((label) => ({
+      id: label.toLowerCase().replace(" ", "-"),
+      label: { "en-GB": label },
+      to: { address: { "en-GB": "/visit" } },
+      items: [],
+    })),
+  });
+  const page = await openStudio();
+  await openPage(page, "Website", "Menus");
+  const act = async (entry: string, action: string) => {
+    await page.getByRole("button", { name: `Actions for “${entry}”` }).click();
+    await page.getByRole("menuitem", { name: action }).click();
+  };
+  await act("Visit us", "Take out");
+  await act("Contact", "Move below “Clubs”");
+  await messagesOn(page).getByRole("button", { name: "Undo" }).first().click();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(messagesOn(page).getByText("The menu is online")).toBeVisible();
+  const { menus } = await staff.call("menus.list", {});
+  const main = menus.find(({ name }) => name === "main");
+  expect(main?.entries.map(({ id, items }) => [id, items.map((item) => item.id)])).toEqual([
+    ["home", []],
+    ["visit-us", []],
+    ["clubs", ["contact"]],
+  ]);
+});
+
+it("keeps one of each menu entry when somebody discards a removal and then undoes it", async () => {
+  const link = (id: string) => ({
+    id,
+    label: { "en-GB": id },
+    to: { address: { "en-GB": "/visit" } },
+  });
+  await staff.call("menus.save", {
+    name: "main",
+    revision: null,
+    entries: [
+      { ...link("Clubs"), items: [link("Pottery")] },
+      { ...link("Contact"), items: [] },
+    ],
+  });
+  const page = await openStudio();
+  await openPage(page, "Website", "Menus");
+  for (const name of ["Pottery", "Clubs"]) {
+    const entry = page.getByRole("button", { name: `Actions for “${name}”` });
+    await entry.click();
+    await page.getByRole("menuitem", { name: "Take out" }).click();
+    await expect(entry).toHaveCount(0);
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(entry).toHaveCount(1);
+    await messagesOn(page).getByRole("button", { name: "Undo" }).first().click();
+    await expect(messagesOn(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
+    await expect(entry).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
+  }
+});
+
 it("puts a page into the menu of the website, below another entry", async () => {
   await addFair();
   const page = await openStudio();
@@ -1427,6 +1519,32 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
   await expect(moved).toBeFocused();
   const { record } = await staff.call("records.open", { collection: "lessons", id: "drums" });
   expect(record.values["startsAt"]).toEqual({ $date: "2021-03-02T10:35:00.000Z" });
+});
+
+it("shows no free days of a week until both of its questions are answered", async () => {
+  await addLesson("cello", "Priya", "2021-05-12");
+  const page = await openStudio();
+  const main = page.getByRole("main");
+  const week = main.getByRole("region", { name: "Lessons" });
+  const waits = week.getByRole("status", { name: "Loading" });
+  const day = week.getByRole("list").first();
+  await page.goto(new URL("/studio/records/lessons?day=2021-05-05", page.url()).href);
+  await expect(day).toBeVisible();
+
+  const held: Route[] = [];
+  await page.route("**/staff/call", async (route) => {
+    if (route.request().postData()?.includes('"records.list"')) held.push(route);
+    else await route.continue();
+  });
+  await week.getByRole("button", { name: "Next week" }).click();
+  await expect(waits).toBeAttached();
+  await expect(day).toHaveCount(0);
+  await expect.poll(() => held.length).toBe(2);
+  await held[0]?.continue();
+  await expect(waits).toBeAttached();
+  await held[1]?.continue();
+  await expect(week.getByLabel(/^Priya, /u)).toBeVisible();
+  await expect(waits).toHaveCount(0);
 });
 
 it("says when the lesson calendar may lack bookings, and shows them on retry", async () => {

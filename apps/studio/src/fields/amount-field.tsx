@@ -1,9 +1,9 @@
-import { decimalsOf } from "@repo/definition/values";
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { MoneyField, SelectField, type FieldProps } from "@repo/ui";
 import { useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
+import { sameNumberIn } from "../money/same-number.ts";
 import { words } from "./words.ts";
 
 interface AmountFieldProps extends FieldProps<WireMoney | null> {
@@ -33,9 +33,8 @@ export function AmountField({ value, onChange, currencies, ...field }: AmountFie
         onChange={(next) => {
           if (next === null) return;
           setPicked(next);
-          // 25.00 pounds become 25 yen and not 2,500, which has as many of the smallest units.
-          const factor = 10 ** (decimalsOf(next) - decimalsOf(currency));
-          if (units !== null) onChange(wireMoney(Math.round(units * factor), next));
+          const same = units === null ? null : sameNumberIn(next, units, currency);
+          if (units !== null) onChange(same === null ? null : wireMoney(same, next));
         }}
       />
     </div>

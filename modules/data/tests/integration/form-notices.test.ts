@@ -105,3 +105,24 @@ it("keeps a private record title out of the subject and body of a form email", a
   expect.soft(email?.text).toContain("Evening pottery");
   expect.soft(`${email?.subject} ${email?.text}`).not.toContain("Reserved for Ravi");
 });
+
+it("says that Studio has more when a form has a private link, without the link", async () => {
+  const site = await openSite(
+    siteOf(
+      {
+        enquiries: collection(
+          "form",
+          { name: text, status: { kind: "privateLink", path: "/status/$token" } },
+          { notify: ["desk@site.example"] },
+        ),
+      },
+      { email: { from: "hello@site.example" } },
+    ),
+  );
+  await site.submit("enquiries", { name: "Ravi" });
+  await site.settle();
+  const [email] = site.emails;
+  expect(email?.text).toContain("Ravi");
+  expect(email?.text).toContain("Some answers are only in Studio.");
+  expect(`${email?.subject} ${email?.text}`).not.toContain("/status/");
+});

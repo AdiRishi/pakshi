@@ -9,14 +9,17 @@ export {
 export { foldText } from "./fields/fold-text.ts";
 export type { LeftBehind, UnusedValues } from "./site/left-behind.ts";
 export {
+  changeWithin,
   isEmailDestination,
   isOptional,
   isPrivate,
   nameInSql,
+  openFields,
   referenceKey,
   replyAddress,
   replyFields,
   sentByVisitors,
+  staysInStudio,
   storedName,
   type FieldDefinition,
   type FieldKind,
