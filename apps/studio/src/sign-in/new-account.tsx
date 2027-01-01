@@ -16,6 +16,7 @@ import { useState, type ComponentProps } from "react";
 import { api, meQuery } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { ConnectAuthenticator, ScanSecret } from "../me/authenticator.tsx";
+import { words as ofMe } from "../me/words.ts";
 import { CodeForm, Credentials } from "./credentials.tsx";
 import { SignInFrame } from "./frame.tsx";
 import { tokenInAddress } from "./link.ts";
@@ -104,8 +105,6 @@ export function AcceptSuccession() {
   const text = useWords(words);
   const [token] = useState(tokenInAddress);
   const [prepared, setPrepared] = useState<Enrollment>();
-  const [signedIn, setSignedIn] = useState(false);
-  const [connect, setConnect] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const invitation = useQuery({
     queryKey: ["succession", token],
@@ -120,14 +119,6 @@ export function AcceptSuccession() {
       setPrepared(await api.signIn("sign_in.prepare_successor", { token, ...values }));
     },
   });
-  const accept = useForm({
-    saved: { consent: false },
-    required: ["consent"],
-    save: async () => {
-      await api.signIn("sign_in.accept_succession", { token });
-      setAccepted(true);
-    },
-  });
   if (accepted && !prepared)
     return (
       <SignInFrame title={text.accepted} why={text.afterAcceptance}>
@@ -140,20 +131,7 @@ export function AcceptSuccession() {
   return (
     <SignInFrame title={text.succession} why={text.successor(email)}>
       {existing ? (
-        signedIn ? (
-          <StepForm form={accept} submit={text.accept}>
-            <CheckField label={text.consent} {...accept.field("consent")} />
-          </StepForm>
-        ) : (
-          <Credentials
-            email={email}
-            onSignedIn={async () => {
-              const member = await api.call("staff.me", {});
-              if (member.mustConnect) setConnect(true);
-              else setSignedIn(true);
-            }}
-          />
-        )
+        <AcceptAsMember token={token} email={email} onAccepted={() => setAccepted(true)} />
       ) : (
         <StepForm form={join} submit={text.enroll}>
           <Username email={email} />
@@ -165,14 +143,6 @@ export function AcceptSuccession() {
             {...join.field("password")}
           />
         </StepForm>
-      )}
-      {connect && (
-        <ConnectAuthenticator
-          onClose={() => {
-            setConnect(false);
-            setSignedIn(true);
-          }}
-        />
       )}
       {prepared && (
         <ScanSecret
@@ -189,6 +159,67 @@ export function AcceptSuccession() {
         />
       )}
     </SignInFrame>
+  );
+}
+
+interface AcceptAsMemberProps {
+  token: string;
+  email: string;
+  onAccepted: () => void;
+}
+
+function AcceptAsMember({ token, email, onAccepted }: AcceptAsMemberProps) {
+  const text = useWords(words);
+  const { teamUsesApp, teamUsesAppWhy, setUp } = useWords(ofMe);
+  const client = useQueryClient();
+  const [signedIn, setSignedIn] = useState(false);
+  const [refusal, setRefusal] = useState<string>();
+  const [isConnecting, setIsConnecting] = useState(false);
+  const me = useQuery({ ...meQuery, enabled: signedIn });
+  const form = useForm({
+    saved: { consent: false },
+    required: ["consent"],
+    save: async () => {
+      try {
+        await api.signIn("sign_in.accept_succession", { token });
+        onAccepted();
+      } catch (error) {
+        // Accepting needs a recent sign-in, and connecting an app keeps the time of the earlier one.
+        if (!(error instanceof StaffRefusal) || error.code !== "signed_out") throw error;
+        setRefusal(error.message);
+        setSignedIn(false);
+      }
+    },
+  });
+  return (
+    <>
+      {!signedIn || !me.data ? (
+        <>
+          {refusal !== undefined && <Notice tone="bad">{refusal}</Notice>}
+          <Credentials
+            email={email}
+            onSignedIn={async () => {
+              const member = await client.query({ ...meQuery, staleTime: 0 });
+              setSignedIn(true);
+              setIsConnecting(member?.mustConnect ?? false);
+            }}
+          />
+        </>
+      ) : me.data.mustConnect ? (
+        <Notice
+          tone="waiting"
+          title={teamUsesApp}
+          actions={[{ label: setUp, onAction: () => setIsConnecting(true) }]}
+        >
+          {teamUsesAppWhy}
+        </Notice>
+      ) : (
+        <StepForm form={form} submit={text.accept}>
+          <CheckField label={text.consent} {...form.field("consent")} />
+        </StepForm>
+      )}
+      {isConnecting && <ConnectAuthenticator onClose={() => setIsConnecting(false)} />}
+    </>
   );
 }
 

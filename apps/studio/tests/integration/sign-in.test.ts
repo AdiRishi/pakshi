@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import type { Answer, api, Call } from "../../src/api.ts";
@@ -73,6 +73,81 @@ it("asks a named successor to sign in and accept before returning to the organiz
   fireEvent.input(await screen.findByLabelText(/^Code/u), { target: { value: "123456" } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: /agree to become/u }));
+  fireEvent.click(screen.getByRole("button", { name: "Accept ownership" }));
+  expect(await screen.findByText(/Ask the organization owner to finish/u)).toBeTruthy();
+});
+
+/** An invitation for somebody who already has a staff account. An old sign-in counts again after the next one. */
+function openSuccession({ mustConnect = false, signedInLongAgo = false }) {
+  const now = { mustConnect, signedInLongAgo };
+  renderStudio("succession#link", ({ call }: { call: Call | Parameters<typeof api.signIn>[0] }) => {
+    switch (call) {
+      case "sign_in.read_succession":
+        return Response.json({ ok: { email: member.email, existing: true } });
+      case "sign_in.start":
+        return Response.json({ ok: { needsCode: false } });
+      case "staff.me":
+        return Response.json({
+          ok: { ...member, hasAuthenticator: !now.mustConnect, mustConnect: now.mustConnect },
+        });
+      case "staff.connect_authenticator":
+        return Response.json({
+          ok: { address: "otpauth://totp/Tea?secret=TEST", recoveryCodes: ["one-time-code"] },
+        });
+      case "staff.confirm_authenticator":
+        now.mustConnect = false;
+        return Response.json({ ok: null });
+      case "sign_in.accept_succession": {
+        const isRefused = now.mustConnect || now.signedInLongAgo;
+        now.signedInLongAgo = false;
+        return isRefused
+          ? Response.json({ refused: { code: "signed_out", message: "Sign in and try again." } })
+          : Response.json({ ok: null });
+      }
+      default:
+        return reply({ call });
+    }
+  });
+}
+
+async function signIn() {
+  fireEvent.input(await screen.findByLabelText(/^Password/u), {
+    target: { value: "several words in a row" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+}
+
+const consent = { name: /agree to become/u };
+
+it("returns a successor to required app setup after they cancel it, and then lets them accept", async () => {
+  openSuccession({ mustConnect: true });
+  await signIn();
+  const setup = await screen.findByRole("dialog", { name: "Connect an authenticator app" });
+  fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("checkbox", consent)).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Set it up" }));
+  fireEvent.input(await screen.findByLabelText(/Your password/u), {
+    target: { value: "several words in a row" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.input(await screen.findByLabelText(/^Code/u), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  fireEvent.click(await screen.findByRole("button", { name: "I've kept them" }));
+  fireEvent.click(await screen.findByRole("checkbox", consent));
+  fireEvent.click(screen.getByRole("button", { name: "Accept ownership" }));
+  expect(await screen.findByText(/Ask the organization owner to finish/u)).toBeTruthy();
+});
+
+it("lets a successor sign in again when their sign-in is too old to accept ownership", async () => {
+  openSuccession({ signedInLongAgo: true });
+  await signIn();
+  fireEvent.click(await screen.findByRole("checkbox", consent));
+  fireEvent.click(screen.getByRole("button", { name: "Accept ownership" }));
+  expect(await screen.findByText("Sign in and try again.")).toBeTruthy();
+  await signIn();
+  await screen.findByRole("checkbox", consent);
   fireEvent.click(screen.getByRole("button", { name: "Accept ownership" }));
   expect(await screen.findByText(/Ask the organization owner to finish/u)).toBeTruthy();
 });
