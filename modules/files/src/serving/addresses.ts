@@ -1,3 +1,4 @@
+import { day, hour } from "@repo/definition/time";
 import { type Call, deriveKey, isSignedBy, sign } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -34,9 +35,8 @@ export class Addresses extends Context.Service<
   static readonly layer = (secret: Redacted.Redacted) => Layer.succeed(Addresses, make(secret));
 }
 
-const hour = 3_600_000;
 /** What the site's code gives a visitor works for a day, because a page stays open and a film is long. */
-const worksFor = (staff: Call["Service"]["staff"]) => (staff ? hour : 24 * hour);
+const worksFor = (staff: Call["Service"]["staff"]) => (staff ? hour : day);
 
 /** The name is only there for people. The router refuses long ones. */
 const pathOf = (id: string, name: string) =>

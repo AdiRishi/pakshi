@@ -11,7 +11,7 @@ import { Files } from "../files.ts";
 import { cleanPicture, readPicture } from "../pictures/image.ts";
 import { Addresses, publicIdIn } from "../serving/addresses.ts";
 import { checkFile, cleanName, megabyte } from "./checks.ts";
-import { cleanUpJob } from "./clean-up.ts";
+import { cleanUpJob, keepUnused } from "./clean-up.ts";
 import { eraseFiles, isUnused } from "./forget.ts";
 import { saveFile } from "./save.ts";
 import { Storage } from "./storage.ts";
@@ -120,7 +120,7 @@ const make = Effect.gen(function* () {
       const sent = yield* hashOf(file);
       yield* storage.reserve(id, body.size);
       // If the Worker stops after writing R2, cleanup must still find the unclaimed object.
-      yield* sql`INSERT INTO files_deleted VALUES (${id}, ${now + 86_400_000})`.pipe(Effect.orDie);
+      yield* sql`INSERT INTO files_deleted VALUES (${id}, ${now + keepUnused})`.pipe(Effect.orDie);
       const bytes = yield* storage.put(id, body);
       yield* storage.retain(id, bytes);
       yield* transaction(
