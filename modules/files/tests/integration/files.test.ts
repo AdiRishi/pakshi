@@ -244,6 +244,8 @@ it("removes the place from a phone's photo and sends it upright in a smaller wid
   const original = await (await visitor.open(file.url)).bytes();
   expect(imageSize(original)).toMatchObject({ width: 1000, height: 800, orientation: 6 });
   const bytes = original.toHex();
+  // A GPS directory pointer (tag 0x8825, one LONG) in either TIFF byte order.
+  expect(bytes).not.toMatch(/8825000400000001|2588040001000000/);
   expect(bytes).not.toContain(latitude);
   expect(bytes).not.toContain(longitude);
   expect(new TextDecoder("latin1").decode(original)).not.toContain("51.4778");
