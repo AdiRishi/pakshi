@@ -1,6 +1,6 @@
 import type { Needs, PressedBy } from "@repo/definition";
 import { requestHeaderName } from "@repo/definition/hosting";
-import { handlerName, type HandleMessage, type Json } from "@repo/definition/wire";
+import { handlerName, selectionPrefix, type HandleMessage, type Json } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -73,20 +73,23 @@ export class Site extends Context.Service<
             pressed?.forReport ||
             handler.startsWith(handlerName("report", "")) ||
             handler.startsWith(handlerName("tile", ""));
-          const pressedBy: PressedBy | null = by && {
-            id: by.id,
-            name: by.name,
-            press: pressed?.press ?? crypto.randomUUID(),
-            button: button?.label ?? pressed?.button ?? null,
-            ...(record && { record }),
-            ...(forReport && { forReport }),
-            permissions: by.permissions,
-            hasAuthenticator: by.hasAuthenticator,
-            // A developer passes it everywhere, and would else find out online that the button lacks this.
-            passedSecondStep: button
-              ? by.passedSecondStep && permissionsOf(button.needs).some(asksForCode)
-              : (pressed?.passedSecondStep ?? false),
-          };
+          const pressedBy: PressedBy | null =
+            pressed?.selection !== undefined
+              ? pressed
+              : by && {
+                  id: by.id,
+                  name: by.name,
+                  press: pressed?.press ?? crypto.randomUUID(),
+                  button: button?.label ?? pressed?.button ?? null,
+                  ...(record && { record }),
+                  ...(forReport && { forReport }),
+                  permissions: by.permissions,
+                  hasAuthenticator: by.hasAuthenticator,
+                  // A developer passes it everywhere, and would else find out online that the button lacks this.
+                  passedSecondStep: button
+                    ? by.passedSecondStep && permissionsOf(button.needs).some(asksForCode)
+                    : (pressed?.passedSecondStep ?? false),
+                };
           const failed = (message: string, cause?: unknown) =>
             new SiteFailed({ handler, message, cause });
           const unreachable = (cause: unknown) =>
@@ -105,7 +108,8 @@ export class Site extends Context.Service<
                       ...(work && { [requestHeaderName]: work.request }),
                     },
                     body: JSON.stringify({
-                      handler,
+                      handler:
+                        pressedBy?.selection !== undefined ? selectionPrefix + handler : handler,
                       input,
                       run,
                       pressedBy,

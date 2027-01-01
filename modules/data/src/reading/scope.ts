@@ -23,6 +23,9 @@ export interface Condition {
   readonly byRow?: boolean;
 }
 
+/** The same row restriction applies to the list, referenced IDs and filters on those IDs. */
+export type RecordAccess = (collection: Collection, alias: string) => Condition;
+
 export const sourceFor = (collection: Collection, condition: Condition) =>
   condition.byRow && collection.byRow ? collection.byRow : collection.source;
 
@@ -113,17 +116,22 @@ export function selectionFor(
 export function linkedSelection(
   collection: Collection,
   alias: string,
-  call: Call["Service"],
+  call: Call["Service"] | RecordAccess,
 ): Condition {
+  if (typeof call === "function") return call(collection, alias);
   if (!collection.staffScope || !isStaffWork(call)) return all;
   const access = selectionFor(collection, alias, call);
   return { text: `${visible(collection, alias)} AND ${access.text}`, values: access.values };
 }
 
-export function linkedIds(target: Collection, call: Call["Service"], kind?: "grants") {
+export function linkedIds(
+  target: Collection,
+  call: Call["Service"] | RecordAccess,
+  kind?: "grants",
+) {
   const access = linkedSelection(target, "linked", call);
   const text = `SELECT linked.id FROM ${target.source} linked WHERE ${access.text}`;
-  if (kind !== "grants") return { text, values: access.values };
+  if (kind !== "grants" || typeof call === "function") return { text, values: access.values };
   // Only an access grant uses "all" as a collection-wide choice instead of a record ID.
   const whole = staffSelection(target, { all: true }, call.staff ?? call.initiator ?? null);
   return {
@@ -240,7 +248,7 @@ export const ofTheOwner = ["accountId", "paymentId"];
  * Of records that staff approve, everybody reads what they have approved, and a visitor can't look for
  * the records of somebody there. The latest versions are for their owner and the business.
  */
-const versionOf = Effect.fnUntraced(function* (collection: Collection, isLatest: boolean) {
+export const versionOf = Effect.fnUntraced(function* (collection: Collection, isLatest: boolean) {
   const { name, approved } = collection;
   if (isLatest && !approved)
     return yield* new Refusal({

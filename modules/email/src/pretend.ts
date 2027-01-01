@@ -24,6 +24,17 @@ export const pretendEmail = (keep: (email: Written) => void) =>
     keepRecipient: () => [],
     forgetRecipients: () => [],
     forgetSources: () => [],
+    queueApproved: ({ communication, draft, destinations }) =>
+      Effect.sync(() => {
+        for (const { email } of destinations)
+          keep({
+            to: email,
+            subject: draft.subject,
+            text: plainText(draft.parts),
+            once: JSON.stringify([communication, email]),
+            attached: [],
+          });
+      }),
     send: ({ to, subject, parts, once, attachments }) =>
       Effect.sync(() =>
         keep({

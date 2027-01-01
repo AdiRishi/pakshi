@@ -172,6 +172,22 @@ const Needs = Schema.Union([
   Schema.Array(PermissionSchema),
 ]);
 
+const audience = {
+  name: Name,
+  label: Name,
+  needs: Needs,
+  input: FieldsSchema,
+};
+const Audience = Schema.Union([
+  Schema.Struct({ ...audience, kind: Schema.Literal("collection"), collection: Name, to: Name }),
+  Schema.Struct({
+    ...audience,
+    kind: Schema.Literal("custom"),
+    collection: optional(Schema.Never),
+    to: optional(Schema.Never),
+  }),
+]);
+
 /**
  * What the site's code does when something happens. The site runs it, and only its name is here. An
  * extension's own handlers are in the same lists, with its id and a slash before the name.
@@ -192,6 +208,7 @@ export const Handlers = Schema.Struct({
       input: FieldsSchema,
     }),
   ),
+  audiences: optional(Schema.Array(Audience)),
   reports: Schema.Array(
     Schema.Struct({
       name: Name,

@@ -19,8 +19,7 @@ import { Email } from "../email.ts";
 import { templatesFor } from "../named.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { messageWords, type OwnTexts, type Template } from "../writing/write.ts";
-import { savedDocument } from "./drafts.ts";
-import { draftLetter, drawEmail } from "./draw.ts";
+import { drawEmail, savedLetter } from "./draw.ts";
 import type { ReadMedia } from "./pictures.ts";
 import { readChanged, readOwnTexts, saveOwnTexts } from "./texts.ts";
 
@@ -204,10 +203,8 @@ export const changing = <Services>(
       const delivery = yield* testDelivery(yield* tester);
       yield* transaction(
         Effect.gen(function* () {
-          const draft = yield* savedDocument(input);
-          const { letter, pictures } = yield* draftLetter(readMedia, draft);
-          const { subject, parts, language } = letter;
-          yield* (yield* Email).send({ subject, parts, language, pictures, ...delivery });
+          const letter = yield* savedLetter(readMedia, input);
+          yield* (yield* Email).send({ ...letter, ...delivery });
         }),
       );
     }),

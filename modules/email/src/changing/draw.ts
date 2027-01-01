@@ -1,8 +1,10 @@
+import { EmailPartSchema } from "@repo/definition/schema";
 import type { Reader } from "@repo/definition/texts";
 import type { SiteEmailPart } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Site, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { email } from "../contract/index.ts";
 import { checkLetter, subjectOf } from "../sending/check.ts";
@@ -10,8 +12,8 @@ import { siteParts } from "../sending/parts.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail, type Letter } from "../writing/compose.tsx";
 import { type OwnTexts, type Template, writeEmail } from "../writing/write.ts";
-import { currentBrand } from "./brand.ts";
-import { checkDraft } from "./drafts.ts";
+import { Brand, currentBrand } from "./brand.ts";
+import { checkDraft, savedDocument } from "./drafts.ts";
 import { draftPictures, type ReadMedia, unavailable } from "./pictures.ts";
 import { readOwnTexts } from "./texts.ts";
 
@@ -20,7 +22,7 @@ const render = Effect.fnUntraced(function* (letter: Letter) {
   return yield* Effect.promise(() => composeEmail(letter, sender));
 });
 
-export const draftLetter = Effect.fnUntraced(function* <Services>(
+const draftLetter = Effect.fnUntraced(function* <Services>(
   readMedia: ReadMedia<Services>,
   draft: InputOf<typeof email, "preview_draft">,
 ) {
@@ -51,6 +53,34 @@ export const draftLetter = Effect.fnUntraced(function* <Services>(
     "parts",
   );
   return { letter, pictures: [...paths.keys()] };
+});
+
+export const savedLetter = Effect.fnUntraced(function* <Services>(
+  readMedia: ReadMedia<Services>,
+  revision: InputOf<typeof email, "test_draft">,
+) {
+  const draft = yield* savedDocument(revision);
+  const { letter, pictures } = yield* draftLetter(readMedia, draft);
+  return { subject: letter.subject, parts: letter.parts, language: draft.language, pictures };
+});
+
+export const PreparedDraft = Schema.Struct({
+  subject: Schema.String,
+  parts: Schema.Array(EmailPartSchema),
+  language: Schema.String,
+  pictures: Schema.Array(Schema.String),
+  brand: Brand,
+});
+
+/** Capture the reviewed revision in the approval transaction. Keep its pictures until all batches queue. */
+export const prepareDraft = Effect.fnUntraced(function* <Services>(
+  readMedia: ReadMedia<Services>,
+  revision: InputOf<typeof email, "test_draft">,
+) {
+  return {
+    ...(yield* savedLetter(readMedia, revision)),
+    brand: yield* currentBrand,
+  } satisfies typeof PreparedDraft.Type;
 });
 
 export const previewDraft = <Services>(readMedia: ReadMedia<Services>) =>

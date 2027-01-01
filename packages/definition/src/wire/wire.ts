@@ -128,6 +128,10 @@ export type CallAnswer =
   | { readonly refused: WireRefusal }
   | { readonly failed: string };
 
+/** An older Worker must see an unknown handler, even for an ordinary nested call. */
+export const selectionPrefix = "selection:";
+export const openAudience = "audience.open";
+
 /** What the Runtime sends to the site, as `POST /pakshi/handle` through a binding that says who asks. */
 export interface HandleMessage {
   /** From `handlerName`. */
@@ -154,6 +158,7 @@ export type HandlerKind =
   | "job"
   | "action"
   | "check"
+  | "audience"
   | "report"
   | "tile"
   | "workflow"

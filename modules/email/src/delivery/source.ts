@@ -14,6 +14,14 @@ const EmailSource = Schema.Struct({
   field: Schema.NullOr(Schema.String),
 });
 export type EmailSource = typeof EmailSource.Type;
+
+export const EmailDestination = Schema.Struct({
+  email: Schema.String,
+  accountId: Schema.NullOr(Schema.String),
+  source: Schema.NullOr(EmailSource),
+});
+export type EmailDestination = typeof EmailDestination.Type;
+
 const readSource = rowsOf(EmailSource);
 
 export type CanReadSource<Services> = (

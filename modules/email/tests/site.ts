@@ -1,20 +1,29 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
 import type { SiteEmailMessage } from "@repo/definition/wire";
+import { Files } from "@repo/files";
+import { files } from "@repo/files/contract";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import { attentionModule, runTaken, takeJobs } from "@repo/kernel";
 import type { attention, jobs } from "@repo/kernel/contract";
 import type { InputOf, OperationsOf } from "@repo/module/contract";
 import { dispatcherOf } from "@repo/module/host";
-import { Bucket, defineEmail, Site, type Visitor } from "@repo/module/runtime";
+import { ask, Bucket, defineEmail, Site, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Struct from "effect/Struct";
 
 import type { email as contract } from "../src/contract/index.ts";
-import { type Attachment, Email, StaffAddresses, type StaffReader } from "../src/index.ts";
+import {
+  type Attachment,
+  Email,
+  type EmailSource,
+  StaffAddresses,
+  type StaffReader,
+} from "../src/index.ts";
 import {
   cloudflareDelivery,
   emailModule,
@@ -60,12 +69,14 @@ type EmailOperation = OperationsOf<typeof contract>;
 
 export const asEditor = { staff: editor };
 
-interface Options {
+interface Options extends Pick<Parameters<typeof openModules>[0], "inObject"> {
   readonly bucket?: R2Bucket;
   /** Stands for Cloudflare. Without it, and without `answer`, nothing leaves the site. */
   readonly binding?: Parameters<typeof cloudflareDelivery>[0];
   /** Stands for the site, with a provider that it brings. */
   readonly answer?: (request: Request) => Promise<Response>;
+  readonly canReadSource?: (source: EmailSource) => boolean;
+  readonly allowed?: (address: string) => boolean;
   readonly staff?: readonly StaffReader[];
   /** Use the kernel queue and retry schedule instead of collecting deliveries by hand. */
   readonly clock?: { now: number };
@@ -108,7 +119,20 @@ const code = defineEmail({
   write: () => ({ values: {}, parts: [] }),
   example: Effect.succeed({}),
 });
-const email = emailModule<never>(() => [parcel, code]);
+export const readMedia = (ids: readonly string[]) =>
+  ask(files, "lookup", { ids, sight: { theirs: [], others: [] } }).pipe(Effect.orDie);
+
+export const saveMap = Effect.gen(function* () {
+  const bytes = Uint8Array.fromBase64(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
+  );
+  const files = yield* Files;
+  const id = yield* files.save(new File([bytes], "map.png", { type: "image/png" }), {
+    image: true,
+  });
+  yield* files.keep([{ id, alt: {} }]);
+  return id;
+});
 
 const room = { places: 10, left: Infinity };
 export const takeDue = takeJobs({
@@ -119,23 +143,31 @@ export const takeDue = takeJobs({
   services: room,
 });
 
-const scheduled = Effect.gen(function* () {
-  const jobs = dispatcherOf([], email.work);
-  while (true) {
-    const due = yield* takeDue;
-    for (const job of due) yield* runTaken(job, jobs.run);
-    if (due.length < room.places) return;
-  }
-});
-
 /** Starts the module, and the list of problems that staff see. */
 export async function openSite({
   binding,
   answer,
   staff = [],
+  allowed = () => true,
+  canReadSource = () => false,
   clock,
   bucket = env.FILES,
+  inObject,
 }: Options = {}) {
+  const email = emailModule(() => [parcel, code], {
+    canReadSource: (source) => Effect.succeed(canReadSource(source)),
+    readMedia,
+    stillAllowed: ({ email }) => Effect.sync(() => allowed(email)),
+  });
+  const scheduled = Effect.gen(function* () {
+    const jobs = dispatcherOf([], email.work);
+    while (true) {
+      const due = yield* takeDue;
+      for (const job of due) yield* runTaken(job, jobs.run);
+      if (!due.length) return;
+    }
+  });
+
   const outside = answer
     ? siteDelivery.pipe(
         Layer.provide(Site.layer({ send: answer, address: "https://site.example" })),
@@ -143,8 +175,9 @@ export async function openSite({
     : binding
       ? cloudflareDelivery(binding)
       : simulatedDelivery;
-  const { queue, during, ask, asking, deliver, release, runJob, rows } = await openModules({
+  const site = await openModules({
     definition,
+    ...(inObject && { inObject }),
     ...(clock && { clock, beforeSending: () => false as const }),
     modules: [
       filesModule,
@@ -180,6 +213,7 @@ export async function openSite({
       ),
     ),
   });
+  const { queue, during, ask, asking, deliver, release, runJob, rows } = site;
   const askAttention = asking<OperationsOf<typeof attention | typeof jobs>>();
   const deliverAll = async () => {
     if (clock) return during(scheduled);
@@ -189,6 +223,15 @@ export async function openSite({
   return {
     queue,
     rows,
+    inObject: site.inObject,
+    stopSending: () => release(Struct.omit(definition, ["email"])),
+    backUp: async () => {
+      const restore = await site.backUp(["email_simulated"], { runAfterwards: true });
+      return async () => {
+        await restore();
+        for (const table of email.backup?.without ?? []) await rows(`DELETE FROM "${table}"`);
+      };
+    },
     retainFor: (archiveDays: number) =>
       release({ ...definition, email: { from: "hello@school.example", archiveDays } }),
     runJob,

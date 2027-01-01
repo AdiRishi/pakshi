@@ -13,8 +13,10 @@ import {
   type TextLanguage,
   transaction,
 } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { Browser, Browsers } from "../browser/browser.ts";
@@ -90,8 +92,14 @@ export const actionInitiator = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;
   const [member] = yield* readRole(sql`SELECT role FROM staff_users WHERE id = ${id}`);
   if (!member) return yield* staffRefusal("not_allowed", forStaff.said("member.gone"));
-  const { roles, assignments } = yield* accessOf(id);
-  return { id, assignments, permissions: yield* permissionsOfRole(roles, member.role) };
+  const { roles, assignments, accessRevision } = yield* accessOf(id);
+  return {
+    id,
+    role: member.role,
+    assignments,
+    accessRevision,
+    permissions: yield* permissionsOfRole(roles, member.role),
+  };
 }, transaction);
 
 /** Who is signed in with this browser, or `null`. It asks the database every time. */
@@ -123,6 +131,35 @@ export const readMember = Effect.gen(function* () {
     isLooking: false,
   });
 }).pipe(onlyRefusals);
+
+const readRevision = rowsOf(Schema.Struct({ revision: Schema.String }));
+
+/** A review can call back after sign-out, even on a site without staff directories. */
+export const reviewSession = Effect.gen(function* () {
+  const member = Option.getOrUndefined(yield* Effect.serviceOption(Member));
+  const { staff } = yield* Call;
+  const denied = () => staffRefusal("not_allowed", forStaff.said("access.changed"));
+  if (!member || member.isLooking || member.id !== staff?.id) return yield* denied();
+  const { id, session, role, accessRevision } = member;
+  const current = Effect.gen(function* () {
+    const { sql } = yield* Database;
+    const now = new Date(yield* Clock.currentTimeMillis).toISOString();
+    const [found] = yield* readRevision(sql`SELECT access_revision AS revision FROM staff_setup
+      JOIN staff_sessions s ON s.id = ${session} AND s.expiresAt > ${now}
+      JOIN staff_users u ON u.id = s.userId
+      WHERE u.id = ${id} AND u.role = ${role.id} AND u.email = ${member.email}
+        AND coalesce(u.twoFactorEnabled, 0) = ${Number(member.hasAuthenticator)}
+        AND (s.forDeveloper OR u.twoFactorEnabled OR NOT EXISTS (SELECT 1 FROM staff_app_required))`);
+    if (!found) return yield* denied();
+    return found.revision;
+  });
+  const revision = yield* current;
+  if (accessRevision !== undefined && accessRevision !== revision) return yield* denied();
+  const check = Effect.gen(function* () {
+    if ((yield* current) !== revision) return yield* denied();
+  }).pipe(onlyRefusals);
+  return { id: session, revision, check };
+});
 
 /** A handler or a download can yield after it has read the last authorized row. */
 export const checkDelivery = Effect.fnUntraced(function* (member: Member["Service"]) {
@@ -173,6 +210,7 @@ export const staffOf = (
     assignments,
     hasAuthenticator,
     isDeveloper,
+    isLooking,
   }: Member["Service"],
   language: TextLanguage,
   sentCode = false,
@@ -181,6 +219,7 @@ export const staffOf = (
   name,
   email,
   role: role.id,
+  ...(isLooking && { isLooking }),
   assignments,
   permissions,
   hasAuthenticator,

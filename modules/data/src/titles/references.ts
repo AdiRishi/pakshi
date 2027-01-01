@@ -1,6 +1,14 @@
 import type { Fields } from "@repo/definition";
 import { linkedPage } from "@repo/definition/wire";
-import { fieldsWithin, itemsIn, keyOf, linksWithin, type Stored, textOf } from "@repo/fields";
+import {
+  fieldsWithin,
+  itemsIn,
+  keyOf,
+  linksWithin,
+  type Stored,
+  storedOr,
+  textOf,
+} from "@repo/fields";
 
 import type { NestedPath } from "../schema/paths.ts";
 
@@ -27,9 +35,9 @@ export function referencesIn(
     type: string | null = null,
   ): readonly Reference[] {
     return Object.entries(children).flatMap(([name, field]): readonly Reference[] => {
-      const key = keyOf(name, field);
-      const value = values[key] ?? null;
+      const value = storedOr(name, field, values);
       if (value === null) return [];
+      const key = keyOf(name, field);
       const path: NestedPath = parent ? [...parent, { type, key }] : [key];
       if (field.kind === "reference") {
         if (include && !include(field.to, path)) return [];

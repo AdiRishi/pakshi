@@ -6,8 +6,11 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import type { EmailSource } from "./delivery/source.ts";
+import type { PreparedDraft } from "./changing/draw.ts";
+import type { EmailDestination, EmailSource } from "./delivery/source.ts";
 import type { StaffReader } from "./staff-addresses.ts";
+
+export const approvedBatchSize = 50;
 
 interface Sending<To = string, Once = string> {
   readonly to: To;
@@ -104,6 +107,12 @@ export class Email extends Context.Service<
      * isn't sent a second time.
      */
     readonly send: (email: NewEmail) => Effect.Effect<void, Refusal, Call>;
+    /** Queue a batch from one approval. Reuse its communication and original destinations on retry. */
+    readonly queueApproved: (batch: {
+      readonly communication: string;
+      readonly draft: typeof PreparedDraft.Type;
+      readonly destinations: readonly EmailDestination[];
+    }) => Effect.Effect<void, Refusal, Call>;
     /** Tells a visitor what happened, with the words that staff put into that email. */
     readonly tell: <Facts>(
       kind: Kind<Facts>,

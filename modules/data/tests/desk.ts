@@ -14,8 +14,11 @@ import * as Layer from "effect/Layer";
 import * as Struct from "effect/Struct";
 import { assert, onTestFinished } from "vitest";
 
-import { dataModule } from "../src/runtime.ts";
+import { dataModule, prepareAudience } from "../src/runtime.ts";
 import { collection, creating, openSite, siteOf, text } from "./site.ts";
+
+export const selectAudience = (name: string, input: Json) =>
+  Effect.flatMap(prepareAudience(name, input, Effect.void), ({ select }) => select);
 
 const branchId = { kind: "reference", to: "branches" } as const;
 const definition = siteOf(

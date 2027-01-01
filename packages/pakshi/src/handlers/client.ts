@@ -18,6 +18,7 @@ import { fieldDefinitions } from "../definition/collection-definitions.ts";
 import { isRefusal, RefusalError } from "../refusal.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
+import type { WrittenAudience } from "./audiences.ts";
 import { type EventValues, extensionEventAdvice, scopedEvents } from "./events.ts";
 import { type HandlerRegistry, type RunWorkflow } from "./registry.ts";
 import { eventForHandler } from "./saved-event.ts";
@@ -183,6 +184,33 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         ),
       );
       listed.checks.push(fullName);
+    },
+
+    audience(name: string, options: WrittenAudience) {
+      const { label, needs, input, recipients, collection, where, to } = options;
+      const shared = {
+        name: nameWithOwner(name, extension),
+        label,
+        input: fieldDefinitions(input, extension),
+        needs: needsIn(scope, needs),
+      };
+      if (
+        typeof recipients === "function" &&
+        collection === undefined &&
+        where === undefined &&
+        to === undefined
+      ) {
+        registry.addAudience(name, extension, { scope, kind: "custom", recipients });
+        listed.audiences.push({ ...shared, kind: "custom" });
+      } else if (recipients === undefined && typeof where === "function" && collection && to) {
+        const { fullName } = collectionOf(scope, collection);
+        registry.addAudience(name, extension, { scope, kind: "collection", collection, where });
+        listed.audiences.push({ ...shared, kind: "collection", collection: fullName, to });
+      } else {
+        throw new Error(
+          `In site.audience("${name}"), supply either collection, where and to together or a recipients function.`,
+        );
+      }
     },
 
     report(name: string, { label, help, needs, columns, rows }: WrittenReport) {

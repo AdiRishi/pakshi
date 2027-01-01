@@ -15,7 +15,7 @@ import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { pointsInto, type Reference, referencesIn } from "../titles/references.ts";
 import { findTargets } from "./missing.ts";
-import { isStaffWork, linkedIds, staffSelection } from "./scope.ts";
+import { isStaffWork, linkedIds, type RecordAccess, staffSelection } from "./scope.ts";
 
 export function visibleLinks(
   collections: SiteCollections,
@@ -61,13 +61,17 @@ export const mayShowReferences = Effect.fnUntraced(function* (
   return true;
 });
 
-const protectedLinks = Effect.fnUntraced(function* (fields: Fields, rows: readonly Stored[]) {
+const protectedLinks = Effect.fnUntraced(function* (
+  fields: Fields,
+  rows: readonly Stored[],
+  restrict?: RecordAccess,
+) {
   const call = yield* Call;
-  if (!isStaffWork(call)) return;
+  if (!restrict && !isStaffWork(call)) return;
   const scoped = (to: string) => !!call.release.definition.collections[to]?.staffScope;
   if (!pointsInto(fields, scoped)) return;
   const references = rows.flatMap((stored) => referencesIn(fields, stored, scoped));
-  const status = yield* findTargets(references, call);
+  const status = yield* findTargets(references, restrict ?? call);
   return {
     references,
     canReference: (to: string, id: string) => !scoped(to) || status({ to, id }) === "readable",
@@ -75,8 +79,8 @@ const protectedLinks = Effect.fnUntraced(function* (fields: Fields, rows: readon
   };
 });
 
-export const readableLinks = (fields: Fields, rows: readonly Stored[]) =>
-  Effect.map(protectedLinks(fields, rows), (links) => links?.canReference);
+export const readableLinks = (fields: Fields, rows: readonly Stored[], restrict?: RecordAccess) =>
+  Effect.map(protectedLinks(fields, rows, restrict), (links) => links?.canReference);
 
 export const replaceableLinks = (fields: Fields, before: Stored) =>
   Effect.map(protectedLinks(fields, [before]), (links) => links?.canReplace);
@@ -109,9 +113,10 @@ export function referenceValue(
   field: FieldDefinition | undefined,
   value: string,
   bind: (value: Scalar) => string,
+  restrict?: RecordAccess,
 ) {
-  if (field?.kind !== "reference" || !isStaffWork(call)) return value;
+  if (field?.kind !== "reference" || (!restrict && !isStaffWork(call))) return value;
   const target = collections.get(field.to);
   if (!target?.staffScope) return value;
-  return projectedReference(field, value, linkedIds(target, call), bind);
+  return projectedReference(field, value, linkedIds(target, restrict ?? call), bind);
 }

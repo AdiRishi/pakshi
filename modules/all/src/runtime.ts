@@ -1,7 +1,18 @@
 import { accessModule } from "@repo/access/runtime";
-import { accountsModule, groupsModule, rateLimitModule } from "@repo/accounts/runtime";
+import {
+  accountsModule,
+  groupsModule,
+  rateLimitModule,
+  stillAllowed,
+} from "@repo/accounts/runtime";
 import { records } from "@repo/data/contract";
-import { canReadEmailSource, dataModule, readMedia } from "@repo/data/runtime";
+import {
+  type AudienceSelections,
+  canReadEmailSource,
+  dataModule,
+  readMedia,
+  reviewAudience,
+} from "@repo/data/runtime";
 import { emailModule } from "@repo/email/runtime";
 import { filesModule } from "@repo/files/runtime";
 import { invoicesModule } from "@repo/invoices/runtime";
@@ -31,14 +42,27 @@ const withEmails = (findProvider: FindProvider) => [
   },
 ];
 
-type Services = ServicesOf<
-  ReturnType<typeof withEmails>[number] | typeof filesModule | ReturnType<typeof emailModule<never>>
->;
+type Services =
+  | AudienceSelections
+  | ServicesOf<
+      | ReturnType<typeof withEmails>[number]
+      | typeof filesModule
+      | ReturnType<typeof emailModule<never>>
+    >;
 
 /** Everything that Pakshi can do, in the order in which their tables are made. */
 export function modulesWith(findProvider: FindProvider): readonly Module<Services>[] {
   const others: readonly Module<Services>[] = withEmails(findProvider);
   // Staff change the words of the emails that the others send.
   const emails = () => others.flatMap((one) => one.emails ?? []);
-  return [filesModule, emailModule(emails, canReadEmailSource, readMedia), ...others];
+  return [
+    filesModule,
+    emailModule(emails, {
+      canReadSource: canReadEmailSource,
+      readMedia,
+      stillAllowed,
+      reviewAudience,
+    }),
+    ...others,
+  ];
 }

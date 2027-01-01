@@ -44,8 +44,11 @@ export function useChoices(name: string, area: ListArea) {
   return (to: string): SearchFound => {
     if (area === "accounts") return searchEntries(to);
     return async (text, options) => {
-      const input = { collection: name, to, language, search: text.trim() || null };
-      const found = await api.call(`${area}.choices`, input, options);
+      const input = { to, language, search: text.trim() || null };
+      const found =
+        area === "audience"
+          ? await api.call("studio.audience_choices", { audience: name, ...input }, options)
+          : await api.call(`${area}.choices`, { collection: name, ...input }, options);
       const items = found.map(({ id, title }) => ({ value: id, label: title }));
       return { items, hasMore: false };
     };

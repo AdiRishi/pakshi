@@ -68,6 +68,8 @@ export {
   nameWithOwner,
   eventHandlerName,
   handlerName,
+  openAudience,
+  selectionPrefix,
   readEventHandler,
   ownerOf,
   wireDate,

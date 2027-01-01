@@ -7,3 +7,4 @@ export { simulatedSession } from "./sign-in/simulated.ts";
 export { linkForAccount } from "./sign-in/link.ts";
 export { countPasskeyOwners } from "./sign-in/passkeys.ts";
 export { eraseAgain, erasedIds } from "./people/delete.ts";
+export { resolveDestinations, stillAllowed } from "./people/destinations.ts";

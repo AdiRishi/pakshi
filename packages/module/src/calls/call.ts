@@ -41,6 +41,7 @@ export interface Staff extends StaffAccess {
   readonly email: string;
   /** The role in Studio, including the one an owner is looking at. Imports have none. */
   readonly role?: string;
+  readonly isLooking?: true;
   /** The one that they use Studio in. */
   readonly language: TextLanguage;
 }

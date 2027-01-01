@@ -9,6 +9,7 @@ import {
   doing,
   type ExplainJob,
   hash,
+  type Jobs,
   type Limits,
   type Module,
   nightly,
@@ -30,17 +31,29 @@ import { email } from "./contract/index.ts";
 import { shortenRetention } from "./delivery/archive.ts";
 import type { Delivery } from "./delivery/delivery.ts";
 import { history, summary } from "./delivery/history.ts";
-import { deliver, deliverJob, ShownEmail, uncertainDelivery } from "./delivery/jobs.ts";
+import {
+  deliver,
+  deliverJob,
+  ShownEmail,
+  type StillAllowed,
+  uncertainDelivery,
+} from "./delivery/jobs.ts";
 import { type CanReadSource, sourceFor } from "./delivery/source.ts";
 import { standing } from "./delivery/standing.ts";
 import { tidy, tidyJob } from "./delivery/tidy.ts";
 import { Email } from "./email.ts";
 import { namedLetter } from "./named.ts";
+import { previewAudience, type ReviewAudience, sendDraft } from "./sending/approval.ts";
+import { approvalPictures, dispatch, dispatchJob } from "./sending/dispatch.ts";
 import { countVisitorEmail } from "./sending/limits.ts";
 import { siteParts } from "./sending/parts.ts";
 import type { StaffAddresses } from "./staff-addresses.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
+
+// Even a future or blocked job may have run on the original site since this copy.
+const approvedJob = `name = '${dispatchJob._tag}' OR
+  (name = '${deliverJob._tag}' AND json_type(payload, '$.approvedAccountId') IS NOT NULL)`;
 
 const readEmail = Schema.decodeUnknownSync(ShownEmail);
 
@@ -48,6 +61,8 @@ const readEmail = Schema.decodeUnknownSync(ShownEmail);
 const explainJob: ExplainJob = (name, payload) => {
   if (name === tidyJob._tag)
     return { isQuiet: true, needs: "settings.edit", title: forStaff.said("job.tidy") };
+  if (name === dispatchJob._tag)
+    return { isQuiet: true, needs: "settings.edit", title: forStaff.said("job.dispatch") };
   const { to, subject, staffPermission } = readEmail(payload);
   if (subject !== undefined)
     return {
@@ -105,20 +120,33 @@ const send = Effect.fnUntraced(function* (
   });
 });
 
-type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site | StaffAddresses;
+type Needed = Bucket | Database | Delivery | Email | Files | Jobs | Limits | Site | StaffAddresses;
 
 /** `emails` are those of all modules, for the page on which staff change their words. */
 export const emailModule = <Services>(
   emails: () => readonly ShownKind<Services>[],
-  canReadSource: CanReadSource<Services> = () => Effect.succeed(false),
-  readMedia: ReadMedia<Services> = () => Effect.succeed([]),
+  {
+    canReadSource = () => Effect.succeed(false),
+    readMedia = () => Effect.succeed([]),
+    stillAllowed = () => Effect.succeed(false),
+    reviewAudience = () =>
+      Effect.fail(new Refusal({ code: "not_allowed", message: "No audience is available." })),
+  }: {
+    readonly canReadSource?: CanReadSource<Services>;
+    readonly readMedia?: ReadMedia<Services>;
+    readonly stillAllowed?: StillAllowed;
+    readonly reviewAudience?: ReviewAudience<Services>;
+  } = {},
 ): Module<Needed | Services> =>
   defineModule(email, {
     migrations,
     goesLive: shortenRetention,
     backup: {
-      without: ["email_copies", "email_recipients", "email_discard", "email_scan"],
+      without: ["email_batches", "email_copies", "email_recipients", "email_discard", "email_scan"],
       afterwards: [
+        `DELETE FROM pakshi_jobs WHERE ${approvedJob}`,
+        `DELETE FROM pakshi_jobs_failed WHERE ${approvedJob}`,
+        `DELETE FROM files_used WHERE collection = '${approvalPictures}'`,
         "DELETE FROM email_sources WHERE delivery NOT IN (SELECT id FROM email_deliveries)",
       ],
     },
@@ -135,10 +163,16 @@ export const emailModule = <Services>(
       save_draft: saveDraft(readMedia),
       discard_draft: discardDraft,
       preview_draft: previewDraft(readMedia),
+      preview_audience: previewAudience(reviewAudience),
+      send_draft: sendDraft(reviewAudience, readMedia),
       logo: () => readLogo,
       set_logo: setLogo,
     },
-    jobs: [doing(deliverJob, deliver), doing(tidyJob, tidy)],
+    jobs: [
+      doing(dispatchJob, dispatch),
+      doing(deliverJob, (asked) => deliver(asked, stillAllowed)),
+      doing(tidyJob, tidy),
+    ],
     schedules: (site) => [nightly(tidyJob, site)],
     things: {
       email: emailThing(emails),

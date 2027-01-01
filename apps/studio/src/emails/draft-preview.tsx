@@ -5,11 +5,12 @@ import { Link } from "@tanstack/react-router";
 import { Send } from "lucide-react";
 import { useState } from "react";
 
-import { api, type Question } from "../api.ts";
+import { api, type Answer, type Question } from "../api.ts";
 import { usePreviewRoom } from "../components/use-width.ts";
 import { useWords } from "../i18n/words.ts";
 import { useMe } from "../shell/me.ts";
 import { emailStandingQuery } from "./data.ts";
+import { type AudienceActions, DraftAudience } from "./draft-audience.tsx";
 import { PreviewModes, Received, useSettled, type Look } from "./preview.tsx";
 import { words } from "./words.ts";
 
@@ -25,7 +26,8 @@ export function draftProblem(
 interface DraftPreviewProps {
   document: Question<"email.preview_draft">;
   unavailable: boolean;
-  revision: string | undefined;
+  saved: Answer<"email.save_draft"> | null;
+  audience: AudienceActions;
   unsaved: boolean;
   onTest: ((message: string) => Promise<void>) | undefined;
 }
@@ -33,7 +35,8 @@ interface DraftPreviewProps {
 export function DraftPreview({
   document,
   unavailable,
-  revision,
+  saved,
+  audience,
   unsaved,
   onTest,
 }: DraftPreviewProps) {
@@ -46,7 +49,7 @@ export function DraftPreview({
   const ready = document.subject.trim() !== "" && document.parts.length > 0;
   const current = hashKey([settled]) === hashKey([document]);
   const { data, error, isFetching, refetch } = useQuery({
-    queryKey: ["email.preview_draft", settled, revision],
+    queryKey: ["email.preview_draft", settled, saved?.revision],
     queryFn: () => api.call("email.preview_draft", settled),
     enabled: ready && current && !unavailable,
     gcTime: 0,
@@ -89,6 +92,14 @@ export function DraftPreview({
         data && (
           <>
             {unsaved && !isLooking && <p className="text-muted-foreground">{text.saveFirst}</p>}
+            {saved && audience && standing?.from && (
+              <DraftAudience
+                saved={saved}
+                subject={data.subject}
+                captured={captured}
+                actions={audience}
+              />
+            )}
             <Received
               preview={data}
               from={standing?.from ?? null}

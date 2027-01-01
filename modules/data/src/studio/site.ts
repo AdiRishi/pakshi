@@ -36,6 +36,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { titleOf } from "../titles/title.ts";
 import { isModerated } from "../writing/moderation.ts";
 import { neededToSeeAll } from "../writing/readers.ts";
+import { audiencesFor } from "./audiences.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
 import { allowed, canSetScope, isForContent, isForStaff } from "./find.ts";
 
@@ -98,6 +99,11 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     address: (yield* Site).address,
     timeZone,
     languages,
+    audiences: (yield* audiencesFor(call, all)).map(({ audience: { name, label, input } }) => ({
+      name,
+      label,
+      input,
+    })),
     collections: theirs.map((collection) => {
       const { definition } = collection;
       const givesAll = neededToSeeAll(release.definition, whole.get(collection.name) ?? collection);

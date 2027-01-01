@@ -15,6 +15,7 @@ import {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Statement } from "effect/sql/Statement";
 
 import { currentBrand } from "../changing/brand.ts";
 import { readOwnTexts } from "../changing/texts.ts";
@@ -22,7 +23,7 @@ import { rememberRecipient } from "../delivery/archive.ts";
 import { remember } from "../delivery/history.ts";
 import { deliverJob } from "../delivery/jobs.ts";
 import { deliveryPictures, expiredClaim } from "../delivery/tidy.ts";
-import { Email, type NewEmail } from "../email.ts";
+import { approvedBatchSize, Email, type NewEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forVisitors } from "../texts/index.ts";
 import { writeEmail } from "../writing/write.ts";
@@ -39,6 +40,14 @@ type Sending = Pick<
   NewEmail,
   "once" | "secret" | "attachments" | "template" | "test" | "source" | "pictures"
 > & { readonly communication?: string };
+
+interface Envelope extends Pick<Sending, "secret" | "pictures" | "template" | "test"> {
+  readonly communication: string;
+  readonly queued: number;
+  readonly snapshot: string;
+  readonly source: Sending["source"] | null;
+}
+
 interface Name {
   readonly key: string;
   readonly forgetAt: number | null;
@@ -101,6 +110,27 @@ const make = Effect.gen(function* () {
     return false;
   });
 
+  const enqueue = Effect.fnUntraced(function* (
+    one: typeof deliverJob.payloadSchema.Type,
+    envelope: Envelope,
+  ) {
+    const { communication, queued, snapshot, source, secret, pictures, template, test } = envelope;
+    const job = secret
+      ? yield* jobs.saveSecret(deliverJob, one, { to: one.to })
+      : jobId(deliverJob, one.id);
+    if (!secret) yield* yield* jobs.save(deliverJob, one, { key: one.id });
+    yield* sql`INSERT INTO email_deliveries (id, communication, job, template, language, test, queued_at, brand)
+      VALUES (${one.id}, ${communication}, ${job}, ${template ?? null}, ${one.language},
+        ${Number(test ?? false)}, ${queued}, ${snapshot})`;
+    if (pictures?.length)
+      yield* Effect.all(files.use({ collection: deliveryPictures, id: one.id }, pictures));
+    if (source)
+      yield* sql`INSERT INTO email_sources (delivery, collection, record, field)
+        VALUES (${one.id}, ${source.collection}, ${source.id}, ${source.field})`;
+    yield* rememberRecipient(sql, one, template);
+    return job;
+  });
+
   /** Saves what goes to each person, all of it or nothing. */
   const save = Effect.fnUntraced(
     function* <About>(
@@ -132,26 +162,8 @@ const make = Effect.gen(function* () {
           const snapshot = JSON.stringify(yield* brand);
           const record = (yield* Call).pressedBy?.record;
           const source = sending.source ?? (record && { ...record, field: null });
-          const saved = [];
-          for (const one of deliveries) {
-            const job = secret
-              ? yield* jobs.saveSecret(deliverJob, one, { to: one.to })
-              : jobId(deliverJob, one.id);
-            if (!secret) yield* yield* jobs.save(deliverJob, one, { key: one.id });
-            yield* sql`INSERT INTO email_deliveries (id, communication, job, template, language, test, queued_at, brand)
-              VALUES (${one.id}, ${communication}, ${job}, ${sending.template ?? null}, ${one.language},
-                ${Number(sending.test ?? false)}, ${queued}, ${snapshot})`;
-            if (sending.pictures?.length)
-              yield* Effect.all(
-                files.use({ collection: deliveryPictures, id: one.id }, sending.pictures),
-              );
-            if (source)
-              yield* sql`INSERT INTO email_sources (delivery, collection, record, field)
-                VALUES (${one.id}, ${source.collection}, ${source.id}, ${source.field})`;
-            yield* rememberRecipient(sql, one, sending.template);
-            saved.push(job);
-          }
-          return saved;
+          const envelope = { ...sending, communication, queued, snapshot, source };
+          return yield* Effect.forEach(deliveries, (one) => enqueue(one, envelope));
         }),
       );
       if (
@@ -164,29 +176,76 @@ const make = Effect.gen(function* () {
     Effect.catchTag("SqlError", Effect.die),
   );
 
+  // Keep empty batches so dispatch can still advance to the next one.
+  const forgetPending = (gone: Statement<object>) =>
+    sql<object>`UPDATE email_batches SET destinations = (
+      SELECT json_group_array(json(d.value)) FROM json_each(destinations) d WHERE (${gone}) IS NOT TRUE)
+      WHERE EXISTS (SELECT 1 FROM json_each(destinations) d WHERE ${gone})`;
+
   return Email.of({
     keepRecipient: (account, from) => [
       sql<object>`UPDATE email_recipients SET address = NULL, account_id = ${account}
         WHERE ${"address" in from ? sql`address = ${from.address}` : sql`account_id = ${from.account}`}`,
     ],
     forgetRecipients: (addresses, account) => {
+      const addressed = sql`d.value ->> 'email' IN (${addresses})`;
       if (account === undefined)
         return [
+          forgetPending(sql`${addressed} AND d.value ->> 'source' IS NULL`),
           sql<object>`DELETE FROM email_recipients WHERE address IN (${addresses})
             AND delivery NOT IN (SELECT delivery FROM email_sources)`,
         ];
       const recipients = sql`address IN (${addresses}) OR account_id = ${account}`;
       return [
+        forgetPending(sql`${addressed} OR d.value ->> 'accountId' = ${account}`),
         sql<object>`DELETE FROM email_sources WHERE delivery IN (
           SELECT delivery FROM email_recipients WHERE ${recipients})`,
         sql<object>`DELETE FROM email_recipients WHERE ${recipients}`,
       ];
     },
     forgetSources: (collection, ids) => [
+      forgetPending(sql`d.value ->> '$.source.collection' = ${collection}
+        AND d.value ->> '$.source.id' IN (${ids})`),
       sql<object>`DELETE FROM email_recipients WHERE delivery IN (
         SELECT delivery FROM email_sources WHERE collection = ${collection} AND record IN (${ids}))`,
       sql<object>`DELETE FROM email_sources WHERE collection = ${collection} AND record IN (${ids})`,
     ],
+    queueApproved: Effect.fn("Email.queueApproved")(
+      function* ({ communication, draft, destinations }) {
+        if (destinations.length > approvedBatchSize)
+          return yield* new Refusal({
+            code: "invalid",
+            message: `Queue at most ${approvedBatchSize} approved recipients at a time.`,
+          });
+        yield* checkSite;
+        const { subject, language, parts, pictures } = draft;
+        const snapshot = JSON.stringify(draft.brand);
+        const queued = yield* Clock.currentTimeMillis;
+        for (const { email, accountId, source } of destinations) {
+          const key = yield* hash("approved", communication, email);
+          if (!(yield* claim({ key, forgetAt: null }, communication))) continue;
+          yield* enqueue(
+            {
+              id: crypto.randomUUID(),
+              purpose: "notice",
+              to: email,
+              approvedAccountId: accountId,
+              subject,
+              language,
+              parts,
+              look: "site",
+              replyTo: null,
+              unsubscribe: null,
+              attachments: [],
+              until: null,
+            },
+            { communication, queued, snapshot, source, secret: false, pictures },
+          );
+        }
+      },
+      transaction,
+      Effect.catchTag("SqlError", Effect.die),
+    ),
     send: Effect.fn("Email.send")(function* (email) {
       yield* checkSite;
       const { to } = email;

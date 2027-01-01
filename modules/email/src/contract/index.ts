@@ -60,6 +60,12 @@ const preview = {
 
 const uuid = Schema.String.check(Schema.isUUID());
 const DraftRevision = Schema.Struct({ id: uuid, revision: uuid });
+const audienceRequest = {
+  ...DraftRevision.fields,
+  audience: Schema.String,
+  input: Schema.JsonObject,
+};
+const comparison = Schema.String.check(Schema.isPattern(/^[a-f0-9-]{36}\.[a-f0-9]{64}$/u));
 const draftPosition = { updatedAt: Schema.Int, id: uuid };
 const draftMetadata = {
   ...DraftRevision.fields,
@@ -296,6 +302,32 @@ export const email = contract("email", {
       output: Schema.Struct(preview),
       who: settings,
       reads: true,
+    }),
+    preview_audience: operation({
+      says: "Counts recipients for a saved draft. Each preview gives a fresh comparison for one send.",
+      input: audienceRequest,
+      output: Schema.Struct({
+        counts: Schema.Struct({
+          eligible: Schema.Int,
+          missing: Schema.Int,
+          invalid: Schema.Int,
+          excluded: Schema.Int,
+          duplicate: Schema.Int,
+        }),
+        comparison,
+      }),
+      who: settings,
+      reads: true,
+      waits: true,
+    }),
+    send_draft: operation({
+      says: "Accepts a saved draft for delivery to the reviewed audience. Retry the same request for the original communication. A changed or empty audience gives `condition`.",
+      input: { ...audienceRequest, comparison },
+      output: Schema.Struct({ communication: uuid }),
+      who: settings,
+      waits: true,
+      // The approval transaction logs only the first acceptance.
+      log: "never",
     }),
     test_draft: operation({
       says: "Queues a test of this saved revision for the staff member who asks. A changed or discarded revision gives `condition`.",

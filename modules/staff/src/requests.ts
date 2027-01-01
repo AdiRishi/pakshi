@@ -341,7 +341,12 @@ export const answerStaff = <Services, Version>(
     if (!ofOwnAccount.has(call)) yield* checkConnected(member);
     const custom = call === "reports.run" || call === "reports.export" || call === "tiles.run";
     // Nested site calls authenticate the member, not the role being previewed.
-    if (member.isLooking && (!reading.has(call) || (custom && member.accessRevision !== undefined)))
+    if (
+      member.isLooking &&
+      (!reading.has(call) ||
+        call === "email.preview_audience" ||
+        (custom && member.accessRevision !== undefined))
+    )
       return yield* onlyLooks(member);
     // Without an app there is no code that could be right.
     const sent = member.hasAuthenticator ? code : undefined;
@@ -374,7 +379,14 @@ export const answerStaff = <Services, Version>(
       // An action can change access itself. Its acknowledgement does not return the rows it read.
       const records =
         scopedOperations.has(call) && (reading.has(call) || member.accessRevision === undefined);
-      if (custom || records || call === "find.everything") yield* checkDelivery(member);
+      if (
+        custom ||
+        records ||
+        call === "find.everything" ||
+        call === "studio.audience_choices" ||
+        (call === "studio.open" && member.accessRevision !== undefined)
+      )
+        yield* checkDelivery(member);
       return result;
     });
     return yield* work.pipe(

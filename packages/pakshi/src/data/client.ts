@@ -107,7 +107,7 @@ export const orderFrom = ({ orderBy = {} }: Pick<FindOptions, "orderBy">) =>
   Object.entries(orderBy).flatMap(([field, order]) => (order ? [[field, order] as const] : []));
 
 /** `version` says which one, of records that staff approve. */
-function readsOf(scope: Scope, name: string, version: { readonly latest?: true } = {}) {
+export function readsOf(scope: Scope, name: string, version: { readonly latest?: true } = {}) {
   const { fields, path } = collectionOf(scope, name);
 
   const read = async (options: FindOptions, listing: ReturnType<typeof listingOf>) =>

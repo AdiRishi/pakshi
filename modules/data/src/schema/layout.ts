@@ -155,13 +155,19 @@ const onlyRead = (field: FieldDefinition): FieldDefinition =>
   field.kind === "slug" || field.kind === "privateLink" ? field : { ...field, staff: "read" };
 
 /** A collection as Studio may know it: without the fields that the site hides from staff. */
-export function forStaffOf(collection: Collection, withAmounts = true): ShownCollection {
+export function forStaffOf(
+  collection: Collection,
+  withAmounts = true,
+  project?: (field: FieldDefinition) => FieldDefinition | undefined,
+): ShownCollection {
   const { definition } = collection;
   const sent = definition.made === "form" ? sentByVisitors(fieldsOf(definition)) : {};
   const fields = [...collection.fields.values()].flatMap((stored) => {
     const { name, field } = stored;
     if (!isForStaff(field) || (!withAmounts && holdsMoney(field))) return [];
-    return [{ ...stored, field: Object.hasOwn(sent, name) ? onlyRead(field) : field }];
+    const shown = project ? project(field) : field;
+    if (!shown) return [];
+    return [{ ...stored, field: Object.hasOwn(sent, name) ? onlyRead(shown) : shown }];
   });
   const own = fields.filter(({ name }) => Object.hasOwn(definition.fields, name));
   return {

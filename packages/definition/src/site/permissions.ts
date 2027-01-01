@@ -82,6 +82,8 @@ export interface PressedBy extends StaffRights {
   readonly press: string;
   /** What the button says. `null` if it wasn't a button, such as for a report. */
   readonly button: string | null;
+  /** Only valid while the Runtime waits for this audience. */
+  readonly selection?: string;
   /** The result of a report or tile goes directly to the staff member. */
   readonly forReport?: true;
   /** The record or the entry that they pressed it on. */

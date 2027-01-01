@@ -18,6 +18,7 @@ import { openQuestions, saveQuestions } from "../forms/questions.ts";
 import { openSettings, saveSettings } from "../forms/settings.ts";
 import { listMenus, resetMenu, saveMenu } from "../menus/staff.ts";
 import { findLeftOut, findUnfinished, startPreview } from "../previews/previews.ts";
+import { audienceChoices } from "./audiences.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
@@ -75,6 +76,7 @@ export const staffModules = [
     migrations: [],
     handlers: {
       open: said(openStudio),
+      audience_choices: said(audienceChoices),
       page: said(openStudioPage),
     },
   }),

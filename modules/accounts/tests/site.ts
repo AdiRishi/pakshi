@@ -1,6 +1,7 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { StaffAddresses } from "@repo/email";
+import type { email } from "@repo/email/contract";
 import {
   cloudflareDelivery,
   emailServiceLayer,
@@ -43,6 +44,7 @@ import {
   linkForAccount,
   tokenIn,
   signedInLayer,
+  stillAllowed,
 } from "../src/runtime.ts";
 import { Browser } from "./browser.ts";
 
@@ -136,7 +138,7 @@ export async function openSite({
     definition: definitionWith(settings, definition),
     address: "https://school.example",
     modules: [
-      emailModule<never>(() => []),
+      emailModule<never>(() => [], { stillAllowed }),
       filesModule,
       accountsModule,
       groupsModule,
@@ -187,6 +189,8 @@ export async function openSite({
 
   return {
     moves,
+    mail: site.asking<OperationsOf<typeof email>>(),
+    during,
     call,
     describeFiles: (ids: readonly string[]) =>
       during(Files.use(({ describe }) => describe(ids, { private: true }))),

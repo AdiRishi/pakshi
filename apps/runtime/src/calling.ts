@@ -94,7 +94,8 @@ const withRelease = <A, E, R>(
 ) =>
   Effect.gen(function* () {
     const { release } = selection;
-    const { context, onlyReads } = yield* Host;
+    const { context, onlyReads: preview } = yield* Host;
+    const onlyReads = preview || pressedBy?.selection !== undefined;
     yield* note({ release: release.number });
     const later: Effect.Effect<void>[] = [];
     const inApp = release.definition.accounts?.join === "app";

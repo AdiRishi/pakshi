@@ -9,6 +9,7 @@ import {
 import type { JsonObject, ValueObject } from "@repo/module/site";
 
 import { decodeObject } from "../data/decode.ts";
+import type { AudienceSelector } from "./audiences.ts";
 import { refuseElsewhere } from "./loading.ts";
 import { printUnsent } from "./outgoing.ts";
 import type { WrittenWebhook } from "./webhooks.ts";
@@ -35,12 +36,15 @@ export class HandlerRegistry {
     events: [],
     jobs: [],
     actions: [],
+    audiences: [],
     checks: [],
     reports: [],
     tiles: [],
     pages: [],
     workflows: [],
   };
+  /** Selection needs a scoped reader and can yield results, so it cannot run as a JSON handler. */
+  readonly audiences = new Map<string, AudienceSelector>();
   /** What Cloudflare Workflows runs, by the names in `listed`. */
   readonly workflows = new Map<string, { run: RunWorkflow; inputVersion: () => Promise<string> }>();
   /** What other services call, by the name in the address. */
@@ -50,19 +54,19 @@ export class HandlerRegistry {
   readonly #runs = new Map<string, Run>();
 
   add(
-    kind: Exclude<HandlerKind, "event">,
+    kind: Exclude<HandlerKind, "event" | "audience">,
     name: string,
     extension: string | null,
     run: (input: ValueObject) => Promise<Json>,
   ) {
-    if (name.includes("/"))
-      throw new Error(`"${name}" can't name a handler. Write it without a slash.`);
+    checkName(name);
     // Webhooks preserve arbitrary JSON. Invoice providers receive the issued document with wire amounts.
     const raw =
       kind === "webhook" ||
       kind === "webhookCheck" ||
       (kind === "provider" && (name.startsWith("webhooks.") || name.startsWith("invoice.")));
     this.#set(
+      this.#runs,
       kind,
       handlerName(kind, name, extension),
       extension,
@@ -71,10 +75,23 @@ export class HandlerRegistry {
     );
   }
 
+  addAudience(name: string, extension: string | null, selector: AudienceSelector) {
+    checkName(name);
+    this.#set(
+      this.audiences,
+      "audience",
+      nameWithOwner(name, extension),
+      extension,
+      selector,
+      () => `Two audiences have the name "${name}". Rename one of them.`,
+    );
+  }
+
   /** One of those that hear an event. */
   addForEvent(event: string, name: string, extension: string | null, run: Run) {
     const listed = { event: nameWithOwner(event, extension), name };
     this.#set(
+      this.#runs,
       "event",
       eventHandlerName(listed),
       extension,
@@ -84,17 +101,18 @@ export class HandlerRegistry {
     this.listed.events.push(listed);
   }
 
-  #set(
+  #set<T>(
+    handlers: Map<string, T>,
     kind: HandlerKind,
     handler: string,
     extension: string | null,
-    run: Run,
+    run: T,
     describeSecond: () => string,
   ) {
     // An extension adds its own while `defineSite` runs, and so does a provider.
     if (extension === null && kind !== "provider") refuseElsewhere(kind === "event" ? "on" : kind);
-    if (this.#runs.has(handler)) throw new Error(describeSecond());
-    this.#runs.set(handler, run);
+    if (handlers.has(handler)) throw new Error(describeSecond());
+    handlers.set(handler, run);
   }
 
   async run(handler: string, input: JsonObject) {
@@ -102,4 +120,9 @@ export class HandlerRegistry {
     if (!run) throw new UnknownHandler(`This version of the site has no handler "${handler}".`);
     return run(input);
   }
+}
+
+function checkName(name: string) {
+  if (name.includes("/"))
+    throw new Error(`"${name}" can't name a handler. Write it without a slash.`);
 }

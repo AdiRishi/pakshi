@@ -1,3 +1,4 @@
+import { checkAudiences } from "./check/audiences.ts";
 import { checkJoin, checkLanguages, checkSecrets, checkTimeZone } from "./check/basics.ts";
 import { checkCapacity } from "./check/capacity.ts";
 import { checkDeleting } from "./check/deleting.ts";
@@ -23,6 +24,7 @@ import { findSameLabel } from "./fields/labels.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
+export { checkAudiences } from "./check/audiences.ts";
 export { emailLabels, emailUrl, strayBraces } from "./check/email.ts";
 export type { FirstWordOfPakshi } from "./check/events.ts";
 export { checkProvider, checkProviders } from "./check/payments.ts";
@@ -71,6 +73,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkMenus(site),
     ...checkStudio(site),
     ...checkPermissions(site),
+    ...checkAudiences(site),
     ...checkEmails(site),
     ...checkEvents(site),
     ...checkWebhooks(site),

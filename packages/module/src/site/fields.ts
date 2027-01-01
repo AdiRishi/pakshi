@@ -232,6 +232,7 @@ interface FieldFunctions {
     T extends boolean = false,
     const D extends string | { readonly [language: string]: string } = never,
     M extends boolean | undefined = undefined,
+    Format extends "email" | "url" | "phone" | undefined = undefined,
   >(
     options?: Common<O, P, S, V> & {
       /** What it says until somebody changes it. For a field that is `translated`, write one for each language: `{ en: "Welcome", fr: "Bienvenue" }`. */
@@ -243,13 +244,13 @@ interface FieldFunctions {
             : Problem<"This field has one text for all languages. Add translated: true, or give it one text.">);
       multiline?: M;
       /** A phone number uses the region of the site's first language, such as GB in en-GB. */
-      format?: "email" | "url" | "phone";
+      format?: Format;
       maxLength?: number;
       /** Each language has its own text. */
       translated?: T;
     },
   ): Field<"text", string, string, O, Has<D>, P, S, V> &
-    InLanguages<T, D> & { readonly multiline: M };
+    InLanguages<T, D> & { readonly multiline: M; readonly format: Format };
 
   /**
    * The readable part of an address, such as `raag-yaman`. No two entries can share one.

@@ -10,7 +10,7 @@ import {
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { Filter, RecordControls } from "./shared.ts";
+import { choosing, Filter, RecordControls } from "./shared.ts";
 
 const Collection = Schema.Struct({
   /** Its name in every call. That of an extension's collection is `<extension>/<name>`. */
@@ -77,6 +77,18 @@ const Collection = Schema.Struct({
 
 export const studio = contract("studio", {
   operations: {
+    audience_choices: operation({
+      says: "Titles that this sender can choose for a reference in an email audience.",
+      input: {
+        audience: Schema.String,
+        to: Schema.String,
+        language: Schema.String,
+        search: Schema.NullOr(Schema.String),
+      },
+      output: choosing.output,
+      who: { staff: { can: "settings.edit" } },
+      reads: true,
+    }),
     page: operation({
       says: "The code of one of the site's pages, for Studio's sandbox.",
       input: { name: Schema.String },
@@ -98,6 +110,16 @@ export const studio = contract("studio", {
         /** The first is the one that everything falls back to. */
         languages: Schema.NonEmptyArray(Schema.String),
         collections: Schema.Array(Collection),
+        /** Audiences available to this sender, with the fields to fill in before preview. */
+        audiences: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              name: Schema.String,
+              label: Schema.String,
+              input: FieldsSchema,
+            }),
+          ),
+        ),
         /** `null` with neither accounts nor a shop, or if this person can't see people. */
         accounts: Schema.NullOr(
           Schema.Struct({

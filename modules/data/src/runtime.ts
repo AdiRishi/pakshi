@@ -1,3 +1,11 @@
+export {
+  answerSelection,
+  AudienceSelections,
+  type AudienceSelection,
+  resumeAudience,
+  prepareAudience,
+} from "./actions/audience.ts";
+export { reviewAudience } from "./actions/review-audience.ts";
 export { actionCaller } from "./actions/resume.ts";
 export { formRoutes } from "./forms/routes.ts";
 export { importModule } from "./importing/handlers.ts";

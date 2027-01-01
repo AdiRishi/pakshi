@@ -111,6 +111,9 @@ export function checkPermissions(site: Checked) {
         ];
       return unknown(`needs of the button ${name}`, namesIn(needs), extension);
     }),
+    ...(handlers?.audiences ?? []).flatMap(({ name, needs }) =>
+      unknown(`needs of the audience ${name}`, namesIn(needs), ownerOf(name).extension),
+    ),
     ...(handlers?.reports ?? []).flatMap(({ name, needs }) =>
       unknown(`needs of the report ${name}`, namesIn(needs), ownerOf(name).extension),
     ),
