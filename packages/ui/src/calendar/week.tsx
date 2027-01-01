@@ -1,4 +1,4 @@
-import { clockTimeOf, timeOfDayText } from "@repo/definition/time";
+import { clockTimeOf, momentOf as instantOf, timeOfDayText } from "@repo/definition/time";
 import { renderElement, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import clsx from "clsx";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
@@ -61,6 +61,18 @@ export function Week({ label, days, today, hours, events, linkTo, now, ...props 
           },
     );
   };
+  /** Where a span brings its event. What is short is drawn longer than it is, so its own end counts. */
+  const timesOf = ({ id, track, start, end }: WeekSpan) => {
+    const event = byId.get(id);
+    const before = spans.find((span) => span.id === id);
+    if (!event || !before) return undefined;
+    const from = momentOf(track, start);
+    const isStretched = end - start !== before.end - before.start;
+    return {
+      start: from,
+      end: isStretched ? momentOf(track, end) : later(event.end, minutesBetween(event.start, from)),
+    };
+  };
   const grid = usePrimitive(week, {
     days,
     spans,
@@ -73,19 +85,17 @@ export function Week({ label, days, today, hours, events, linkTo, now, ...props 
       onAdd &&
       (({ track, start, end }) =>
         onAdd({ start: momentOf(track, start), end: momentOf(track, end) })),
-    onMove: ({ id, track, start, end }) => {
+    isOnClock: (span) => {
+      const to = timesOf(span);
+      // Without ends of their own, events only show one that nobody stores.
+      const stored = to && (canStretch ? [to.start, to.end] : [to.start]);
+      return stored?.every((time) => instantOf(time, timeZone) !== undefined) ?? false;
+    },
+    onMove: (span) => {
+      const { id } = span;
       const event = byId.get(id);
-      const before = spans.find((span) => span.id === id);
-      if (!event || !before || !onMove) return;
-      const from = momentOf(track, start);
-      // What is short is drawn longer than it is, so its own end counts.
-      const isStretched = end - start !== before.end - before.start;
-      const to = {
-        start: from,
-        end: isStretched
-          ? momentOf(track, end)
-          : later(event.end, minutesBetween(event.start, from)),
-      };
+      const to = timesOf(span);
+      if (!event || !to || !onMove) return;
       const move = runAction({ onAction: () => onMove(event, to) }, explain);
       inBackground(move.then(() => grid.api.putDown(id)));
     },
