@@ -1,6 +1,6 @@
 import { checkSchedule } from "@repo/definition/check";
 import { sha256 } from "@repo/definition/values";
-import { type Json, nameWithOwner, wireMoney } from "@repo/definition/wire";
+import { type Json, nameWithOwner } from "@repo/definition/wire";
 import { authorError, type Fields, type Money, type ValueObject } from "@repo/module/site";
 
 import type { StepPlace } from "../calling/cloudflare-workflows.ts";
@@ -13,7 +13,7 @@ import {
   workflowsOf,
 } from "../calling/context.ts";
 import { previewRedirect } from "../calling/redirect.ts";
-import { encodeFilter, encodeInput } from "../data/encode.ts";
+import { encodeFilter, encodeInput, encodeMoney } from "../data/encode.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
 import { isRefusal, RefusalError } from "../refusal.ts";
 import { collectionOf, type Scope } from "../scope.ts";
@@ -64,12 +64,13 @@ export interface WrittenTile {
   readonly needs: string | readonly string[];
   readonly run: (call: { readonly staff: StaffMember }) => Awaitable<{
     readonly value: number | Money;
-    readonly to?:
-      | { readonly collection: string; readonly where?: ValueObject }
-      | { report: string }
-      | { page: string };
+    readonly to?: TileDestination;
   }>;
 }
+type TileDestination =
+  | { readonly collection: string; readonly where?: ValueObject }
+  | { readonly report: string }
+  | { readonly page: string };
 export interface WrittenWorkflow {
   readonly input: Fields;
   readonly run: RunWorkflow;
@@ -124,6 +125,20 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   const whoAsks = ({ staff }: ValueObject) =>
     // SAFETY: Nobody else can ask for these.
     staffMemberOf(scope, staff as Parameters<typeof staffMemberOf>[1]);
+
+  /** Where a tile leads, by the names in the definition. */
+  function destinationOf(tile: string, to: TileDestination) {
+    if ("page" in to) return { page: to.page };
+    if ("collection" in to)
+      return {
+        collection: collectionOf(scope, to.collection).fullName,
+        where: encodeFilter(to.collection, to.where ?? {}),
+      };
+    const report = nameWithOwner(to.report, extension);
+    if (!listed.reports.some((one) => one.name === report))
+      throw new Error(`The tile "${tile}" leads to a report "${report}", and there is none.`);
+    return { report };
+  }
 
   return {
     on(event: string, handler: WrittenHandler) {
@@ -233,22 +248,9 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         const { value, to } = await run({ staff: whoAsks(call) });
         if (typeof value === "number" && !Number.isFinite(value))
           throw new Error(`The tile "${name}" worked out ${value}, which isn't a number.`);
-        const report = to && "report" in to ? nameWithOwner(to.report, extension) : undefined;
-        if (report !== undefined && !listed.reports.some((one) => one.name === report))
-          throw new Error(`The tile "${name}" leads to a report "${report}", and there is none.`);
         return {
-          value: typeof value === "number" ? value : wireMoney(value.minorUnits, value.currency),
-          to:
-            to === undefined
-              ? null
-              : "page" in to
-                ? { page: to.page }
-                : "report" in to
-                  ? { report: nameWithOwner(to.report, extension) }
-                  : {
-                      collection: collectionOf(scope, to.collection).fullName,
-                      where: encodeFilter(to.collection, to.where ?? {}),
-                    },
+          value: typeof value === "number" ? value : encodeMoney(value),
+          to: to === undefined ? null : destinationOf(name, to),
         };
       });
       listed.tiles.push({

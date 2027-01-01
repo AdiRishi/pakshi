@@ -3,9 +3,7 @@ import type { SiteDefinition } from "@repo/definition";
 import type { Ask } from "../calling/calls.ts";
 import type { Question } from "../react/questions.ts";
 import { languageHere } from "../scope.ts";
-
-const isForPeople = ({ method, headers }: Pick<Request, "method" | "headers">) =>
-  method === "GET" && headers.get("Accept")?.includes("text/html") === true;
+import { isPage } from "./page.ts";
 
 export interface QuestionsByForm {
   readonly [form: string]: readonly Question[];
@@ -13,13 +11,12 @@ export interface QuestionsByForm {
 
 /** What staff ask in the site's forms. */
 function questionsFor(
-  { method, headers }: Request,
+  request: Request,
   { collections }: SiteDefinition,
   ask: Ask,
 ): Promise<QuestionsByForm> | QuestionsByForm {
   const forms = Object.keys(collections).filter((name) => collections[name]?.staffQuestions);
-  const isPage = isForPeople({ method, headers });
-  return forms.length && isPage ? ask("forms.questions", { forms }) : {};
+  return forms.length && isPage(request) ? ask("forms.questions", { forms }) : {};
 }
 
 /** What staff say to somebody who has just sent a form, and which one. */
@@ -36,7 +33,7 @@ async function thanksOn(
 ): Promise<Thanks | null> {
   const { searchParams } = new URL(request.url);
   const form = searchParams.get("sent") ?? "";
-  if (definition.collections[form]?.made !== "form" || !isForPeople(request)) return null;
+  if (definition.collections[form]?.made !== "form" || !isPage(request)) return null;
   const language = languageHere(definition);
   return { form, text: await ask("forms.thanks", { form, language }) };
 }

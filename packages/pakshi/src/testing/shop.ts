@@ -6,6 +6,7 @@ import {
 import { wireMoney } from "@repo/definition/wire";
 import type { New, Money, ValueObject } from "@repo/module/site";
 
+import { encodeMoney } from "../data/encode.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
 import type { ProductFields } from "../features/shop.ts";
 import type { publishing, Studio } from "./publishing.ts";
@@ -78,8 +79,6 @@ export interface TestShop<S extends SiteDefinition> {
   /** Cancels the order and gives everything back. */
   cancel(orderId: string): Promise<void>;
 }
-
-const wire = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency);
 
 type Publishing = ReturnType<typeof publishing>;
 
@@ -157,8 +156,8 @@ function productsAsStaff({ staff, settle }: Studio, { prepare, publish }: Publis
         changes: made.map(({ item, price, recommended }) => ({
           product: draft.id,
           variant: item.id,
-          price: { from: null, to: wire(price) },
-          ...(recommended && { recommended: { from: null, to: wire(recommended) } }),
+          price: { from: null, to: encodeMoney(price) },
+          ...(recommended && { recommended: { from: null, to: encodeMoney(recommended) } }),
         })),
       });
       for (const { item } of made) products.set(item.id, draft.id);
@@ -172,7 +171,7 @@ function productsAsStaff({ staff, settle }: Studio, { prepare, publish }: Publis
       const now = known.find(({ variant }) => variant === variantId)?.price?.$money;
       const from = now ? wireMoney(...now) : null;
       await staff.call("shop.set_prices", {
-        changes: [{ product, variant: variantId, price: { from, to: wire(price) } }],
+        changes: [{ product, variant: variantId, price: { from, to: encodeMoney(price) } }],
       });
       await settle();
     },
@@ -251,8 +250,8 @@ export function shopAsStaff(definition: Definition, studio: Studio, content: Pub
         goesTo: countries,
         notTo: [],
         collects,
-        price: { by: "order", price: wire(price) },
-        freeFrom: freeFrom ? wire(freeFrom) : null,
+        price: { by: "order", price: encodeMoney(price) },
+        freeFrom: freeFrom ? encodeMoney(freeFrom) : null,
         notFor,
       });
     },
@@ -269,8 +268,9 @@ export function shopAsStaff(definition: Definition, studio: Studio, content: Pub
         market: "default",
         revision: 0,
         code,
-        takes: "amount" in takes ? { amount: wire(takes.amount) } : { percent: takes.percent },
-        least: least ? wire(least) : null,
+        takes:
+          "amount" in takes ? { amount: encodeMoney(takes.amount) } : { percent: takes.percent },
+        least: least ? encodeMoney(least) : null,
         from: from?.getTime() ?? null,
         until: until?.getTime() ?? null,
         most: most ?? null,

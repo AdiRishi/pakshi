@@ -1,4 +1,4 @@
-import { type SubscriptionRenewal, wireDate, wireMoney } from "@repo/definition/wire";
+import { type SubscriptionRenewal, wireDate } from "@repo/definition/wire";
 import {
   authorError,
   type Actor,
@@ -14,7 +14,7 @@ import {
 
 import { currentContext } from "../calling/context.ts";
 import type { NewRecords, OneNewRecord, RecordNames } from "../data/client-types.ts";
-import { encodeRecord } from "../data/encode.ts";
+import { encodeMoney, encodeRecord } from "../data/encode.ts";
 import { followPages } from "../data/pages.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import { leadTo } from "../page/go.ts";
@@ -493,7 +493,7 @@ export interface WrittenRefund {
 }
 
 function costOf(scope: Scope, sale: WrittenSale) {
-  if (!sale.price) return wireMoney(sale.amount.minorUnits, sale.amount.currency);
+  if (!sale.price) return encodeMoney(sale.amount);
   const { field, ...entry } = sale.price;
   const names = withFullNames(scope, entry);
   return {
@@ -544,7 +544,7 @@ export function paymentsClient(scope: Scope) {
         until: until ? wireDate(until) : null,
         every: sale.every ?? null,
         times: sale.times ?? null,
-        first: sale.first ? wireMoney(sale.first.minorUnits, sale.first.currency) : null,
+        first: sale.first ? encodeMoney(sale.first) : null,
         for: sale.for ? withFullNames(scope, sale.for) : null,
         once: sale.once ?? null,
         language: sale.language ?? null,
@@ -583,7 +583,7 @@ export function paymentsClient(scope: Scope) {
         ...(paymentOrRecord instanceof Object
           ? { record: withFullNames(scope, paymentOrRecord), payment: null }
           : { record: null, payment: paymentOrRecord }),
-        amount: amount ? wireMoney(amount.minorUnits, amount.currency) : null,
+        amount: amount ? encodeMoney(amount) : null,
         keep: keep ?? null,
         once: once ?? null,
       }),

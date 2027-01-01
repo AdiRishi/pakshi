@@ -66,14 +66,11 @@ type Encoders = {
 const attach = (file: File, { files }: Place) => ({ $file: files.push(file) - 1 });
 
 const encoders: Encoders = {
-  money: ({ minorUnits, currency }) => wireMoney(minorUnits, currency),
-  amount: ({ minorUnits, currency }) => wireMoney(minorUnits, currency),
+  money: encodeMoney,
+  amount: encodeMoney,
   price: (amounts) =>
     Object.fromEntries(
-      Object.entries(amounts).map(([name, { minorUnits, currency }]) => [
-        name,
-        wireMoney(minorUnits, currency),
-      ]),
+      Object.entries(amounts).map(([name, amount]) => [name, encodeMoney(amount)]),
     ),
   datetime: (date, _field, place) => encodeDate(date, place.name),
   image: (image, _field, place) =>
@@ -127,6 +124,10 @@ function encodeNode(
   const { content, ...rest } = "content" in node ? node : { ...node, content: undefined };
   if (!content) return rest;
   return { ...rest, content: content.map((inner) => encodeNode(inner, blocks, place)) };
+}
+
+export function encodeMoney({ minorUnits, currency }: Money) {
+  return wireMoney(minorUnits, currency);
 }
 
 function encodeDate(date: Date, name: string) {
@@ -232,7 +233,7 @@ function encodeTest(name: string, value: Value): Json {
   if (!(value instanceof Object)) return value;
   // SAFETY: Dates and lists are gone, so this is an amount or a test such as `{ gte: 2 }`.
   const test = value as ValueObject;
-  return isMoney(test) ? wireMoney(test.minorUnits, test.currency) : encodeFilter(name, test);
+  return isMoney(test) ? encodeMoney(test) : encodeFilter(name, test);
 }
 
 /** Writes a `where`, an `if` or the `when` of a button. `name` is the collection. */
