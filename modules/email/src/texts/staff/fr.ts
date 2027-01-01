@@ -8,6 +8,7 @@ export const fr = translation<typeof en>()({
   "did.email.set_logo": "A changé {thing}",
   "did.email.save_draft": "A enregistré {thing}",
   "did.email.discard_draft": "A supprimé {thing}",
+  "did.email.test_draft": "A demandé à recevoir un test de {thing}",
   "log.draft": "le brouillon d'e-mail",
   "log.logo": "le logo des e-mails",
   "log.file": "Fichier",

@@ -2,7 +2,7 @@ import { createStaffClient } from "@repo/staff-client";
 import { assert, expect, it } from "vitest";
 
 import { openAsColleague, openAsOwner, openSite, signInAgain, siteOf } from "../support/studio.ts";
-import { backupInfo, openDeployer } from "./deployer.ts";
+import { applyRestoreRules } from "./deployer.ts";
 
 const site = siteOf({
   roles: {
@@ -30,12 +30,14 @@ it("requires settings access for shared drafts and keeps role preview read-only"
     denied,
   );
   await expect(helper.call("email.discard_draft", saved)).rejects.toMatchObject(denied);
+  await expect(helper.call("email.test_draft", saved)).rejects.toMatchObject(denied);
   expect(await desk.call("email.drafts", {})).toMatchObject([saved]);
   expect(await desk.call("email.open_draft", key)).toMatchObject({ document });
   await expect(desk.call("email.save_draft", { expected: saved, document })).rejects.toMatchObject(
     denied,
   );
   await expect(desk.call("email.discard_draft", saved)).rejects.toMatchObject(denied);
+  await expect(desk.call("email.test_draft", saved)).rejects.toMatchObject(denied);
 });
 
 it("prevents the owner from overwriting or discarding a colleague's newer edit", async () => {
@@ -103,20 +105,25 @@ it("identifies the draft in activity without keeping the subject, words or link"
   await openSite(site);
   const { call } = await openAsOwner();
   const saved = await call("email.save_draft", { expected: null, document });
+  const activity = () =>
+    call("activity.list", { search: null, cursor: null, kinds: ["email_draft"] });
+  const thing = { id: saved.id, name: "the email draft" };
+  await call("email.test_draft", saved);
+  expect((await activity()).items[0]).toMatchObject({
+    operation: "email.test_draft",
+    thing: { ...thing, isGone: false },
+    changes: [],
+  });
   const next = await call("email.save_draft", {
     expected: saved,
     document: { ...document, parts: [] },
   });
   await call("email.discard_draft", next);
-  const { items } = await call("activity.list", {
-    search: null,
-    cursor: null,
-    kinds: ["email_draft"],
-  });
-  const thing = { id: saved.id, name: "the email draft" };
+  const { items } = await activity();
   expect(items).toMatchObject([
     { operation: "email.discard_draft", thing: { ...thing, isGone: true }, changes: [] },
     { operation: "email.save_draft", thing, changes: [] },
+    { operation: "email.test_draft", thing, changes: [] },
     { operation: "email.save_draft", thing, changes: [] },
   ]);
   expect(JSON.stringify(items)).not.toMatch(/Saturday rehearsal|Hall B|maps\.example/u);
@@ -126,17 +133,7 @@ it("retains the saved document and revision when applying backup and restore rul
   await openSite(site);
   const owner = await openAsOwner();
   const saved = await owner.call("email.save_draft", { expected: null, document });
-  const { rules } = await backupInfo();
-  const { post } = await openDeployer();
-  const batch = [
-    ...rules.without.map((table) => ({ sql: `DELETE FROM "${table}"` })),
-    {
-      sql: "INSERT INTO pakshi_restores VALUES (?, ?, ?)",
-      params: ["choir", Date.now(), Date.now()],
-    },
-    ...rules.afterwards.map((sql) => ({ sql })),
-  ];
-  expect((await post("/deploy/database", JSON.stringify({ batch }))).status).toBe(200);
+  await applyRestoreRules();
   await signInAgain(owner);
   expect(await owner.call("email.open_draft", { id: saved.id })).toMatchObject({
     ...saved,

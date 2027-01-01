@@ -129,7 +129,7 @@ export const emailModule = <Services>(
       summary,
       source: sourceFor(canReadSource),
       standing: () => standing,
-      ...changing(emails),
+      ...changing(emails, readMedia),
       drafts,
       open_draft: openDraft(readMedia),
       save_draft: saveDraft(readMedia),
@@ -140,7 +140,12 @@ export const emailModule = <Services>(
     },
     jobs: [doing(deliverJob, deliver), doing(tidyJob, tidy)],
     schedules: (site) => [nightly(tidyJob, site)],
-    things: { email: emailThing(emails), email_logo: logoThing, email_draft: draftThing },
+    things: {
+      email: emailThing(emails),
+      email_logo: logoThing,
+      email_draft: draftThing,
+      email_draft_test: (input) => draftThing(input),
+    },
     explainJob,
     explainMany: {
       [deliverJob._tag]: {

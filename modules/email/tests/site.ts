@@ -1,7 +1,7 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
 import type { SiteEmailMessage } from "@repo/definition/wire";
-import { noFiles } from "@repo/files/pretend";
+import { filesLayer, filesModule } from "@repo/files/runtime";
 import { attentionModule, runTaken, takeJobs } from "@repo/kernel";
 import type { attention, jobs } from "@repo/kernel/contract";
 import type { InputOf, OperationsOf } from "@repo/module/contract";
@@ -11,6 +11,7 @@ import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 
 import type { email as contract } from "../src/contract/index.ts";
 import { type Attachment, Email, StaffAddresses, type StaffReader } from "../src/index.ts";
@@ -146,6 +147,7 @@ export async function openSite({
     definition,
     ...(clock && { clock, beforeSending: () => false as const }),
     modules: [
+      filesModule,
       email,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
       attentionModule([email]),
@@ -172,7 +174,7 @@ export async function openSite({
                 },
               ),
           }),
-          noFiles,
+          filesLayer({ bucket, secret: Redacted.make("secret") }),
           Layer.succeed(Bucket, bucket),
         ),
       ),

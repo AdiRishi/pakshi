@@ -1,13 +1,18 @@
 import { expect, it } from "vitest";
 
 import {
+  advanceTo,
   openAsColleague,
   openAsOwner,
   openSite,
+  readEmails,
+  settle,
+  signInAgain,
   siteOf,
   type Studio,
   withApp,
 } from "../support/studio.ts";
+import { applyRestoreRules } from "./deployer.ts";
 
 const site = siteOf({
   roles: {
@@ -142,6 +147,7 @@ it("hides only the picture that becomes restricted and lets the editor remove it
     entrance,
   ]);
   await expect(editor.call("email.preview_draft", document)).rejects.toMatchObject(invalidPicture);
+  await expect(editor.call("email.test_draft", expected)).rejects.toMatchObject(invalidPicture);
   await expect(editor.call("email.save_draft", { expected, document })).rejects.toMatchObject(
     invalidPicture,
   );
@@ -170,6 +176,7 @@ it("rechecks library access after a role change and allows discard without it", 
   const opened = await editor.call("email.open_draft", { id: expected.id });
   expect(opened.document.parts[1]).toEqual({ picture: null });
   await expect(editor.call("email.preview_draft", document)).rejects.toMatchObject(invalidPicture);
+  await expect(editor.call("email.test_draft", expected)).rejects.toMatchObject(invalidPicture);
   await expect(editor.call("email.save_draft", { expected, document })).rejects.toMatchObject(
     invalidPicture,
   );
@@ -215,5 +222,78 @@ it("keeps a picture until the last shared draft releases it", async () => {
   await owner.call("email.discard_draft", first);
   await expect(owner.call("media.delete", { ids: [id] })).rejects.toMatchObject({ code: "in_use" });
   await owner.call("email.save_draft", { expected: second, document: notice(null) });
+  await owner.call("media.delete", { ids: [id] });
+});
+
+it("delivers the previewed map only to the requesting editor after the owner discards the draft", async () => {
+  await openSite({ ...site, languages: ["en", "fr"] });
+  const owner = await openAsOwner();
+  const editor = await openAsColleague(owner, "Edda", "editor");
+  const { id } = await upload(owner, "map.png");
+  await owner.call("media.add", { ids: [id] });
+  const document = {
+    language: "fr",
+    subject: "  Changement   de salle ",
+    parts: [
+      { text: "Rendez-vous au premier étage." },
+      { picture: { file: id, alt: "Salles A et B" } },
+      { button: { label: "Plan", url: "https://maps.example/hall" } },
+    ],
+  };
+  const saved = await owner.call("email.save_draft", { expected: null, document });
+  const preview = await editor.call("email.preview_draft", document);
+  await editor.call("email.test_draft", saved);
+  expect(await editor.call("email.history", {})).toContainEqual(
+    expect.objectContaining({ state: "queued", language: "fr", test: true, template: null }),
+  );
+  await owner.call("email.discard_draft", saved);
+  await expect(owner.call("media.delete", { ids: [id] })).rejects.toMatchObject({ code: "in_use" });
+  await settle();
+  expect(
+    (await readEmails()).filter(({ subject }) => subject === "Changement de salle"),
+  ).toMatchObject([{ ...preview, to: "edda@site.example", replyTo: null }]);
+  const replacement = await upload(owner, "other.png");
+  await expect(
+    owner.call("media.replace", { id, by: replacement.id, alt: {} }),
+  ).rejects.toMatchObject({
+    code: "in_use",
+  });
+});
+
+it("releases a map after the last test leaves history even if the draft has changed", async () => {
+  await openSite(site);
+  const owner = await openAsOwner();
+  const { id } = await upload(owner, "map.png");
+  await owner.call("media.add", { ids: [id] });
+  const saved = await owner.call("email.save_draft", { expected: null, document: notice(id) });
+  const day = 86_400_000;
+  const start = Date.now();
+  await owner.call("email.test_draft", saved);
+  await advanceTo(start + 4 * day);
+  await signInAgain(owner);
+  await owner.call("email.test_draft", saved);
+  await owner.call("email.save_draft", { expected: saved, document: notice(null) });
+  await advanceTo(start + 33 * day);
+  await signInAgain(owner);
+  await expect(owner.call("media.delete", { ids: [id] })).rejects.toMatchObject({ code: "in_use" });
+  await advanceTo(start + 37 * day);
+  await signInAgain(owner);
+  await owner.call("media.delete", { ids: [id] });
+});
+
+it("does not replay a pending test on restore or leave its picture locked forever", async () => {
+  await openSite(site);
+  const owner = await openAsOwner();
+  const { id } = await upload(owner, "map.png");
+  await owner.call("media.add", { ids: [id] });
+  const saved = await owner.call("email.save_draft", { expected: null, document: notice(id) });
+  await owner.call("email.test_draft", saved);
+  await owner.call("email.discard_draft", saved);
+  await applyRestoreRules();
+  await advanceTo(Date.now() + 33 * 86_400_000);
+  await signInAgain(owner);
+  expect(await readEmails()).not.toContainEqual(
+    expect.objectContaining({ subject: "Venue change" }),
+  );
   await owner.call("media.delete", { ids: [id] });
 });

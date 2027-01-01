@@ -4,6 +4,7 @@ export const en = {
   "did.email.set_logo": "Changed {thing}",
   "did.email.save_draft": "Saved {thing}",
   "did.email.discard_draft": "Discarded {thing}",
+  "did.email.test_draft": "Queued a test of {thing} for themselves",
   "log.draft": "the email draft",
   "log.logo": "the logo of the emails",
   "log.file": "File",

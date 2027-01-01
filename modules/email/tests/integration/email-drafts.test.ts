@@ -79,3 +79,83 @@ it("pages summaries without skipping drafts saved in the same millisecond", asyn
     ...ids.toSorted().reverse(),
   ]);
 });
+
+const notice = { language: "en", subject: "Venue change", parts: [{ text: "Meet in Hall B." }] };
+
+it("refuses to test a changed or discarded revision without sending its replacement", async () => {
+  const site = await openSite();
+  const expected = await site.asStaff(
+    "email.save_draft",
+    { expected: null, document: notice },
+    asEditor,
+  );
+  const current = await site.asStaff(
+    "email.save_draft",
+    {
+      expected,
+      document: { ...notice, subject: "Cancelled" },
+    },
+    asEditor,
+  );
+  const stale = { refused: { code: "condition" } };
+  expect(await site.ask("email.test_draft", expected, asEditor)).toMatchObject(stale);
+  await site.asStaff("email.discard_draft", current, asEditor);
+  expect(await site.ask("email.test_draft", current, asEditor)).toMatchObject(stale);
+  expect(await site.emails()).toEqual([]);
+});
+
+it("rejects recipients, headers and content supplied with a test, and requires a staff caller", async () => {
+  const site = await openSite();
+  const saved = await site.asStaff(
+    "email.save_draft",
+    { expected: null, document: notice },
+    asEditor,
+  );
+  for (const extra of [
+    { to: "another@home.example" },
+    { replyTo: "another@home.example" },
+    { document: notice },
+  ]) {
+    expect(await site.ask("email.test_draft", { ...saved, ...extra }, asEditor)).toMatchObject({
+      refused: { code: "invalid" },
+    });
+  }
+  expect(await site.ask("email.test_draft", saved)).toMatchObject({ refused: { code: "invalid" } });
+  expect(await site.emails()).toEqual([]);
+});
+
+it("requires finished wording in a language the site still supports", async () => {
+  const site = await openSite();
+  const expected = await site.asStaff("email.save_draft", { expected: null, document }, asEditor);
+  expect(await site.ask("email.test_draft", expected, asEditor)).toMatchObject({
+    refused: { code: "invalid", fields: ["parts.0"] },
+  });
+  const saved = await site.asStaff("email.save_draft", { expected, document: notice }, asEditor);
+  await site.changeLanguages(["fr"]);
+  expect(await site.ask("email.test_draft", saved, asEditor)).toMatchObject({
+    refused: { code: "invalid", fields: ["language"] },
+  });
+  expect(await site.emails()).toEqual([]);
+});
+
+it("shares twenty tests per hour with templates for each member of staff", async () => {
+  const clock = { now: Date.UTC(2027, 0, 5, 9) };
+  const site = await openSite({ clock });
+  const saved = await site.asStaff(
+    "email.save_draft",
+    { expected: null, document: notice },
+    asEditor,
+  );
+  const template = { id: "accounts.parcel", language: "en" };
+  await site.asStaff("email.send_to_myself", template, asEditor);
+  for (let i = 0; i < 19; i++) await site.asStaff("email.test_draft", saved, asEditor);
+  const limited = { refused: { code: "too_many" } };
+  expect(await site.ask("email.test_draft", saved, asEditor)).toMatchObject(limited);
+  expect(await site.ask("email.send_to_myself", template, asEditor)).toMatchObject(limited);
+  await site.asStaff("email.test_draft", saved, {
+    staff: { ...asEditor.staff, id: "jo", email: "jo@school.example" },
+  });
+  clock.now += 3_600_000;
+  await site.asStaff("email.test_draft", saved, asEditor);
+  expect(await site.emails()).toHaveLength(22);
+});

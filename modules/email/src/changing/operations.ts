@@ -7,8 +7,10 @@ import {
   emailPlaces,
   Limits,
   type ShownEmail,
+  type Staff,
   staffReader,
   staffRefusal,
+  transaction,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -17,11 +19,25 @@ import { Email } from "../email.ts";
 import { templatesFor } from "../named.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { messageWords, type OwnTexts, type Template } from "../writing/write.ts";
-import { drawEmail } from "./draw.ts";
+import { savedDocument } from "./drafts.ts";
+import { draftLetter, drawEmail } from "./draw.ts";
+import type { ReadMedia } from "./pictures.ts";
 import { readChanged, readOwnTexts, saveOwnTexts } from "./texts.ts";
 
 const longest = { subject: 200, heading: 200, opening: 2000, note: 2000, button: 60 } as const;
-const anHour = { most: 20, minutes: 60 };
+
+const tester = Effect.gen(function* () {
+  const { staff } = yield* Call;
+  if (!staff) return yield* staffRefusal("invalid", forStaff.said("change.nobody"));
+  return staff;
+});
+
+const testDelivery = Effect.fnUntraced(function* (staff: Staff) {
+  const name = ["email", "to myself", staff.id];
+  if (!(yield* (yield* Limits).take([{ name, most: 20, minutes: 60 }])))
+    return yield* staffRefusal("too_many", forStaff.said("change.tooMany"));
+  return { test: true, to: staff.email, secret: false } as const;
+});
 
 type Kind = Pick<Template, "canChange" | "labels" | "texts" | "message">;
 
@@ -36,7 +52,10 @@ const defaultTexts = ({ texts, message }: Kind, reader: Reader) => {
 };
 
 /** What staff do with the emails to visitors. `emails` are those of all modules. */
-export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]) => {
+export const changing = <Services>(
+  emails: () => readonly ShownEmail<Services>[],
+  readMedia: ReadMedia<Services>,
+) => {
   const all = templatesFor(emails);
 
   const none = () => staffRefusal("not_found", forStaff.said("change.none"));
@@ -171,17 +190,26 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     send_to_myself: Effect.fn("email.sendToMyself")(function* (
       input: InputOf<typeof email, "send_to_myself">,
     ) {
-      const { staff } = yield* Call;
-      if (!staff) return yield* staffRefusal("invalid", forStaff.said("change.nobody"));
+      const staff = yield* tester;
       if (input.example === "latest")
         return yield* staffRefusal("invalid", forStaff.said("change.onlySample"), {
           fields: ["example"],
         });
       const { letter } = yield* draw(input);
-      const name = ["email", "to myself", staff.id];
-      if (!(yield* (yield* Limits).take([{ name, ...anHour }])))
-        return yield* staffRefusal("too_many", forStaff.said("change.tooMany"));
-      yield* (yield* Email).send({ ...letter, test: true, to: staff.email, secret: false });
+      yield* (yield* Email).send({ ...letter, ...(yield* testDelivery(staff)) });
+    }),
+    test_draft: Effect.fn("email.testDraft")(function* (
+      input: InputOf<typeof email, "test_draft">,
+    ) {
+      const delivery = yield* testDelivery(yield* tester);
+      yield* transaction(
+        Effect.gen(function* () {
+          const draft = yield* savedDocument(input);
+          const { letter, pictures } = yield* draftLetter(readMedia, draft);
+          const { subject, parts, language } = letter;
+          yield* (yield* Email).send({ subject, parts, language, pictures, ...delivery });
+        }),
+      );
     }),
   };
 };

@@ -20,34 +20,42 @@ const render = Effect.fnUntraced(function* (letter: Letter) {
   return yield* Effect.promise(() => composeEmail(letter, sender));
 });
 
-export const previewDraft = <Services>(readMedia: ReadMedia<Services>) =>
-  Effect.fn("email.previewDraft")(function* (draft: InputOf<typeof email, "preview_draft">) {
-    const { language, subject } = draft;
-    yield* checkDraft(draft);
-    const { paths } = yield* draftPictures(readMedia, draft);
-    const { address } = yield* Site;
-    const parts: SiteEmailPart[] = [];
-    for (const [index, part] of draft.parts.entries()) {
-      if ("text" in part && !part.text.trim())
-        return yield* staffRefusal("invalid", forStaff.said("draft.paragraph"), {
+export const draftLetter = Effect.fnUntraced(function* <Services>(
+  readMedia: ReadMedia<Services>,
+  draft: InputOf<typeof email, "preview_draft">,
+) {
+  const { language, subject } = draft;
+  yield* checkDraft(draft);
+  const { paths } = yield* draftPictures(readMedia, draft);
+  const { address } = yield* Site;
+  const parts: SiteEmailPart[] = [];
+  for (const [index, part] of draft.parts.entries()) {
+    if ("text" in part && !part.text.trim())
+      return yield* staffRefusal("invalid", forStaff.said("draft.paragraph"), {
+        fields: [`parts.${index}`],
+      });
+    if ("picture" in part) {
+      const { picture } = part;
+      if (!picture?.file) return yield* unavailable(index);
+      const path = paths.get(picture.file);
+      if (!path) return yield* unavailable(index);
+      if (!picture.alt.trim())
+        return yield* staffRefusal("invalid", forStaff.said("draft.alt"), {
           fields: [`parts.${index}`],
         });
-      if ("picture" in part) {
-        const { picture } = part;
-        if (!picture?.file) return yield* unavailable(index);
-        const path = paths.get(picture.file);
-        if (!path) return yield* unavailable(index);
-        if (!picture.alt.trim())
-          return yield* staffRefusal("invalid", forStaff.said("draft.alt"), {
-            fields: [`parts.${index}`],
-          });
-        parts.push({ picture: { alt: picture.alt, url: new URL(path, address).href } });
-      } else parts.push(part);
-    }
-    const letter = yield* checkLetter(
-      { subject, language, parts: yield* siteParts(parts), look: "site" },
-      "parts",
-    );
+      parts.push({ picture: { alt: picture.alt, url: new URL(path, address).href } });
+    } else parts.push(part);
+  }
+  const letter = yield* checkLetter(
+    { subject, language, parts: yield* siteParts(parts), look: "site" },
+    "parts",
+  );
+  return { letter, pictures: [...paths.keys()] };
+});
+
+export const previewDraft = <Services>(readMedia: ReadMedia<Services>) =>
+  Effect.fn("email.previewDraft")(function* (draft: InputOf<typeof email, "preview_draft">) {
+    const { letter } = yield* draftLetter(readMedia, draft);
     return yield* render(letter);
   });
 

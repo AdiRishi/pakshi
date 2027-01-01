@@ -44,11 +44,16 @@ export const drafts = Effect.fn("email.drafts")(function* ({
   return rows.map((row) => ({ ...row, subject: subjectOf(row.subject) }));
 });
 
+const readDraft = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Database;
+  const [draft] = yield* readDrafts(sql`SELECT id, revision, created_by AS createdBy,
+    updated_by AS updatedBy, updated_at AS updatedAt, document FROM email_drafts WHERE id = ${id}`);
+  return draft;
+});
+
 export const openDraft = <Services>(readMedia: ReadMedia<Services>) =>
   Effect.fn("email.openDraft")(function* ({ id }: InputOf<typeof email, "open_draft">) {
-    const { sql } = yield* Database;
-    const [draft] = yield* readDrafts(sql`SELECT id, revision, created_by AS createdBy,
-      updated_by AS updatedBy, updated_at AS updatedAt, document FROM email_drafts WHERE id = ${id}`);
+    const draft = yield* readDraft(id);
     if (!draft) return yield* staffRefusal("not_found", forStaff.said("draft.missing"));
     const { available } = yield* draftPictures(readMedia, draft.document);
     const parts = draft.document.parts.map((part) => (available(part) ? part : { picture: null }));
@@ -56,6 +61,15 @@ export const openDraft = <Services>(readMedia: ReadMedia<Services>) =>
   });
 
 const changed = () => staffRefusal("condition", forStaff.said("draft.changed"));
+
+export const savedDocument = Effect.fnUntraced(function* ({
+  id,
+  revision,
+}: InputOf<typeof email, "test_draft">) {
+  const draft = yield* readDraft(id);
+  if (draft?.revision !== revision) return yield* changed();
+  return draft.document;
+});
 
 export const saveDraft = <Services>(readMedia: ReadMedia<Services>) =>
   Effect.fn("email.saveDraft")(function* ({

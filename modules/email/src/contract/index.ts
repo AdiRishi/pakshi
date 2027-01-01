@@ -297,6 +297,14 @@ export const email = contract("email", {
       who: settings,
       reads: true,
     }),
+    test_draft: operation({
+      says: "Queues a test of this saved revision for the staff member who asks. A changed or discarded revision gives `condition`.",
+      input: DraftRevision.fields,
+      output: Schema.Void,
+      who: settings,
+      waits: true,
+      thing: "email_draft_test",
+    }),
     change: operation({
       says: "Saves the words of the staff in one email. It refuses with `condition` if one of these places has changed since.",
       input: {
