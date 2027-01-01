@@ -40,6 +40,7 @@ import {
   findGivenUp,
   findLeftBehind,
   inviteFirstOwner,
+  succession,
   linkForAccount,
   openDoor,
   removePeople,
@@ -238,6 +239,11 @@ const callsWith = (runtime: OwnRuntime) => ({
   /** See `live-runtime.ts`. */
   advanceOwnership: (project: Project, ownership: number, reserve: () => Promise<boolean>) =>
     outcomeOf(advanceOwnership(project, ownership, reserve)),
+  succession: (
+    project: Project,
+    request: Parameters<typeof succession>[1],
+    authorize: () => Promise<boolean>,
+  ) => outcomeOf(succession(project, request, authorize)),
   inviteFirstOwner: (
     project: Project,
     input: Parameters<typeof inviteFirstOwner>[1],

@@ -8,6 +8,7 @@ export {
 } from "./sign-in/made-keys.ts";
 export { signInDeveloper } from "./sign-in/developer.ts";
 export { previewStudio } from "./team/invitations.ts";
+export { succession } from "./team/succession.ts";
 export { advanceOwnership, inviteFirstOwner } from "./team/first-owner.ts";
 export { actionInitiator, readStaff, reviewSession } from "./team/member.ts";
 export { checkActiveScopes } from "./team/active-scopes.ts";

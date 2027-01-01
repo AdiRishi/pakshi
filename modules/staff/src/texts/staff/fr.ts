@@ -75,6 +75,8 @@ export const fr = translation<typeof en>()({
   "did.staff.delete_view": "A supprimé la liste {thing}",
   "did.staff.disconnect_authenticator": "A déconnecté son application d'authentification",
   "did.staff.invite": "A invité {thing} dans l'équipe",
+  "did.staff.succession":
+    "A nommé {thing} propriétaire de Studio après vérification par l’hébergeur",
   "did.staff.invite_first_owner": "A invité {thing} à devenir le premier propriétaire de Studio",
   "did.staff.make_password_link": "A créé un lien pour un nouveau mot de passe pour {thing}",
   "did.staff.remove": "A retiré {thing} de l'équipe",

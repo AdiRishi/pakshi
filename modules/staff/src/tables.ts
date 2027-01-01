@@ -104,4 +104,19 @@ export const migrations: Migrations = [
     END`,
   ],
   [`ALTER TABLE staff_invitations ADD COLUMN replacement TEXT`],
+  [
+    `CREATE TABLE staff_departed_owners (
+      email TEXT PRIMARY KEY, ownership INTEGER NOT NULL) STRICT`,
+    `CREATE TABLE staff_succession (
+      id TEXT PRIMARY KEY, ownership INTEGER NOT NULL, revision TEXT NOT NULL,
+      email TEXT NOT NULL, member TEXT NOT NULL, existing INTEGER NOT NULL, displaced TEXT, objection TEXT) STRICT`,
+    `CREATE UNIQUE INDEX staff_single_claim ON staff_succession ((1))`,
+    `CREATE TABLE staff_successors (
+      id TEXT PRIMARY KEY, claim TEXT NOT NULL UNIQUE REFERENCES staff_succession(id) ON DELETE CASCADE,
+      token TEXT, issued INTEGER NOT NULL, expires INTEGER NOT NULL, accepted INTEGER, session TEXT,
+      password TEXT, name TEXT, secret TEXT, codes TEXT, enrollment TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+      used TEXT) STRICT`,
+    `CREATE TABLE staff_succession_receipts (
+      id TEXT PRIMARY KEY, member TEXT NOT NULL, displaced TEXT, at INTEGER NOT NULL) STRICT`,
+  ],
 ];

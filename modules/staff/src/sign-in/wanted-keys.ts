@@ -9,6 +9,7 @@ import { refuseBeyondLimit } from "../browser/attempts.ts";
 import { openInvitation } from "../team/invitations.ts";
 import { newSalt, saltOf, type WantedKey } from "./made-keys.ts";
 import { openLink } from "./new-password.ts";
+import { openSuccessor } from "./successor.ts";
 
 const findHash = SqlSchema.findOneOption({
   Request: Schema.String,
@@ -54,6 +55,13 @@ export const keysForSignIn = Effect.fnUntraced(function* (call: string, input: J
       const email = asked.email.trim().toLowerCase();
       yield* refuseBeyondLimit(email);
       return [yield* known(email, asked.password)];
+    }
+    case "sign_in.prepare_successor": {
+      const asked = Option.getOrNull(readWithLink(input));
+      if (!asked) return [];
+      const claim = yield* openSuccessor(asked.token);
+      yield* refuseBeyondLimit(claim.email);
+      return [chosen(asked.password)];
     }
     case "sign_in.accept_invitation": {
       const asked = Option.getOrNull(readWithLink(input));

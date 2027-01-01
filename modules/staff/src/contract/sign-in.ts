@@ -47,6 +47,38 @@ export const signIn = contract("sign_in", {
       who,
       waits: true,
     }),
+    read_succession: operation({
+      says: "Shows the intended successor without accepting.",
+      input: { token },
+      output: Schema.Struct({ email: Schema.String, existing: Schema.Boolean }),
+      who,
+      reads: true,
+    }),
+    prepare_successor: operation({
+      says: "Prepares credentials for a new successor without opening a session.",
+      input: { token, name: Schema.String, password: Schema.String },
+      output: Schema.Struct({
+        enrollment: Schema.String,
+        address: Schema.String,
+        recoveryCodes: Schema.Array(Schema.String),
+      }),
+      who,
+      waits: true,
+    }),
+    confirm_successor: operation({
+      says: "Accepts with a code from the new authenticator.",
+      input: { token, enrollment: Schema.String, code: Schema.String },
+      output: Schema.Void,
+      who,
+      waits: true,
+    }),
+    accept_succession: operation({
+      says: "Accepts as the invited member after signing in.",
+      input: { token },
+      output: Schema.Void,
+      who,
+      waits: true,
+    }),
     read_invitation: operation({
       says: "What the page behind an invitation shows.",
       input: { token },

@@ -2,6 +2,15 @@ import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
+    succession: "Accept Studio ownership",
+    successor: (email: string) =>
+      `This invitation is for ${email}. Owners can manage all staff and site data. After you accept, the organization owner must confirm the change.`,
+    enroll: "Set up an authenticator to accept",
+    accept: "Accept ownership",
+    consent: "I agree to become a Studio owner.",
+    accepted: "Invitation accepted",
+    afterAcceptance:
+      "Ask the organization owner to finish the change before the invitation expires. Then sign in again.",
     signIn: "Sign in",
     language: "Language",
     email: "Email",
@@ -45,6 +54,15 @@ export const words = inLanguages({
     passwordSaved: "Your new password is saved. Now sign in with a code.",
   },
   fr: {
+    succession: "Accepter la propriété de Studio",
+    successor: (email: string) =>
+      `Cette invitation est destinée à ${email}. Les propriétaires peuvent gérer toute l’équipe et les données du site. Après votre acceptation, le propriétaire de l’organisation doit confirmer le changement.`,
+    enroll: "Configurer une application pour accepter",
+    accept: "Accepter la propriété",
+    consent: "J’accepte de devenir propriétaire de Studio.",
+    accepted: "Invitation acceptée",
+    afterAcceptance:
+      "Demandez au propriétaire de l’organisation de confirmer le changement avant l’expiration de l’invitation. Puis reconnectez-vous.",
     signIn: "Se connecter",
     language: "Langue",
     email: "Adresse e-mail",

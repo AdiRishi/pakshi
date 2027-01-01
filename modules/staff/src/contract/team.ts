@@ -109,6 +109,9 @@ export const team = contract("staff", {
         ),
         /** Everybody has to use an authenticator app. */
         isAppRequired: Schema.Boolean,
+        succession: Schema.optionalKey(
+          Schema.Struct({ id: Schema.String, email: Schema.String, frozen: Schema.Boolean }),
+        ),
       }),
       who: owners,
       reads: true,

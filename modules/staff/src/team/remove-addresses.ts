@@ -43,6 +43,8 @@ export const removeAddresses = Effect.fn("removeAddresses")(function* (written: 
         emails.includes(email) ? "gone" : "staying",
       );
       for (const { id, email } of gone) {
+        yield* sql`INSERT OR REPLACE INTO staff_departed_owners SELECT email, ownership
+          FROM staff_users, staff_setup WHERE id = ${id} AND role = ${ownerRole}`;
         const { statement } = yield* lineFor({
           operation: "staff.remove_from_outside",
           did: "staff.staff.did.staff.remove_from_outside",

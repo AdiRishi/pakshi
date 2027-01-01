@@ -8,6 +8,7 @@ import type { LeftBehind } from "../site/left-behind.ts";
 import { strictly } from "../strictly.ts";
 import { AlsoFor, OnlyDeployer } from "./access.ts";
 import { deployPath, staffCallPath, staffUploadPath } from "./paths.ts";
+import { Succession, SuccessionResult } from "./succession.ts";
 
 /** A webhook that Pakshi made at a payment provider and couldn't delete there. */
 export const LeftWebhook = Schema.Struct({
@@ -140,6 +141,10 @@ const deployment = HttpApiGroup.make("deployment")
     HttpApiEndpoint.post("previewStudio", "/preview-studio", {
       payload: Schema.Struct({ email: Schema.String }),
       success: Schema.Struct({ url: Schema.String }),
+    }),
+    HttpApiEndpoint.post("succession", "/studio-succession", {
+      payload: Schema.Struct({ studio: Schema.String, request: Succession }),
+      success: SuccessionResult,
     }),
     HttpApiEndpoint.post("inviteFirstOwner", "/first-owner", {
       payload: FirstOwner,

@@ -10,6 +10,7 @@ export const cleanUp = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
   const date = new Date(now).toISOString();
   yield* Effect.all([
+    sql`DELETE FROM staff_successors WHERE expires <= ${now}`,
     sql`DELETE FROM staff_sessions WHERE expiresAt < ${date}`,
     sql`DELETE FROM staff_verifications WHERE expiresAt < ${date}`,
     sql`DELETE FROM staff_invitations WHERE expires_at < ${now}`,

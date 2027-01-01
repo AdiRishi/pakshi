@@ -2,6 +2,11 @@ import { inLanguages } from "../../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
+    succession: (email: string) => `Request to make ${email} a Studio owner`,
+    object: "Object to this request",
+    frozen: "The request is frozen. Contact the hosting administrator to resolve the dispute.",
+    reviewClaim:
+      "If an owner can still manage Studio or you don’t recognize the request, object now to stop the change.",
     team: "Team",
     name: "Name",
     email: "Email",
@@ -120,6 +125,12 @@ export const words = inLanguages({
     theTeam: "the team",
   },
   fr: {
+    succession: (email: string) => `Demande de nomination de ${email} comme propriétaire de Studio`,
+    object: "Contester cette demande",
+    frozen:
+      "La demande est bloquée. Contactez l’administrateur de l’hébergement pour régler le litige.",
+    reviewClaim:
+      "Si un propriétaire peut encore gérer Studio ou si vous ne reconnaissez pas cette demande, contestez-la maintenant.",
     team: "Équipe",
     name: "Nom",
     email: "E-mail",

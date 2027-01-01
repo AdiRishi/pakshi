@@ -63,6 +63,7 @@ export const en = {
   "did.staff.delete_view": "Deleted the list {thing}",
   "did.staff.disconnect_authenticator": "Disconnected their authenticator app",
   "did.staff.invite": "Invited {thing} to the team",
+  "did.staff.succession": "Made {thing} a Studio owner after hosting review",
   "did.staff.invite_first_owner": "Invited {thing} to be the first Studio owner",
   "did.staff.make_password_link": "Made a link for a new password for {thing}",
   "did.staff.remove": "Took {thing} off the team",

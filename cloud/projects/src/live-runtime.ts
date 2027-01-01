@@ -1,3 +1,4 @@
+import type { Succession } from "@repo/definition/deployment-api";
 import type { DeployerPurpose } from "@repo/definition/hosting";
 import { orderHeaders } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
@@ -50,6 +51,24 @@ export const advanceOwnership = (
         yield* open().advanceOwnership({ studio: yield* studioAddress(project), ownership });
       } else if (mark?.release) return yield* notDeployed();
       return { synchronized: !!runtime };
+    }),
+  );
+
+export const succession = (
+  project: Project,
+  request: typeof Succession.Type,
+  authorize: () => Promise<boolean>,
+) =>
+  holding(
+    project,
+    Effect.gen(function* () {
+      const { runtime, site } = yield* openLive(project);
+      if (!site) return yield* notDeployed();
+      const studio = yield* studioAddress(project);
+      if (request.decision.kind === "request")
+        yield* runtime.advanceOwnership({ studio, ownership: request.ownership });
+      yield* confirmAccess(project, authorize);
+      return { result: yield* runtime.succession(studio, request) };
     }),
   );
 
