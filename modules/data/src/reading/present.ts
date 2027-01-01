@@ -13,12 +13,14 @@ import { readLinks } from "./links.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
 import { readableLinks } from "./references.ts";
 import { moderationOf, parseAddresses, slugsInPath, storedIn, type SavedRow } from "./rows.ts";
+import type { RecordAccess } from "./scope.ts";
 import type { Selected } from "./select.ts";
 
 /** The site checks and receives complete entries. Calls it makes still act for the initiator. */
 export const sitePayload = { withPrivate: true, whole: true, forSitePayload: true } as const;
 
 export interface Shown {
+  readonly restrict?: RecordAccess | undefined;
   readonly forSitePayload?: boolean;
   readonly withPrivate: boolean;
   /**
@@ -89,6 +91,7 @@ export const present = Effect.fnUntraced(function* (
     : yield* readableLinks(
         looked,
         entries.map(({ stored }) => stored),
+        shown.restrict,
       );
   const isTheirs = (row: SavedRow) => shown.byRight?.(textOf(row.id)) ?? false;
   const findFor = (byRight: boolean) =>

@@ -18,12 +18,14 @@ import {
   isForEverybody,
   type Condition,
   type InLanguage,
+  type RecordAccess,
   readableTo,
   seenIn,
   sourceFor,
 } from "./scope.ts";
 
 interface Reader {
+  readonly restrict?: RecordAccess | undefined;
   readonly collections: SiteCollections;
   /** What a reference points at is found as it is published there. */
   readonly asked: InLanguage;
@@ -97,17 +99,20 @@ export const filterFor = Effect.fnUntraced(function* (
   collection: Collection,
   where: Where,
   alias: string,
+  restrict?: RecordAccess,
 ) {
   const tests = yield* Effect.fromResult(readWhere(collection, where));
   const call = yield* Call;
   const collections = yield* Collections.all;
   return filterOf(collection, tests, alias, (name, value, bind) =>
-    referenceValue(collections, call, collection.fields.get(name)?.field, value, bind),
+    referenceValue(collections, call, collection.fields.get(name)?.field, value, bind, restrict),
   );
 });
 
 /** Every part of a line must match. */
 const lineOf = Effect.fnUntraced(function* (collection: Collection, line: Where, reader: Reader) {
+  // A restricted list can compare an ID but cannot follow it into another collection.
+  if (reader.restrict) return yield* filterFor(collection, line, "e", reader.restrict);
   const references = new Map(
     [...collection.fields.values()].flatMap((stored): [string, StoredField][] => {
       const name = stored.field.kind === "reference" && includedName(stored.name, stored.field);

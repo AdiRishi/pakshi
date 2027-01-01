@@ -1,0 +1,104 @@
+import { type FieldDefinition, type Fields, type Handlers, permissionOn } from "@repo/definition";
+import { ownerOf } from "@repo/definition/wire";
+import { changeWithin, encode } from "@repo/fields";
+import { permissionsOf } from "@repo/module/contract";
+import { Call, mayWork, Refusal, seesAmounts, type Staff } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+
+import type { DataInput, Row } from "../contract/index.ts";
+import { Collections } from "../schema/collections.ts";
+import { type Collection, forStaffOf, isForStaff, storedValue } from "../schema/layout.ts";
+import { referencesIn } from "../titles/references.ts";
+import { listIn } from "./list.ts";
+import { visible } from "./rows.ts";
+import { type RecordAccess, staffSelection, versionOf } from "./scope.ts";
+
+interface Selection {
+  readonly staff: Staff;
+  readonly audience: NonNullable<Handlers["audiences"]>[number];
+  readonly input: Row;
+}
+
+function publicField(field: FieldDefinition): FieldDefinition | undefined {
+  if (!isForStaff(field) || field.kind === "privateLink" || ("private" in field && field.private))
+    return undefined;
+  return changeWithin(field, publicFields);
+}
+
+const publicFields = (fields: Fields): Fields =>
+  Object.fromEntries(
+    Object.entries(fields).flatMap(([name, field]) => {
+      const shown = publicField(field);
+      return shown ? [[name, shown]] : [];
+    }),
+  );
+
+const needsFor = ({ name }: Collection, { audience }: Selection) => [
+  permissionOn(name, "read"),
+  ...permissionsOf(audience.needs),
+];
+
+const accessFor = Effect.fnUntraced(function* (selection: Selection) {
+  const { staff, audience, input } = selection;
+  const { stored } = yield* encode(audience.input, input);
+  const targets = Map.groupBy(referencesIn(audience.input, stored), ({ to }) => to);
+  const access: RecordAccess = (collection, alias) => {
+    const { staffScope, name } = collection;
+    const allowed = staffSelection(collection, alias, staff, needsFor(collection, selection));
+    const conditions = [visible(collection, alias), allowed.text];
+    const values = [...allowed.values];
+    const narrow = (field: string, to: string) => {
+      const selected = targets.get(to);
+      if (!selected) return;
+      conditions.push(`${field} IN (SELECT value FROM json_each(?))`);
+      values.push(JSON.stringify(selected.map(({ id }) => id)));
+    };
+    narrow(`${alias}.id`, name);
+    if (staffScope) narrow(storedValue(staffScope, alias), staffScope.directory);
+    return { text: conditions.join(" AND "), values };
+  };
+  return access;
+});
+
+export const listForAudience = Effect.fnUntraced(function* (
+  request: DataInput<"data.list">,
+  selection: Selection,
+) {
+  const { audience, staff } = selection;
+  const { release } = yield* Call;
+  const source = (yield* Collections.all).get(request.collection);
+  if (
+    !source ||
+    (source.definition.made !== "records" && source.definition.made !== "form") ||
+    !isForStaff(source.definition) ||
+    ownerOf(source.name).extension !== ownerOf(audience.name).extension ||
+    (audience.kind === "collection" && source.name !== audience.collection) ||
+    !mayWork(staff, needsFor(source, selection), source.staffScope?.directory)
+  )
+    return yield* new Refusal({
+      code: "not_allowed",
+      message: "This audience cannot read that collection.",
+    });
+  if (
+    request.withPrivate ||
+    request.include.length ||
+    request.orderBy.length ||
+    request.latest !== undefined ||
+    request.select !== undefined ||
+    request.currency !== undefined ||
+    request.fallback !== undefined ||
+    (request.language !== null && request.language !== source.mainLanguage) ||
+    (request.isAll &&
+      (request.limit < 1 || request.page !== undefined || request.total !== undefined))
+  )
+    return yield* new Refusal({
+      code: "invalid",
+      message: "An audience can only read records with all({ where }).",
+    });
+  const version = yield* versionOf(source, false);
+  const collection = forStaffOf(version, seesAmounts({ staff, release }), publicField);
+  const system = new Map(collection.system);
+  if (!collection.definition.owned) system.delete("accountId");
+  if (collection.definition.made === "form") system.delete("paymentId");
+  return yield* listIn({ ...collection, system }, request, yield* accessFor(selection));
+});

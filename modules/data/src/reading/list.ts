@@ -13,16 +13,25 @@ import { rightsTo } from "./opened.ts";
 import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
-import { isForEverybody, asksForThemselves, scopeOf, seenIn, sourceFor } from "./scope.ts";
+import {
+  isForEverybody,
+  asksForThemselves,
+  type RecordAccess,
+  scopeOf,
+  seenIn,
+  sourceFor,
+} from "./scope.ts";
 import { readSelect } from "./select.ts";
 
 /** What the caller may see, and of that what they want. The collection is as `seenIn` gives it. */
 export const conditionsOf = Effect.fnUntraced(function* (
   collection: Collection,
   input: Pick<DataInput<"data.list">, "where" | "language" | "fallback">,
+  restrict?: RecordAccess,
 ) {
-  const scope = yield* scopeOf(collection);
+  const scope = restrict ? restrict(collection, "e") : yield* scopeOf(collection);
   const reader = {
+    restrict,
     collections: yield* Collections.all,
     asked: input,
   };
@@ -35,16 +44,24 @@ export const conditionsOf = Effect.fnUntraced(function* (
 });
 
 export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) {
+  const collection = yield* seenIn(yield* findCollection(input.collection), input, input.latest);
+  return yield* listIn(collection, input);
+});
+
+export const listIn = Effect.fnUntraced(function* (
+  collection: Collection,
+  input: DataInput<"data.list">,
+  restrict?: RecordAccess,
+) {
   const { orderBy, withPrivate } = input;
   const currencies = yield* currenciesFor(input.currency);
-  const collection = yield* seenIn(yield* findCollection(input.collection), input, input.latest);
   const isForThemselves = yield* asksForThemselves;
   const { needs, pick } = yield* readSelect(collection, input);
   const { rows, nextCursor, total } = yield* readPageOf({
     ...(yield* checkPage(input)),
     collection,
     columns: columnsOf(collection, "e", false, needs),
-    wanted: yield* conditionsOf(collection, input),
+    wanted: yield* conditionsOf(collection, input, restrict),
     orderBy,
     newest: isContent(collection.definition) ? "publishedAt" : "createdAt",
     // Nobody knows before the list is read which of its entries a visitor may open.
@@ -53,6 +70,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     currencies,
   });
   const shown = yield* present(collection, rows, {
+    restrict,
     withPrivate,
     ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: false,

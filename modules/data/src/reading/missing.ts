@@ -6,14 +6,14 @@ import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent } from "../schema/layout.ts";
 import { hasLiveTargets } from "../schema/pointable.ts";
 import type { Reference } from "../titles/references.ts";
-import { linkedSelection } from "./scope.ts";
+import { linkedSelection, type RecordAccess } from "./scope.ts";
 
 const readTargets = rowsOf(Schema.Struct({ id: Schema.String, readable: Schema.BooleanFromBit }));
 
 /** A draft can outlive its target. Only an existing target can have a link that staff must preserve. */
 export const findTargets = Effect.fnUntraced(function* (
   references: readonly Reference[],
-  caller?: Call["Service"],
+  caller?: Call["Service"] | RecordAccess,
 ) {
   const { sql } = yield* Database;
   const collections = yield* Collections.all;
