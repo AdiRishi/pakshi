@@ -22,6 +22,8 @@ import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
 import { invoices, type IssuerForm } from "@repo/invoices/contract";
 import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
+import { webhooksModule } from "@repo/kernel";
+import type { receivers } from "@repo/kernel/contract";
 import { type CallsOf, contract, type OperationsOf } from "@repo/module/contract";
 import {
   ask,
@@ -231,8 +233,10 @@ const kendal: IssuerForm = {
 interface ShopOptions {
   readonly returns?: NonNullable<SiteDefinition["shop"]>["returns"];
   readonly hear?: readonly string[];
-  /** What another service hears, which the site's own code doesn't. */
-  readonly tells?: readonly string[];
+  readonly feed?: {
+    readonly events: readonly string[];
+    readonly send: (request: Request) => Promise<Response>;
+  };
   readonly tax?: {
     readonly recording?: true;
     readonly settings: Record<string, string>;
@@ -252,7 +256,7 @@ interface ShopOptions {
 export async function openShop({
   returns,
   hear = [],
-  tells = [],
+  feed,
   courier,
   tax,
   missingKeys = [],
@@ -267,7 +271,7 @@ export async function openShop({
     payments: {
       currencies: Object.fromEntries(currencies.map((currency) => [currency, "pretend"])),
     },
-    webhooks: { feed: { events: tells } },
+    webhooks: { feed: { events: feed?.events ?? [] } },
   };
   const definition = {
     ...plain,
@@ -368,9 +372,10 @@ export async function openShop({
       }),
     ),
   );
+  const send = feed?.send ?? tax?.send;
   const site = await openModules({
     definition,
-    ...(tax && { site: { send: tax.send } }),
+    ...(send && { site: { send } }),
     address,
     clock,
     storage,
@@ -382,6 +387,8 @@ export async function openShop({
       knownPeople,
       paymentsModule(find),
       shopModule,
+      // openModules already installs webhook storage.
+      ...(feed ? [{ ...webhooksModule, migrations: [] }] : []),
       ...(also ? [also] : []),
     ],
     layer: shopLayer.pipe(
@@ -425,6 +432,7 @@ export async function openShop({
     | Extract<DataStaffCall, { readonly _tag: "content.preview" | "content.open" }>
     | CallsOf<typeof ShopStaffCalls>
     | OperationsOf<
+        | typeof receivers
         | typeof money
         | typeof invoices
         | typeof orders
@@ -444,8 +452,8 @@ export async function openShop({
     /** How many rows the database read for something. */
     rowsReadBy: async <A>(work: () => Promise<A>) => {
       const before = rowsRead;
-      await work();
-      return rowsRead - before;
+      const result = await work();
+      return { result, rows: rowsRead - before };
     },
     /** What the site has heard of money and of what ended. */
     get events() {
