@@ -872,10 +872,14 @@ it("distinguishes the same two finishes on a draft and a published product in Ed
   await page.getByRole("button", { name: "Edit prices" }).click();
   for (const { title } of products) {
     await page
-      .getByLabel(`${title}, "Blue, Grey", Matte, Price · Main market, GBP`, { exact: true })
+      .getByLabel(`${title}, "Blue, Grey", Matte, Regular price · Main market, GBP`, {
+        exact: true,
+      })
       .fill("21");
     await page
-      .getByLabel(`${title}, Blue, "Grey, Matte", Price · Main market, GBP`, { exact: true })
+      .getByLabel(`${title}, Blue, "Grey, Matte", Regular price · Main market, GBP`, {
+        exact: true,
+      })
       .fill("25");
   }
   await page.getByRole("button", { name: "Save prices" }).click();
@@ -894,8 +898,8 @@ it("sets prices for several products in the list without republishing them", asy
   const page = await openStudio();
   await openPage(page, "Products", "All products");
   await page.getByRole("button", { name: "Edit prices" }).click();
-  await paste(page.getByLabel("Shetland jumper, S, Price"), "23.50\n24");
-  await page.getByLabel("Fair Isle jumper, M, Price").fill("26");
+  await paste(page.getByLabel("Shetland jumper, S, Regular price"), "23.50\n24");
+  await page.getByLabel("Fair Isle jumper, M, Regular price").fill("26");
   await page.getByRole("button", { name: "Save prices" }).click();
   await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
   const prices = await staff.call("shop.prices", { products: [first.product, second.product] });
@@ -922,6 +926,16 @@ it("edits main market prices while filtering products by availability in another
     market: "je",
     changes: [{ product, variant: small, price: { from: null, to: { $money: [2400, "GBP"] } } }],
   });
+  const sale = await staff.call("pricing.save_list", {
+    id: "weekend",
+    name: "Weekend",
+    market: "default",
+    group: null,
+    revision: 0,
+    from: null,
+    until: null,
+    prices: [{ variant: small, price: { $money: [1500, "GBP"] } }],
+  });
   const page = await openStudio();
   await openPage(page, "Products", "All products");
   await page.getByRole("button", { name: "Filter", exact: true }).click();
@@ -929,18 +943,20 @@ it("edits main market prices while filtering products by availability in another
   await page.getByRole("option", { name: "Can be bought in Jersey" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("columnheader", { name: "For buyers in Jersey" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Price · Main market, GBP" })).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "Regular price · Main market, GBP" }),
+  ).toBeVisible();
   await page.setViewportSize({ ...phone, width: 320 });
-  await expect(page.getByText("Main market, GBP ·", { exact: true })).toBeVisible();
+  await expect(page.getByText("Regular price · Main market, GBP ·", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   const edit = page.getByRole("button", { name: "Edit prices · Main market, GBP" });
   await expect(edit).toBeInViewport({ ratio: 1 });
   await edit.press("Enter");
-  const price = page.getByLabel("Linen jumper, S, Price · Main market, GBP");
+  const price = page.getByLabel("Linen jumper, S, Regular price · Main market, GBP");
   await expect(price).toHaveValue("18.00");
   await price.fill("21");
   await price.press("Enter");
-  await expect(page.getByLabel("Linen jumper, M, Price · Main market, GBP")).toBeFocused();
+  await expect(page.getByLabel("Linen jumper, M, Regular price · Main market, GBP")).toBeFocused();
   const save = page.getByRole("button", { name: "Save prices · Main market, GBP" });
   await expect(save).toBeInViewport({ ratio: 1 });
   await save.press("Enter");
@@ -951,6 +967,12 @@ it("edits main market prices while filtering products by availability in another
     )?.price?.$money;
   expect(await priceIn("default")).toEqual([2100, "GBP"]);
   expect(await priceIn("je")).toEqual([2400, "GBP"]);
+
+  const during = await openCheckout([small]);
+  await expect(during.getByText("£15.00", { exact: true })).toBeVisible();
+  await staff.call("pricing.archive_list", { id: sale.id, revision: sale.revision });
+  const after = await openCheckout([small]);
+  await expect(after.getByText("£21.00", { exact: true })).toBeVisible();
 });
 
 it.each([

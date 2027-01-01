@@ -142,15 +142,10 @@ export interface Offered {
   readonly list: string | null;
 }
 
-/**
- * The variants of these products that are on sale now, by their ID. A product that isn't published in
- * this language is sold under its title in another one.
- */
-export const offeredBy = Effect.fnUntraced(function* (
+/** Read each product in the requested language or the first one it is published in. */
+export const publishedProducts = Effect.fnUntraced(function* (
   products: readonly string[],
   language: string,
-  market?: Market,
-  buyer?: string | null,
 ) {
   const { languages } = (yield* Call).release.definition;
   const rows: Row[] = [];
@@ -164,7 +159,17 @@ export const offeredBy = Effect.fnUntraced(function* (
     rows.push(...Object.values(found));
     missing = missing.filter((id) => !Object.hasOwn(found, id));
   }
-  const found = yield* Effect.forEach(rows, productOf);
+  return yield* Effect.forEach(rows, productOf);
+});
+
+/** The variants of these products that are on sale now, by their ID. */
+export const offeredBy = Effect.fnUntraced(function* (
+  products: readonly string[],
+  language: string,
+  market?: Market,
+  buyer?: string | null,
+) {
+  const found = yield* publishedProducts(products, language);
   const { prices } = yield* pricesNow(
     found.flatMap(({ variants }) => variants.map(({ id }) => id)),
     market,

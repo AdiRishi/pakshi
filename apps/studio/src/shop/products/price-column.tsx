@@ -19,7 +19,7 @@ import { words as availabilityWords } from "./availability-words.ts";
 import { words } from "./list-words.ts";
 import { usePricing } from "./use-pricing.ts";
 
-/** List prices always belong to the main market, even when availability is filtered by market. */
+/** The product list edits regular prices in the main market, regardless of the availability filter. */
 export function usePriceColumn<Row extends { readonly id: string; readonly title: string }>(
   rows: readonly Row[],
 ) {
@@ -75,7 +75,7 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
       }
       return (
         <>
-          <span className="@2xl:hidden">{market} · </span>
+          <span className="@2xl:hidden">{label} · </span>
           {amount}
         </>
       );

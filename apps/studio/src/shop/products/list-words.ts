@@ -69,7 +69,7 @@ export const categoryWords = inLanguages<Partial<ListWords>>({
 
 export const words = inLanguages({
   en: {
-    price: "Price",
+    price: "Regular price",
     products: "Products",
     inShop: (count: number, shown: string) => `${shown} ${count === 1 ? "product" : "products"}`,
     someBuyable: (shown: string) => `${shown} can be bought`,
@@ -95,7 +95,8 @@ export const words = inLanguages({
     editPrices: "Edit prices",
     done: "Done",
     discardPrices: "Discard changes",
-    priceHelp: "Enter moves down the column. Buyers see new prices as soon as you save them.",
+    priceHelp:
+      "Enter moves down the column. Regular prices change on save. Lower sale prices still apply.",
     pasteProblem: "Paste one price per row, with no more rows than you can see.",
     noPrice: "No price",
     saveBoth: "Save prices and stock",
@@ -113,7 +114,7 @@ export const words = inLanguages({
     notCounted: "Not counted yet",
   },
   fr: {
-    price: "Prix",
+    price: "Prix normal",
     products: "Articles",
     inShop: (count, shown) => `${shown} ${count > 1 ? "articles" : "article"}`,
     someBuyable: (shown) => `${shown} à acheter`,
@@ -139,7 +140,7 @@ export const words = inLanguages({
     done: "Terminer",
     discardPrices: "Abandonner les modifications",
     priceHelp:
-      "Entrée passe à la ligne suivante. Les acheteurs voient les nouveaux prix dès que vous les enregistrez.",
+      "Entrée passe à la ligne suivante. Les prix normaux changent dès l'enregistrement. Les prix réduits restent en vigueur.",
     pasteProblem: "Collez un prix par ligne, sans dépasser le nombre de lignes visibles.",
     noPrice: "Sans prix",
     saveBoth: "Enregistrer les prix et le stock",

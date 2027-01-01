@@ -170,17 +170,38 @@ it("finds published products with a sold out, low or uncounted size", async () =
   expect(await find("low")).toEqual(["jumper"]);
 });
 
-it("shows the price range across sizes and the price of an unpublished product", async () => {
+it("shows regular prices for published and draft variants during a sale", async () => {
   const olga = await openProducts();
+  const pounds = (amount: number) => ({ $money: [amount, "GBP"] as const });
+  await olga.call("pricing.save_list", {
+    id: "clearance",
+    name: "Clearance",
+    market: "default",
+    revision: 0,
+    group: null,
+    from: null,
+    until: null,
+    prices: [
+      { variant: "jumper-S", price: pounds(1500) },
+      { variant: "draft-one", price: pounds(400) },
+    ],
+  });
   const prices = await olga.call("shop.price_list", { products: ["draft", "jumper"] });
   expect(prices).toHaveLength(2);
-  const pounds = (amount: number) => ({ $money: [amount, "GBP"] });
-  expect(prices).toContainEqual(
-    expect.objectContaining({ product: "jumper", from: pounds(1800), to: pounds(2100) }),
-  );
-  expect(prices).toContainEqual(
-    expect.objectContaining({ product: "draft", from: pounds(500), to: pounds(500) }),
-  );
+  expect(prices.find(({ product }) => product === "jumper")).toMatchObject({
+    from: pounds(1800),
+    to: pounds(2100),
+    variants: [
+      { variant: "jumper-S", price: pounds(1800) },
+      { variant: "jumper-M", price: pounds(2100) },
+      { variant: "jumper-L", price: pounds(2100) },
+    ],
+  });
+  expect(prices.find(({ product }) => product === "draft")).toMatchObject({
+    from: pounds(500),
+    to: pounds(500),
+    variants: [{ variant: "draft-one", price: pounds(500) }],
+  });
 });
 
 it("lets product readers check availability but keeps stock filters for staff who count stock", async () => {

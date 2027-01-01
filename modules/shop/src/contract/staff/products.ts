@@ -48,7 +48,7 @@ export const ProductCalls = calls(
     staff: { can: "products.read" },
     reads: true,
   }),
-  /** What at most 100 products cost in the shop, or in the draft of one that isn't there. */
+  /** Regular prices in the main market for up to 100 published or draft products. */
   call("shop.price_list", {
     input: { products: Schema.Array(Schema.String).check(Schema.isMaxLength(100)) },
     output: Schema.Array(
