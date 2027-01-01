@@ -1,10 +1,8 @@
-import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { action, field, query } from "pakshi";
 
 import { answerOf, readProject, orRefuse, refusals } from "../command/answers";
 import { addKey, endKey, listKeys } from "../command/keys";
-import { limitOne, readLimits } from "../installation/limits";
-import { openForMaintenance, openProjectFor, ownedOrganizations } from "../people/people";
+import { openProjectFor, ownedOrganizations } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
 import { site } from "../site";
@@ -41,12 +39,8 @@ export const openSettings = query({
   input: one,
   run: ({ input, account }) =>
     readProject(account, input.name, "site.read", async (project) => {
-      const [memberships, limits] = await Promise.all([
-        project.role === "owner" ? ownedOrganizations(account.id) : [],
-        readLimits(),
-      ]);
+      const memberships = project.role === "owner" ? await ownedOrganizations(account.id) : [];
       return {
-        emails: { own: project.emailsADay, forAll: limits.forAll },
         /** Other organizations this person owns. */
         otherOrganizations: memberships.flatMap((organization) =>
           organization.id !== project.organizationId
@@ -102,15 +96,6 @@ export const forgetSecret = action({
     orRefuse(refuse, async () =>
       deleteSecret(await openProjectFor(account, name, "secrets.delete"), secret),
     ),
-});
-
-/** Without a number, the site has the one for all again. */
-export const limitEmails = action({
-  signedIn: true,
-  input: { ...one, emailsADay: field.number({ optional: true, min: 1, max: mostEmailsADay }) },
-  refusals,
-  run: ({ input: { name, emailsADay }, account, refuse }) =>
-    orRefuse(refuse, async () => limitOne(await openForMaintenance(account, name), emailsADay)),
 });
 
 /** Another key for what the site signs, which signs everybody out there. */

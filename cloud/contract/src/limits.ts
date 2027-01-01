@@ -1,14 +1,29 @@
-/** Receipts and other notices that a project may send in a day, until an administrator says otherwise. */
-export const usualEmailsADay = 1_000;
-/** A mistake in a site can send as many. Cloudflare has a limit for the whole account beside it. */
-export const mostEmailsADay = 1_000_000;
+import type { EmailPurpose } from "@repo/definition/wire";
 
-/**
- * How much the projects may use. It counts receipts and other notices, and a project may send twice as
- * many letters. Codes for signing in have a number of their own.
- */
+export const usualEmailsADay = 1_000;
+export const mostEmailsADay = 1_000_000;
+export const codesADay = 2_000;
+
+export const emailMeters = ["notice", "letter", "code", "recipients"] as const;
+export type EmailMeter = (typeof emailMeters)[number];
+
 export interface Limits {
   readonly forAll: number;
-  /** Projects with a number of their own. */
-  readonly sites: readonly { readonly name: string; readonly emailsADay: number }[];
+  readonly sites: readonly {
+    readonly projectId: string;
+    readonly name: string;
+    readonly emailsADay: number | null;
+  }[];
+}
+
+export type EmailWindows = Partial<Record<EmailPurpose, { amount: number; until: number }>>;
+
+export interface MailService {
+  readonly send: (
+    request: { project: string; previewId: string | null; purpose: EmailPurpose },
+    previous: () => Promise<EmailWindows>,
+    send: () => Promise<void>,
+  ) => Promise<
+    { kind: "sent" } | { kind: "unavailable" } | { kind: "wait"; roomAt: number | null }
+  >;
 }

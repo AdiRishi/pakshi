@@ -296,6 +296,72 @@ it("retries a busy provider but waits for staff after a mailbox is suppressed", 
   ]);
 });
 
+const sendCode = (site: Awaited<ReturnType<typeof openSite>>, to: string, until: number) =>
+  site.during(
+    Effect.flatMap(Email, ({ send }) =>
+      send({
+        to,
+        secret: { until },
+        language: "en",
+        subject: "Sign in",
+        parts: [{ code: "742915" }],
+      }),
+    ),
+  );
+
+it("counts private site messages as notices and letters, leaving the code allowance for authentication", async () => {
+  const sent: EmailPurpose[] = [];
+  const site = await openSite({
+    binding: {
+      send: async (_, { purpose }) => {
+        sent.push(purpose);
+      },
+    },
+  });
+  const to = "ravi@home.example";
+  await site.send({ to, secret: true });
+  await site.send({ to, secret: true, unsubscribe: "https://school.example/letters/1" });
+  await site.deliverAll();
+  expect(sent.toSorted()).toEqual(["letter", "notice"]);
+});
+
+it("retries an unavailable host before a code expires and holds a lost provider reply", async () => {
+  const clock = { now: Date.UTC(2040, 0, 1, 12) };
+  const ready = clock.now + 20_000;
+  const started: EmailMessageBuilder["to"][] = [];
+  const site = await openSite({
+    clock,
+    binding: {
+      send: async ({ to }) => {
+        if (clock.now < ready)
+          throw Object.assign(new Error("Unavailable"), { code: "E_MAIL_UNAVAILABLE" });
+        started.push(to);
+        if (to === "lost@home.example") throw new Error("No reply");
+      },
+    },
+  });
+  await sendCode(site, "ravi@home.example", ready + 60_000);
+  await sendCode(site, "expired@home.example", ready);
+  await site.send({ to: "lost@home.example" });
+  await site.deliverAll();
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
+    why: expect.stringContaining("host"),
+  });
+  clock.now = ready;
+  await site.deliverAll();
+  clock.now += 60_000;
+  await site.deliverAll();
+  expect(started).toHaveLength(2);
+  expect(started).toEqual(expect.arrayContaining(["lost@home.example", "ravi@home.example"]));
+  expect(await site.asStaff("email.history", {}, asEditor)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ state: "uncertain", attempts: 2 }),
+      expect.objectContaining({ state: "accepted", attempts: 2 }),
+      expect.objectContaining({ state: "skipped", attempts: 1 }),
+    ]),
+  );
+});
+
 it("keeps letters until there is room for more, and sends a code meanwhile", async () => {
   const clock = { now: Date.UTC(2027, 0, 4, 9) };
   const roomAt = clock.now + 86_400_000;
@@ -312,7 +378,7 @@ it("keeps letters until there is room for more, and sends a code meanwhile", asy
   });
   const unsubscribe = "https://school.example/letters/1";
   await site.send({ to: "asha@home.example", unsubscribe });
-  await site.send({ to: "ravi@home.example", secret: true });
+  await sendCode(site, "ravi@home.example", clock.now + 60_000);
   await site.deliverAll();
   const code = { purpose: "code", to: "ravi@home.example" };
   expect(sent).toEqual([code]);
@@ -356,17 +422,7 @@ it("skips a sign-in code that expires before the next delivery attempt", async (
       },
     },
   });
-  await site.during(
-    Effect.flatMap(Email, ({ send }) =>
-      send({
-        to: "asha@home.example",
-        secret: { until },
-        language: "en",
-        subject: "Sign in",
-        parts: [{ code: "742915" }],
-      }),
-    ),
-  );
+  await sendCode(site, "asha@home.example", until);
   const history = () => site.asStaff("email.history", {}, asEditor);
   await site.deliverAll();
   expect(await history()).toMatchObject([{ state: "retrying", attempts: 1 }]);
@@ -391,19 +447,14 @@ it("keeps codes out of staff history and job recovery while the service is busy"
       },
     },
   });
-  await site.send({
-    to: "asha@home.example",
-    subject: "1613 5817 is your code",
-    text: "Your code is 1613 5817.",
-    secret: true,
-  });
+  await sendCode(site, "asha@home.example", clock.now + 60_000);
   await site.deliverAll();
   const problems = await site.problems();
   expect(problems).toMatchObject([{ title: expect.stringContaining("asha@home.example") }]);
-  expect(JSON.stringify(problems)).not.toContain("1613 5817");
+  expect(JSON.stringify(problems)).not.toContain("742915");
   const history = await site.asStaff("email.history", {}, asEditor);
   expect(history).toMatchObject([{ state: "retrying", attempts: 1 }]);
-  expect(JSON.stringify(history)).not.toMatch(/1613 5817|asha@home/u);
+  expect(JSON.stringify(history)).not.toMatch(/742915|asha@home/u);
 
   isBusy = false;
   clock.now += 20_000;
@@ -411,8 +462,8 @@ it("keeps codes out of staff history and job recovery while the service is busy"
   expect(sent).toMatchObject([
     {
       to: "asha@home.example",
-      subject: "1613 5817 is your code",
-      text: expect.stringContaining("Your code is 1613 5817."),
+      subject: "Sign in",
+      text: expect.stringContaining("742915"),
     },
   ]);
   expect(await site.problems()).toEqual([]);
@@ -1041,4 +1092,37 @@ it("shows an outstanding handoff without reporting a failure while the provider 
     state: "ready",
     why: null,
   });
+});
+
+it("rechecks staff access after a host delay and does not queue a fresh attempt for a blocked code", async () => {
+  const clock = { now: Date.UTC(2040, 0, 1, 12) };
+  const roomAt = clock.now + 30_000;
+  const staff: StaffReader[] = [
+    { email: "ben@school.example", language: null, permissions: ["settings.edit"] },
+  ];
+  const sent: EmailMessageBuilder[] = [];
+  const site = await openSite({
+    clock,
+    staff,
+    binding: {
+      send: async (email) => {
+        if (clock.now < roomAt)
+          throw Object.assign(new Error("Busy"), { code: "E_DAILY_LIMIT_EXCEEDED", roomAt });
+        sent.push(email);
+      },
+    },
+  });
+  await site.send({ to: { staff: "settings.edit" } });
+  await sendCode(site, "asha@home.example", roomAt + 60_000);
+  await site.deliverAll();
+  staff.length = 0;
+  clock.now = roomAt;
+  await site.deliverAll();
+  expect(sent).toEqual([]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ state: "skipped", attempts: 1 }),
+      expect.objectContaining({ state: "refused", attempts: 1 }),
+    ]),
+  );
 });

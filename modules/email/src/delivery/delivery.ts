@@ -49,6 +49,7 @@ export class Delivery extends Context.Service<
     readonly state: Effect.Effect<"ready" | "missing" | "pretend", never, Call>;
     readonly deliver: (
       email: OutgoingEmail,
+      isSecret: boolean,
     ) => Effect.Effect<string | void, DeliveryRefused | DeliveryFailed | DeliveryUncertain, Call>;
   }
 >()("@repo/email/Delivery") {}

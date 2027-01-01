@@ -12,7 +12,7 @@ import type { Project } from "../projects/projects";
 import { wantedOf } from "../projects/record";
 import { missingOnCloudflare, recordDiffers, runtimeDiffers } from "../projects/trouble";
 import { site } from "../site";
-import { tellLimits } from "./limits";
+import { initializeMail } from "./limits";
 import { writeDown } from "./write-down";
 
 /** What Cloudflare and the records don't agree about. It changes nothing. */
@@ -119,7 +119,7 @@ export async function findDifferences(): Promise<readonly Difference[]> {
 export async function markDifferences() {
   const [{ unknown, missing, mismatched, behind, otherPreviews, records }] = await Promise.all([
     compare("automatic"),
-    tellLimits(),
+    initializeMail(),
   ]);
   const troubles = new Map([
     ...behind.map(({ id }) => [id, recordDiffers] as const),

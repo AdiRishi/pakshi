@@ -52,12 +52,7 @@ export const directory = {
   gone: (name: string) => `gone:${name}`,
   /** For visitors. The value is the name of the project. */
   domain: (hostname: string) => `domain:${hostname}`,
-  /** `Limits` of `cloud/contract` as JSON, once an administrator has changed one. */
-  limits: "limits",
 };
 
 /** What `runWorkflow` answers in place of a site that isn't online. */
 export const offlineAnswer = "offline";
-
-/** How many codes for signing in a project may send in a day. Its Runtime knows, and stops strangers before. */
-export const codesADay = 2_000;

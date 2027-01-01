@@ -1,4 +1,3 @@
-import type { Limits } from "@repo/cloud-contract/limits";
 import { directory } from "@repo/cloud-edge/names";
 import type { CloudflareError } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
@@ -68,8 +67,6 @@ export const connectDomain = (hostname: string, project: string) =>
 export const disconnectDomain = (hostname: string) => remove(directory.domain(hostname));
 /** All hostnames that lead to a project. */
 export const listDomains = list(directory.domain(""));
-
-export const tellLimits = (limits: Limits) => write(directory.limits, JSON.stringify(limits));
 
 /** Ends the runs of its workflows that sleep, whenever they wake up. */
 export const tellGone = (project: string) => write(directory.gone(project), "1");

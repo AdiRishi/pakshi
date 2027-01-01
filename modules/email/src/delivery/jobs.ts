@@ -4,6 +4,7 @@ import {
   PermissionSchema,
   SaidSchema,
 } from "@repo/definition/schema";
+import type { EmailPurpose } from "@repo/definition/wire";
 import { job } from "@repo/module/contract";
 import {
   Bucket,
@@ -121,7 +122,7 @@ export const deliver = Effect.fn("email.deliver")(
   function* (asked: typeof deliverJob.payloadSchema.Type, stillAllowed: StillAllowed) {
     const {
       id,
-      purpose,
+      purpose: storedPurpose,
       to,
       staffPermission,
       approvedAccountId,
@@ -185,9 +186,13 @@ export const deliver = Effect.fn("email.deliver")(
       FROM email_deliveries WHERE id = ${id} AND skipped_at IS NULL AND ${pending}
       RETURNING number`);
     if (!attempt) return;
+    // Waiting jobs use "code" for every encrypted message. Only authentication jobs have an expiry.
+    const isSecret = storedPurpose === "code";
+    const purpose: EmailPurpose =
+      isSecret && until !== null ? "code" : unsubscribe === null ? "notice" : "letter";
     const sending = { id, purpose, from, to, replyTo, unsubscribe, ...composed, attachments };
     const copy = archive(asked, attempt.number, at, composed, queued);
-    const reference = yield* delivery.deliver(sending).pipe(
+    const reference = yield* delivery.deliver(sending, isSecret).pipe(
       Effect.withSpan("email.send"),
       Effect.timeoutOrElse({
         duration: until === null ? providerTimeout : "5 seconds",

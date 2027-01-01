@@ -1,5 +1,6 @@
+import { initializeMail } from "../installation/limits";
 import { warnAboutProjects } from "../installation/project-warnings";
-import { warnAboutSearch } from "../installation/search-warnings";
+import { warnAboutSearch, warnAboutMail } from "../installation/search-warnings";
 import { begin } from "../people/beginning";
 import { retryAdministratorNotices, sendAdministratorNotices } from "../people/emails";
 import { lookForOwners } from "../people/owners";
@@ -49,7 +50,10 @@ site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 
 site.job("finish-transfers", { cron: "* * * * *", run: finishTransfers });
 
+site.job("initialize-mail", { cron: "* * * * *", run: initializeMail });
+
 site.job("remote-search-warnings", { cron: "*/5 * * * *", run: warnAboutSearch });
 
 site.job("reconcile-studio-claims", { cron: "*/5 * * * *", run: reconcileClaims });
 site.job("project-limit-warnings", { cron: "*/5 * * * *", run: warnAboutProjects });
+site.job("mail-warnings", { cron: "*/5 * * * *", run: warnAboutMail });

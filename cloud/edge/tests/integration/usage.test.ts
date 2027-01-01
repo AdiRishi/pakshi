@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 
 it("accepts new workflows after the daily alarm clears expired usage", async () => {
   const usage = env.USAGE.getByName("walks");
-  await usage.take("emails notice", 1, { most: 2, seconds: 0 });
+  await usage.take("workflows", 1, { most: 2, seconds: 0 });
   expect(await runDurableObjectAlarm(usage)).toBe(true);
   // Nothing is left to look at, so there is no other alarm.
   expect(await runDurableObjectAlarm(usage)).toBe(false);

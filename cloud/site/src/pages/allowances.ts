@@ -1,4 +1,5 @@
 import { Refused } from "@repo/cloud-contract";
+import { emailMeters, type EmailMeter } from "@repo/cloud-contract/limits";
 import type { SearchEdit, SearchRequest } from "@repo/cloud-projects";
 import { startOfDay } from "@repo/definition/time";
 import { action, field, query } from "pakshi";
@@ -10,7 +11,7 @@ import { authorize, hasChanged, save, type By } from "../people/save";
 import { openPlatform } from "../platform";
 import { site } from "../site";
 
-async function searchAllowances(by: By, request: SearchRequest) {
+async function allowances(by: By, request: SearchRequest, meter: EmailMeter | "search") {
   // A recoverable deletion keeps its host assignment until the platform confirms removal.
   const projects = await site.system.data.projects.all({
     orderBy: { name: "asc" },
@@ -22,12 +23,17 @@ async function searchAllowances(by: By, request: SearchRequest) {
     ownership,
   }));
   const { accountId } = by.actor;
-  const result = await openPlatform().searchAllowances(
+  const args = [
     { accountId, grant: by.right.id },
     inventory,
     request,
     request.kind === "apply" ? authorize(() => save(by, () => {})) : () => holds(by.right),
-  );
+  ] as const;
+  const platform = openPlatform();
+  const result =
+    meter !== "search"
+      ? await platform.mailAllowances(meter, ...args)
+      : await platform.searchAllowances(...args);
   const names = projects.map(({ id, name, organization }) => ({
     id,
     name,
@@ -46,11 +52,14 @@ async function searchAllowances(by: By, request: SearchRequest) {
   return { result, names, actors };
 }
 
-export const readSearchAllowances = query({
+const meter = field.select({ options: ["search", ...emailMeters] });
+
+export const readAllowances = query({
   signedIn: true,
-  run: async ({ account }) => {
+  input: { meter },
+  run: async ({ account, input }) => {
     const { result, names, actors } = await orNotFound(
-      openAsAdministrator(account).then((by) => searchAllowances(by, { kind: "read" })),
+      openAsAdministrator(account).then((by) => allowances(by, { kind: "read" }, input.meter)),
     );
     if (result.kind !== "current") throw hasChanged();
     return { ...result, names, actors };
@@ -59,10 +68,11 @@ export const readSearchAllowances = query({
 
 const ceiling = field.number({ optional: true, min: 0 });
 
-export const reviewSearchAllowances = action({
+export const reviewAllowances = action({
   signedIn: true,
   refresh: false,
   input: {
+    meter,
     revision: field.number({ min: 0 }),
     kind: field.select({ options: ["defaults", "exception", "inherit", "undo"] }),
     installation: ceiling,
@@ -92,27 +102,31 @@ export const reviewSearchAllowances = action({
           edit = { kind, projectId, limit, expires };
         }
       }
-      const { result, names } = await searchAllowances(by, {
-        kind: "review",
-        revision,
-        edit,
-        reason,
-      });
+      const { result, names } = await allowances(
+        by,
+        {
+          kind: "review",
+          revision,
+          edit,
+          reason,
+        },
+        input.meter,
+      );
       if (result.kind !== "review") throw hasChanged();
       return { ...result, names };
     }),
 });
 
-export const applySearchAllowances = action({
+export const applyAllowances = action({
   signedIn: true,
   refresh: false,
-  input: { token: field.text() },
+  input: { meter, token: field.text() },
   refusals,
   run: ({ account, input, refuse }) =>
     orRefuse(refuse, async () => {
       const by = await openAsAdministrator(account);
       if (!z.uuid().safeParse(input.token).success) throw hasChanged();
-      const { result } = await searchAllowances(by, { kind: "apply", token: input.token });
+      const { result } = await allowances(by, { kind: "apply", token: input.token }, input.meter);
       if (result.kind !== "applied") return { kind: "stale" } as const;
       return result;
     }),

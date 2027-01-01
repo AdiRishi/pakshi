@@ -1,9 +1,8 @@
-import { type Limits, usualEmailsADay } from "@repo/cloud-contract/limits";
 import type { EmailPurpose } from "@repo/definition/wire";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
-import { codesADay, directory, type ProjectProps } from "./names.ts";
+import type { ProjectProps } from "./names.ts";
 import { usageOf } from "./usage.ts";
 
 /** What a project's Runtime sends: see `cloudflareDelivery` in `modules/email`. */
@@ -17,57 +16,55 @@ interface ProjectEmail {
   readonly attachments?: EmailAttachment[];
 }
 
-/** Cloudflare's own code for an account that has sent too much, and from when there is room again. */
-class DailyLimitExceeded extends Error {
-  readonly code = "E_DAILY_LIMIT_EXCEEDED";
-  readonly roomAt: number;
-  constructor(message: string, roomAt: number) {
-    super(message);
-    this.roomAt = roomAt;
-  }
+class MailUnavailable extends Error {
+  readonly code = "E_MAIL_UNAVAILABLE";
 }
 
-const emailDay = 24 * 60 * 60;
-const limitsOf = (notices: number) =>
-  ({
-    code: codesADay,
-    letter: 2 * notices,
-    notice: notices,
-  }) satisfies { readonly [Purpose in EmailPurpose]: number };
-const names = {
-  code: "codes",
-  letter: "letters",
-  notice: "other emails",
-} as const satisfies { readonly [Purpose in EmailPurpose]: string };
-
-/** It can take a minute until the edge knows of a change. */
-async function readNotices({ DIRECTORY }: Bindings, project: string) {
-  const limits = await DIRECTORY.get<Limits>(directory.limits, "json");
-  const own = limits?.sites.find(({ name }) => name === project);
-  return own?.emailsADay ?? limits?.forAll ?? usualEmailsADay;
+class DailyLimitExceeded extends Error {
+  readonly code = "E_DAILY_LIMIT_EXCEEDED";
+  readonly roomAt: number | null;
+  constructor(roomAt: number | null) {
+    super("The host cannot send more mail from this pool yet.");
+    this.roomAt = roomAt;
+  }
 }
 
 /** `send_email` as a project's Runtime knows it. */
 export class Email extends WorkerEntrypoint<Bindings, ProjectProps> {
   async send({ from, ...email }: ProjectEmail, { purpose }: { readonly purpose: EmailPurpose }) {
     const { project } = this.ctx.props;
-    const { EMAIL, EMAIL_DOMAIN } = this.env;
-    const most = limitsOf(await readNotices(this.env, project))[purpose];
-    const roomAt = await usageOf(this.env, project).take(`emails ${purpose}`, 1, {
-      most,
-      seconds: emailDay,
-    });
-    if (roomAt !== null)
-      throw new DailyLimitExceeded(
-        `${project} has sent its ${most} ${names[purpose]} for one day.`,
-        roomAt,
+    const { EMAIL, EMAIL_DOMAIN, MAIL } = this.env;
+    const unavailable = new MailUnavailable(
+      "The host could not authorize delivery. No email was sent.",
+    );
+    const deliver = async () =>
+      EMAIL.send({
+        replyTo: from.email,
+        ...email,
+        from: { name: from.name, email: `${project}@${EMAIL_DOMAIN}` },
+      });
+    let delivery: Promise<EmailSendResult> | undefined;
+    let open = true;
+    let decision;
+    try {
+      decision = await MAIL.send(
+        { project, purpose, previewId: null },
+        () => usageOf(this.env, project).emailWindows(),
+        async () => {
+          if (!open) throw unavailable;
+          delivery ??= deliver();
+          await delivery;
+        },
       );
-    // Only the platform's own domain is set up for sending. With a name of its own there, a mailbox
-    // that blocks one project still takes the emails of the others.
-    return EMAIL.send({
-      replyTo: from.email,
-      ...email,
-      from: { name: from.name, email: `${project}@${EMAIL_DOMAIN}` },
-    });
+    } catch {
+      if (!delivery) throw unavailable;
+    } finally {
+      open = false;
+    }
+
+    // Only the provider can distinguish refusal from a lost reply after the handoff starts.
+    if (delivery) return delivery;
+    if (decision?.kind === "wait") throw new DailyLimitExceeded(decision.roomAt);
+    throw unavailable;
   }
 }

@@ -9,6 +9,7 @@ const labels = new Map([
   ["analytics.queries", "Tentatives de requête Basin SQL"],
   ["analytics.scanned", "Données compressées analysées"],
   ["search.remote", "Tentatives de recherche à distance"],
+  ["email.attempted", "Tentatives d’envoi de courriels"],
   ["email.accepted", "Messages acceptés par le fournisseur"],
   ["audio.submitted", "Audio envoyé"],
   ["files.stored", "Stockage des fichiers gérés"],

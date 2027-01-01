@@ -25,8 +25,9 @@ const status = {
 };
 
 interface Digest {
-  topic: "search" | "projects";
+  topic: "search" | "projects" | "mail";
   period: string;
+  ended?: boolean;
   until: number;
   alerts: Map<string, Alert>;
   organizations: Set<string>;
@@ -130,6 +131,7 @@ async function sendDigest(
   }
   const description = (level: Level, ended = false) => {
     if (ended) return level === "near" ? "reached 80%" : "reached the limit";
+    if (level === "spent" && snapshot.topic === "mail") return "daily limit reached";
     if (level === "spent" && snapshot.topic === "projects") return "limit reached";
     return status[level];
   };
@@ -139,7 +141,9 @@ async function sendDigest(
     return (
       alert.label +
       " · " +
-      levels.map(({ level }) => description(level, alert.window?.ended)).join(", ")
+      levels
+        .map(({ level }) => description(level, alert.window?.ended ?? snapshot.ended))
+        .join(", ")
     );
   });
 

@@ -30,6 +30,8 @@ export const fr = translation<typeof en>()({
   "refused.address": "Cloudflare n'a pas accepté cet e-mail. Vérifiez l'adresse {to}.",
   "refused.any": "Cloudflare n'a pas accepté cet e-mail.",
   "refused.enoughToday": "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour.",
+  hostUnavailable:
+    "L'hôte n'a pas pu vérifier le quota de courriels. Si le problème persiste, demandez à l'administrateur de l'installation de vérifier le service de messagerie.",
   "refused.waits":
     "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour. Ceux-ci partiront d'eux-mêmes dès qu'il pourra en envoyer d'autres.",
   "refused.plan":

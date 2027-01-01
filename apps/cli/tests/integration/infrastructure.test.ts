@@ -190,7 +190,7 @@ it.for(["pipeline", "sink", "stream"] as const)(
   },
 );
 
-it("uploads independent per-minute counters and the selected traffic default to Edge", async ({
+it("binds Edge to hosted mail and independent counters for the selected traffic profile", async ({
   onTestFinished,
 }) => {
   const folder = await openFolder(onTestFinished);
@@ -219,6 +219,7 @@ it("uploads independent per-minute counters and the selected traffic default to 
   const upload = JSON.parse(await folder.read("upload"));
   expect(upload.bindings).toEqual(
     expect.arrayContaining([
+      { type: "service", name: "MAIL", service: "club-engine", entrypoint: "HostedMail" },
       { type: "plain_text", name: "TRAFFIC", text: "pilot" },
       {
         type: "ratelimit",

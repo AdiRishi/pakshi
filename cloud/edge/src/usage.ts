@@ -1,12 +1,10 @@
-import type { EmailPurpose } from "@repo/definition/wire";
+import type { EmailWindows } from "@repo/cloud-contract/limits";
 import { DurableObject } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
 import { isForgottenRun } from "./errors.ts";
 import { openWorkflows } from "./limits.ts";
 
-/** Each kind of email has a count of its own, so that letters never use up the codes for signing in. */
-type Counted = `emails ${EmailPurpose}` | "workflows";
 interface Limit {
   readonly most: number;
   readonly seconds: number;
@@ -36,11 +34,20 @@ export class Usage extends DurableObject<Bindings> {
     return sql;
   }
 
+  emailWindows(): EmailWindows {
+    const windows: EmailWindows = {};
+    for (const purpose of ["notice", "letter", "code"] as const) {
+      const count = this.ctx.storage.kv.get<Count>("emails " + purpose);
+      if (count) windows[purpose] = count;
+    }
+    return windows;
+  }
+
   /**
    * Counts what a project uses. If that is more than it may in this time, it counts nothing, and gives
    * the time from which there is room again.
    */
-  async take(what: Counted, amount: number, { most, seconds }: Limit) {
+  async take(what: "workflows", amount: number, { most, seconds }: Limit) {
     const { kv } = this.ctx.storage;
     const now = Date.now();
     const known = kv.get<Count>(what);

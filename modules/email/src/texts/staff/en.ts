@@ -24,6 +24,8 @@ export const en = {
   "refused.address": "Cloudflare did not accept this email. Check the address {to}.",
   "refused.any": "Cloudflare did not accept this email.",
   "refused.enoughToday": "The site has sent as many emails as it may in one day.",
+  hostUnavailable:
+    "The host could not check the email allowance. If this continues, ask the installation administrator to check the mail service.",
   "refused.waits":
     "The site has sent as many emails as it may in one day. These go out by themselves once it may send more.",
   "refused.plan":

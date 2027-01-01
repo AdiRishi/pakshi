@@ -97,6 +97,18 @@ For older installations, check these two changes.
 - If the installer stops after preparing `pakshi-outbound`, recover the current edge build. In its Build Output file `workers/default/worker.config.json`, change only `env.PREVIEWS.outbound.worker` from `pakshi-engine` to `pakshi-outbound`. Substitute your installation name. Deploy that edge release with the new binding in one step. Keep outbound restrictions active throughout. Verify the binding and rerun the update.
 - If the Engine token predates AI Search, [replace it](#recover-access) immediately after updating. The Engine needs AI Search Write even to check and remove projects without search.
 
+## Set daily email limits
+
+Open **Installation**, then **Daily email limits**. Choose a pool and select **View limits**. A receipt uses one notice and one place in the combined pool. A letter uses one letter and one combined place. Sign-in codes have their own pool. Each attempt counts one recipient, including retries. The console sends recovery messages separately. Dedicated previews capture messages without sending them.
+
+**Change defaults** sets a ceiling for each site, each organization and the installation. Leave a field empty to count without a ceiling. Zero pauses that pool. To make an exception, choose a site, enter a reason and optionally set an expiry date. **Use site default** removes the exception. A site exception cannot increase shared limits.
+
+Review which sites will run out before applying a change. If a review expires, refresh and review again. If the confirmation is lost, retry the same review. **Undo last change** reviews the previous limits with current usage. Changing limits, transferring a site or restoring a backup keeps the counts.
+
+Shared and combined pools reset at midnight UTC. Each site's other pools reset 24 hours after their first attempt. Upgrading imports the saved notice limits and sets letter limits to twice those numbers. The host checks each site's earlier counts before its first send. During the update, mail can wait until the console finishes registering sites. Roll out the updated Runtime to keep site-authored private links in the notice or letter pool and discard codes blocked by a host limit. If the host cannot check the allowance, Pakshi retries before the message expires. It holds any send the provider might have accepted.
+
+At 80% and at exhaustion, check **Installation** and **Usage** for warnings. The console also emails administrators and affected organization owners. Check the other applicable pools before raising a ceiling. Account limits and the site's own sign-in protections still apply.
+
 ## Roll out the Runtime
 
 1. In **Installation**, choose **Try on one site** for the new version. This changes a live site. Check the site's version, public pages, sign-in and Studio.

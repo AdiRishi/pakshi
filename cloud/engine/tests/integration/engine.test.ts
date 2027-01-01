@@ -159,17 +159,18 @@ it("rejects failure limits outside 1 to 2,000 whole records", async () => {
     await expect(answerOf(engine.findFailures(walks, limit))).rejects.toThrow(otherForm);
 });
 
-it("publishes only valid daily email limits to the edge", async () => {
-  const limits = { forAll: 500, sites: [{ name: "walks", emailsADay: 10 }] };
-  expect(await engine.setLimits(limits)).toEqual({ status: "done" });
-  await expect(answerOf(engine.setLimits({ ...limits, forAll: 0 }))).rejects.toThrow(otherForm);
+it("imports only valid daily email limits", async () => {
+  const limits = { forAll: 500, sites: [{ projectId: walks.id, name: "walks", emailsADay: 10 }] };
+  await engine.initializeMail(limits);
+  await expect(answerOf(engine.initializeMail({ ...limits, forAll: 0 }))).rejects.toThrow(
+    otherForm,
+  );
   await expect(
     answerOf(
-      engine.setLimits({
+      engine.initializeMail({
         ...limits,
-        sites: [{ name: "walks", emailsADay: 1_000_001 }],
+        sites: [{ projectId: walks.id, name: "walks", emailsADay: 1_000_001 }],
       }),
     ),
   ).rejects.toThrow(otherForm);
-  expect(await env.DIRECTORY.get("limits", "json")).toEqual(limits);
 });

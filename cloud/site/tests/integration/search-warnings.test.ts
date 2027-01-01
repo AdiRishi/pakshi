@@ -1,11 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import { warnAboutSearch } from "../../src/installation/search-warnings";
-import {
-  applySearchAllowances,
-  readSearchAllowances,
-  reviewSearchAllowances,
-} from "../../src/pages/search-allowances";
+import { applyAllowances, readAllowances, reviewAllowances } from "../../src/pages/allowances";
 import { openSiteUsage } from "../../src/pages/usage";
 import { site } from "../../src/site";
 import { invite, local, named, openInstallation } from "../cloud";
@@ -16,9 +12,10 @@ const messages = async () =>
   (await local.emails()).filter(({ subject }) => subject.includes("Remote search"));
 
 async function applyLimits(limit: number, organization: number) {
-  const { revision } = await admin.run(() => readSearchAllowances());
+  const { revision } = await admin.run(() => readAllowances({ meter: "search" }));
   const review = await admin.run(() =>
-    reviewSearchAllowances({
+    reviewAllowances({
+      meter: "search",
       kind: "defaults",
       revision,
       site: limit,
@@ -28,9 +25,9 @@ async function applyLimits(limit: number, organization: number) {
     }),
   );
   expect.assert(review.ok);
-  expect(await admin.run(() => applySearchAllowances({ token: review.value.token }))).toMatchObject(
-    { ok: true },
-  );
+  expect(
+    await admin.run(() => applyAllowances({ meter: "search", token: review.value.token })),
+  ).toMatchObject({ ok: true });
 }
 
 it("shows a shared pause to a site reader without sharing the operator's totals or reason", async () => {

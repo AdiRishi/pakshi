@@ -1,5 +1,5 @@
 import { Commit } from "@repo/cloud-contract";
-import { mostEmailsADay } from "@repo/cloud-contract/limits";
+import { emailMeters, mostEmailsADay } from "@repo/cloud-contract/limits";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import {
   type Engine,
@@ -35,7 +35,9 @@ const Version = Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+[0-9a-z.-]*$
 const EmailsADay = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: mostEmailsADay }));
 const Limits = Schema.Struct({
   forAll: EmailsADay,
-  sites: Schema.Array(Schema.Struct({ name: Name, emailsADay: EmailsADay })),
+  sites: Schema.Array(
+    Schema.Struct({ projectId: Id, name: Name, emailsADay: Schema.NullOr(EmailsADay) }),
+  ),
 });
 const Hostname = Schema.String.check(
   Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z0-9]$/u),
@@ -71,9 +73,17 @@ const door = {
   findLive: [Project],
   findFailures: [Project, Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 }))],
   findRequest: [Project, Schema.String],
-  setLimits: [Limits],
   readTraffic: [Schema.Array(Name).check(Schema.isMaxLength(usagePageSize))],
   changeTraffic: [Name, TrafficEdit, Callback],
+  initializeMail: [Limits],
+  mailAllowances: [
+    Schema.Literals(emailMeters),
+    SearchAdministrator,
+    SearchSites,
+    SearchRequest,
+    Callback,
+  ],
+  mailWarnings: [],
   updateUsageOwner: [UsageOwner, UsageChange],
   suspendUnassigned: [Id],
   pausedTransfers: [],
