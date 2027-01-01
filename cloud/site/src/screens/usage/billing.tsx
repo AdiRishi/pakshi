@@ -22,7 +22,8 @@ const words = inLanguages({
     preview: "Preview",
     unassigned: "Unassigned",
     stale: "Stale",
-    missing: "No readings yet.",
+    missing: "No readings for the selected period.",
+    previous: (range: string) => `Last available readings for ${range} UTC`,
     unavailable: "Cloudflare readings are unavailable. Try refreshing the page.",
     denied: "Access denied. Check Billing Read access and account eligibility.",
     unsupported: "Cloudflare does not support this query for the account.",
@@ -44,7 +45,8 @@ const words = inLanguages({
     preview: "Aperçu",
     unassigned: "Non attribué",
     stale: "Ancien",
-    missing: "Aucun relevé pour le moment.",
+    missing: "Aucun relevé pour la période sélectionnée.",
+    previous: (range) => `Derniers relevés disponibles pour la période ${range} UTC`,
     unavailable: "Les relevés Cloudflare sont indisponibles. Actualisez la page.",
     denied: "Accès refusé. Vérifiez le droit Billing Read et l’éligibilité du compte.",
     unsupported: "Cloudflare ne prend pas en charge cette demande pour ce compte.",
@@ -92,12 +94,17 @@ export function Billing({
         <Button label={text.refresh} onAction={() => orSay(refresh.run)({ days })} />
       </div>
       {(["usage", "cost"] as const).map((kind) => {
-        const { status, rows } = report[kind];
+        const { status, rows, previous } = report[kind];
         return (
           <div key={kind} className="grid gap-3">
             <h3>{text[kind]}</h3>
             {status !== "complete" && (
               <Notice tone="waiting">{status ? text[status] : text.missing}</Notice>
+            )}
+            {previous && (
+              <p className="font-semibold">
+                {text.previous(dates.formatRange(previous.since, previous.until - 1))}
+              </p>
             )}
             {!!rows.length && (
               <Rows label={text[kind]}>

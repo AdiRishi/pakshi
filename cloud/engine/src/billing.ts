@@ -75,6 +75,30 @@ function keysOf(storage: DurableObjectStorage, period: Period): ProviderKey[] {
   return Array.from(rows, (row) => ({ ...period, ...row }));
 }
 
+function previousPeriod(
+  storage: DurableObjectStorage,
+  period: Period,
+  kind: "usage" | "charge",
+  now: number,
+) {
+  const { account, source, since, until } = period;
+  const [last] = storage.sql
+    .exec<{ since: number; until: number }>(
+      `SELECT since, until FROM pakshi_provider_observations
+       WHERE account = ? AND source = ? AND kind = ? AND status = 'complete'
+         AND until < ? AND until - since = ? AND observedAt <= ?
+       ORDER BY until DESC LIMIT 1`,
+      account,
+      source,
+      kind,
+      until,
+      until - since,
+      now,
+    )
+    .toArray();
+  return last ?? null;
+}
+
 const explain = Effect.fnUntraced(function* (
   storage: DurableObjectStorage,
   installation: string,
@@ -136,7 +160,7 @@ export const billingReport = Effect.fn("billingReport")(function* (
   };
   const result = refresh ? yield* queryBilling(period, env.BILLING_TOKEN) : null;
   const now = result ? yield* Clock.currentTimeMillis : at;
-  const index = `billing:${period.account}:${period.since}:${period.until}`;
+  const index = `provider:${period.source}:${period.account}:${period.since}:${period.until}`;
   const db = yield* Database;
   return yield* db.transaction(
     Effect.gen(function* () {
@@ -156,6 +180,17 @@ export const billingReport = Effect.fn("billingReport")(function* (
         storage.kv.put(index, attempt);
         keys = keysOf(storage, period);
       }
+      const previous: Record<"usage" | "charge", BillingReport["usage"]["previous"]> = {
+        usage: null,
+        charge: null,
+      };
+      for (const kind of ["usage", "charge"] as const) {
+        if (keys.some((key) => key.kind === kind)) continue;
+        const last = previousPeriod(storage, period, kind, now);
+        if (!last) continue;
+        previous[kind] = last;
+        keys.push(...keysOf(storage, { ...period, ...last }).filter((key) => key.kind === kind));
+      }
       const usage = [];
       const cost = [];
       const fixedFees = [];
@@ -163,7 +198,7 @@ export const billingReport = Effect.fn("billingReport")(function* (
         const reading = yield* readProvider(key, now, now - hour);
         const { observedAt, ageMs, metric, unit } = reading;
         if (observedAt === null || ageMs === null) continue;
-        const stale = reading.coverage !== "complete";
+        const stale = key.until !== period.until || reading.coverage !== "complete";
         const common = { observedAt, ageMs, metric, unit, stale };
         if (reading.kind === "usage") {
           if (reading.quantity !== null) usage.push({ ...common, quantity: reading.quantity });
@@ -184,8 +219,8 @@ export const billingReport = Effect.fn("billingReport")(function* (
       }
       return {
         ...period,
-        usage: { status: attempt?.usage ?? null, rows: usage },
-        cost: { status: attempt?.cost ?? null, rows: cost },
+        usage: { status: attempt?.usage ?? null, previous: previous.usage, rows: usage },
+        cost: { status: attempt?.cost ?? null, previous: previous.charge, rows: cost },
         fixedFees,
       } satisfies BillingReport;
     }),

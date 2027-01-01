@@ -30,7 +30,11 @@ const requests = {
 };
 const cost = { ...requests, BillingCurrency: "USD", BilledCost: 0.75 };
 
-function provider(answer: (metric: string) => Response | Promise<Response>, from = start) {
+function provider(
+  answer: (metric: string) => Response | Promise<Response>,
+  from = start,
+  to = end,
+) {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init);
     const body = await request.json<{ Metric: string }>();
@@ -42,13 +46,19 @@ function provider(answer: (metric: string) => Response | Promise<Response>, from
     expect(body).toEqual({
       Metric: expect.stringMatching(/^(usage|cost)$/u),
       Granularity: "PERIOD",
-      TimePeriod: { From: from, To: end },
+      TimePeriod: { From: from, To: to },
     });
     return answer(body.Metric);
   });
 }
 
 const ok = (...result: object[]) => Response.json({ success: true, errors: [], result });
+
+const denied = () =>
+  Response.json(
+    { success: false, errors: [{ code: 10000, message: "Authentication error" }] },
+    { status: 403 },
+  );
 
 beforeEach(() => {
   vi.spyOn(Date, "now").mockReturnValue(midnight);
@@ -96,11 +106,6 @@ it("keeps the last complete costs through denied, empty and partial replies and 
     runInDurableObject(installation(), (_, state) => state.abort("Restart")),
   ).rejects.toThrow("Restart");
   let now = midnight;
-  const denied = () =>
-    Response.json(
-      { success: false, errors: [{ code: 10000, message: "Authentication error" }] },
-      { status: 403 },
-    );
   for (const [status, next] of [
     ["denied", denied],
     ["empty", () => ok()],
@@ -133,6 +138,100 @@ it("keeps the last complete costs through denied, empty and partial replies and 
     stale: true,
     ageMs: 2 * hour,
   });
+});
+
+it("keeps usage and charges on their original dates when only one refresh recovers after midnight", async () => {
+  vi.mocked(Date.now).mockReturnValue(midnight + day - 1000);
+  provider((metric) => (metric === "usage" ? ok(requests) : ok(cost)));
+  await read();
+
+  vi.mocked(Date.now).mockReturnValue(midnight + day + 1000);
+  const from = "2026-12-02T00:00:00.000Z";
+  const to = "2027-01-02T00:00:00.000Z";
+  const previous = { since: epochMillis(start), until: midnight };
+  const oldCost = {
+    previous,
+    rows: [{ amount: "0.75", ageMs: 2000, stale: true, allocation: null }],
+  };
+  expect(await read(false)).toMatchObject({
+    since: epochMillis(from),
+    until: epochMillis(to),
+    usage: { status: null, previous, rows: [{ quantity: 150000, stale: true }] },
+    cost: { status: null, ...oldCost },
+  });
+  expect(await exports.default.readBilling(operator, 7, false)).toMatchObject({
+    usage: { rows: [] },
+    cost: { rows: [] },
+  });
+  provider(
+    (metric) =>
+      metric === "usage"
+        ? ok({
+            ...requests,
+            ChargePeriodStart: from,
+            ChargePeriodEnd: to,
+            ConsumedQuantity: 200000,
+          })
+        : denied(),
+    from,
+    to,
+  );
+  expect(await read()).toMatchObject({
+    usage: { status: "complete", previous: null, rows: [{ quantity: 200000, stale: false }] },
+    cost: { status: "denied", ...oldCost },
+  });
+
+  vi.mocked(Date.now).mockReturnValue(midnight + 2 * day);
+  const nextFrom = "2026-12-03T00:00:00.000Z";
+  const nextTo = "2027-01-03T00:00:00.000Z";
+  provider(
+    (metric) =>
+      metric === "usage"
+        ? ok()
+        : ok({ ...cost, ChargePeriodStart: nextFrom, ChargePeriodEnd: nextTo, BilledCost: 1.25 }),
+    nextFrom,
+    nextTo,
+  );
+  expect(await read()).toMatchObject({
+    usage: {
+      status: "empty",
+      previous: { since: epochMillis(from), until: epochMillis(to) },
+      rows: [{ quantity: 200000, stale: true }],
+    },
+    cost: {
+      status: "complete",
+      previous: null,
+      rows: [{ amount: "1.25", allocation: null, stale: false }],
+    },
+  });
+});
+
+it("never falls back to another account or provider source", async () => {
+  await runInDurableObject(installation(), (_, state) => {
+    const seed = Effect.gen(function* () {
+      for (const [account, source] of [
+        ["other", "cloudflare"],
+        [env.ACCOUNT, "other"],
+      ] as const) {
+        yield* recordProvider({
+          account,
+          source,
+          kind: "charge",
+          metric: "storage",
+          unit: "GB",
+          since: epochMillis(start),
+          until: midnight,
+          observedAt: midnight,
+          status: "complete",
+          currency: "USD",
+          amount: "30",
+        });
+      }
+    });
+    return Effect.runPromise(Effect.provide(seed, Database.layer(state.storage)));
+  });
+  vi.mocked(Date.now).mockReturnValue(midnight + day);
+  expect((await read(false))?.cost).toMatchObject({ previous: null, rows: [] });
 });
 
 it("keeps fractional account units without inventing a price when the cost source is empty", async () => {

@@ -21,6 +21,8 @@ type Allocation = {
   unassigned: string;
 };
 type Snapshot<Row> = {
+  /** When the selected period has no reading, these are the dates of the stale rows. */
+  previous: Pick<Window, "since" | "until"> | null;
   status: "complete" | "empty" | "denied" | "unsupported" | "failed" | "partial" | null;
   rows: readonly Row[];
 };
