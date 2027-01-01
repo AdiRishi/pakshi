@@ -139,10 +139,13 @@ export const findGuest = (email: string) =>
 export const findUser = (id: string) => findPersonWhere((sql) => sql`user_id = ${id}`);
 
 /** An address identifies a guest or a single verified user. Never guess between users. */
-export const byAddress = (sql: Database["Service"]["sql"], email: string) =>
-  sql`email = ${cleanEmail(email)} AND (user_id IS NULL OR
+export const addressIdentifiesPerson = (sql: Database["Service"]["sql"]) =>
+  sql`(user_id IS NULL OR
     (email_proven = 1 AND NOT EXISTS (SELECT 1 FROM accounts other
       WHERE other.email = accounts.email AND other.id <> accounts.id)))`;
+
+export const byAddress = (sql: Database["Service"]["sql"], email: string) =>
+  sql`email = ${cleanEmail(email)} AND ${addressIdentifiesPerson(sql)}`;
 
 export const findPersonByEmail = (email: string) => findPersonWhere((sql) => byAddress(sql, email));
 export const findPeopleByIds = (ids: readonly string[]) =>

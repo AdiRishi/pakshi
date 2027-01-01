@@ -1,6 +1,6 @@
 import { domainsIn, isOpenTo, type Join } from "@repo/definition";
 import { inboxOf } from "@repo/definition/values";
-import { Call, Database, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -25,13 +25,17 @@ export function maySignIn(join: Join, { email, may_sign_in, is_exception, blocke
   return may_sign_in && (join === "invited" || is_exception);
 }
 
-/** Whether somebody who is blocked reads this mailbox, maybe with another address. */
-export const isBlocked = Effect.fnUntraced(function* (email: string) {
+const readBlocks = rowsOf(Schema.Struct({ inbox: Schema.String }));
+
+export const blockedInboxes = Effect.fnUntraced(function* (inboxes: readonly string[]) {
   const { sql } = yield* Database;
-  const [found] = yield* sql`SELECT 1 FROM accounts_blocked_inboxes
-    WHERE inbox = ${inboxOf(email)}`;
-  return found !== undefined;
+  return yield* readBlocks(sql`SELECT DISTINCT inbox FROM accounts_blocked_inboxes
+    WHERE ${isOneOf(sql, "inbox", inboxes)}`);
 });
+
+/** Whether somebody who is blocked reads this mailbox, maybe with another address. */
+export const isBlocked = (email: string) =>
+  Effect.map(blockedInboxes([inboxOf(email)]), (rows) => rows.length > 0);
 
 /** An account that is there already goes on, also if somebody who is blocked reads its mailbox. */
 export const canSignIn = Effect.fnUntraced(function* (person: PersonRow) {

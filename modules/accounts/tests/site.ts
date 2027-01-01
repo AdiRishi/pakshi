@@ -187,6 +187,7 @@ export async function openSite({
 
   return {
     moves,
+    during,
     call,
     describeFiles: (ids: readonly string[]) =>
       during(Files.use(({ describe }) => describe(ids, { private: true }))),
