@@ -158,14 +158,15 @@ it("publishes a scheduled article at six in London during summer time", async ()
   await page.getByRole("link", { name: "New entry" }).first().click();
   await page.getByLabel("Title", { exact: true }).fill("The pond has frogs again");
 
-  const openPlan = async () => {
+  const planForSix = async () => {
     await page.getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: "Publish later" }).click();
+    const plan = page.getByRole("dialog");
+    await fillMoment(plan, "2030-07-02T06:00");
+    await plan.getByRole("button", { name: "Publish: tomorrow, 06:00", exact: true }).click();
+    await plan.waitFor({ state: "hidden" });
   };
-  await openPlan();
-  const plan = page.getByRole("dialog");
-  await fillMoment(plan, "2030-07-02T06:00");
-  await plan.getByRole("button", { name: /^Publish/u }).click();
+  await planForSix();
   // It says what is missing, and where.
   await expect(page.getByText("2 things are missing")).toBeVisible();
   await expect(page.getByText("Please fill this in.")).toHaveCount(2);
@@ -177,9 +178,7 @@ it("publishes a scheduled article at six in London during summer time", async ()
   });
   await page.getByLabel("What the picture shows").fill("A frog on a stone");
   await page.getByRole("textbox", { name: "Body" }).fill("Year 2 counted eleven of them.");
-  await openPlan();
-  await fillMoment(plan, "2030-07-02T06:00");
-  await plan.getByRole("button", { name: /^Publish/u }).click();
+  await planForSix();
   await expect(page.getByText(/This goes online in English: tomorrow, 06:00/u)).toBeVisible();
 
   // French has the longer words, and nothing may be outside the screen, with wide letters neither.
