@@ -97,6 +97,8 @@ The link can hide the name, address, and tracking 30 days after the final dispat
 
 ## Let buyers review an order change
 
+Proposal emails open Pakshi's private review page even when the site has its own order page. Other order emails still use the site's page.
+
 The copied order block links to the private review page when `order.editUrl` is present. To build your own review, read `order.edit`. Offer a decision only when its `status` is `pending`. Keep both the private link and the proposal ID from this read.
 
 Show `before` and `after`, including delivery, discounts, and tax. Format `difference`, `due`, and `credit` in minor units of `currency`. Show `until` as a local time with a time zone. It counts milliseconds since 1970.
