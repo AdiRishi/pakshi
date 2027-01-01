@@ -5,7 +5,7 @@ description: "Settle access, payment and hosting decisions before you build."
 
 ## Who can see or change a record?
 
-- **Private journals.** [Give each visitor their own records](./testing.mdx). Set `staff: "hidden"` on the collection to keep it out of Studio. Ownership alone controls what other visitors see.
+- **Private journals.** [Give each visitor their own records](./testing.mdx). Set `staff: "hidden"` on the collection to keep it out of Studio's lists. Staff with `people.export` can [still download it](./records.mdx#check-who-can-still-read-the-journal). Ownership alone controls what other visitors see.
 - **Assigned pupils or customers.** A filtered view leaves other records accessible. Use `staffScope` to [assign Studio roles by branch](./roles.mdx#assign-a-role-per-branch). For a coach who signs in as a visitor, [check the assignment on every read and write](./roles.mdx#limit-a-coach-to-assigned-pupils).
 - **Sign-in.** Pakshi offers [email codes and Google](./accounts.mdx). A signed-in visitor can add a passkey. For a household, use separate accounts with [shared access](./families.mdx). Staff can [book for someone by phone](./phone-bookings.mdx).
 - **Publication.** Staff publish [content](./content.mdx). On a deployed site, [imports](./import.mdx) leave content in draft. Ordinary records, prices and stock can change immediately. Use `--publish` only for local seeding.

@@ -342,7 +342,7 @@ export async function writeReference(output: string) {
     "permissions",
     "Staff permissions",
     "Check role grants and access to private records.",
-    'See [roles](../roles.md). Only an owner has `staff.edit`. The school hides journals from staff with `staff: "hidden"`. With `owned: true`, students can read and change only their own records through `site.data.journals`.\n\n```ts\n' +
+    'See [roles](../roles.md). Only an owner has `staff.edit`. The school keeps journals out of Studio\'s lists with `staff: "hidden"`. Staff with `people.export` can [still download them](../records.md#check-who-can-still-read-the-journal). With `owned: true`, students can read and change only their own records through `site.data.journals`.\n\n```ts\n' +
       (await readFile(example, "utf8")) +
       "```",
   );

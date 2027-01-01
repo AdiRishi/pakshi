@@ -53,7 +53,14 @@ export const site = defineSite({
 
 `owned: true` makes `site.data` supply the signed-in student's `accountId` and restrict reads and writes to that student's records. Deleting the account deletes both sets of records here.
 
-A staff member with `bookings.read` can see the register. `staff: "hidden"` keeps the journal out of Studio. Business code using `site.system.data` can still read everyone's notes. Use the visitor's `site.data` on this page.
+A staff member with `bookings.read` can see the register. `staff: "hidden"` keeps the journal out of Studio's menu, lists and search, even for owners.
+
+## Check who can still read the journal
+
+Settle these two exceptions with the owner before you tell students that their notes are private.
+
+- **Personal data downloads include hidden records and their files.** Staff with `people.export` can open a student under **People** and choose **Download personal data**. Owners always have this permission and the default Manager role starts with it. To remove it from a role, open **Settings**, then **Roles**. Studio records each download under **Activity**.
+- **Business code can read everyone's notes** through `site.system.data`. Use the visitor's `site.data` on this page.
 
 ## Choose a reference for staff access
 
@@ -226,7 +233,7 @@ Run `npm run check`, then `npm run dev`. The test class lives only in the test d
 
 1. In Studio, publish a class for tomorrow with one place. Open `/` in two browser profiles. Sign in with different student emails and names. Find the codes in the development terminal.
 2. Book in both. One student gets the place. Save a note as that student. Reload both pages and check that only the author sees it. [Test a direct read by note ID](./testing.mdx).
-3. Cancel as the owner before the day of class. The other student can now book. For [paid classes](./payments.mdx), deleting a booking alone never refunds a payment.
+3. As the student with the place, choose **Cancel** before the day of class. The other student can now book. For [paid classes](./payments.mdx), deleting a booking alone never refunds a payment.
 
 ## Give tutors the register
 
