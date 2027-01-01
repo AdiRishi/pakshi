@@ -740,6 +740,7 @@ it("lets a visitor name only what is their own", async () => {
       friendIds: { kind: "reference", to: "pets", many: true, optional: true },
       vetId: { kind: "reference", to: "vets", optional: true },
       scan: { kind: "file", optional: true },
+      portrait: { kind: "image", optional: true },
       report: {
         kind: "richText",
         optional: true,
@@ -761,10 +762,10 @@ it("lets a visitor name only what is their own", async () => {
   const rex = await site.create("pets", { name: "Rex, 12 High St" }, asha);
   const milo = await site.create("pets", { name: "Milo" }, tom);
   const vet = await site.create("vets", { name: "Dr Rao" });
-  const upload = { files: [new File(["x"], "passport.pdf")] };
+  const upload = { files: [new File(["x"], "passport.pdf"), photo("rex.png")] };
   const own = await site.create(
     "visits",
-    { petId: rex.id, scan: { $file: 0 } },
+    { petId: rex.id, scan: { $file: 0 }, portrait: { $file: 1 } },
     { ...asha, ...upload },
   );
   const scan = Schema.decodeUnknownSync(
@@ -782,27 +783,30 @@ it("lets a visitor name only what is their own", async () => {
     code: "invalid",
     fields: ["scan"],
   });
-  const picture = { type: "image", attrs: { image: { $image: { id: scan.$stored.id } } } };
-  const report = { $text: { document: { type: "doc", content: [picture] }, plain: "" } };
+  const withPicture = (id: string) => {
+    const picture = { type: "image", attrs: { image: { $image: { id } } } };
+    return { $text: { document: { type: "doc", content: [picture] }, plain: "" } };
+  };
+  const report = withPicture(imageOf(own.portrait).$image.id);
   await expect(site.create("visits", { petId: milo.id, report }, tom)).rejects.toMatchObject({
     code: "invalid",
     fields: ["report"],
   });
-  const leadingTo = (href: string) => {
-    const words = { type: "text", text: "My pet", marks: [{ type: "link", attrs: { href } }] };
-    const content = [{ type: "paragraph", content: [words] }];
-    return { $text: { document: { type: "doc", content }, plain: "My pet" } };
-  };
   await expect(
-    site.create("visits", { petId: milo.id, report: leadingTo("javascript:alert(1)") }, tom),
+    site.create("visits", { petId: rex.id, report: withPicture(scan.$stored.id) }, asha),
   ).rejects.toMatchObject({ code: "invalid", fields: ["report"] });
-
-  await site.create(
+  const repeat = await site.create(
     "visits",
-    { petId: milo.id, vetId: vet.id, report: leadingTo("https://vet.example") },
-    tom,
+    { petId: rex.id, friendIds: [rex.id], scan, report },
+    asha,
   );
-  await site.create("visits", { petId: rex.id, friendIds: [rex.id], scan }, asha);
+  expect(await site.get("visits", repeat.id, {}, asha)).toMatchObject({
+    friendIds: [rex.id],
+    scan,
+    report,
+  });
+  const visit = await site.create("visits", { petId: milo.id, vetId: vet.id }, tom);
+  expect(await site.get("visits", visit.id, {}, tom)).toMatchObject({ vetId: vet.id });
   const block = (petId: string) => ({
     type: "block",
     attrs: { id: "b1", block: "friend", values: { petId } },
@@ -833,6 +837,27 @@ it("lets a visitor name only what is their own", async () => {
   expect((await site.list("claims")).items).toMatchObject([{ petId: milo.id }]);
   // The site's own code may join what belongs to two people.
   await site.update("visits", own.id, { friendIds: [milo.id] });
+});
+
+it("rejects a script link in a visitor report and keeps a web link", async () => {
+  const visits = collection("records", { report: { kind: "richText" } }, { owned: true });
+  const site = await openSite(siteOf({ visits }));
+  const tom = signedInAs(await site.account("tom"));
+  const leadingTo = (href: string) => {
+    const words = { type: "text", text: "My pet", marks: [{ type: "link", attrs: { href } }] };
+    const content = [{ type: "paragraph", content: [words] }];
+    return { $text: { document: { type: "doc", content }, plain: "My pet" } };
+  };
+  await expect(
+    site.create("visits", { report: leadingTo("javascript:alert(1)") }, tom),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["report"] });
+  const report = leadingTo("https://vet.example");
+  const { id } = await site.create("visits", { report }, tom);
+  expect(await site.get("visits", id, {}, tom)).toHaveProperty(
+    "report.$text.document.content.0.content.0.marks.0.attrs.href",
+    { $path: "https://vet.example" },
+  );
+  expect(await site.count("visits", {}, tom)).toBe(1);
 });
 
 it("saves nothing for an account that is gone", async () => {
