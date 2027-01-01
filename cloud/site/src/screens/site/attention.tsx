@@ -1,4 +1,4 @@
-import { type Action, CopyText, Loading, Section, type Tone, useFormat } from "@repo/ui";
+import { type Action, CopyText, Loading, Section, type Tone } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRightLeft,
@@ -13,13 +13,14 @@ import {
 import { useAction } from "pakshi/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
-import { keepCurrent, keepInOrganization, rewindSite } from "../../pages/site";
+import { keepCurrent, keepInOrganization } from "../../pages/site";
 import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
 import { words as setupWords } from "../people/first-owner-words";
 import { orSay } from "../use-do";
 import { useSite } from "./frame";
+import { useLastRewind } from "./last-rewind";
 import { useRollBack } from "./roll-back";
 import { useRepairs } from "./use-repairs";
 import { useSecrets } from "./use-secrets";
@@ -31,18 +32,21 @@ export function Attention() {
   const text = useWords(words);
   const items = useItems();
   const rollBack = useRollBack();
+  const lastRewind = useLastRewind();
+  const rewind = lastRewind?.isRecent && lastRewind.row;
   const hasRefused = site.refused !== null && site.canChange;
   return (
     <>
       {/* It stays while it is empty, or nobody hears of a problem that comes. */}
       <div aria-live="polite" className="empty:absolute">
-        {(hasRefused || items.length > 0) && (
+        {(hasRefused || rewind || items.length > 0) && (
           <Section title={text.attention}>
             <Rows label={text.attention}>
               {hasRefused && <RefusedRow onRollBack={rollBack.open} />}
               {items.map(({ key, ...item }) => (
                 <Row key={key} {...item} />
               ))}
+              {rewind && <Row {...rewind} />}
             </Rows>
           </Section>
         )}
@@ -56,15 +60,11 @@ type Item = ComponentProps<typeof Row> & { readonly key: string };
 
 function useItems(): readonly Item[] {
   const site = useSite();
-  const { name, permissions, canManage, isAdministrator, live, offer, rewind, canChange, upgrade } =
-    site;
+  const { name, permissions, canManage, isAdministrator, live, offer, canChange, upgrade } = site;
   const text = useWords(words);
-  const { momentInside } = useFormat();
-  const inside = (date: Date) => momentInside(date.getTime());
   const keeping = useAction(keepInOrganization);
   const setup = useWords(setupWords);
   const repairs = useRepairs()(name);
-  const rewinding = useAction(rewindSite);
   const params = { name };
   const item = (
     key: string,
@@ -186,59 +186,8 @@ function useItems(): readonly Item[] {
         `${text.upgradeWhy} ${upgrade.why ?? ""}`,
         "waiting",
       ),
-    rewind !== null &&
-      !rewind.doneAt &&
-      site.working === null &&
-      item(
-        "rewind",
-        <History />,
-        text.rewindWaits,
-        text.rewindWaitsWhy(inside(rewind.to)),
-        "waiting",
-      ),
-    rewind?.doneAt != null &&
-      rewind.problem !== null &&
-      isRecent(rewind.doneAt) &&
-      item(
-        "rewind",
-        <History />,
-        text.rewindFailed,
-        `${text.rewindFailedWhy(inside(rewind.to))} ${rewind.problem}`,
-        "bad",
-      ),
-    rewind?.doneAt != null &&
-      rewind.undo !== null &&
-      isRecent(rewind.doneAt) && {
-        ...item(
-          "rewind",
-          <History />,
-          text.rewound,
-          text.rewoundWhy(inside(rewind.doneAt), inside(rewind.to)),
-          "waiting",
-          [undoOf(rewind.undo)],
-        ),
-        state: undefined,
-      },
   ].filter((one) => one !== false);
-
-  function undoOf(to: Date): Action {
-    return {
-      label: text.undoRewind,
-      onAction: async () => {
-        await orSay(rewinding.run)({ name, to });
-      },
-      asks: {
-        kind: "delete",
-        question: text.undoRewindAsk,
-        consequence: text.undoRewindWhy,
-        confirm: text.undoRewind,
-      },
-    };
-  }
 }
-
-/** After a day, only the history has it. */
-const isRecent = (done: Date) => done.getTime() > Date.now() - 24 * 60 * 60 * 1000;
 
 /** The last build that couldn't go online: why, what visitors get meanwhile, and the ways on. */
 export function RefusedRow({

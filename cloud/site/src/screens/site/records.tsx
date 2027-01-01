@@ -8,12 +8,14 @@ import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
 import { orRefuseForm } from "../use-do";
 import { useSite } from "./frame";
+import { useLastRewind } from "./last-rewind";
 import { words } from "./settings-words";
 
 /** What brings back data. To go back to earlier code is on the page of the releases. */
 export function Records() {
   const { name, live, permissions, canChange } = useSite();
   const text = useWords(words);
+  const lastRewind = useLastRewind();
   const { run } = useAction(rewindSite);
   const [isOpen, setIsOpen] = useState(false);
   const form = useForm<{ to: string | null }>({
@@ -40,6 +42,7 @@ export function Records() {
               }
             />
           )}
+          {lastRewind && <Row {...lastRewind.row} />}
           {permissions.includes("data.export") && (
             <Row icon={<DatabaseBackup />} title={text.backup} detail={text.backupWhy}>
               <CopyText text={`npx pakshi backup ../${name}-backup`} label={text.copyCommand} />

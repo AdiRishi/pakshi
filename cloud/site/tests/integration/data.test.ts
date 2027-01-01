@@ -1,8 +1,11 @@
 import { NoProject, Refused } from "@repo/cloud-contract";
+import { day } from "@repo/definition/time";
 import { expect, it } from "vitest";
 
 import { openPerson } from "../../src/people/list";
+import { site } from "../../src/site";
 import { account, before, intercept, type Invited, invite, join, local, outside } from "../cloud";
+import { draw } from "../draw";
 
 const backup = crypto.randomUUID();
 const earlier = new Date("2026-12-01T09:00Z");
@@ -263,6 +266,33 @@ it("takes the records back, and again to those from before", async () => {
   await local.advance("0 minutes");
   expect((await sven.status()).rewind).toMatchObject({ to: done.undo, problem: null });
   expect(await bookings(sven)).toEqual(later);
+});
+
+it("keeps the way back to the earlier records on the site's page for 30 days", async () => {
+  const nora = await invite("nora");
+  const { params, ask, visitor } = nora;
+  await nora.deploy("one");
+  await outside({ history: earlier });
+  await ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) }));
+  await local.advance("0 minutes");
+  const { rewind } = await nora.status();
+  expect.assert(rewind);
+  const buttonsAfter = async (days: number) => {
+    const at = new Date(Date.now() - days * day);
+    await visitor.run(() =>
+      site.system.data.rewinds.update(rewind.id, { askedAt: at, startedAt: at, doneAt: at }),
+    );
+    const read = async (page: string) =>
+      (await draw(visitor, `/sites/${params.project}${page}`)).buttons;
+    return { overview: await read(""), records: await read("/records") };
+  };
+  const first = await buttonsAfter(0);
+  expect(first.overview).toContain("Undo");
+  expect(first.records).toContain("Undo");
+  const second = await buttonsAfter(2);
+  expect(second.overview).not.toContain("Undo");
+  expect(second.records).toContain("Undo");
+  expect((await buttonsAfter(31)).records).not.toContain("Undo");
 });
 
 it("takes the records back once when two people want it at the same time", async () => {

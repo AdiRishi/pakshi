@@ -97,7 +97,7 @@ export const words = inLanguages({
     rewindHint: "It can be up to a few minutes earlier than you choose. Files stay.",
     rewindAsk: "Take the records back?",
     rewindWhy:
-      "Everything that was saved since then goes away: orders, messages, and changes in Studio. You can undo it for 30 days.",
+      "Everything that was saved since then goes away: orders, messages, and changes in Studio. Payments, sent emails and deleted files stay as they are. You can undo it on this page for 30 days.",
     rewindYes: "Take them back",
     backup: "A copy on your computer",
     backupWhy:
@@ -249,7 +249,7 @@ export const words = inLanguages({
     rewindHint: "Cela peut être quelques minutes plus tôt que votre choix. Les fichiers restent.",
     rewindAsk: "Ramener les données en arrière ?",
     rewindWhy:
-      "Tout ce qui a été enregistré depuis disparaît : commandes, messages et changements dans Studio. Vous pouvez l'annuler pendant 30 jours.",
+      "Tout ce qui a été enregistré depuis disparaît : commandes, messages et changements dans Studio. Les paiements, les e-mails envoyés et les fichiers supprimés ne changent pas. Vous pouvez l'annuler sur cette page pendant 30 jours.",
     rewindYes: "Les ramener",
     backup: "Une copie sur votre ordinateur",
     backupWhy:
