@@ -80,6 +80,23 @@ it("shows staff what nobody can buy: first what isn't counted, then what is near
   expect((await list("all", "jump l")).items).toMatchObject([{ variant: ids["L"] }]);
 });
 
+it("does not leave an unpriced duplicate when copying prices fails", async () => {
+  const shop = await openShop();
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const copy = crypto.randomUUID();
+  await shop.rows(
+    "CREATE TRIGGER fail_price BEFORE INSERT ON shop_prices BEGIN SELECT RAISE(ABORT, 'no room'); END",
+  );
+  await expect(shop.staff("shop.copy_product", { product: jumper.id, copy })).rejects.toThrow(
+    /no room/u,
+  );
+  await shop.rows("DROP TRIGGER fail_price");
+  await shop.staff("shop.copy_product", { product: jumper.id, copy });
+  expect(await shop.staff("shop.prices", { products: [copy] })).toMatchObject([
+    { price: pounds(1800) },
+  ]);
+});
+
 it("copies a product as a draft whose variants have a stock of their own", async () => {
   const shop = await openShop();
   const jumper = await addProduct(shop, { sizes: { S: [1800, 5] }, more: { maker: "Olga" } });

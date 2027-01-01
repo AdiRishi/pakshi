@@ -57,6 +57,7 @@ import { Sharing } from "./sharing.tsx";
 import { EntryMark } from "./state.tsx";
 import { useTree } from "./tree.tsx";
 import { useDecision } from "./use-decision.tsx";
+import { useDuplicate } from "./use-duplicate.tsx";
 import { useEntryMenu } from "./use-entry-menu.tsx";
 import { useEntry } from "./use-entry.ts";
 import { useEditorWords } from "./use-list-words.ts";
@@ -324,6 +325,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
       also: canSend && hasNumbers ? { label: numbers.says.save, onAction: saveNumbers } : undefined,
     },
   };
+  const { duplicate, recovery } = useDuplicate(collection, id, draft);
   const more = useEntryMenu({
     collection,
     id,
@@ -332,6 +334,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
     state,
     canRepeat: made === "content" && can.create && datesIn(fields, values).length > 0,
     runStep,
+    onDuplicate: duplicate,
     onSchedule: () => decide("schedule"),
     language,
     onOpen: setAsked,
@@ -617,6 +620,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
         />
       )}
       {question}
+      {recovery}
       {state && (asked === "offline" || asked === "date") && (
         <WhenDialog
           asks={asked}

@@ -9,8 +9,6 @@ import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
 import { words as ofRecords } from "../records/words.ts";
 import type { Collection } from "../shell/site.ts";
-import { additionsTo } from "../shop/products/additions.tsx";
-import { saveCopy } from "./copy.ts";
 import { refreshLists } from "./data.ts";
 import type { Draft, EntryState } from "./draft.ts";
 import { words } from "./editor-words.ts";
@@ -26,6 +24,7 @@ interface MenuOptions {
   /** Whether it is on a day, so that it can be on others too. */
   canRepeat: boolean;
   runStep: RunStep;
+  onDuplicate: () => Promise<void>;
   onSchedule: () => Promise<void>;
   /** The language that this person writes in. */
   language: string;
@@ -41,6 +40,7 @@ export function useEntryMenu({
   state,
   canRepeat,
   runStep,
+  onDuplicate,
   onSchedule,
   language,
   onOpen,
@@ -50,7 +50,7 @@ export function useEntryMenu({
   const { repeat } = useWords(ofRecords);
   const client = useQueryClient();
   const navigate = useNavigate();
-  const { name, fields, made, can } = collection;
+  const { name, made, can } = collection;
   const isBusy = draft.read().clash !== null;
   const published = state?.published.map(({ language }) => language) ?? [];
   const history = useHistoryOf({ kind: "entry", collection: name, id, name: title });
@@ -64,18 +64,6 @@ export function useEntryMenu({
   };
   const publishing = can.publish ? [later] : [];
   if (!state) return [publishing];
-
-  async function duplicate() {
-    if (!(await draft.save({ isForced: true }))) return;
-    const copy = crypto.randomUUID();
-    const opened = await api.call("content.open", { collection: name, id });
-    const { copyEntry } = additionsTo(name);
-    if (copyEntry) await copyEntry(id, copy);
-    else await saveCopy({ collection: name, fields, opened, id: copy });
-    toast.success(text.isDuplicate);
-    await navigate({ to: "/content/$collection/$id", params: { collection: name, id: copy } });
-    await refreshLists(client);
-  }
 
   async function remove() {
     if (!(await draft.save())) return;
@@ -130,7 +118,14 @@ export function useEntryMenu({
     ],
     [
       ...(isOne && can.create
-        ? [{ label: text.duplicate, icon: <Copy aria-hidden />, onAction: duplicate }]
+        ? [
+            {
+              label: text.duplicate,
+              icon: <Copy aria-hidden />,
+              isDisabled: isBusy,
+              onAction: onDuplicate,
+            },
+          ]
         : []),
       ...(canRepeat
         ? [

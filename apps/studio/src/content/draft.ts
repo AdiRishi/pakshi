@@ -1,5 +1,6 @@
 import {
   divideWords,
+  fieldIn,
   type FieldDefinition,
   type Fields,
   hasOwnWords,
@@ -7,6 +8,7 @@ import {
   isTranslated,
   onlyItems,
   onlyWords,
+  startOf,
   valueIn,
   wordsById,
   wordsKeyOf,
@@ -45,7 +47,7 @@ export const partsOf = (key: string) => {
 const byName = (name: string) => name;
 
 /** The parts of a value that one language has in a field, by `keyFor`. `before` has all of them. */
-export function partsIn(
+function partsIn(
   fields: Fields,
   name: string,
   language: string,
@@ -70,6 +72,19 @@ export function readIn(fields: Fields, all: Values, name: string, language: stri
   };
   return valueIn(field, name, kept, byName) ?? null;
 }
+
+export const startOfDraft = (
+  fields: Fields,
+  languages: readonly string[],
+  initial = startOf,
+): Values =>
+  Object.fromEntries(
+    Object.entries(fields).flatMap(([field, definition]) =>
+      languages.flatMap((language) =>
+        Object.entries(partsIn(fields, field, language, initial(fieldIn(definition, language)))),
+      ),
+    ),
+  );
 
 export function flatten(fields: Fields, { languages }: Pick<Opened, "languages">): Values {
   return Object.fromEntries(

@@ -1,4 +1,3 @@
-import { fieldIn, startOf } from "@repo/definition";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
@@ -6,7 +5,7 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react
 import { api, meQuery } from "../api.ts";
 import { useSite, type Collection } from "../shell/site.ts";
 import { entryQuery, refreshLists } from "./data.ts";
-import { Draft, type Opened, partsIn } from "./draft.ts";
+import { Draft, type Opened, startOfDraft } from "./draft.ts";
 
 interface Editing {
   collection: Collection;
@@ -29,15 +28,7 @@ export function useDraft({ collection, id, opened, isNew }: Editing) {
           open: () => api.call("content.open", { collection: name, id }),
           save: (input) => api.call("content.save_draft", { collection: name, id, ...input }),
           fields,
-          start: Object.fromEntries(
-            Object.entries(fields).flatMap(([field, definition]) =>
-              languages.flatMap((language) =>
-                Object.entries(
-                  partsIn(fields, field, language, startOf(fieldIn(definition, language))),
-                ),
-              ),
-            ),
-          ),
+          start: startOfDraft(fields, languages),
           firstLanguage: languages[0],
           onSaved: () => {
             refreshLists(client).catch(reportError);
