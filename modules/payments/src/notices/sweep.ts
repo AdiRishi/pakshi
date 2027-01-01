@@ -1,6 +1,6 @@
 import { records } from "@repo/data/contract";
 import { day } from "@repo/definition/time";
-import { ask, Call, rowsOf, transaction, log } from "@repo/module/runtime";
+import { ask, Call, isOneOf, Jobs, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -9,6 +9,7 @@ import { Books } from "../books/books.ts";
 import { recordFor } from "../books/rows.ts";
 import {
   doAt,
+  documentJob,
   newsJob,
   noticeJob,
   remindJob,
@@ -26,6 +27,7 @@ import { freePlaces } from "../settling/places.ts";
 /** An open payment that nobody came back to. One for a record stays for as long as the record. */
 const forgetOpenAfter = 90 * day;
 const forgetNewsAfter = 60 * day;
+const retryDocumentsAfter = 7 * day;
 const atOnce = 200;
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
@@ -67,8 +69,24 @@ export const sweep = Effect.gen(function* () {
   yield* cancelUnpaid;
   yield* lookAtMoved;
   yield* forgetCards;
-  yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}`;
+  yield* forgetNews;
 });
+
+/** An invoice or credit note that failed is made from its news, so that stays as long as the job does. */
+const forgetNews = Effect.gen(function* () {
+  const { sql } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
+  const missing = yield* (yield* Jobs).outstanding(documentJob);
+  // A failed job goes after 30 days without a try, and then nobody would know of the document.
+  for (const { key, failedAt } of missing)
+    if (failedAt !== null && failedAt < now - retryDocumentsAfter) yield* doAt(documentJob, key);
+  yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}
+    AND NOT ${isOneOf(
+      sql,
+      "id",
+      missing.map(({ key }) => key),
+    )}`;
+}).pipe(transaction);
 
 const closeForgotten = Effect.gen(function* () {
   const { sql, payments, watched } = yield* Books;

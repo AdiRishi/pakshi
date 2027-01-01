@@ -1,4 +1,4 @@
-import { invoices } from "@repo/invoices/contract";
+import { invoices, type IssuerForm } from "@repo/invoices/contract";
 import { contract } from "@repo/module/contract";
 import { answerTo, ask, defineModule } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -479,6 +479,118 @@ it("issues the credit note of a refund that came before its invoice could be iss
   ]);
   await site.settleDown();
   expect(await documentsOf(site, payment)).toHaveLength(2);
+});
+
+/** An Indian school whose next number of this kind is the last that fits into the 16 characters there. */
+async function openFullSeries(full: "invoice" | "credit_note") {
+  const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
+  const issuer = {
+    ...jaipur,
+    yearStarts: 1,
+    invoiceFormat: "RJP/{year}/I",
+    creditFormat: "RJP/{year}/C",
+  };
+  const save = (id: string | null, formats: Partial<IssuerForm>, last: number | null) =>
+    site.during(
+      ask(invoices, "save_issuer", {
+        id,
+        issuer: { ...issuer, ...formats },
+        next: { invoice: null, credit_note: null, [full]: last },
+      }),
+    );
+  const { id } = await save(null, {}, 999_999);
+  const asha = browserOf(site, "asha");
+  const buy = () =>
+    asha.buy(
+      { title: "A class", amount: 11_800, currency: "INR" },
+      { answers: { country: "IN", region: "RJ" } },
+    );
+  const failed = async () =>
+    (await site.home("attention.list", {})).flatMap(({ title, failedJobs }) =>
+      failedJobs ? [{ title, ids: failedJobs.ids }] : [],
+    );
+  return {
+    site,
+    asha,
+    buy,
+    /** Staff choose a format that leaves room for more numbers. */
+    shorten: () =>
+      save(id, { [full === "invoice" ? "invoiceFormat" : "creditFormat"]: "RJP/{year}-" }, null),
+    failed,
+    /** Months pass, and the clock does its nightly work. */
+    wait: async (days: number) => {
+      for (let passed = 0; passed < days; passed += 10) {
+        site.stopRetries();
+        await site.advance(10 * day);
+        await site.tick();
+      }
+      site.stopRetries();
+    },
+  };
+}
+const missing = "A buyer hasn't got an invoice or credit note";
+
+it("issues and sends both documents once staff fix the numbers months after the sale", async () => {
+  const { site, asha, buy, shorten, failed, wait } = await openFullSeries("invoice");
+  await buy();
+  const payment = await buy();
+  await wait(80);
+  expect(await failed()).toMatchObject([{ title: missing }]);
+  await asha.refund(payment);
+  await site.settleDown();
+  await wait(80);
+  expect(await documentsOf(site, payment)).toEqual([]);
+  const waiting = await failed();
+  expect(waiting).toMatchObject([{ title: missing }]);
+
+  const before = site.emails.length;
+  await shorten();
+  for (const { ids } of waiting) await site.home("jobs.run_again", { ids });
+  await site.settleDown();
+  expect(await documentsOf(site, payment)).toMatchObject([
+    { number: "RJP/2027-0001", gross: 11_800 },
+    { number: "RJP/2027/C0001", gross: 11_800, corrects: [{ number: "RJP/2027-0001" }] },
+  ]);
+  expect(site.emails.slice(before).map(({ subject }) => subject)).toEqual([
+    "Invoice RJP/2027-0001 for A class",
+    "Credit note RJP/2027/C0001 for A class",
+  ]);
+  expect(await failed()).toEqual([]);
+});
+
+it("issues and sends a credit note once staff fix its numbers months after the refund", async () => {
+  const { site, asha, buy, shorten, failed, wait } = await openFullSeries("credit_note");
+  await asha.refund(await buy());
+  await site.settleDown();
+  const payment = await buy();
+  await asha.refund(payment);
+  await site.settleDown();
+  await wait(80);
+  const waiting = await failed();
+  expect(waiting).toMatchObject([{ title: missing }]);
+
+  await shorten();
+  for (const { ids } of waiting) await site.home("jobs.run_again", { ids });
+  await site.settleDown();
+  expect(await documentsOf(site, payment)).toMatchObject([
+    { kind: "invoice" },
+    { number: "RJP/2027-0001", gross: 11_800 },
+  ]);
+  expect(site.emails.at(-1)).toMatchObject({
+    subject: "Credit note RJP/2027-0001 for A class",
+    attached: ["RJP-2027-0001.pdf"],
+  });
+});
+
+it("never issues a document that staff dismissed", async () => {
+  const { site, buy, shorten, failed, wait } = await openFullSeries("invoice");
+  await buy();
+  const payment = await buy();
+  for (const { ids } of await failed()) await site.home("jobs.dismiss", { ids });
+  await shorten();
+  await wait(20);
+  expect(await failed()).toEqual([]);
+  expect(await documentsOf(site, payment)).toEqual([]);
 });
 
 it("asks a buyer in India for their state, because the tax depends on it", async () => {

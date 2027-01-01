@@ -133,7 +133,7 @@ export const creditNoteFor = Effect.fnUntraced(function* (
   const { sql } = yield* Books;
   const [paid] = yield* sql`SELECT 1 FROM payments_news
     WHERE payment_id = ${payment.id} AND what = 'paid'`;
-  // Its invoice comes first if that still waits or has failed. Without this news it was issued long ago.
+  // Its invoice comes first if that still waits or has failed. Its news stays until then.
   if (paid) yield* invoiceFor(payment);
   return yield* issue(payment, {
     once: creditNoteName(news),
