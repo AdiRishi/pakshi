@@ -85,7 +85,7 @@ Open `/?utm_campaign=spring` in a new tab. The document view records `spring` be
 
 For a custom event in a server action, call `await site.track("appointment.requested", { service: "clinic" })`. The site's `analytics.events` determines the event names, properties and permitted choices. Keep names, addresses and free text out of the definition. Use `site.emit` separately for work that must run.
 
-A click on **Send** records an attempt. The Runtime records `form.submitted` once it saves a visitor's form. Shop records `order.paid` the first time payment covers the order. A cash order can wait for delivery. The event includes the order ID, currency and total in minor units. Check the order for later corrections and refunds. These events never increase the page or visit totals. **Visits** still shows traffic only.
+A click on **Send** records an attempt. The Runtime records `form.submitted` once it saves a visitor's form. Shop records `order.paid` the first time payment covers the order. The event includes the order ID, currency and amount in minor units. For cash orders, Shop reports the cash collected across the parcels that settled the order, including any rounding. If cancelling a refused parcel settles the order, the event keeps the payment date. Check the order for later corrections and refunds. These events never increase the page or visit totals. **Visits** still shows traffic only.
 
 ## Ask before connecting visits
 

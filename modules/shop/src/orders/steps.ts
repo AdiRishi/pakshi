@@ -19,7 +19,6 @@ import { presentOrder } from "./present.ts";
 import { deliveredInstead, replacementStock } from "./replacements.ts";
 import { writeSaleLines } from "./revisions.ts";
 import {
-  costOf,
   linesOf,
   hereOf,
   itemsIn,
@@ -146,7 +145,7 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
 /** The money covers all of it. */
 export const payOrder = Effect.fnUntraced(function* (
   { order, lines, parcels }: Described,
-  paidAt: number,
+  { paidAt, amount }: { readonly paidAt: number; readonly amount: number },
 ) {
   const { sql } = yield* Database;
   const { save } = yield* Events;
@@ -157,7 +156,7 @@ export const payOrder = Effect.fnUntraced(function* (
       kind: "order.paid",
       order: order.id,
       at: paidAt,
-      amount: costOf(lines).total,
+      amount,
       currency: order.currency,
     });
   const waitingPickup =

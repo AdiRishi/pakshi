@@ -175,8 +175,7 @@ it("distinguishes a click, a rejected form and a saved enquiry and rejects fabri
   expect(JSON.stringify(events)).not.toMatch(/private|secret|fake|guest/u);
 });
 
-it("attributes a cash purchase to the buyer only after staff confirm delivery", async () => {
-  const events = bind();
+async function cashOrder(events: Received[]) {
   const shop = { deliverTo: ["GB"], fields: {} };
   await openSite({
     ...school,
@@ -185,12 +184,12 @@ it("attributes a cash purchase to the buyer only after staff confirm delivery", 
     payments: { currencies: { GBP: "stripe" } },
   });
   const owner = await openAsOwner();
-  await stockSongbooks(owner);
+  await stockSongbooks(owner, { price: 1033, postage: 395 });
   await owner.call("ways_to_pay.save_cash", {
     isOn: true,
-    fee: { $money: [0, "GBP"] },
+    fee: { $money: [200, "GBP"] },
     most: null,
-    onlyWhole: false,
+    onlyWhole: true,
     deliveries: null,
   });
   const cookie = await consent("allow");
@@ -210,7 +209,7 @@ it("attributes a cash purchase to the buyer only after staff confirm delivery", 
     expect(result).toHaveProperty("ok");
     return result.ok;
   }
-  await ask("shop.cart.add", { variantId: "paper", quantity: 2, note: "A private note" });
+  await ask("shop.cart.add", { variantId: "paper", quantity: 3, note: "A private note" });
   const { url } = await ask<{ url: string }>("shop.checkout", { cameFrom: "/books" });
   const checkout = new URL(url).pathname.split("/").at(-1) ?? "";
   const quote = await ask<{ deliveries: { cash: { seen: string } }[] }>("shop.open_checkout", {
@@ -241,11 +240,22 @@ it("attributes a cash purchase to the buyer only after staff confirm delivery", 
   const order = await owner.call("orders.get", { order: id });
   expect(order.paidAt).toBeNull();
   const line = order.lines[0]?.id ?? "";
-  await owner.call("orders.send", { id, items: [{ line, quantity: 2 }], tracking: null });
-  expect(events).toEqual([{ page: "/music", arrival: null, anonymous }]);
+  const send = (quantity: number) =>
+    owner.call("orders.send", { id, items: [{ line, quantity }], tracking: null });
+  return { owner, id, send, anonymous };
+}
+
+it("attributes the rounded cash total across both parcels only after the final delivery", async () => {
+  const events = bind();
+  const { owner, id, send, anonymous } = await cashOrder(events);
+  await send(1);
+  await send(2);
   await owner.call("orders.report", { id, parcel: 1, state: "delivered" });
+  expect(events).toEqual([{ page: "/music", arrival: null, anonymous }]);
+  await owner.call("orders.report", { id, parcel: 2, state: "delivered" });
   const paid = await owner.call("orders.get", { order: id });
   expect(paid.paidAt).toBeTruthy();
+  expect(paid.funding?.paid).toEqual({ $money: [3600, "GBP"] });
   await vi.waitFor(() =>
     expect(events.at(-1)).toMatchObject({
       kind: "order.paid",
@@ -257,6 +267,32 @@ it("attributes a cash purchase to the buyer only after staff confirm delivery", 
     }),
   );
   expect(JSON.stringify(events)).not.toMatch(/private|Asha|home.example|external-first/u);
+});
+
+it("reports only the cash collected when cancelling a refused parcel settles the order", async () => {
+  const delivered = Date.UTC(2040, 0, 3, 12);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2040, 0, 2, 12) });
+  const purchases: { event: Received; at: number | undefined }[] = [];
+  const events = bind((event, at) => {
+    if ("kind" in event && event.kind === "order.paid") purchases.push({ event, at });
+  });
+  const { owner, id, send } = await cashOrder(events);
+  await send(2);
+  await send(1);
+  vi.setSystemTime(delivered);
+  await owner.call("orders.report", { id, parcel: 1, state: "delivered" });
+  await owner.call("orders.report", { id, parcel: 2, state: "refused" });
+  await owner.call("orders.report", { id, parcel: 2, state: "back", unfit: [] });
+  vi.setSystemTime(Date.UTC(2040, 0, 4, 12));
+  await owner.call("orders.cancel_parcel", { id, parcel: 2, once: "refused" });
+  const paid = await owner.call("orders.get", { order: id });
+  expect(paid.paidAt).toBe(delivered);
+  expect(paid.funding?.paid).toEqual({ $money: [2500, "GBP"] });
+  await vi.waitFor(() =>
+    expect(purchases).toMatchObject([
+      { at: delivered, event: { order: id, amount: 2500, currency: "GBP" } },
+    ]),
+  );
 });
 
 it("keeps a submitted enquiry through a lost acknowledgement and retries with its original time and ID", async () => {
