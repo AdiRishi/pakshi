@@ -321,7 +321,37 @@ it("cancels what got lost with its money, and takes it into the stock if it turn
   expect((await order()).parcels[0]).toMatchObject({ isUnseen: true });
   await shop.staff("orders.report", { id, parcel: 1, state: "back", unfit: [] });
   expect(await stock()).toMatchObject({ stock: 9 });
+  // What is known of its things has changed twice since, and the decision was about the parcel.
+  await shop.staff("orders.cancel_parcel_and_refund", cancelled);
+  for (const changed of [{ amount: pounds(1000) }, { parcel: 2 }])
+    await expect(
+      shop.staff("orders.cancel_parcel_and_refund", { ...cancelled, ...changed }),
+    ).rejects.toMatchObject({ code: "condition", earlier: "saved" });
+  await expect(
+    shop.staff("orders.cancel_parcel", { id, once: "lost", parcel: 1 }),
+  ).rejects.toMatchObject({ code: "condition", earlier: "saved" });
+  await shop.settle();
+  expect(await shop.refunds()).toHaveLength(1);
+  expect(await stock()).toMatchObject({ stock: 9 });
   expect(await brokenRules(shop)).toEqual({});
+});
+
+it("cancels a lost parcel once without a refund, also after it came back", async () => {
+  const { shop, id, order, stock, jumpers, scarf } = await sellThree();
+  await shop.staff("orders.send", { id, items: [{ line: jumpers, quantity: 2 }], tracking: null });
+  await shop.staff("orders.send", { id, items: [{ line: scarf, quantity: 1 }], tracking: null });
+  await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
+  const cancel = (parcel: number, once = "lost") =>
+    shop.staff("orders.cancel_parcel", { id, once, parcel });
+  await cancel(1);
+  await shop.staff("orders.report", { id, parcel: 1, state: "back", unfit: [] });
+  const after = await stock();
+  await cancel(1);
+  await expect(cancel(2)).rejects.toMatchObject({ code: "condition", earlier: "saved" });
+  await expect(cancel(1, "another click")).rejects.toMatchObject({ earlier: "none" });
+  expect(await stock()).toEqual(after);
+  expect((await order()).returns).toHaveLength(1);
+  expect(await shop.refunds()).toEqual([]);
 });
 
 it("takes the parcel of a cancelled order into the stock without asking anybody", async () => {

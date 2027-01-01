@@ -157,31 +157,48 @@ const recordOf = ({
   things,
 });
 
-/**
- * The return itself proves that these things came back. Whoever chose something else since then hears
- * that the first try worked. An inspection leaves out the amount, which its refund writes later.
- */
-const returnEvidence = Effect.fnUntraced(function* (
-  id: string,
-  once: string,
-  record: ReturnType<typeof recordOf>,
-  amount?: number | null,
-) {
+type Saved = Effect.Success<ReturnType<typeof readReturns>>[number];
+/** The return itself proves what came back. Whoever chose something else since hears that. */
+const provenBy = Effect.fnUntraced(function* (once: string, isSame: (saved: Saved) => boolean) {
   const { sql } = yield* Database;
   return {
     other: forStaff.said("return.doneBefore"),
     find: Effect.map(
       readReturns(sql`SELECT * FROM shop_returns WHERE id = ${once}`),
-      ([saved]) =>
-        saved &&
-        (saved.order_id === id &&
-        (amount === undefined || saved.amount === amount) &&
-        Equal.equals(recordOf({ ...saved, from: saved.origin }), record)
-          ? "same"
-          : "other"),
+      ([saved]) => saved && (isSame(saved) ? "same" : "other"),
     ),
   } satisfies Evidence<unknown, unknown>;
 });
+
+/** An inspection leaves out the amount, which its refund writes later. */
+const returnEvidence = (
+  id: string,
+  once: string,
+  record: ReturnType<typeof recordOf>,
+  amount?: number | null,
+) =>
+  provenBy(
+    once,
+    (saved) =>
+      saved.order_id === id &&
+      (amount === undefined || saved.amount === amount) &&
+      Equal.equals(recordOf({ ...saved, from: saved.origin }), record),
+  );
+
+/**
+ * Staff cancel a parcel, and not a list of things. What is known of those can change afterwards, when
+ * the courier brings it back or somebody looks into it. Only an inspection has a revision.
+ */
+const cancelEvidence = (id: string, once: string, parcel: number, amount: number | null) =>
+  provenBy(
+    once,
+    (saved) =>
+      saved.order_id === id &&
+      saved.origin === "carrier" &&
+      saved.parcel === parcel &&
+      saved.revision === null &&
+      saved.amount === amount,
+  );
 
 /** Staff sort the units of a line in order. This counts the good ones between two positions. */
 function sellable(things: Things, start: number, end: number) {
@@ -406,14 +423,19 @@ const takeBackOnly = Effect.fnUntraced(function* (id: string, once: string, take
   });
 });
 
-const refundToo = Effect.fnUntraced(function* (
+interface Refunding<E, R, E2, R2> {
+  readonly isReturned: boolean;
+  readonly evidence: Evidence<E, R>;
+  readonly taken: Effect.Effect<Taken, E2, R2>;
+}
+const refundToo = Effect.fnUntraced(function* <E, R, E2, R2>(
   id: string,
   once: string,
-  taken: Taken,
   { $money: [minorUnits, currency] }: WireMoney,
+  { isReturned, evidence, taken }: Refunding<E, R, E2, R2>,
 ) {
   const order = yield* orderForReturn(id);
-  if (!isReturned(taken) && !canRefundUnsent(order))
+  if (!isReturned && !canRefundUnsent(order))
     return yield* staffRefusal("condition", forStaff.said("return.unpaid"));
   if (minorUnits <= 0 || currency !== order.currency || order.payment_id === null)
     return yield* staffRefusal(
@@ -421,13 +443,13 @@ const refundToo = Effect.fnUntraced(function* (
       forStaff.said("return.amount", { currency: order.currency }),
     );
   yield* recordedAfter({
-    evidence: yield* returnEvidence(id, once, recordOf(taken), minorUnits),
+    evidence,
     repeat: Effect.void,
-    prepare: prepareCombined(id),
-    perform: Effect.fnUntraced(function* (checks) {
+    prepare: Effect.all([taken, prepareCombined(id)]),
+    perform: Effect.fnUntraced(function* ([things, checks]) {
       const current = yield* orderForReturn(id);
       if (current.revision !== order.revision) return yield* orderChanged;
-      yield* takeIn(current, once, taken, minorUnits);
+      yield* takeIn(current, once, things, minorUnits);
       yield* reserveCombined(current, once, minorUnits, checks);
     }),
   });
@@ -447,7 +469,11 @@ export const takeBackAndRefund = Effect.fn("orders.takeBackAndRefund")(function*
   amount,
   ...taken
 }: InputOf<typeof orders, "take_back_and_refund">) {
-  yield* refundToo(id, once, taken, amount);
+  yield* refundToo(id, once, amount, {
+    isReturned: isReturned(taken),
+    evidence: yield* returnEvidence(id, once, recordOf(taken), amount.$money[0]),
+    taken: Effect.succeed(taken),
+  });
 });
 
 /** All that is in a parcel that is back or lost. */
@@ -467,7 +493,11 @@ export const cancelParcel = Effect.fn("orders.cancelParcel")(function* ({
   once,
   parcel,
 }: InputOf<typeof orders, "cancel_parcel">) {
-  yield* takeBackOnly(id, once, yield* allOf(id, parcel));
+  yield* recorded({
+    evidence: yield* cancelEvidence(id, once, parcel, null),
+    repeat: Effect.void,
+    perform: Effect.flatMap(allOf(id, parcel), (taken) => takeBackOnly(id, once, taken)),
+  });
 });
 
 export const cancelParcelAndRefund = Effect.fn("orders.cancelParcelAndRefund")(function* ({
@@ -476,7 +506,11 @@ export const cancelParcelAndRefund = Effect.fn("orders.cancelParcelAndRefund")(f
   parcel,
   amount,
 }: InputOf<typeof orders, "cancel_parcel_and_refund">) {
-  yield* refundToo(id, once, yield* allOf(id, parcel), amount);
+  yield* refundToo(id, once, amount, {
+    isReturned: false,
+    evidence: yield* cancelEvidence(id, once, parcel, amount.$money[0]),
+    taken: allOf(id, parcel),
+  });
 });
 
 const inspect = Effect.fnUntraced(function* (

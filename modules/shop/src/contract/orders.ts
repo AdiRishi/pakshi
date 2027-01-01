@@ -626,6 +626,7 @@ export const orders = contract("orders", {
       output: Schema.Void,
       who: { ...editing, business: true },
       ...ofOrder,
+      recorded: "once",
     }),
     cancel_parcel_and_refund: operation({
       says: "The same, and this much money goes back. `invalid` if it is more than is left of the payment.",
@@ -634,6 +635,7 @@ export const orders = contract("orders", {
       who: { ...refunding, business: true },
       waits: true,
       ...ofOrder,
+      recorded: "once",
     }),
     ...revisionOperations,
     ...editOperations,
