@@ -154,7 +154,7 @@ describe("the built app", () => {
 
   it("prevents caching, indexing and leaking an order link", async () => {
     const { open } = await openBuiltApp(modules, offline);
-    const order = await open("/order?link=nothing");
+    const order = await open("/order?order=nothing");
     expect(order.text).toBe("There is no such order");
     expect(order.headers).toMatchObject({
       "cache-control": "no-store",

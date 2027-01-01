@@ -6,7 +6,7 @@ site.action("visits", "confirm", {
   label: "Confirm a day",
   needs: "visits.edit",
   when: { status: "Waiting" },
-  confirm: "The family gets an email with the day that you choose.",
+  confirm: "The family is expected on the day that you choose.",
   input: { day: field.date({ label: "Which day?" }) },
   async run({ record, input }) {
     if (!record.days.some(({ day }) => day === input.day))
@@ -20,7 +20,7 @@ site.action("visits", "decline", {
   label: "Decline",
   needs: "visits.edit",
   when: { status: "Waiting" },
-  confirm: "The family gets an email that this doesn't work.",
+  confirm: "No day suits the school. Tell the family yourself.",
   async run({ record }) {
     await site.system.data.visits.update(record.id, { status: "Declined" });
   },
