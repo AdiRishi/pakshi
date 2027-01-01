@@ -91,3 +91,21 @@ it("retries a lost acknowledgement once and reviews undo against the new revisio
     { ok: true, value: { revision: revision + 2 } },
   );
 });
+
+it("keeps a recoverable deletion in the review while Engine still owns its assignment", async () => {
+  const { visitor: admin } = await openInstallation();
+  const shop = await invite("bindery");
+  await shop.deploy("one");
+  await shop.ask((cloud) => cloud.deletion.start({ params: shop.params }));
+  await local.advance("0 minutes");
+
+  const { revision } = await admin.run(() => readSearchAllowances());
+  const review = await admin.run(() => reviewSearchAllowances({ ...limits, revision, site: 0 }));
+  expect.assert(review.ok);
+  expect(review.value.sites).toContainEqual(
+    expect.objectContaining({
+      projectId: shop.projectId,
+      remaining: 0,
+    }),
+  );
+});

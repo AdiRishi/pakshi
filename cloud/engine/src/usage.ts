@@ -109,7 +109,9 @@ export class InstallationUsage extends DurableObject<Bindings> {
     const at = Date.now();
     return storage.transactionSync(() => {
       const month = openSearchMonth(storage, this.env.INSTALLATION.prefix, at);
-      return manageSearch(month, administrator, sites, request);
+      // Assignments use bare UUIDs. The pending: and search: keys include unrelated history.
+      const assignments = storage.kv.list<Assignment>({ start: "0", end: "g" });
+      return manageSearch(month, assignments, administrator, sites, request);
     });
   }
 

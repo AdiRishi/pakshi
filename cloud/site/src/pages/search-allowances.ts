@@ -11,8 +11,8 @@ import { openPlatform } from "../platform";
 import { site } from "../site";
 
 async function searchAllowances(by: By, request: SearchRequest) {
+  // A recoverable deletion keeps its host assignment until the platform confirms removal.
   const projects = await site.system.data.projects.all({
-    where: { dataGoesAt: null },
     orderBy: { name: "asc" },
     include: { organization: true },
   });

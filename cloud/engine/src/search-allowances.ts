@@ -9,7 +9,7 @@ import type {
 } from "@repo/cloud-projects";
 import { dayOf, firstOfMonth, minute, startOfDay } from "@repo/definition/time";
 
-import type { Assignment } from "./ownership.ts";
+import { type Assignment, sameOwnership } from "./ownership.ts";
 
 type Arguments = Parameters<Engine["searchAllowances"]>;
 type Site = Arguments[1][number];
@@ -28,6 +28,7 @@ const active = (policy: SearchPolicy, at: number): SearchPolicy => ({
   exceptions: policy.exceptions.filter(({ expires }) => expires === null || expires > at),
 });
 
+const receiptKey = (token: string) => "search:change:" + token;
 const current = "search:current";
 const changes = "search:history";
 type Applied = {
@@ -155,16 +156,10 @@ function proposed(
 }
 
 // New starts invalidate a review only when they change which sites will lose remote search.
-function impact(kv: Store, sites: Arguments[1], report: SearchReport) {
-  const assignments = sites.map(({ projectId }) => {
-    const assignment = kv.get<Assignment>(projectId);
-    return (
-      assignment && [assignment.state, assignment.owner.organizationId, assignment.owner.ownership]
-    );
-  });
+function impact(sites: Arguments[1], registered: readonly string[], report: SearchReport) {
   return JSON.stringify([
     sites,
-    assignments,
+    registered,
     report.until,
     report.policy,
     report.sites.filter((site) => site.remaining === 0).map((site) => site.projectId),
@@ -173,19 +168,38 @@ function impact(kv: Store, sites: Arguments[1], report: SearchReport) {
 
 export function manageSearch(
   book: SearchMonth,
+  assignments: Iterable<[string, Assignment]>,
   administrator: Arguments[0],
   sites: Arguments[1],
   request: Arguments[2],
 ): SearchResult {
   const { kv, at } = book;
   const { accountId, grant } = administrator;
+  const stale = { kind: "stale" } as const;
+  if (request.kind === "apply") {
+    const receipt = kv.get<SearchChange & { grant: string }>(receiptKey(request.token));
+    if (receipt)
+      return receipt.accountId === accountId && receipt.grant === grant
+        ? { kind: "applied", revision: receipt.revision }
+        : stale;
+  }
+
+  // A project can exist before its first deployment. Every active host assignment must match.
+  const inventory = new Map(sites.map((site) => [site.projectId, site]));
+  const registered: string[] = [];
+  for (const [id, assignment] of assignments) {
+    if (assignment.state !== "active") continue;
+    const site = inventory.get(id);
+    if (!site || !sameOwnership(assignment.owner, site)) return stale;
+    registered.push(id);
+  }
+
   const state = {
     policy: policyOf(kv),
     ...(kv.get<Applied>(changes) ?? { previous: observe, revision: 0, history: [] }),
   };
   const { revision, history } = state;
   const pending = "search:review:" + grant;
-  const stale = { kind: "stale" } as const;
   switch (request.kind) {
     case "read":
       return {
@@ -207,18 +221,12 @@ export function manageSearch(
         revision,
         edit,
         reason,
-        impact: impact(kv, sites, report),
+        impact: impact(sites, registered, report),
         expires: at + 10 * minute,
       });
       return { kind: "review", revision, token, reason, ...report };
     }
     case "apply": {
-      const key = "search:change:" + request.token;
-      const receipt = kv.get<SearchChange & { grant: string }>(key);
-      if (receipt)
-        return receipt.accountId === accountId && receipt.grant === grant
-          ? { kind: "applied", revision: receipt.revision }
-          : stale;
       const review = kv.get<Review>(pending);
       if (
         !review ||
@@ -230,10 +238,13 @@ export function manageSearch(
         return stale;
       const { edit, reason } = review;
       const policy = proposed(state, edit, sites, at);
-      if (!policy || review.impact !== impact(kv, sites, counters(book, policy).report(sites)))
+      if (
+        !policy ||
+        review.impact !== impact(sites, registered, counters(book, policy).report(sites))
+      )
         return stale;
       const change = { revision: revision + 1, accountId, edit, reason, at };
-      kv.put(key, { ...change, grant });
+      kv.put(receiptKey(request.token), { ...change, grant });
       kv.put(current, policy);
       kv.put<Applied>(changes, {
         revision: change.revision,

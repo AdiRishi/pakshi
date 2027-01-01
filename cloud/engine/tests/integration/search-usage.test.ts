@@ -515,3 +515,55 @@ it("invalidates an outstanding review when the host pauses a transfer or the UTC
   expect(await next()).toEqual({ kind: "stale" });
   expect(await controls({ kind: "read" })).toMatchObject({ revision: 0, history: [] });
 });
+
+it("refuses a restored inventory that would show capacity in a site's former organization", async () => {
+  bind(async () => page);
+  const moved = { ...owner, organizationId: move.organizationId, ownership: move.ownership };
+  const sibling = { ...other, organizationId: move.organizationId };
+  await register(moved);
+  await register(sibling);
+  expect(await service(sibling.projectId).search(query, midnight + 2000)).toEqual(page);
+
+  const request = {
+    kind: "review",
+    revision: 0,
+    reason: "Share a single request",
+    edit: { kind: "defaults", site: null, organization: 1, installation: null },
+  } as const;
+  expect(await controls(request, [owner, sibling])).toEqual({ kind: "stale" });
+  expect(await controls(request, [moved, sibling])).toMatchObject({
+    kind: "review",
+    sites: [
+      { projectId: moved.projectId, remaining: 0 },
+      { projectId: sibling.projectId, remaining: 0 },
+    ],
+  });
+});
+
+it("rechecks every active project after authorization without losing a committed receipt", async () => {
+  await register(owner);
+  const review = async (revision: number, site: number) => {
+    const result = await controls({
+      kind: "review",
+      revision,
+      reason: "Trial",
+      edit: { kind: "defaults", site, organization: null, installation: null },
+    });
+    expect.assert(result.kind === "review");
+    return { kind: "apply", token: result.token } as const;
+  };
+  const first = await review(0, 1);
+  expect(await controls(first)).toEqual({ kind: "applied", revision: 1 });
+  const pause = await review(1, 0);
+  const added = { ...owner, projectId: crypto.randomUUID() };
+  const result = await update.searchAllowances(admin, sites, pause, async () => {
+    await register(added);
+    return true;
+  });
+  expect(result).toEqual({ kind: "stale" });
+  expect(await controls(first)).toEqual({ kind: "applied", revision: 1 });
+  expect(await controls({ kind: "read" }, [...sites, added])).toMatchObject({
+    revision: 1,
+    policy: { site: 1 },
+  });
+});

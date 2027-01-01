@@ -55,7 +55,7 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
   const methods: Engine = {
     async searchAllowances(administrator, sites, request, authorize) {
       if (!(await authorize())) return { kind: "stale" };
-      return manageSearch(searchMonth(store, now()), administrator, sites, request);
+      return manageSearch(searchMonth(store, now()), owners, administrator, sites, request);
     },
     ...engine,
     async updateUsageOwner(owner, change) {
