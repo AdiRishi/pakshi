@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/time";
 import { assert, beforeAll, expect, it } from "vitest";
 
 import { type Browser, type Page, textIn } from "../browser.ts";
@@ -234,6 +235,29 @@ it("forgets whoever never answered the site's questions, and doesn't count them 
   clock.now += 3 * 86_400_000;
   await site.tick();
   expect((await site.call("accounts.list", everybody)).items).toMatchObject([{ id, email: asha }]);
+});
+
+it("keeps an account added by the site while the visitor was answering sign-in questions", async () => {
+  const clock = { now: Date.now() };
+  const site = await openSite({ clock, accounts: { fields: { school: { kind: "text" } } } });
+  await site.tick();
+  const browser = site.browser();
+  const details = await signIn(site, browser, asha);
+  expect(details.url.pathname).toBe("/pakshi/sign-in/details");
+
+  const person = { email: asha, name: "Asha", school: "Hill Road" };
+  const { id } = await site.call("accounts.add", { person, invite: null });
+  clock.now += 3 * day;
+  await site.tick();
+
+  expect(await site.call("accounts.get", { by: { id } })).toMatchObject({ ...person, id });
+  expect(await site.currentId(visitorOf(browser))).toBeNull();
+  await browser.open(signInPage);
+  expect(await site.currentId(visitorOf(browser))).toBe(id);
+  expect((await site.events()).map(({ name }) => name)).toEqual([
+    "account.created",
+    "account.joined",
+  ]);
 });
 
 it("keeps the visitor on the site after signing in with an external return address", async () => {
