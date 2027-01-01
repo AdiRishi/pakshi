@@ -1,11 +1,14 @@
 import { contract, type InputOf, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
+import { reports } from "./questions.ts";
+
 const list = Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int }));
 const totals = Schema.Struct({ views: Schema.Int, visits: Schema.Int });
 
 export const visits = contract("visits", {
   operations: {
+    ...reports,
     count: operation({
       says: "Counts a page view and, if this is the first page, a visit.",
       input: {

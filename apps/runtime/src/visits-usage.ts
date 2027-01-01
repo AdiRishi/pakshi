@@ -45,6 +45,11 @@ export function meteredVisits(
     async collect(view, zone, occurredAt) {
       observe(await service.collect(view, zone, occurredAt));
     },
+    async explore(input, zone, identity) {
+      const { observations, ...result } = await service.explore(input, zone, identity);
+      observe(observations);
+      return result;
+    },
     async look(period, zone) {
       const { observations, ...report } = await service.look(period, zone);
       observe(observations);

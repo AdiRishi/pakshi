@@ -9,6 +9,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 
 import { type Period, type View, visits } from "./contract.ts";
+import * as dashboards from "./dashboards.ts";
 import { interaction, type Observation } from "./events.ts";
 import { choice, identify, maintenance, tables } from "./history.ts";
 import { Traffic } from "./traffic.ts";
@@ -110,9 +111,10 @@ export const visitsModule = defineModule(visits, {
         PRIMARY KEY (site, local_day, time_zone)) STRICT`,
     ],
     tables,
+    dashboards.tables,
   ],
   backup: { without: ["visits_browsers", "visits_checkouts", "visits_pending"] },
-  handlers: { count, track, look },
+  handlers: { count, track, look, ...dashboards.handlers },
   pages: beacons,
   whenLive: () => send(null),
   jobs: [doing(check, () => Effect.andThen(send(null), maintenance))],

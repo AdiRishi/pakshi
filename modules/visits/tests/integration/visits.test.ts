@@ -5,6 +5,7 @@ import { openModules } from "@repo/testing/modules";
 import { expect, it } from "vitest";
 
 import type { Period, visits } from "../../src/contract.ts";
+import type { Query } from "../../src/questions.ts";
 import { liveVisits, simulatedVisits, visitsModule } from "../../src/runtime.ts";
 
 async function open(
@@ -137,7 +138,7 @@ it("keeps a page usable during a service failure without reporting zero", async 
   const { ask } = await open(
     "2026-10-01T04:00:00Z",
     "UTC",
-    liveVisits("school", { collect: failed, look: failed }),
+    liveVisits("school", { collect: failed, look: failed, explore: failed }),
   );
   await ask("visits.count", { page: "/shop", arrival });
   expect(await ask("visits.look", { period: "week" })).toMatchObject({
@@ -159,6 +160,7 @@ it("refreshes late arrivals after the sink delay and never carries today's count
     "UTC",
     liveVisits("school", {
       collect: async () => {},
+      explore: (query) => source.ask("visits.explore", { query }),
       look: (period) => source.ask("visits.look", { period }),
     }),
   );
@@ -190,6 +192,7 @@ it.each([
         if (accepted && "arrival" in view) await source.ask("visits.count", view);
         throw new Error("Delivery not confirmed");
       },
+      explore: (query) => source.ask("visits.explore", { query }),
       look: (period) => source.ask("visits.look", { period }),
     });
     const { clock, ask, site } = await open(start, "UTC", layer);
@@ -238,6 +241,7 @@ it("recovers a quiet week when the nightly collection check succeeds on retry", 
         if (offline) throw new Error("Pipeline offline");
         await source.site.runJob("visits.check", {});
       },
+      explore: (query) => source.ask("visits.explore", { query }),
       look: (period) => source.ask("visits.look", { period }),
     }),
     { onFailedJob: (message) => retry.push(message) },
@@ -268,6 +272,7 @@ async function quietWeeks() {
     collect: async () => {
       throw new Error("Delivery not confirmed");
     },
+    explore: (query: Query) => source.ask("visits.explore", { query }),
     look: (period: Period) => source.ask("visits.look", { period }),
   };
 }
@@ -336,6 +341,7 @@ it("keeps a cached report's age when a refresh fails", async () => {
     "UTC",
     liveVisits("school", {
       collect: async () => {},
+      explore: (query) => source.ask("visits.explore", { query }),
       look: (period) => {
         if (offline) throw new Error("No reader");
         return source.ask("visits.look", { period });

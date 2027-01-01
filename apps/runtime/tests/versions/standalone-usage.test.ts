@@ -198,3 +198,62 @@ it("counts accepted rows and query attempts without pricing the payload as a SQL
   expect(reading("analytics.queries")).toMatchObject({ total: 1, estimate: null });
   expect(reading("analytics.scanned")).toMatchObject({ total: null, coverage: "unavailable" });
 });
+
+it("meters event reports, hides amounts from analysts and keeps the dashboard through a reader outage", async () => {
+  let online = false;
+  Object.assign(env, {
+    VERSION: version,
+    VISITS_SITE: "school",
+    VISITS: {
+      collect: async () => [],
+      explore: async () => {
+        if (!online) throw new Error("Reader unavailable");
+        return {
+          status: "partial",
+          timeZone: "Europe/London",
+          mixedTimeZones: false,
+          linked: true,
+          events: ["order.paid"],
+          properties: [],
+          refreshedAt: now,
+          latestAt: now,
+          series: [
+            { rows: [{ label: "GBP", count: 1, paid: [{ $money: [3500, "GBP"] }] }], omitted: 0 },
+          ],
+          observations: [{ at: now, kind: "query" }],
+        };
+      },
+    },
+  });
+  await openSite({
+    ...school,
+    payments: { currencies: { GBP: "stripe" } },
+    roles: { analyst: { label: "Analyst", can: ["website.analytics"] } },
+  });
+  const owner = await openAsOwner();
+  const analyst = await openAsColleague(owner, "Analyst", "analyst");
+  const query = {
+    first: "2040-01-02",
+    last: "2040-01-02",
+    cards: [{ kind: "counts", by: "currency", match: { event: "order.paid" } }],
+  } as const;
+  await analyst.call("visits.save_dashboard", { dashboard: { name: "Sales", query } });
+  expect(await analyst.call("visits.explore", { query })).toEqual({
+    status: "unavailable",
+    series: null,
+  });
+  online = true;
+  expect(await owner.call("visits.explore", { query })).toMatchObject({
+    series: [{ rows: [{ paid: [{ $money: [3500, "GBP"] }] }] }],
+  });
+  expect(await analyst.call("visits.explore", { query })).toMatchObject({
+    series: [{ rows: [{ paid: [{ $money: null }] }] }],
+  });
+  expect((await analyst.call("visits.dashboards", {})).saved).toMatchObject([
+    { dashboard: { name: "Sales", query } },
+  ]);
+  const usage = await owner.call("staff.usage", { days: 1 });
+  expect(usage.meters.find(({ meter }) => meter === "analytics.queries")?.today).toMatchObject({
+    total: 2,
+  });
+});

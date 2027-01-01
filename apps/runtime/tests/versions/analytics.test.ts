@@ -34,6 +34,9 @@ function bind(receive?: (event: Received, at: number | undefined) => void) {
         receive?.(event, at);
       }
     },
+    async explore() {
+      throw new Error("No reader");
+    },
     async look() {
       throw new Error("No reader");
     },

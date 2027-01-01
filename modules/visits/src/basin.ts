@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 
 import { visits } from "./contract.ts";
 import { eventId, observation } from "./events.ts";
+import { queryHistory } from "./history-query.ts";
 import {
   type Dimension,
   type Event,
@@ -212,6 +213,10 @@ export function basin(
         at,
         bytes: new TextEncoder().encode(JSON.stringify(batch)).byteLength,
       });
+    },
+    explore(input, zone, identity) {
+      const signal = AbortSignal.timeout(18_000);
+      return queryHistory(site, input, zone, now(), identity, (sql) => query(signal, sql));
     },
     async look(period, zone) {
       const window = windowOf(readPeriod(period), zone, now());

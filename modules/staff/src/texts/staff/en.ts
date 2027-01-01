@@ -25,6 +25,7 @@ export const en = {
     "This confirmation is no longer valid. Open the action again and check the details.",
   "authenticator.there": "An authenticator app is already connected. Disconnect it first.",
   "can.activity.read": "See who did what",
+  "can.website.analytics": "Explore events and manage shared dashboards for the whole site",
   "can.edit": "Change {label}",
   "can.orders.edit": "Change orders, and take things back",
   "can.orders.fulfil": "Pack and send orders",

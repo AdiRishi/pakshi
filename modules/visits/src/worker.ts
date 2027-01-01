@@ -5,6 +5,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { type Basin, basin, type Scope } from "./basin.ts";
 import type { Period } from "./contract.ts";
 import type { Observation } from "./events.ts";
+import type { Query } from "./questions.ts";
 import { missing, windowOf } from "./report.ts";
 import type { VisitsBinding } from "./runtime.ts";
 
@@ -25,6 +26,19 @@ export default class Visits extends WorkerEntrypoint<Basin, Scope> implements Vi
     } catch (error) {
       writeLine("warn", { what: "Visit delivery failed", request: null, ...problemOf(error) });
       throw new Error("Visit delivery failed.");
+    }
+  }
+
+  async explore(query: Query, timeZone: string, identity: boolean) {
+    const observations: ReportingObservation[] = [];
+    try {
+      const report = await basin(this.env, this.ctx.props, Date.now, fetch, (row) =>
+        observations.push(row),
+      ).explore(query, timeZone, identity);
+      return { ...report, observations };
+    } catch {
+      writeLine("warn", { what: "Event report failed", request: null });
+      return { status: "unavailable", series: null, observations } as const;
     }
   }
 

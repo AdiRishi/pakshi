@@ -18,14 +18,13 @@ export const coverageFor = Effect.fnUntraced(function* (site: string) {
       ON CONFLICT DO NOTHING`;
   const prune = (zone: string, now: number) =>
     sql`DELETE FROM visits_gaps WHERE local_day < ${keepVisitsFrom(dayOf(now, zone))}`;
-  const apply = Effect.fnUntraced(function* (report: Report, window: Window) {
-    const { previous, until, timeZone } = window;
+  const gaps = Effect.fnUntraced(function* (previous: string, until: string, timeZone: string) {
     const days = yield* readDays(sql`SELECT local_day, time_zone FROM visits_gaps
       WHERE site = ${site} AND local_day >= ${previous} AND local_day < ${until}`);
     // A rewind can remove the only record of a failed delivery while the reader keeps its checks.
     const restores = yield* readRestores(sql`SELECT taken_at, restored_at FROM pakshi_restores
       WHERE restored_at > 0`);
-    return withGaps(report, window, [
+    return [
       ...days.map(({ local_day, time_zone }) => ({
         first: local_day,
         last: local_day,
@@ -36,7 +35,10 @@ export const coverageFor = Effect.fnUntraced(function* (site: string) {
         last: dayOf(restored_at, timeZone),
         timeZone,
       })),
-    ]);
+    ];
   });
-  return { record, prune, apply };
+  const apply = Effect.fnUntraced(function* (report: Report, window: Window) {
+    return withGaps(report, window, yield* gaps(window.previous, window.until, window.timeZone));
+  });
+  return { record, prune, apply, gaps };
 });

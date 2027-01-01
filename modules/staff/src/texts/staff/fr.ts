@@ -33,6 +33,8 @@ export const fr = translation<typeof en>()({
   "authenticator.there":
     "Une application d'authentification est déjà reliée. Dissociez-la d'abord.",
   "can.activity.read": "Voir qui a fait quoi",
+  "can.website.analytics":
+    "Explorer les événements et gérer les tableaux de bord partagés de tout le site",
   "can.edit": "Modifier {label}",
   "can.orders.edit": "Modifier les commandes, et reprendre des articles",
   "can.orders.fulfil": "Préparer et envoyer les commandes",

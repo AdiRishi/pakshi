@@ -165,6 +165,7 @@ const ours = [
   "prices.edit",
   "stock.edit",
   "activity.read",
+  "website.analytics",
   "settings.edit",
   "settings.email_copies",
 ] as const;
