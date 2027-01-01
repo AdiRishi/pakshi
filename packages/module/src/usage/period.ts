@@ -46,7 +46,8 @@ export function hostedUsage(
 }
 
 const day = 86_400_000;
-export const midnightAfter = (time: number) => time - (time % day) + day;
+export const midnightOf = (time: number) => time - (time % day);
+export const midnightAfter = (time: number) => midnightOf(time) + day;
 
 export function sourceOf({ scope, producer, since, until }: UsagePeriod) {
   if (!scope || !nonnegative(since) || !nonnegative(until) || since >= until) return null;

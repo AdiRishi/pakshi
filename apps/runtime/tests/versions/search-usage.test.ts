@@ -1,0 +1,190 @@
+import type { WorkerVersionMetadata } from "@cloudflare/workers-types";
+import { publicReadSeconds } from "@repo/definition/wire";
+import { readUsage } from "@repo/module/usage";
+import type { SearchBinding } from "@repo/search/runtime";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { openDeployer } from "../integration/deployer.ts";
+import { rows } from "../support/database.ts";
+import { activateRelease, askAsSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { restart, run, site } from "../support/usage.ts";
+
+const midnight = Date.UTC(2040, 0, 2);
+const tomorrow = Date.UTC(2040, 0, 3);
+const version = {
+  id: "1f97c4b7-4810-40ab-a9b1-af4d515accd3",
+  tag: "",
+  timestamp: "2040-01-01T00:00:00Z",
+} satisfies WorkerVersionMetadata;
+const news = siteOf({
+  languages: ["en", "fr"],
+  email: { from: "hello@site.example", provider: "site" },
+  collections: {
+    articles: { made: "content", fields: { title: { kind: "text", translated: true } } },
+  },
+  search: { articles: ["title"] },
+});
+const report = (since = midnight, until = tomorrow) =>
+  run(readUsage("search.remote", [{ scope: "local", producer: "search", since, until }]));
+const visitor = { guest: "reader" };
+const question = { words: "Rain", in: ["articles"], limit: 5, languages: ["en", "fr"] };
+const find = async (input: typeof question & { exact?: boolean } = question, release = 1) =>
+  (await askAsSite("search.find", input, null, visitor, release)).json();
+
+function bind(
+  search: SearchBinding["search"] = async ({ query = "" }) => ({ search_query: query, chunks: [] }),
+) {
+  const queries: string[] = [];
+  const uploads = new Map<string, string>();
+  const index: SearchBinding = {
+    search(input) {
+      if (this !== index) throw new Error("Wrong search receiver");
+      queries.push(input.query ?? "");
+      return search(input);
+    },
+    items: {
+      async list() {
+        return { result: [] };
+      },
+      async delete() {},
+      async upload(key, content) {
+        if (typeof content === "string") uploads.set(content, key);
+        return {
+          id: crypto.randomUUID(),
+          key,
+          status: "completed",
+          source_id: "builtin",
+          next_action: "INDEX",
+        };
+      },
+    },
+  };
+  Object.assign(env, { VERSION: version, AI_SEARCH: index });
+  return { uploads, queries };
+}
+
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: midnight }));
+afterEach(() => {
+  vi.useRealTimers();
+  for (const key of ["VERSION", "AI_SEARCH", "SIMULATED"]) Reflect.deleteProperty(env, key);
+});
+
+it("adds starts from both releases in the same millisecond and opens a new UTC day after restart", async () => {
+  bind();
+  vi.setSystemTime(tomorrow - 1);
+  const first = await openSite(news);
+  const { post } = await openDeployer();
+  const prepared = await post("/deploy/prepare", JSON.stringify({ ...news, name: "Journal" }), {
+    "Pakshi-Version": "next",
+  });
+  const { release: second } = await prepared.json<{ release: number }>();
+  await activateRelease(second);
+  expect(await find({ ...question, exact: true }, first)).toEqual({ ok: [] });
+  expect(await find({ ...question, words: " " }, second)).toEqual({ ok: [] });
+  expect(await report()).toMatchObject({ total: null });
+  expect(await find(question, first)).toEqual({ ok: [] });
+  expect(await find(question, second)).toEqual({ ok: [] });
+  expect(await report()).toMatchObject({ total: 4, sourceVersion: 4, coverage: "partial" });
+  await restart(site());
+  expect(await find(question, first)).toEqual({ ok: [] });
+  vi.setSystemTime(tomorrow);
+  expect(await find(question, second)).toEqual({ ok: [] });
+  expect(await report()).toMatchObject({ total: 6, sourceVersion: 6 });
+  expect(await report(tomorrow, tomorrow + 1)).toMatchObject({ total: 2, sourceVersion: 2 });
+});
+
+const english = { ...question, languages: ["en"] };
+
+async function publish(title: string) {
+  vi.setSystemTime(Date.now() + publicReadSeconds * 1000);
+  const owner = await openAsOwner();
+  const article = { collection: "articles", id: "weather" };
+  const draft = await owner.call("content.save_draft", {
+    ...article,
+    language: "en",
+    values: { title },
+    seo: null,
+    revision: null,
+  });
+  await owner.call("content.publish", { ...article, languages: ["en"], revision: draft.revision });
+}
+
+it("keeps earlier matches on timeout and counts both the lost page and the failed retry", async () => {
+  const lost = Promise.withResolvers<Awaited<ReturnType<SearchBinding["search"]>>>();
+  let retry = false;
+  const { uploads } = bind(({ ai_search_options }) => {
+    if (ai_search_options?.retrieval?.filters?.entry) return lost.promise;
+    if (retry) throw new Error("Unavailable");
+    const key = uploads.get("Cloudburst");
+    if (!key) throw new Error("The search index is empty");
+    const hit = { id: "one", item: { key }, type: "text", score: 0.9, text: "Cloudburst" };
+    return Promise.resolve({ search_query: "Rain", chunks: Array.from({ length: 50 }, () => hit) });
+  });
+  await openSite(news);
+  await publish("Cloudburst");
+  using waitUntil = await runInDurableObject(site(), (_, state) => vi.spyOn(state, "waitUntil"));
+  await runDurableObjectAlarm(site());
+  for (const [work] of waitUntil.mock.calls) await work;
+  expect(await report()).toMatchObject({ total: null });
+  const match = { ok: [{ entry: { title: "Cloudburst" } }] };
+  expect(await find(english)).toMatchObject(match);
+  expect(await report()).toMatchObject({ total: 2 });
+  lost.resolve({ search_query: "Rain", chunks: [] });
+  retry = true;
+  expect(await find(english)).toEqual({ ok: [] });
+  expect(await find({ ...english, words: "Cloudburst" })).toMatchObject(match);
+  expect(await report()).toMatchObject({ total: 4 });
+});
+
+it("keeps word matches and never repeats a search when usage storage is unavailable", async () => {
+  const { queries } = bind();
+  await openSite(news);
+  await publish("Rain");
+  await rows("ALTER TABLE pakshi_usage RENAME TO unavailable");
+  const match = { ok: [{ entry: { title: "Rain" } }] };
+  expect(await find({ ...english, exact: true })).toMatchObject(match);
+  expect(await find(english)).toMatchObject(match);
+  expect(queries).toEqual(["Rain"]);
+  await rows("ALTER TABLE unavailable RENAME TO pakshi_usage");
+  expect(await report()).toMatchObject({ total: null });
+  expect(await find(english)).toMatchObject(match);
+  expect(await report()).toMatchObject({ total: 1, coverage: "partial" });
+});
+
+it("keeps the restore gap separate from related searches made after the restore", async () => {
+  bind();
+  await openSite(news);
+  await publish("Rain");
+  const restored = Date.now() + 1000;
+  await rows("INSERT INTO pakshi_restores VALUES ('rewind', ?, ?)", midnight, restored);
+  expect(await find(english)).toMatchObject({ ok: [{ entry: { title: "Rain" } }] });
+  expect(await report(restored)).toMatchObject({ total: null });
+  vi.setSystemTime(restored);
+  const related = { entry: { articles: "weather" }, language: "en", in: ["articles"], limit: 1 };
+  expect(await (await askAsSite("search.like", related, null, visitor)).json()).toEqual({ ok: [] });
+  expect(await report(midnight, restored)).toMatchObject({ total: null, gap: "rewind" });
+  expect(await report(restored)).toMatchObject({ total: 1, coverage: "partial" });
+});
+
+const hosted = {
+  id: "current",
+  search: { installation: "test", projectId: "news", previewId: null },
+};
+it.each([
+  { kind: "hosted", remote: true, bindings: { VERSION: hosted } },
+  { kind: "old hosted", remote: true, bindings: { VERSION: { id: "previous" } } },
+  { kind: "unidentified", remote: true, bindings: { VERSION: undefined } },
+  { kind: "incomplete", remote: true, bindings: { VERSION: { id: version.id, tag: "" } } },
+  { kind: "unbound", remote: false, bindings: { AI_SEARCH: undefined } },
+  { kind: "preview", remote: false, bindings: { SIMULATED: "preview" } },
+  { kind: "local", remote: false, bindings: { SIMULATED: "true" } },
+])("keeps $kind searches out of standalone usage", async ({ remote, bindings }) => {
+  const { queries } = bind();
+  Object.assign(env, bindings);
+  await openSite(news);
+  expect(await find(english)).toEqual({ ok: [] });
+  expect(queries).toEqual(remote ? ["Rain"] : []);
+  expect(await report()).toMatchObject({ total: null });
+});

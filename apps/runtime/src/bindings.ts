@@ -8,6 +8,7 @@ import type {
   R2Bucket,
   SendEmail,
   AiSearchInstance,
+  WorkerVersionMetadata,
 } from "@cloudflare/workers-types";
 import type { VersionBinding } from "@repo/definition/hosting";
 import type { VisitsBinding } from "@repo/visits/runtime";
@@ -54,7 +55,7 @@ export interface Bound {
   /** Where the owner wanted the site's object. Only the shell reads it. */
   readonly LOCATION_HINT?: DurableObjectLocationHint;
   /** The version of this Worker, with its settings. A local Runtime has none. */
-  readonly VERSION?: VersionBinding;
+  readonly VERSION?: VersionBinding | WorkerVersionMetadata;
   /** The local Worker and installed modules, which have no deployment version. */
   readonly PAKSHI_VERSION?: string;
   /** The main address of the site, such as "https://millstreet.example". */
