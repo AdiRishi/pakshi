@@ -1,7 +1,10 @@
 import type { UsageOwner } from "@repo/cloud-projects";
 import { day, minute } from "@repo/definition/time";
+import { Database } from "@repo/module/runtime";
+import { recordPrice, recordUsage } from "@repo/module/usage";
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const midnight = Date.UTC(2040, 0, 2);
@@ -161,4 +164,121 @@ it("retires a disputed project once and keeps the last start with its original o
   expect(await search()).toBeNull();
   expect(await report(owner)).toMatchObject({ total: 1, sourceVersion: 1 });
   expect(await report(restored)).toMatchObject({ total: null });
+});
+
+it("compares recorded days only for the active assignment and ages only open readings", async () => {
+  bind(async () => page);
+  const previous = Date.UTC(2039, 11, 31);
+  const latest = Date.UTC(2040, 0, 1);
+  const original = { ...owner, since: new Date(previous) };
+  const quiet = { ...owner, projectId: crypto.randomUUID() };
+  await register(original);
+  await register(quiet);
+  for (const at of [previous, latest, latest, midnight]) {
+    vi.mocked(Date.now).mockReturnValue(at);
+    await search();
+  }
+  vi.mocked(Date.now).mockReturnValue(Date.UTC(2040, 0, 2, 2));
+  const read = (who: UsageOwner) => update.readSiteUsage([who], 1);
+  const reports = await update.readSiteUsage([original, quiet], 1);
+  expect(reports).toMatchObject([
+    {
+      projectId: original.projectId,
+      report: {
+        meters: [
+          {
+            meter: "search.remote",
+            today: { total: 1, coverage: "partial", stale: true, estimate: null },
+            latestCompleted: { total: 2, coverage: "partial", stale: false },
+            previousCompleted: { total: 1, coverage: "partial", stale: false },
+            change: null,
+          },
+        ],
+      },
+    },
+    { projectId: quiet.projectId, report: { meters: [] } },
+  ]);
+  expect(await read(owner)).toEqual([]);
+  expect(await read({ ...original, organizationId: quiet.projectId })).toEqual([]);
+  await update.updateUsageOwner(original, move);
+  expect(await read(original)).toEqual([]);
+  const next = {
+    ...owner,
+    ownership: move.ownership,
+    organizationId: move.organizationId,
+    since: new Date(midnight + 1),
+  };
+  await update.updateUsageOwner(next, { kind: "finish", version: move.version });
+  await search();
+  expect(await read(original)).toEqual([]);
+  expect(await read(next)).toMatchObject([
+    {
+      report: {
+        meters: [
+          {
+            today: { total: 1 },
+            latestCompleted: { total: null },
+            previousCompleted: { total: null },
+          },
+        ],
+      },
+    },
+  ]);
+  await update.suspendUnassigned(next.projectId);
+  expect(await read(next)).toEqual([]);
+});
+
+it("prices another site meter without counting a preview or a day before ownership", async () => {
+  const since = Date.UTC(2040, 0, 1);
+  const current = { ...owner, since: new Date(since) };
+  await register(current);
+  await runInDurableObject(installation(), (_, state) => {
+    const seed = Effect.gen(function* () {
+      yield* recordPrice({
+        meter: "audio.submitted",
+        unit: "seconds",
+        version: "trial",
+        currency: "USD",
+        effectiveAt: since,
+        perUnit: "0.0025",
+      });
+      for (const previewId of [null, "review"]) {
+        const scope = {
+          installation: env.INSTALLATION.prefix,
+          projectId: owner.projectId,
+          organizationId: owner.organizationId,
+          ownership: 0,
+          previewId,
+        };
+        yield* recordUsage(
+          { scope, producer: "transcription", since, until: midnight },
+          {
+            meter: "audio.submitted",
+            unit: "seconds",
+            version: 1,
+            observedAt: midnight,
+            coverage: "complete",
+            total: previewId ? 120 : 90,
+          },
+        );
+      }
+    });
+    return Effect.runPromise(Effect.provide(seed, Database.layer(state.storage)));
+  });
+  const [site] = await update.readSiteUsage([current], 1);
+  expect(site?.report.meters).toMatchObject([
+    {
+      meter: "audio.submitted",
+      unit: "seconds",
+      latestCompleted: { total: 90, estimate: { amount: "0.225", currency: "USD" } },
+      previousCompleted: { total: null },
+      today: { total: null },
+    },
+  ]);
+  const [longer] = await update.readSiteUsage([current], 31);
+  expect(longer?.report.meters).toMatchObject([
+    {
+      latestCompleted: { total: 90, coverage: "partial", estimate: null },
+    },
+  ]);
 });

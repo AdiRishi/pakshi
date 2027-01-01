@@ -1,9 +1,11 @@
 import { day } from "@repo/definition/time";
 import * as BigDecimal from "effect/BigDecimal";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
-import { transaction } from "../database/database.ts";
+import { Database, transaction } from "../database/database.ts";
+import { rowsOf } from "../database/rows.ts";
 import { measurements, type Meter } from "./catalog.ts";
 import { midnightOf, type UsagePeriod } from "./period.ts";
 import { estimateRows } from "./prices.ts";
@@ -12,22 +14,32 @@ import { lastRestore } from "./tables.ts";
 
 type Window = Pick<UsagePeriod, "since" | "until">;
 
+type Hosted = {
+  readonly scope: Exclude<UsagePeriod["scope"], "local" | null>;
+  readonly since: number;
+};
+
 const readWindow = Effect.fnUntraced(function* (
   meter: Meter,
   window: Window,
   currency: string,
   restore: Effect.Success<typeof lastRestore>,
+  hosted: Hosted | undefined,
   freshSince = 0,
 ) {
-  const period: UsagePeriod = { ...window, producer: measurements[meter].producer, scope: "local" };
+  const period: UsagePeriod = {
+    ...window,
+    producer: measurements[meter].producer,
+    scope: hosted?.scope ?? "local",
+  };
   const cut = restore?.restored_at;
-  const periods =
-    cut !== undefined && window.since < cut && cut < window.until
-      ? [
-          { ...period, until: cut },
-          { ...period, since: cut },
-        ]
-      : [period];
+  const periods: UsagePeriod[] = [];
+  if (hosted && hosted.since > window.since) {
+    periods.push({ ...period, scope: null, until: Math.min(hosted.since, window.until) });
+    if (hosted.since < window.until) periods.push({ ...period, since: hosted.since });
+  } else if (cut !== undefined && window.since < cut && cut < window.until) {
+    periods.push({ ...period, until: cut }, { ...period, since: cut });
+  } else periods.push(period);
   const rows = yield* usageRows(meter, periods, freshSince, { restore });
   const { usage, estimate } = yield* estimateRows(rows, currency);
   const { coverage, stale, gap, observedAt } = usage;
@@ -92,35 +104,59 @@ function subtotal(observations: Observation[]) {
   };
 }
 
-/**
- * For an authorized standalone administrator. Supply the server clock and price currency.
- * Compare adjacent windows of whole UTC days. Only today uses the freshness cutoff.
- * The exclusive end includes starts recorded in the current millisecond.
- */
-export const readLocalUsageReport = Effect.fn("readLocalUsageReport")(function* ({
-  now,
-  days,
-  currency,
-  freshSince,
-}: {
-  readonly now: number;
-  readonly days: number;
-  readonly currency: string;
-  readonly freshSince: number;
-}) {
+export function usageWindows(now: number, days: number) {
   const today = { since: midnightOf(now), until: now + 1 };
   const latestCompleted = { since: today.since - days * day, until: today.since };
   const previousCompleted = {
     since: latestCompleted.since - days * day,
     until: latestCompleted.since,
   };
-  const restore = yield* lastRestore;
+  return { today, latestCompleted, previousCompleted };
+}
+
+type Options = {
+  readonly now: number;
+  readonly days: number;
+  readonly currency: string;
+  readonly freshSince: number;
+};
+
+const siteMeters = Struct.keys(measurements).filter(
+  (meter) => measurements[meter].visibility === "site",
+);
+const candidates = JSON.stringify(
+  siteMeters.map((meter) => ({ meter, producer: measurements[meter].producer })),
+);
+const meterRows = rowsOf(Schema.Struct({ meter: Schema.Literals(siteMeters) }));
+
+// Probe the primary key for each visible meter before expanding days for a whole installation.
+const activeMeters = Effect.fnUntraced(function* ({ scope, since }: Hosted, window: Window) {
+  const { sql } = yield* Database;
+  const found = yield* meterRows(sql`SELECT m.value ->> 'meter' AS meter
+    FROM json_each(${candidates}) m
+    WHERE EXISTS (SELECT 1 FROM pakshi_usage
+      WHERE installation = ${scope.installation} AND project = ${scope.projectId}
+        AND organization = ${scope.organizationId} AND ownership = ${scope.ownership}
+        AND preview = ${scope.previewId ?? ""} AND producer = m.value ->> 'producer'
+        AND meter = m.value ->> 'meter' AND since >= ${Math.max(since, window.since)} AND since < ${window.until})`);
+  return found.map(({ meter }) => meter);
+});
+
+/** Compare adjacent windows of whole UTC days. Only today uses the freshness cutoff. */
+const readReport = Effect.fnUntraced(function* (
+  { now, days, currency, freshSince }: Options,
+  hosted?: Hosted,
+) {
+  const { today, latestCompleted, previousCompleted } = usageWindows(now, days);
+  const restore = hosted ? undefined : yield* lastRestore;
+  const available = hosted
+    ? yield* activeMeters(hosted, { since: previousCompleted.since, until: today.until })
+    : siteMeters;
   const meters = [];
-  for (const meter of Struct.keys(measurements)) {
-    const { visibility, producer, feature, label, unit, aggregation } = measurements[meter];
-    if (visibility !== "site") continue;
-    const latest = yield* readWindow(meter, latestCompleted, currency, restore);
-    const previous = yield* readWindow(meter, previousCompleted, currency, restore);
+  for (const meter of available) {
+    const { producer, feature, label, unit, aggregation } = measurements[meter];
+    const latest = yield* readWindow(meter, latestCompleted, currency, restore, hosted);
+    const previous = yield* readWindow(meter, previousCompleted, currency, restore, hosted);
     meters.push({
       meter,
       producer,
@@ -128,7 +164,7 @@ export const readLocalUsageReport = Effect.fn("readLocalUsageReport")(function* 
       label,
       unit,
       aggregation,
-      today: yield* readWindow(meter, today, currency, restore, freshSince),
+      today: yield* readWindow(meter, today, currency, restore, hosted, freshSince),
       latestCompleted: latest,
       previousCompleted: previous,
       change: change(latest, previous),
@@ -148,4 +184,17 @@ export const readLocalUsageReport = Effect.fn("readLocalUsageReport")(function* 
     },
     meters,
   };
+});
+
+/** For a standalone administrator, including gaps after a restore. */
+export const readLocalUsageReport = Effect.fn("readLocalUsageReport")(function* (options: Options) {
+  return yield* readReport(options);
+}, transaction);
+
+/** For one verified ownership period. Never compare a clipped window as a full period. */
+export const readHostedUsageReport = Effect.fn("readHostedUsageReport")(function* (
+  options: Options,
+  hosted: Hosted,
+) {
+  return yield* readReport(options, hosted);
 }, transaction);

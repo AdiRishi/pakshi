@@ -1,7 +1,7 @@
 export { measurements, type Meter, type Reading } from "./usage/catalog.ts";
 export { hostedUsage, type UsagePeriod } from "./usage/period.ts";
 export { readUsage, UsageRangeInvalid } from "./usage/read.ts";
-export { readLocalUsageReport } from "./usage/report.ts";
+export { readLocalUsageReport, readHostedUsageReport, usageWindows } from "./usage/report.ts";
 export { usageModule } from "./usage/tables.ts";
 export { recordSearchStart, recordUsage, refreshFailed } from "./usage/write.ts";
 export { estimateUsage, recordPrice, type ListPrice } from "./usage/prices.ts";

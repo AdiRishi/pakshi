@@ -2,12 +2,19 @@ import type { UsageChange, UsageOwner } from "@repo/cloud-projects";
 import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
 import { Database } from "@repo/module/runtime";
-import { readUsage, recordSearchStart, usageModule } from "@repo/module/usage";
+import {
+  readHostedUsageReport,
+  readUsage,
+  recordSearchStart,
+  usageModule,
+} from "@repo/module/usage";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
 import type { Bindings } from "./bindings.ts";
-import { type Assignment, changeOwner } from "./ownership.ts";
+import { activeOwner, type Assignment, changeOwner } from "./ownership.ts";
 
 interface SearchProps {
   readonly projectId: string;
@@ -107,6 +114,32 @@ export class InstallationUsage extends DurableObject<Bindings> {
       since: owner.since.getTime(),
     });
     return instance.search(input);
+  }
+
+  async readSiteUsage(owners: readonly UsageOwner[], days: number) {
+    const { storage } = this.ctx;
+    const installation = this.env.INSTALLATION.prefix;
+    const reports = Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      const options = {
+        now,
+        days,
+        currency: "USD",
+        freshSince: now - Duration.toMillis(Duration.hours(1)),
+      };
+      const results = [];
+      for (const owner of owners) {
+        const { projectId } = owner;
+        if (!activeOwner(storage.kv.get<Assignment>(projectId), owner)) continue;
+        const report = yield* readHostedUsageReport(options, {
+          scope: scopeOf(installation, owner),
+          since: owner.since.getTime(),
+        });
+        results.push({ projectId, report });
+      }
+      return results;
+    });
+    return Effect.runPromise(Effect.provide(reports, Database.layer(storage)));
   }
 
   async searchUsage(owner: UsageOwner, since: number, until: number) {
