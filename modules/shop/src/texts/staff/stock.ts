@@ -22,7 +22,8 @@ const en = {
   "stock.mainOpen": "Keep the main location active.",
   "stock.address": "Check the location address.",
   "stock.pickupAddress": "Add an address for pickup.",
-  "stock.locationChanged": "Someone changed this location. Reload it before saving.",
+  "stock.locationChanged":
+    "Someone changed this location. Check the latest details before saving again.",
   "stock.distinct": "Choose each stock item once.",
   "stock.componentsChanged": "Someone changed what this variant uses. Reload it before saving.",
   "stock.eachItem": "Count each stock item at its location.",
@@ -103,7 +104,8 @@ const fr = translation<typeof en>()({
   "stock.mainOpen": "Le site principal doit rester ouvert.",
   "stock.address": "Vérifiez l'adresse du site.",
   "stock.pickupAddress": "Ajoutez une adresse pour le retrait.",
-  "stock.locationChanged": "Quelqu'un a modifié ce site. Rechargez-le avant d'enregistrer.",
+  "stock.locationChanged":
+    "Quelqu'un a modifié ce site. Vérifiez les dernières modifications avant d'enregistrer à nouveau.",
   "stock.distinct": "Choisissez chaque article une seule fois.",
   "stock.componentsChanged":
     "Quelqu'un a modifié la composition de cette variante. Rechargez-la avant d'enregistrer.",

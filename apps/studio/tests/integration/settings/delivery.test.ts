@@ -43,6 +43,10 @@ function known(call: string, countries = ["MU"]) {
           { id: "default", name: "MUR", currency: "MUR", countries, revision: 0 },
         ] satisfies Answer<"pricing.markets">,
       });
+    case "taxes.providers":
+      return Response.json({
+        ok: { providers: [], countries: [] } satisfies Answer<"taxes.providers">,
+      });
     default:
       return Response.json({ ok: [] });
   }

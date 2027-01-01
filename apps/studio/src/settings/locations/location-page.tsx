@@ -1,3 +1,4 @@
+import { placeIn } from "@repo/addresses";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   AddressField,
@@ -14,9 +15,9 @@ import {
   useForm,
   useFormat,
 } from "@repo/ui";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { api, ask, type Question } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
@@ -26,9 +27,9 @@ import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { useMarketName } from "../../shop/markets.ts";
-import { locationsQuery, useLocations, type Location } from "../../shop/stock/items.ts";
-import { byMarketQuery } from "../delivery/data.ts";
-import { isSaved } from "./saved.ts";
+import { useLocations, type Location } from "../../shop/stock/items.ts";
+import { byMarketQuery, placeFormQuery } from "../delivery/data.ts";
+import { isStored, wasSaved } from "./saved.ts";
 import { words } from "./words.ts";
 
 export function NewLocation() {
@@ -85,11 +86,18 @@ function LocationForm({ location }: { location?: Location }) {
       await api.call("stock.save_location", wanted);
     } catch (error) {
       if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
-      const all = await client.query({ ...locationsQuery, staleTime: 0 });
-      if (!all.some((one) => isSaved(one, wanted))) throw error;
+      if (!(await wasSaved(client, wanted))) throw error;
     }
     await refreshShopAndMoney(client);
   }
+
+  /** The last save without a reply, which the shop may have stored. */
+  const [unanswered, setUnanswered] = useState<{
+    readonly values: Values;
+    readonly wanted: Saving;
+  }>();
+  const sentTo = unanswered?.wanted.address?.country ?? "";
+  const { data: placeForm } = useQuery({ ...placeFormQuery(sentTo), enabled: sentTo !== "" });
 
   const form = useForm<Values>({
     saved: {
@@ -100,17 +108,36 @@ function LocationForm({ location }: { location?: Location }) {
       instructions: location?.instructions ?? "",
     },
     required: ["name"],
-    save: ({ name, hasAddress, address, pickup, instructions }) =>
-      store({
+    save: async (values) => {
+      const { name, hasAddress, address, pickup, instructions } = values;
+      const wanted: Saving = {
         id,
         name: name.trim(),
-        address: hasAddress ? address : null,
+        // The address field edits the place, never the contact name or phone.
+        address: hasAddress ? { ...(location?.address ?? nowhere), ...placeIn(address) } : null,
         pickup: hasAddress && pickup,
         instructions: instructions.trim() || null,
         active: location?.active ?? true,
         revision: location?.revision ?? 0,
-      }),
+      };
+      try {
+        await store(wanted);
+      } catch (error) {
+        if (!(error instanceof StaffRefusal)) setUnanswered({ values, wanted });
+        throw error;
+      }
+    },
   });
+  // The shop tidies what somebody typed, so the form alone would take their own save for a colleague's.
+  const isOwnSave =
+    location !== undefined &&
+    unanswered !== undefined &&
+    isStored(unanswered.wanted, location, placeForm) &&
+    hashKey([form.values]) === hashKey([unanswered.values]);
+  useLayoutEffect(() => {
+    if (isOwnSave && form.hasChanges && !form.isSaving) form.discard();
+  }, [isOwnSave, form]);
+
   const { hasAddress, pickup } = form.values;
   const goBack = () => navigate({ to: "/settings/locations", ignoreBlocker: true });
 
