@@ -20,6 +20,7 @@ import {
   orderSent,
   orderUnpaid,
   placedNews,
+  proposalNews,
   readyNews,
   sentNews,
 } from "./emails.ts";
@@ -99,7 +100,7 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     if (what.about === "proposal") {
       const edit = yield* latestProposal(id);
       if (edit?.status !== "pending" || edit.proposal !== what.proposal) return;
-      return yield* tell(orderProposal, yield* orderNews(order), sending);
+      return yield* tell(orderProposal, yield* proposalNews(order), sending);
     }
     if (what.about === "revised")
       return yield* tell(orderRevised, yield* revisedNews(order), sending);

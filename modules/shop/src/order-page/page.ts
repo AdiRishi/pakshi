@@ -26,7 +26,7 @@ import { stockNotices } from "../orders/stock-notice.ts";
 import { respondToEdit } from "../staff/edits.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { describeOrder, orderOfLink } from "./open.ts";
-import { orderUrl } from "./url.ts";
+import { builtInOrderUrl, orderUrl } from "./url.ts";
 
 type Parcel = OpenedOrder["parcels"][number];
 
@@ -403,7 +403,7 @@ const decide = Effect.fnUntraced(function* (visit: Visit, body: FormData) {
   if (typeof proposal !== "string" || (decision !== "accept" && decision !== "decline"))
     return yield* failed;
   return yield* respondToEdit({ link, proposal, decision }).pipe(
-    Effect.andThen(goOn(visit, new URL(`/pakshi/order/${link}`, visit.url).href)),
+    Effect.andThen(goOn(visit, builtInOrderUrl(link, visit.url).href)),
     Effect.catchTag("Refusal", () => failed),
   );
 });

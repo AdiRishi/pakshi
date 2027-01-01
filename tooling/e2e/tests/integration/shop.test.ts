@@ -570,6 +570,14 @@ it("uses the private link on a custom storefront to accept the reviewed quantity
     due: 3000,
   });
   expect(pending.editUrl).toContain("/pakshi/order/");
+  const review = (await local.emails()).findLast(({ subject }) =>
+    subject.includes("Review a change"),
+  );
+  expect(review?.text).toContain(pending.editUrl);
+  const receipt = (await local.emails()).findLast(({ subject }) =>
+    subject.includes("Your receipt"),
+  );
+  expect(receipt?.text).toContain(order.url);
   const { proposal } = pending.edit;
   const accept = () =>
     otherDevice.run(() => site.shop.orders.respond({ link, proposal, decision: "accept" }));

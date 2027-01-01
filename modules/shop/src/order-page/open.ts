@@ -24,7 +24,7 @@ import { costOf, findOrders, linesOf, type OrderRow } from "../orders/rows.ts";
 import { paymentPurpose } from "../rules/settlement.ts";
 import { shopOfSite } from "../site.ts";
 import { newsOf, toComeOf } from "./news.ts";
-import { orderUrl } from "./url.ts";
+import { builtInOrderUrl, orderUrl } from "./url.ts";
 
 /** How long a link shows who the buyer is, once the last of the order was sent or arrived, or it was cancelled. */
 const showsAllFor = 30 * 86_400_000;
@@ -141,8 +141,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const known = {
     ...shown,
     edit,
-    editUrl:
-      edit?.status === "pending" ? new URL(`/pakshi/order/${order.link}`, shown.url).href : null,
+    editUrl: edit?.status === "pending" ? builtInOrderUrl(order.link, shown.url).href : null,
     tax: tax === null ? null : money(tax),
     retained: money(funds.retained),
     disputed: money(funds.disputed),
