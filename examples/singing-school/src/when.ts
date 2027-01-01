@@ -37,7 +37,7 @@ export const zoneName = (timeZone: string, at: Date) =>
     ?.value.replace("Time", "time") ?? timeZone;
 
 export const momentIn = (timeZone: string, at: Date) =>
-  `${dayIn(timeZone, at)} at ${timeIn(timeZone, at)}, ${zoneName(timeZone, at)}`;
+  `${inZone(at, timeZone, { dateStyle: "full" })} at ${timeIn(timeZone, at)}, ${zoneName(timeZone, at)}`;
 
 /** The month in Chennai, as "2027-01". */
 export const monthOf = (at: Date) =>

@@ -102,6 +102,7 @@ it("shows no payment for a phone booking and refuses attendance after a call-off
   const notice = (await local.emails()).find(({ text }) =>
     text.includes("Asha has lost her voice."),
   );
+  expect(notice?.subject).toContain("2026");
   expect(notice?.text).toContain("No payment is linked");
   await singer.run(() => cancelVisit({ kind: "class", id: place.id }));
   expect(await register(meeting.classId)).toMatchObject([{ calledOff: true, student: "Dev" }]);
