@@ -111,11 +111,11 @@ export const basin = Effect.fnUntraced(function* (
     result = response;
   }
   const recovery = flags.recover.map((value) => ` --recover ${value}`).join("");
-  const command = `pakshi basin ${operation === "plan" ? "apply" : operation} ${target}${recovery} --confirm ${worker}`;
+  const command = `npx @pakshi/cli basin ${operation === "plan" ? "apply" : operation} ${target}${recovery} --confirm ${worker}`;
   const details =
     operation === "destroy"
       ? "Disconnect all Runtimes first. Drain the stream and preserve the table before deleting. Deleting a stream discards buffered events. Pakshi keeps the state Worker and its secrets and never empties a bucket."
-      : `Only the private Worker accepts visits. Supply PAKSHI_BASIN_SINK_TOKEN for catalog writes and a separate read-only PAKSHI_BASIN_READ_TOKEN for queries. ${kind === "host" ? `Run pakshi host with --visits-worker ${reports} and redeploy the projects.` : `Set visitsWorker to "${reports}" in pakshi.json and deploy the site.`}`;
+      : `Only the private Worker accepts visits. Supply PAKSHI_BASIN_SINK_TOKEN for catalog writes and a separate read-only PAKSHI_BASIN_READ_TOKEN for queries. ${kind === "host" ? `Run npx @pakshi/cli host with --visits-worker ${reports} and redeploy the projects.` : `Set visitsWorker to "${reports}" in pakshi.json and deploy the site.`}`;
   const verbs = confirmed
     ? {
         noop: "No change to",

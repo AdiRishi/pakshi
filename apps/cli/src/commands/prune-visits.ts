@@ -42,7 +42,7 @@ export const pruneVisits = Effect.fnUntraced(function* (
   // A shared table can include sites whose local calendar is still on yesterday.
   const before = keepVisitsFrom(addDays(dayOf(yield* Clock.currentTimeMillis, "UTC"), -1));
   const selection = scope ? `only rows for ${scope}` : `rows with local dates before ${before}`;
-  const command = `pakshi basin prune ${target}${scope ? ` --retire-scope ${scope}` : ""} --confirm ${worker}`;
+  const command = `npx @pakshi/cli basin prune ${target}${scope ? ` --retire-scope ${scope}` : ""} --confirm ${worker}`;
   if (confirmed) {
     const token = yield* Config.Redacted("PAKSHI_BASIN_MAINTENANCE_TOKEN").pipe(
       Effect.mapError(

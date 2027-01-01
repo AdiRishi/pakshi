@@ -50,7 +50,7 @@ it("previews independent Basin installations for a host and a standalone site wi
       pipeline: "create",
       reports: "create",
     },
-    command: `pakshi basin apply --account ${accountId} --host club --confirm ${worker}`,
+    command: `npx @pakshi/cli basin apply --account ${accountId} --host club --confirm ${worker}`,
   });
   expect(await plan("--site")).toMatchObject({
     worker: "pakshi-site-club-state",

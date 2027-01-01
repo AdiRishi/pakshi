@@ -32,7 +32,7 @@ const readValue = Effect.fnUntraced(function* (name: string) {
     : Redacted.make((yield* Stream.mkString(Stream.decodeText(stdio.stdin))).trim());
   if (!Redacted.value(value))
     return yield* new SecretRefused({
-      message: `${name} got no value. Type it when asked, or pipe it in: pakshi secret set ${name} < file`,
+      message: `${name} got no value. Type it when asked, or pipe it in: npx pakshi secret set ${name} < file`,
     });
   return value;
 });
