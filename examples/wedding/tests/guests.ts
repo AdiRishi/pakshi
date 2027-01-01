@@ -5,6 +5,8 @@ import type { Answers } from "../src/answers";
 import { openInvitation, sendAnswers } from "../src/calls";
 import { site } from "../src/site";
 
+type Reply = Omit<Answers["guests"][number], "guestId" | "version">;
+
 const local = await startTestSite(site, { now: "2027-03-01" });
 afterAll(() => local.stop());
 export const guest = await local.visitor();
@@ -24,25 +26,31 @@ export function invite(name: string, people: number) {
       name,
       invitedTo: ["wedding", "walk"],
     });
-    const ids = await site.system.batch((data) =>
-      Array.from({ length: people }, (_, place) =>
-        data.guests.create({ householdId: id, name: `${name} ${place + 1}` }),
-      ),
-    );
+    await site.system.batch((data) => {
+      for (let place = 1; place <= people; place++)
+        data.guests.create({ householdId: id, name: `${name} ${place}` });
+    });
     const household = await site.system.data.households.get({ id }, { withPrivate: true });
     expect.assert(household);
     const { token } = household.link;
+    const read = () => guest.run(() => openInvitation({ token }));
     return {
-      ids,
       token,
-      answer: (reply: (place: number) => Omit<Answers["guests"][number], "guestId"> = () => yes) =>
-        guest.run(() =>
+      read,
+      answer: async (reply: (place: number) => Reply = () => yes) => {
+        const { version, guests } = await read();
+        return guest.run(() =>
           sendAnswers({
             token,
-            guests: ids.map((guestId, place) => ({ guestId, ...reply(place) })),
+            version,
+            guests: guests.map(({ id, version }, place) => ({
+              guestId: id,
+              version,
+              ...reply(place),
+            })),
           }),
-        ),
-      read: () => guest.run(() => openInvitation({ token })),
+        );
+      },
     };
   });
 }

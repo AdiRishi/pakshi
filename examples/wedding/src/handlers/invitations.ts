@@ -45,7 +45,7 @@ site.action("households", "seat", {
   async run({ record, input }) {
     const coming = (await readGuests(record.id)).filter(({ wedding }) => wedding === "Yes");
     await site.system.batch((data) => {
-      for (const { id } of coming) data.guests.update(id, input);
+      for (const guest of coming) data.guests.update(guest, input);
     });
     return `${coming.length} from ${record.name} sit there now.`;
   },

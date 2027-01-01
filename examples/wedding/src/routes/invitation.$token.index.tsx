@@ -94,7 +94,7 @@ function InvitationPage() {
             <>
               <p className="font-display mb-12 text-3xl">{say.until(replyUntil)}</p>
               <AnswerForm
-                key={language}
+                key={`${token}:${language}`}
                 invitation={invitation}
                 token={token}
                 onSaved={() => show("thanks")}

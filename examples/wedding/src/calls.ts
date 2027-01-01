@@ -41,10 +41,12 @@ const answer = field.select({ options: ["Yes", "No"], optional: true });
 export const sendAnswers = action({
   input: {
     token: field.text(),
+    version: field.text(),
     song: field.text({ optional: true, maxLength: 200 }),
     guests: field.list({
       fields: {
         guestId: field.text(),
+        version: field.text(),
         mehndi: answer,
         wedding: answer,
         walk: answer,

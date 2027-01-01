@@ -45,7 +45,6 @@ function GuestFields({ guest, invitation }: { guest: Guest; invitation: Invitati
       <legend className="font-display text-wine float-left mb-6 w-full text-4xl sm:text-5xl">
         {guest.name}
       </legend>
-      <input type="hidden" name="guest" value={guest.id} />
       <div className="grid min-w-0 gap-8">
         {parts.map((part) => (
           <fieldset
@@ -145,7 +144,7 @@ function GuestFields({ guest, invitation }: { guest: Guest; invitation: Invitati
 }
 
 export function AnswerForm({
-  invitation,
+  invitation: initial,
   token,
   onSaved,
 }: {
@@ -153,13 +152,15 @@ export function AnswerForm({
   token: string;
   onSaved: () => void;
 }) {
+  // A loader refresh must not attach new versions to the answers already in the form.
+  const [invitation] = useState(initial);
   const { language, guests, song, meeraPhone } = invitation;
   const say = words[language];
   const { run, pending, refused } = useAction(sendAnswers);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const answer = await run(readAnswers(token, new FormData(event.currentTarget)));
+    const answer = await run(readAnswers(token, invitation, new FormData(event.currentTarget)));
     if (answer.ok) onSaved();
   }
 

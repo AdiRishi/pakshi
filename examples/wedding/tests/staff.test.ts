@@ -45,12 +45,18 @@ it("invites each household once and reminds only those still waiting to reply", 
     "nowak@example.com",
   ]);
   const token = tokenIn(invitations.find(({ to }) => to === "fraser@example.com")?.text);
-  const { guests } = await guest.run(() => openInvitation({ token }));
+  const { version, guests } = await guest.run(() => openInvitation({ token }));
   expect(
     await guest.run(() =>
       sendAnswers({
         token,
-        guests: guests.map(({ id }) => ({ guestId: id, wedding: "No", walk: "No" })),
+        version,
+        guests: guests.map(({ id, version }) => ({
+          guestId: id,
+          version,
+          wedding: "No",
+          walk: "No",
+        })),
       }),
     ),
   ).toMatchObject({ ok: true });

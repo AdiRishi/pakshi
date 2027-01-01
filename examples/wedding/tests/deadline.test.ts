@@ -22,12 +22,14 @@ it("keeps both bus seats and the child's dinner when a parent changes the last d
   expect.assert(household);
   const { token } = household.link;
   const read = () => guest.run(() => openInvitation({ token }));
-  const { guests } = await read();
-  const reply = (main: "Trout" | "Vegan", allergies: string) =>
-    guest.run(() =>
+  const reply = async (main: "Trout" | "Vegan", allergies: string) => {
+    const { version, guests } = await read();
+    return guest.run(() =>
       sendAnswers({
         token,
-        guests: guests.map(({ id, age }) => ({
+        version,
+        guests: guests.map(({ id, version, age }) => ({
+          version,
           guestId: id,
           wedding: "Yes",
           walk: "No",
@@ -37,6 +39,7 @@ it("keeps both bus seats and the child's dinner when a parent changes the last d
         })),
       }),
     );
+  };
 
   expect(await reply("Trout", "Nuts")).toMatchObject({ ok: true });
   expect(await reply("Vegan", "Nuts and eggs")).toMatchObject({ ok: true });

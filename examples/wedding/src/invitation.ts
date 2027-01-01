@@ -28,13 +28,16 @@ export async function readInvitation(token: string, chosen: Language | null = nu
     readPlan(language, parts),
     site.data.guests.left("bus"),
   ]);
+  const today = site.today();
   return {
+    version: household.version,
     language,
     name,
     song,
     parts,
     guests: guests.map((guest) => ({
       id: guest.id,
+      version: guest.version,
       name: guest.name,
       age: guest.age,
       mehndi: guest.mehndi,
@@ -46,9 +49,9 @@ export async function readInvitation(token: string, chosen: Language | null = nu
     })),
     busSeatsLeft,
     meeraPhone: settings.meeraPhone,
-    mayAnswer: site.today() <= settings.replyUntil,
+    mayAnswer: today <= settings.replyUntil,
     replyUntil: longDay(settings.replyUntil, language),
-    mayAddPhotos: site.today() >= settings.photosFrom,
+    mayAddPhotos: today >= settings.photosFrom,
     ...plan,
   };
 }
@@ -57,6 +60,7 @@ export type Invitation = Awaited<ReturnType<typeof readInvitation>>;
 
 interface Reply {
   guestId: string;
+  version: string;
   mehndi: "Yes" | "No" | null;
   wedding: "Yes" | "No" | null;
   walk: "Yes" | "No" | null;
@@ -68,10 +72,12 @@ interface Reply {
 /** Saves the answers of the whole household, or none of them and says why. */
 export async function saveAnswers({
   token,
+  version,
   song,
   guests: given,
 }: {
   token: string;
+  version: string;
   song: string | null;
   guests: readonly Reply[];
 }): Promise<keyof typeof problems | null> {
@@ -100,14 +106,14 @@ export async function saveAnswers({
       tableId: comes ? tableId : null,
       allergies: reply.allergies,
     };
-    return [{ id, changes }];
+    return [{ guest: { id, version: reply.version }, changes }];
   });
   if (replies.length < guests.length) return "incomplete";
 
   try {
     await site.system.batch((data) => {
-      data.households.update(household.id, { song });
-      for (const { id, changes } of replies) data.guests.update(id, changes);
+      data.households.update({ id: household.id, version }, { song });
+      for (const { guest, changes } of replies) data.guests.update(guest, changes);
     });
     return null;
   } catch (error) {
