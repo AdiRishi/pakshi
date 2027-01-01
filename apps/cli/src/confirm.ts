@@ -1,9 +1,8 @@
 import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Stdio from "effect/Stdio";
 
-import { AsJson } from "./output.ts";
+import { canAsk } from "./output.ts";
 
 export class NotConfirmed extends Schema.TaggedError<
   NotConfirmed,
@@ -39,10 +38,8 @@ export const confirmWith = Effect.fnUntraced(function* (
     readonly details?: string;
   },
 ) {
-  const stdio = yield* Stdio.Stdio;
-  const canAsk = !(yield* AsJson) && (yield* stdio.stdinIsTerminal);
   const answer =
-    given === null && canAsk
+    given === null && (yield* canAsk)
       ? yield* Prompt.run(
           Prompt.String({
             message: `${details === undefined ? "" : `${details}\n\n`}This will ${what}. Type ${site} to go on`,
