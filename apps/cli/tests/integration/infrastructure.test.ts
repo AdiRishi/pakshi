@@ -190,7 +190,7 @@ it.for(["pipeline", "sink", "stream"] as const)(
   },
 );
 
-it("binds Edge to hosted mail and independent counters for the selected traffic profile", async ({
+it("binds Edge to hosted mail, workflow allowances and the selected traffic profile", async ({
   onTestFinished,
 }) => {
   const folder = await openFolder(onTestFinished);
@@ -220,6 +220,12 @@ it("binds Edge to hosted mail and independent counters for the selected traffic 
   expect(upload.bindings).toEqual(
     expect.arrayContaining([
       { type: "service", name: "MAIL", service: "club-engine", entrypoint: "HostedMail" },
+      {
+        type: "service",
+        name: "WORKFLOW_USAGE",
+        service: "club-engine",
+        entrypoint: "HostedWorkflows",
+      },
       { type: "plain_text", name: "TRAFFIC", text: "pilot" },
       {
         type: "ratelimit",
