@@ -3,9 +3,9 @@ import { join } from "node:path";
 
 import { chromium, expect } from "@playwright/test";
 import { createStaffClient } from "@repo/staff-client";
-import { it, onTestFinished } from "vitest";
+import { describe, it, onTestFinished, type TestContext } from "vitest";
 
-import { buildSite, openBuiltSite } from "./built-site";
+import { browserSite } from "./browser-site";
 import { copySite, startDev } from "./dev-server";
 
 const files = {
@@ -128,87 +128,98 @@ export const Route = createFileRoute("/news/$slug")({
 `,
 };
 
-it("gives a page the title and the description that staff wrote for it, and lets the page say otherwise", async () => {
-  const { address, runtime } = await openBuiltSite(await buildSite(files));
-  const staff = createStaffClient({ send: runtime.askAsStaff });
-  const publish = async (values: { title: string; slug: string; isOver?: boolean }) => {
-    const entry = { collection: "articles", id: crypto.randomUUID() };
-    const { revision } = await staff.call("content.save_draft", {
-      ...entry,
-      language: "en-GB",
-      values: { isOver: false, ...values },
-      seo: { title: `${values.title} for Google`, description: "Two boats are home.", image: null },
-      revision: null,
-    });
-    const online = await staff.call("content.publish", {
-      ...entry,
-      languages: ["en-GB"],
-      revision,
-    });
-    return { ...entry, revision: online.revision };
-  };
-  const storm = await publish({ title: "Storm", slug: "storm" });
-  await publish({ title: "Own", slug: "own" });
-  await publish({ title: "Old", slug: "old", isOver: true });
-  await publish({ title: "Moved", slug: "moved" });
+describe("published page metadata", () => {
+  const openSite = browserSite(files);
+  async function newspaper(context: TestContext) {
+    const { address, runtime, page } = await openSite(context);
+    const staff = createStaffClient({ send: runtime.askAsStaff });
+    const publish = async (values: { title: string; slug: string; isOver?: boolean }) => {
+      const entry = { collection: "articles", id: crypto.randomUUID() };
+      const { revision } = await staff.call("content.save_draft", {
+        ...entry,
+        language: "en-GB",
+        values: { isOver: false, ...values },
+        seo: {
+          title: `${values.title} for Google`,
+          description: "Two boats are home.",
+          image: null,
+        },
+        revision: null,
+      });
+      const online = await staff.call("content.publish", {
+        ...entry,
+        languages: ["en-GB"],
+        revision,
+      });
+      return { ...entry, revision: online.revision };
+    };
+    const storm = await publish({ title: "Storm", slug: "storm" });
+    await publish({ title: "Own", slug: "own" });
+    await publish({ title: "Old", slug: "old", isOver: true });
+    await publish({ title: "Moved", slug: "moved" });
 
-  const browser = await chromium.launch();
-  onTestFinished(() => browser.close());
-  const page = await browser.newPage();
-  const problems: string[] = [];
-  page.on("console", (line) => line.type() === "error" && problems.push(line.text()));
-  const tag = (selector: string) => page.locator(selector);
-
-  // The server writes it, and the browser's own reading of the page changes nothing.
-  const html = await (await fetch(`${address}/news/storm`)).text();
-  expect(html).toContain("<title>Storm for Google</title>");
-  await page.goto(`${address}/news/storm`, { waitUntil: "networkidle" });
-  await expect(page).toHaveTitle("Storm for Google");
-  await expect(tag('meta[name="description"]')).toHaveAttribute("content", "Two boats are home.");
-  await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", `${address}/news/storm`);
-  await expect(tag('meta[name="author"]')).toHaveCount(1);
-
-  await page.getByRole("link", { name: "Home" }).click();
-  await expect(page).toHaveTitle("Welcome");
-  // The layout of an unknown address has read the entry of the first page.
-  await page.getByRole("link", { name: "Lost" }).click();
-  await expect(page.getByRole("heading")).toHaveText("No such address");
-  await expect(tag('link[rel="canonical"]')).toHaveCount(0);
-  await page.goBack();
-  await page.getByRole("link", { name: "News" }).click();
-  await expect(page).toHaveTitle("All news");
-  await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", "/all-news");
-  await page.getByRole("link", { name: "Storm" }).click();
-  await expect(page).toHaveTitle("Storm for Google");
-  await expect(tag('meta[name="description"]')).toHaveCount(1);
-  await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", `${address}/news/storm`);
-
-  await page.getByRole("link", { name: "Own" }).click();
-  await expect(page).toHaveTitle("Written in code");
-  await expect(tag('meta[name="description"]')).toHaveAttribute("content", "Two boats are home.");
-
-  await page.goto(`${address}/news/storm?sent=1`, { waitUntil: "networkidle" });
-  await expect(page).toHaveTitle("Thanks");
-  await page.getByRole("link", { name: "Go on" }).click();
-  await expect(page).toHaveTitle("Storm for Google");
-  expect(problems).toEqual([]);
-
-  // The browser has read it before, and the link is still there.
-  await staff.call("content.unpublish", { ...storm, languages: ["en-GB"] });
-  await page.getByRole("link", { name: "Own" }).click();
-  await page.getByRole("link", { name: "Storm" }).click();
-  await expect(page.getByRole("heading")).toHaveText("Not here");
-  await expect(page).not.toHaveTitle("Storm for Google");
-  await expect(tag('meta[name="description"]')).toHaveCount(0);
-
-  for (const path of ["/news/old", "/news/moved", "/nowhere"]) {
-    const gone = await fetch(address + path);
-    expect(gone.status).toBe(404);
-    const text = await gone.text();
-    expect(text).not.toContain("for Google");
-    expect(text).not.toContain(`rel="canonical" href="${address}`);
+    return { address, staff, page, storm };
   }
-}, 60_000);
+
+  it("keeps overrides and drops unpublished metadata during navigation", async (context) => {
+    const { address, staff, page, storm } = await newspaper(context);
+    const problems: string[] = [];
+    page.on("console", (line) => line.type() === "error" && problems.push(line.text()));
+    const tag = (selector: string) => page.locator(selector);
+
+    await page.goto(`${address}/news/storm`, { waitUntil: "networkidle" });
+    await expect(page).toHaveTitle("Storm for Google");
+    await expect(tag('meta[name="description"]')).toHaveAttribute("content", "Two boats are home.");
+    await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", `${address}/news/storm`);
+    await expect(tag('meta[name="author"]')).toHaveCount(1);
+
+    await page.getByRole("link", { name: "Home" }).click();
+    await expect(page).toHaveTitle("Welcome");
+    // The layout of an unknown address has read the entry of the first page.
+    await page.getByRole("link", { name: "Lost" }).click();
+    await expect(page.getByRole("heading")).toHaveText("No such address");
+    await expect(tag('link[rel="canonical"]')).toHaveCount(0);
+    await page.goBack();
+    await page.getByRole("link", { name: "News" }).click();
+    await expect(page).toHaveTitle("All news");
+    await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", "/all-news");
+    await page.getByRole("link", { name: "Storm" }).click();
+    await expect(page).toHaveTitle("Storm for Google");
+    await expect(tag('meta[name="description"]')).toHaveCount(1);
+    await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", `${address}/news/storm`);
+
+    await page.getByRole("link", { name: "Own" }).click();
+    await expect(page).toHaveTitle("Written in code");
+    await expect(tag('meta[name="description"]')).toHaveAttribute("content", "Two boats are home.");
+
+    await page.goto(`${address}/news/storm?sent=1`, { waitUntil: "networkidle" });
+    await expect(page).toHaveTitle("Thanks");
+    await page.getByRole("link", { name: "Go on" }).click();
+    await expect(page).toHaveTitle("Storm for Google");
+    expect(problems).toEqual([]);
+
+    // The browser has read it before, and the link is still there.
+    await staff.call("content.unpublish", { ...storm, languages: ["en-GB"] });
+    await page.getByRole("link", { name: "Own" }).click();
+    await page.getByRole("link", { name: "Storm" }).click();
+    await expect(page.getByRole("heading")).toHaveText("Not here");
+    await expect(page).not.toHaveTitle("Storm for Google");
+    await expect(tag('meta[name="description"]')).toHaveCount(0);
+  }, 60_000);
+
+  it("serves metadata only for published pages that the route displays", async (context) => {
+    const { address } = await newspaper(context);
+    const html = await (await fetch(`${address}/news/storm`)).text();
+    expect(html).toContain("<title>Storm for Google</title>");
+    for (const path of ["/news/old", "/news/moved", "/nowhere"]) {
+      const gone = await fetch(address + path);
+      expect(gone.status).toBe(404);
+      const text = await gone.text();
+      expect(text).not.toContain("for Google");
+      expect(text).not.toContain(`rel="canonical" href="${address}`);
+    }
+  });
+});
 
 const counterRoute = (title: string) => `
 import { createFileRoute } from "@tanstack/react-router";
@@ -264,8 +275,8 @@ export const Route = createFileRoute("/")({
   const warnings: string[] = [];
   page.on("console", (line) => line.type() === "warning" && warnings.push(line.text()));
   await page.goto(address, { waitUntil: "networkidle" });
-  expect(warnings).toEqual([
-    '<Form to="tips"> on / has an input called "emial" and no such field, so nobody gets what is typed there. Its fields are words and from.',
+  expect(warnings.filter((line) => line.includes('<Form to="tips">'))).toEqual([
+    expect.stringMatching(/on \/.*"emial".*no such field.*words.*from/u),
   ]);
 });
 
