@@ -1,3 +1,5 @@
+import { shopCollections } from "@repo/definition";
+import { day, dayOf, dayRange, hour, minute } from "@repo/definition/time";
 import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
@@ -14,8 +16,6 @@ import {
   type Studio,
 } from "../support/studio.ts";
 
-const hour = 3_600_000;
-const day = 24 * hour;
 const name = "crm";
 const at = (status: number) => `https://crm.example.com/hooks?key=secret&status=${status}`;
 const send = (body: { readonly [name: string]: string }, once: string | null = null) =>
@@ -299,6 +299,46 @@ it("stops when the app refuses further messages until an owner resumes delivery"
   await settle();
   expect((await deliveries()).length).toBe(before + 1);
   await expect(olga.call("receivers.resume", resume)).rejects.toMatchObject({ code: "condition" });
+});
+
+it("keeps a waiting webhook's reply through an empty cleanup and clears it on erasure", async () => {
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite(
+    siteOf({
+      ...school,
+      payments: { currencies: { GBP: "stripe" } },
+      shop,
+      collections: shopCollections(shop),
+      webhooks: { crm: { events: [] } },
+    }),
+  );
+  const owner = await openAsOwner();
+  const { id } = await owner.call("accounts.create", {
+    person: { email: "asha@home.example" },
+    invite: false,
+  });
+  const reply = "Contact asha@home.example";
+  const messages = async () =>
+    (await owner.call("receivers.messages", { name, cursor: null })).items;
+  const tomorrow = dayRange(dayOf(Date.now(), "UTC"), "UTC").until;
+  const cleanup = tomorrow + 3 * hour + 20 * minute;
+  await advanceTo(cleanup - 30_000);
+  await owner.call("receivers.set_address", {
+    name,
+    address: `${at(500)}&answer=${encodeURIComponent(reply)}`,
+  });
+  await send({ order: "42" });
+  await settle();
+  const waiting = { state: "waiting", status: 500, tries: 1 };
+  expect(await messages()).toMatchObject([{ ...waiting, answer: reply }]);
+  await advanceTo(cleanup + 5_000);
+  expect(await messages()).toMatchObject([{ ...waiting, answer: reply }]);
+
+  await owner.call("accounts.delete", { id });
+  expect(await messages()).toMatchObject([{ ...waiting, answer: null }]);
+  await owner.call("receivers.set_address", { name, address: at(200) });
+  await advanceTo(cleanup + minute);
+  expect(await messages()).toMatchObject([{ state: "taken", status: 200, tries: 2 }]);
 });
 
 it("forgets what waits for a service about a person who is erased", async () => {
