@@ -3,14 +3,7 @@ import { syncUser, tokenIn } from "@repo/accounts/runtime";
 import { onlyLooks } from "@repo/data/runtime";
 import type { PressedBy } from "@repo/definition";
 import { AppUserSchema } from "@repo/definition/schema";
-import {
-  Call,
-  CurrentWork,
-  type Database,
-  note,
-  type Staff,
-  type Visitor,
-} from "@repo/module/runtime";
+import { Call, CurrentWork, type Database, note, type Visitor } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -33,13 +26,13 @@ export class Host extends Context.Service<
 
 interface Caller {
   /** Nobody is taken for the business by mistake, so everyone says it. `asStaff` is for staff. */
-  readonly appUser?: string | null | undefined;
-  readonly actor: Call["Service"]["actor"];
-  /** With their session as the cookie has it. */
-  readonly visitor?: Visitor | null;
-  /** The same. Without it, it is the visitor's. */
+  readonly actor: "visitor" | "business";
+  /**
+   * Whose browser shows the answer, with their session as the cookie has it. They are also the
+   * visitor who asks, unless the business does.
+   */
   readonly browser?: Visitor | null;
-  readonly staff?: Staff | null;
+  readonly appUser?: string | null | undefined;
   readonly pressedBy?: PressedBy | null;
   readonly extension?: string | null;
   readonly files?: readonly File[];
@@ -79,9 +72,7 @@ const withRelease = <A, E, R>(
   selection: Selection,
   {
     appUser,
-    visitor = null,
-    browser = visitor,
-    staff = null,
+    browser = null,
     actor,
     pressedBy = null,
     extension = null,
@@ -101,13 +92,16 @@ const withRelease = <A, E, R>(
     const inApp = release.definition.accounts?.join === "app";
     const here =
       browser && (yield* readSession(inApp ? { ...browser, session: null } : browser, onlyReads));
+    const shownTo = (reader: Visitor | null) => ({
+      browser: reader,
+      visitor: actor === "visitor" ? reader : null,
+    });
     const call: Call["Service"] = {
+      ...shownTo(here),
       after: (next) => void later.push(next),
       release,
       actor,
-      visitor: visitor && here,
-      browser: here,
-      staff,
+      staff: null,
       pressedBy,
       extension,
       files,
@@ -115,14 +109,14 @@ const withRelease = <A, E, R>(
       onlyReads,
       rememberGuest,
     };
-    const attributed = actor === "staff" || !!staff || !!pressedBy;
+    const attributed = !!pressedBy;
     if (!checking) yield* Effect.provideService(checkDispatch(selection, attributed), Call, call);
     let signedIn = here;
     if (
       inApp &&
       appUser &&
       here &&
-      visitor &&
+      actor === "visitor" &&
       !onlyReads &&
       !(here.preview && (yield* Effect.provideService(onlyLooks, Call, call)))
     ) {
@@ -131,9 +125,7 @@ const withRelease = <A, E, R>(
       signedIn = { ...here, session: person.id };
       if (attributed || selection.pending) yield* selection.confirm;
     }
-    const result = yield* work.pipe(
-      Effect.provideService(Call, { ...call, visitor: visitor && signedIn, browser: signedIn }),
-    );
+    const result = yield* work.pipe(Effect.provideService(Call, { ...call, ...shownTo(signedIn) }));
     const runLater = Effect.gen(function* () {
       // This work can leave some of its own, such as an email that it saves.
       while (later.length) yield* Effect.all(later.splice(0), { discard: true, concurrency: 4 });

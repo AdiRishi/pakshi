@@ -313,7 +313,7 @@ export function open(host: ObjectHost<Bound>) {
         calling(
           {
             actor: "visitor",
-            visitor: readVisitor(request),
+            browser: readVisitor(request),
             appUser: request.headers.get(appUserHeader),
           },
           page,
