@@ -1,12 +1,6 @@
+import { million, partOf, shares } from "@repo/definition/numbers";
 import type { AppliedRate, Collects } from "@repo/invoices/contract";
-import {
-  partOf,
-  regionalNames,
-  shares,
-  type TaxEntry,
-  taxTotal,
-  type WhyNoTax,
-} from "@repo/invoices/rules";
+import { regionalNames, type TaxEntry, taxTotal, type WhyNoTax } from "@repo/invoices/rules";
 
 import { areaOf, isLeftOut, placeKey, type TaxPlace, taxPlaceOf } from "./tax-area.ts";
 
@@ -36,7 +30,6 @@ export function rowFor(
   return rowOf(to) ?? (areaOf(to) === "EU" && areaOf(home) === "EU" ? rowOf(home) : undefined);
 }
 
-const million = 1_000_000;
 const wholeOf = (parts: readonly TaxPart[]) => parts.reduce((sum, { ppm }) => sum + ppm, 0);
 
 /**

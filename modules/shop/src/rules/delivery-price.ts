@@ -1,3 +1,4 @@
+import { timesFactor } from "@repo/definition/numbers";
 import * as Schema from "effect/Schema";
 
 /** What the price of a delivery goes by: nothing, the grams of an order, or what its things cost. */
@@ -42,7 +43,10 @@ export function weigh(
   things: readonly { readonly grams: number | null; readonly quantity: number }[],
   without: number,
 ) {
-  const sum = things.reduce((all, { grams, quantity }) => all + (grams ?? without) * quantity, 0);
-  // Three things of 0.1 grams aren't heavier than 0.3.
-  return Math.round(sum * 1000) / 1000;
+  // In milligrams, because three things of 0.1 grams aren't heavier than 0.3.
+  const sum = things.reduce(
+    (all, { grams, quantity }) => all + timesFactor(quantity, grams ?? without, "half-up", 3),
+    0,
+  );
+  return sum / 1000;
 }

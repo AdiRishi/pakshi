@@ -1,14 +1,7 @@
+import { million, partOf, proportion, shares } from "@repo/definition/numbers";
 import { variantLabel } from "@repo/definition/values";
 import { invoices, type DocumentLine } from "@repo/invoices/contract";
-import {
-  creditFits,
-  creditPart,
-  documentLine,
-  lessCredit,
-  partOf,
-  shares,
-  taxTotal,
-} from "@repo/invoices/rules";
+import { creditFits, creditPart, documentLine, lessCredit, taxTotal } from "@repo/invoices/rules";
 import { ask, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import type { OrderPayment } from "@repo/payments/contract";
 import * as Context from "effect/Context";
@@ -28,8 +21,8 @@ export function sold(line: SaleLine): DocumentLine {
   const { price, quantity, value, taxes, discount } = line;
   const unitNet =
     discount > 0
-      ? price - taxes.reduce((sum, { ppm, of }) => sum + partOf(price, ppm, 1_000_000 + of), 0)
-      : Math.round((value - taxTotal(taxes)) / quantity);
+      ? price - taxes.reduce((sum, { ppm, of }) => sum + partOf(price, ppm, million + of), 0)
+      : proportion(value - taxTotal(taxes), 1, quantity, "half-up");
   const item = documentLine(
     {
       source: line.id,

@@ -1,5 +1,6 @@
 import type { Place } from "@repo/addresses";
-import { shares, taxTotal } from "@repo/invoices/rules";
+import { shares } from "@repo/definition/numbers";
+import { taxTotal } from "@repo/invoices/rules";
 import { hash } from "@repo/module/runtime";
 import { checkKeys } from "@repo/payments";
 import * as Clock from "effect/Clock";

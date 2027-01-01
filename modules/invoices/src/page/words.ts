@@ -1,5 +1,5 @@
+import { moneyFormat, million } from "@repo/definition/numbers";
 import { inEnglish, type Reader } from "@repo/definition/texts";
-import { decimalsOf } from "@repo/definition/values";
 
 import type { Document } from "../contract/index.ts";
 import { rulesOf } from "../rules/countries.ts";
@@ -8,19 +8,16 @@ import { forVisitors } from "../texts/index.ts";
 /** How a document writes its values for one reader. */
 export function writing({ currency }: Pick<Document, "currency">, reader: Reader) {
   const { locale } = reader;
-  const decimals = decimalsOf(currency);
   // Amounts below each other need the same number of decimals, also in rupees.
-  const same = { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
-  const plain = new Intl.NumberFormat(locale, same);
-  const whole = new Intl.NumberFormat(locale, { ...same, style: "currency", currency });
+  const same = { trailingZeroDisplay: "auto" } as const;
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 4 });
   const day = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" });
   return {
     say: forVisitors.in(reader),
     /** Without the currency, for a column. */
-    amount: (minorUnits: number) => plain.format(minorUnits / 10 ** decimals),
-    money: (minorUnits: number) => whole.format(minorUnits / 10 ** decimals),
-    percent: (ppm: number) => percent.format(ppm / 1_000_000),
+    amount: moneyFormat(currency, locale, { ...same, style: "decimal" }),
+    money: moneyFormat(currency, locale, same),
+    percent: (ppm: number) => percent.format(ppm / million),
     day: (day_: string) => day.format(new Date(`${day_}T00:00:00Z`)),
     count: (count: number) => count.toLocaleString(locale),
   };

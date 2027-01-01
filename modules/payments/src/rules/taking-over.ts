@@ -1,3 +1,5 @@
+import { proportion } from "@repo/definition/numbers";
+
 import { covers, sharesCollection, type Opens } from "./opens.ts";
 import { endOf, isLonger, lengthOf, type Calendar, type Every } from "./periods.ts";
 
@@ -220,7 +222,7 @@ const namesIn = (plans: readonly RunningPlan[]) => [
 
 /** What a part of a time costs, rounded down. A price times milliseconds is too large for a number. */
 const shareOf = (amount: number, part: number, whole: number) =>
-  whole > 0 ? Number((BigInt(amount) * BigInt(part)) / BigInt(whole)) : 0;
+  whole > 0 ? proportion(amount, part, whole, "down") : 0;
 
 /** What the time after a moment is worth. */
 const unusedOf = ({ paid: { from, until, worth } }: RunningPlan, at: number) =>

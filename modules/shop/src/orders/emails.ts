@@ -1,8 +1,9 @@
 import type { Place } from "@repo/addresses";
 import { addressLines } from "@repo/addresses/world";
+import { moneyText } from "@repo/definition/numbers";
 import type { Reader } from "@repo/definition/texts";
 import { epochMillis } from "@repo/definition/time";
-import { moneyText, variantLabel } from "@repo/definition/values";
+import { variantLabel } from "@repo/definition/values";
 import type { EmailPart } from "@repo/definition/wire";
 import { Call, Database, defineEmail, mayDo, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";

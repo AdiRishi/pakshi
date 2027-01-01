@@ -1,4 +1,5 @@
 import { placeInWords } from "@repo/addresses/world";
+import { percentOf } from "@repo/definition/numbers";
 import { Call, Database, rowsOf, staffReader } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -71,7 +72,9 @@ const taxesForMarket = Effect.fnUntraced(function* (
     const found = taxIn(order);
     if (!found) return { tax: null };
     const [usual] = found.lines;
-    return { tax: (usual?.taxes ?? []).map(({ name, ppm }) => ({ name, percent: ppm / 10_000 })) };
+    return {
+      tax: (usual?.taxes ?? []).map(({ name, ppm }) => ({ name, percent: percentOf(ppm) })),
+    };
   };
   return (country: string) => ({
     ...taxAt({ country, region: "" }),

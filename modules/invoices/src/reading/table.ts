@@ -1,4 +1,5 @@
 import { placeInWords } from "@repo/addresses/world";
+import { percentOf } from "@repo/definition/numbers";
 import type { Reader } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { type Cell, toCsv } from "@repo/module/runtime";
@@ -6,8 +7,6 @@ import { type Cell, toCsv } from "@repo/module/runtime";
 import type { Document } from "../contract/index.ts";
 import { taxBases, taxTotal } from "../rules/taxes.ts";
 import { forStaff } from "../texts/staff/index.ts";
-
-const million = 1_000_000;
 
 /**
  * Documents as a table for the bookkeeper, with a row for each rate of each document. What a credit
@@ -54,7 +53,7 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
         taxNumber: buyer.kind === "business" ? (buyer.taxNumber?.number ?? "") : "",
         place: placeInWords(place, reader),
         currency,
-        rate: `${rate / (million / 100)}%`,
+        rate: `${percentOf(rate)}%`,
         net: money(net),
         total: money(net + taxTotal(charged)),
         corrects: corrects.map((one) => one.number).join(", "),

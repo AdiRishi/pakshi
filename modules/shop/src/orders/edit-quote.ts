@@ -1,4 +1,5 @@
-import { partOf, taxTotal } from "@repo/invoices/rules";
+import { partOf } from "@repo/definition/numbers";
+import { taxTotal } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
 import { hash, staffRefusal } from "@repo/module/runtime";
 import { checkOrderAmount } from "@repo/payments";

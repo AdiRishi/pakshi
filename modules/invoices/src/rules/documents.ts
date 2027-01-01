@@ -1,5 +1,6 @@
+import { partOf, shares } from "@repo/definition/numbers";
+
 import type { DocumentLine } from "../contract/document.ts";
-import { partOf, shares } from "./shares.ts";
 import { byRate, documentTaxes, taxBases, type TaxEntry, taxTotal } from "./taxes.ts";
 
 /** Pieces of a line with their value and their tax, as the seller's books moved them. */

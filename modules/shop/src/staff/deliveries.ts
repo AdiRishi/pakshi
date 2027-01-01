@@ -1,4 +1,4 @@
-import { moneyText } from "@repo/definition/values";
+import { moneyText } from "@repo/definition/numbers";
 import { wireMoney } from "@repo/definition/wire";
 import {
   isOneOf,

@@ -1,4 +1,5 @@
 import { countries } from "@repo/addresses/world";
+import { isCurrencyCode } from "@repo/definition/numbers";
 import type { InputOf } from "@repo/module/contract";
 import { Database, type ReadThing, Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -68,7 +69,7 @@ export const saveMarket = Effect.fn("pricing.saveMarket")(function* (input: Mark
     id === "default" ||
     places.some((place) => !countries.includes(place)) ||
     new Set(places).size !== places.length ||
-    !Intl.supportedValuesOf("currency").includes(currency)
+    !isCurrencyCode(currency)
   )
     return yield* staffRefusal("invalid", forStaff.said("market.invalid"));
   const settings = { name, countries: JSON.stringify(places) };

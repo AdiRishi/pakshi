@@ -1,8 +1,7 @@
+import { million, partOf } from "@repo/definition/numbers";
+
 import type { DocumentLine, Issuer } from "../contract/index.ts";
 import { rulesOf } from "./countries.ts";
-import { partOf } from "./shares.ts";
-
-const million = 1_000_000;
 
 type Region = Pick<Issuer["place"], "country" | "region">;
 

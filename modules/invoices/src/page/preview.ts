@@ -1,4 +1,5 @@
 import { countries } from "@repo/addresses/world";
+import { million, ppmOf, proportion } from "@repo/definition/numbers";
 import { readerOf } from "@repo/definition/texts";
 import { isTimeZone } from "@repo/definition/time";
 import type { InputOf } from "@repo/module/contract";
@@ -35,7 +36,7 @@ export const previewIssuer = Effect.fnUntraced(function* ({
   const say = forVisitors.in(readerOf(language, {}));
   const day = yield* todayOf(issuer);
   const tax = payments?.tax;
-  const ppm = Math.round((tax?.percent ?? 0) * 10_000);
+  const ppm = ppmOf(tax?.percent ?? 0);
   const line = documentLine(
     {
       source: "example",
@@ -51,7 +52,15 @@ export const previewIssuer = Effect.fnUntraced(function* ({
       units: 1,
       value: hundred,
       taxes: tax
-        ? [{ name: tax.name, ppm, of: ppm, base: hundred, amount: Math.round(ppm / 100) }]
+        ? [
+            {
+              name: tax.name,
+              ppm,
+              of: ppm,
+              base: hundred,
+              amount: proportion(hundred, ppm, million, "half-up"),
+            },
+          ]
         : [],
     },
     false,

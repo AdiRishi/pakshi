@@ -1,3 +1,5 @@
+import { ppmOf } from "@repo/definition/numbers";
+
 import type { Rate, TaxPart } from "../rules/tax.ts";
 
 /*
@@ -46,7 +48,7 @@ type Percent = number | readonly (readonly [from: string, percent: number])[];
 
 const partOf = (name: string, percent: number): TaxPart => ({
   name,
-  ppm: Math.round(percent * 10_000),
+  ppm: ppmOf(percent),
 });
 const since = (rate: Rate): Dated => [{ from: always, rate }];
 const datedOf = (name: string, percent: Percent): Dated =>

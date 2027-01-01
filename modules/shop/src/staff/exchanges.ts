@@ -1,6 +1,6 @@
+import { shares } from "@repo/definition/numbers";
 import { newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { shares } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
 import { Database, hash, recordedAfter, staffRefusal } from "@repo/module/runtime";
 import { checkOrderAmount, holdFor } from "@repo/payments";

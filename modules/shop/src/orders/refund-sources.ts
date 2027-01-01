@@ -1,5 +1,6 @@
+import { partOf } from "@repo/definition/numbers";
 import { DocumentLine } from "@repo/invoices/contract";
-import { creditPart, lessCredit, partOf } from "@repo/invoices/rules";
+import { creditPart, lessCredit } from "@repo/invoices/rules";
 import { Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import { paymentsByOrder } from "@repo/payments";
 import * as Effect from "effect/Effect";

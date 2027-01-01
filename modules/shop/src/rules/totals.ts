@@ -1,4 +1,4 @@
-import { partOf, shares } from "@repo/invoices/rules";
+import { partOf, shares } from "@repo/definition/numbers";
 
 /*
  * What an order costs. All amounts are whole smallest units of one currency, such as pence.

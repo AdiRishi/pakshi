@@ -1,3 +1,4 @@
+import { million, partOf, ppmOf } from "@repo/definition/numbers";
 import { Email } from "@repo/email";
 import { invoices } from "@repo/invoices/contract";
 import { documentLine, type TaxEntry } from "@repo/invoices/rules";
@@ -15,7 +16,6 @@ import { personOf } from "../starting/people.ts";
 import { announce } from "./announce.ts";
 import { lateCreditNoteEmail, lateInvoiceEmail } from "./emails.ts";
 
-const million = 1_000_000;
 /** What invoices know a payment by, beside its ID. */
 const source = "payments";
 
@@ -24,13 +24,13 @@ type Ready = NonNullable<(typeof invoices)["hooks"]>["ready"]["input"]["Type"];
 type Tax = NonNullable<Payment["tax"]>;
 
 function taxIn({ name, percent }: Tax, amount: number): TaxEntry {
-  const ppm = Math.round(percent * 10_000);
+  const ppm = ppmOf(percent);
   return {
     name,
     ppm,
     of: ppm,
     base: amount,
-    amount: Math.round((amount * ppm) / (million + ppm)),
+    amount: partOf(amount, ppm, million + ppm),
   };
 }
 

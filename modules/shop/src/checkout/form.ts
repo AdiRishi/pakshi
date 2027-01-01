@@ -1,6 +1,7 @@
 import { followCountry, type PlaceForm } from "@repo/addresses";
+import { moneyText } from "@repo/definition/numbers";
 import { type Reader, write } from "@repo/definition/texts";
-import { describeThing, moneyText, nameOfThing } from "@repo/definition/values";
+import { describeThing, nameOfThing } from "@repo/definition/values";
 import {
   billingSection,
   companyFields,

@@ -1,3 +1,4 @@
+import { million } from "@repo/definition/numbers";
 import { strictly } from "@repo/definition/schema";
 import {
   handlerName,
@@ -14,7 +15,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 const minor = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-const rate = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }));
+const rate = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: million }));
 const text = Schema.NonEmptyString.check(Schema.isTrimmed());
 const Quote = Schema.Struct({
   reference: text,
@@ -48,7 +49,7 @@ function fits(value: number, { taxes, noTax }: TaxQuote["lines"][number]) {
     )
       return false;
     left -= base;
-    const divisor = BigInt(1_000_000 + of);
+    const divisor = BigInt(million + of);
     for (const part of parts) {
       if (part.base !== base) return false;
       const difference = BigInt(part.amount) * divisor - BigInt(base) * BigInt(part.ppm);

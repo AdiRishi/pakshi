@@ -1,6 +1,7 @@
+import { partOf } from "@repo/definition/numbers";
 import { wireMoney } from "@repo/definition/wire";
 import { DocumentLine, invoices } from "@repo/invoices/contract";
-import { creditFits, creditPart, lessCredit, partOf, taxTotal } from "@repo/invoices/rules";
+import { creditFits, creditPart, lessCredit, taxTotal } from "@repo/invoices/rules";
 import { ask, Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

@@ -1,4 +1,4 @@
-import { partOf } from "@repo/invoices/rules";
+import { partOf } from "@repo/definition/numbers";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

@@ -1,3 +1,4 @@
+import { shares } from "@repo/definition/numbers";
 import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -6,7 +7,6 @@ import * as Schema from "effect/Schema";
 import type { Document, DocumentLine } from "../contract/index.ts";
 import { findStored, type Stored } from "../keeping/keep.ts";
 import { creditFits, creditPart, lessCredit } from "../rules/documents.ts";
-import { shares } from "../rules/shares.ts";
 import type { Asked } from "./issue.ts";
 import type { Kept } from "./kept.ts";
 import { AskedText } from "./owed.ts";

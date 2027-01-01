@@ -1,4 +1,5 @@
-import { partOf, type TaxEntry } from "@repo/invoices/rules";
+import { partOf } from "@repo/definition/numbers";
+import { type TaxEntry } from "@repo/invoices/rules";
 
 /**
  * Pieces of an order line with their value and the tax in it. A line has two pools: what hasn't left the

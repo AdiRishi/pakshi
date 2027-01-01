@@ -1,4 +1,4 @@
-import { decimalsOf } from "@repo/definition/values";
+import { wholeOf } from "@repo/definition/numbers";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -13,9 +13,6 @@ const CashRow = Schema.Struct({
 });
 export type CashRow = typeof CashRow.Type;
 const decode = Schema.decodeUnknownEffect(Schema.Array(CashRow));
-
-/** So many of the smallest unit are a whole rupee, or pound. */
-export const wholeOf = (currency: string) => 10 ** decimalsOf(currency);
 
 /** Where nobody has coins for the smaller units any more. */
 const withoutCoins = new Set(["INR", "MUR", "LKR", "NPR", "PKR", "BDT", "KES"]);
