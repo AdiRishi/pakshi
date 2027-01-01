@@ -158,6 +158,11 @@ it("protects an existing console route even when the new installation skips cust
 
 const loginScript = `
   const fs = require("node:fs");
+  const { HOME, USERPROFILE, XDG_CONFIG_HOME, CLOUDFLARE_AUTH_USE_KEYRING } = process.env;
+  if ([HOME, USERPROFILE, XDG_CONFIG_HOME].some(path => !path || fs.realpathSync(path) !== process.cwd()))
+    throw new Error("The login could change the operator's profile");
+  if (CLOUDFLARE_AUTH_USE_KEYRING !== "false")
+    throw new Error("The disposable login could use the operator's keyring");
   fs.mkdirSync("cloudflare/config", { recursive: true });
   fs.writeFileSync("cloudflare/config/default.json", JSON.stringify({
     oauth_token: "personal", refresh_token: "refresh"

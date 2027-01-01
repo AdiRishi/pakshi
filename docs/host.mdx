@@ -30,7 +30,7 @@ Unset `CLOUDFLARE_API_TOKEN` for browser sign-in. Set `CLOUDFLARE_ACCOUNT_ID` to
 npx @pakshi/cli host --without-customer-domains
 ```
 
-1. Enter the one-time code in your browser. If the browser doesn't open, visit the printed Cloudflare address. Approve the requested permissions. Pakshi uses a temporary profile.
+1. Enter the one-time code in your browser. If the browser doesn't open, visit the printed Cloudflare address. Approve the requested permissions. Pakshi deletes the temporary profile after sign-in. Your saved `cf` profiles and keyring settings stay unchanged.
 2. Enter the hosting domain without `https://`, the console display name, comma-separated sign-in domains and the first administrator's email. Public registration skips the sign-in domains. Pakshi uses the display name on the sign-in page and in the email sender name.
 3. Check the account ID, zone, console address, registration policy and administrator. Type the installation name from `--name` to confirm. The default is `pakshi`. Save the exact Engine token name printed during installation.
 4. Open the private file the installer names. Follow its single-use link and delete the file. At `https://pakshi.acme-sites.com` with your domain, open **Installation**. Check the first Pakshi version and sender domain. Add a second administrator through **People**.

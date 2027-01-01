@@ -36,7 +36,7 @@ Install with the project's lockfile in `tea-copy`. Check `pakshi.json` and run `
 
 Keep access to the source in the same workspace. For a hosted source, use an owner's full login. For a standalone source, keep access to the original Cloudflare account. The CLI can use one hosted login at a time. It can't restore directly across two hosted installations when it must recheck the source.
 
-Once you've confirmed access to both sites, [sign in to the console](./organizations.mdx) for the hosted side and use `npx cf auth login` for standalone.
+Once you've confirmed access to both sites, [sign in to the console](./organizations.mdx) for the hosted side and use the [standalone deployment credentials](./deploy.mdx#deploy-standalone) for the Cloudflare account.
 
 **Restore before the first deployment.** Even a site with no orders can already have a database. Pakshi refuses to overwrite one.
 

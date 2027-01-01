@@ -35,7 +35,7 @@ const loginFrom = Effect.fnUntraced(function* (file: string) {
   return oauth_token;
 });
 
-const { HOME, PATH, SystemRoot } = process.env;
+const { PATH, SystemRoot } = process.env;
 
 // A browser launched by cf would inherit its disposable profile on Linux.
 const openVerification = Effect.fnUntraced(function* ([
@@ -71,16 +71,19 @@ export const browserLogin = Effect.fnUntraced(function* (scopes: readonly string
   const folder = yield* fs.makeTempDirectoryScoped();
   const login = yield* ChildProcess.make(
     process.execPath,
-    [cf, "auth", "login", "--no-browser", "--no-use-keyring", "--scopes", ...scopes],
+    [cf, "auth", "login", "--no-browser", "--scopes", ...scopes],
     {
       cwd: folder,
       stdout: "ignore",
       env: {
-        HOME,
         PATH,
         SystemRoot,
+        HOME: folder,
+        USERPROFILE: folder,
         XDG_CONFIG_HOME: folder,
         XDG_CACHE_HOME: folder,
+        // The CLI flag persists the preference and can remove existing encrypted profiles.
+        CLOUDFLARE_AUTH_USE_KEYRING: "false",
       },
     },
   );
@@ -107,9 +110,21 @@ const readLogin = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner;
   const whoAmI = yield* spawner.string(ChildProcess.make(process.execPath, [cf, "auth", "whoami"]));
   const { authSource, expiresAt } = yield* Schema.decodeEffect(WhoAmI)(whoAmI);
-  const file = /from (.+\.json)$/u.exec(authSource)?.[1] ?? "";
+  const file = /^OAuth token from (.+\.json)$/u.exec(authSource)?.[1];
+  if (!file)
+    return yield* new SignInNeeded({
+      reason: authSource.endsWith(".enc")
+        ? "Pakshi can't use the encrypted profile saved by `cf`."
+        : "Pakshi can't use this Cloudflare login.",
+    });
   return { token: yield* loginFrom(file), until: expiresAt.getTime() };
-}).pipe(Effect.mapError(() => new SignInNeeded({ reason: "There is no sign-in for Cloudflare." })));
+}).pipe(
+  Effect.mapError((error) =>
+    error instanceof SignInNeeded
+      ? error
+      : new SignInNeeded({ reason: "Pakshi couldn't read a Cloudflare login." }),
+  ),
+);
 
 /** CLOUDFLARE_API_TOKEN, or else the login of `cf`, which is read again when it runs out. */
 export const SignInLayer = Layer.effect(
