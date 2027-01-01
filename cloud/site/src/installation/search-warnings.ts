@@ -4,11 +4,13 @@ import { refused } from "pakshi";
 
 import { ignore } from "../data/refusals";
 import { listAdministrators, listOwners } from "../people/members";
+import { ownedOrganizations } from "../people/people";
 import { openPlatform } from "../platform";
 import { findUsageOwners } from "../projects/ownership";
 import { say } from "../say";
 import { consoleTitle, site } from "../site";
 
+type Snapshot = Awaited<ReturnType<Engine["searchWarnings"]>>;
 type Level = NonNullable<SearchWarning>;
 type Alert = {
   key: string;
@@ -25,10 +27,7 @@ const status = {
   paused: "paused by the administrator",
 };
 
-async function activeAlerts({
-  sites,
-  installation,
-}: Awaited<ReturnType<Engine["searchWarnings"]>>) {
+async function activeAlerts({ sites, installation }: Snapshot) {
   const alerts = new Map<string, Alert>();
   const organizations = new Set<string>();
   if (installation)
@@ -108,7 +107,28 @@ async function recordActivity(alerts: Iterable<Alert>, until: number) {
   }
 }
 
-async function sendDigest(to: string, operator: boolean, alerts: readonly Alert[], until: number) {
+async function canReceive(
+  to: string,
+  operator: boolean,
+  batch: readonly Alert[],
+  snapshot: Snapshot,
+) {
+  if (operator) return (await listAdministrators()).includes(to);
+  const account = await site.system.accounts.get({ email: to });
+  if (!account) return false;
+  const owned = new Set((await ownedOrganizations(account.id)).map(({ id }) => id));
+  const sites = snapshot.sites.filter(({ owner }) => owned.has(owner.organizationId));
+  const current = await activeAlerts({ ...snapshot, sites });
+  return current.organizations.size > 0 && batch.every(({ key }) => current.alerts.has(key));
+}
+
+async function sendDigest(
+  to: string,
+  operator: boolean,
+  alerts: readonly Alert[],
+  snapshot: Snapshot,
+) {
+  const { until } = snapshot;
   const { searchDigests } = site.system.data;
   const id = hashOf(`search.remote:${until}:${to}`);
   const previous = await searchDigests.get({ id });
@@ -117,8 +137,8 @@ async function sendDigest(to: string, operator: boolean, alerts: readonly Alert[
   if (!due.length) return;
 
   // A lost acknowledgement must retry the same queue key, even if more sites are now near the limit.
-  const pending = previous?.pending ?? [];
-  const retry = due.filter((alert) => pending.some(({ key }) => key === keyOf(alert)));
+  const pending = new Set(previous?.pending?.map(({ key }) => key));
+  const retry = due.filter((alert) => pending.has(keyOf(alert)));
   const batch = retry.length ? retry : due;
   const keys = batch.map((alert) => ({ key: keyOf(alert) }));
   const digest =
@@ -131,6 +151,13 @@ async function sendDigest(to: string, operator: boolean, alerts: readonly Alert[
             { id },
           );
   const once = "search:" + hashOf(JSON.stringify([id, digest.pending]));
+  // An earlier digest may already be in the queue. Remember superseded warnings even
+  // when another scope in that digest needs a retry before we can send exhaustion.
+  for (const alert of due) {
+    if (alert.level !== "spent") continue;
+    const near = keyOf({ ...alert, level: "near" });
+    if (pending.has(near) || pending.has(keyOf(alert))) queued.add(near);
+  }
   const lines = batch.map((alert) => {
     const levels = thresholds(alert).filter((level) => !queued.has(keyOf(level)));
     for (const level of levels) queued.add(keyOf(level));
@@ -145,6 +172,7 @@ async function sendDigest(to: string, operator: boolean, alerts: readonly Alert[
       per: "hour",
       for: operator ? "operators" : "owners",
     });
+    if (!(await canReceive(to, operator, batch, snapshot))) return;
     await site.system.email.send({
       to,
       once,
@@ -185,7 +213,7 @@ export async function warnAboutSearch() {
       (alert) => operator || !alert.organization || owned.has(alert.organization),
     );
     try {
-      await sendDigest(to, operator, relevant, snapshot.until);
+      await sendDigest(to, operator, relevant, snapshot);
     } catch (error) {
       if (!refused(error, "duplicate", "condition", "not_found")) throw error;
     }

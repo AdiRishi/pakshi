@@ -86,7 +86,7 @@ async function monthEnd() {
   return admin.run(async () => (await env.ENGINE.searchWarnings()).until);
 }
 
-it("routes a delayed site warning to its current owner and rejects the former assignment", async () => {
+it("skips the seller when a transfer finishes while the operator warning is queued", async () => {
   const seller = await invite("paper");
   const buyer = await invite("press");
   await seller.deploy("one");
@@ -111,13 +111,23 @@ it("routes a delayed site warning to its current owner and rejects the former as
   ).toMatchObject({ ok: true });
   const offer = await reviewOffer(buyer, seller);
   await local.advance("1 minute");
-  expect(await buyer.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+  {
+    const send = site.system.email.send.bind(site.system.email);
+    using queue = vi.spyOn(site.system.email, "send");
+    queue.mockImplementationOnce(async (message) => {
+      await buyer.visitor.run(() => takeSite(offer));
+      await send(message);
+    });
+    await warn();
+  }
+  const current = await ownerOf(seller, 1);
+  expect(current.organizationId).toBe(buyer.organizationId);
   await warn();
-  expect(await messages()).toHaveLength(before);
+  expect((await messages()).slice(before).map(({ to }) => to)).toEqual([named]);
   readings.mockResolvedValue({
     until,
     installation: null,
-    sites: [{ owner: await ownerOf(seller, 1), site: "spent", organization: null }],
+    sites: [{ owner: current, site: "spent", organization: null }],
   });
   await warn();
   expect(
