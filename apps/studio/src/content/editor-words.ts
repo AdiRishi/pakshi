@@ -155,6 +155,14 @@ export const words = inLanguages({
     deleteConfirm: "Delete",
     deleted: (title: string) => `“${title}” is deleted`,
     duplicate: "Duplicate",
+    copyInterrupted: "Copy interrupted",
+    copyRetry: "You can resume this copy. If you stop, any saved draft stays in the list.",
+    copyChanged: "The copy has changed",
+    copyChangedWhy:
+      "Studio kept the changes. Open the copy to check which translations still need work.",
+    stayHere: "Stay here",
+    openCopy: "Open copy",
+    stopCopy: "Stop copying",
     isDuplicate: "This is the copy. Nobody sees it until you publish it.",
 
     changed: (count: number) => (count === 1 ? "1 change" : `${count} changes`),
@@ -400,6 +408,15 @@ export const words = inLanguages({
     deleteConfirm: "Supprimer",
     deleted: (title) => `« ${title} » est supprimé`,
     duplicate: "Dupliquer",
+    copyInterrupted: "Copie interrompue",
+    copyRetry:
+      "Vous pouvez reprendre cette copie. Si vous arrêtez, le brouillon reste dans la liste s'il a été enregistré.",
+    copyChanged: "La copie a été modifiée",
+    copyChangedWhy:
+      "Studio a conservé les modifications. Ouvrez la copie pour vérifier les traductions à terminer.",
+    stayHere: "Rester ici",
+    openCopy: "Ouvrir la copie",
+    stopCopy: "Arrêter la copie",
     isDuplicate: "Voici la copie. Personne ne la voit avant que vous la publiiez.",
 
     changed: (count) => (count === 1 ? "1 modification" : `${count} modifications`),

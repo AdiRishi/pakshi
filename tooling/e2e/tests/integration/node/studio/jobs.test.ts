@@ -461,6 +461,93 @@ it("says why a week can't be added when a rule allows only one of something", as
   expect(items).toMatchObject([{ id: absence.id, values: { day: "2027-05-03", note: "A-12" } }]);
 });
 
+async function interruptCopy(language: string, when: "before save" | "after save") {
+  const id = await addFair();
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/content/articles/${id}`, page.url()).href);
+  await page.route("**/staff/call", async (route) => {
+    const body = route.request().postData();
+    if (!body?.includes('"content.save_draft"') || !body.includes(`"language":"${language}"`))
+      return route.fallback();
+    if (when === "after save") await route.fetch();
+    return route.abort();
+  });
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
+  await page.unrouteAll();
+  return { page, dialog };
+}
+
+async function onlyCopy() {
+  const { items } = await staff.call("content.list", {
+    collection: "articles",
+    language: "en-GB",
+    show: "all",
+    search: "",
+    where: {},
+    orderBy: [],
+    limit: 10,
+    cursor: null,
+  });
+  expect(
+    items.map((item) => item.published.length).toSorted((left, right) => left - right),
+  ).toEqual([0, 2]);
+  const copy = items.find((item) => !item.published.length);
+  if (!copy) throw new Error("Expected an unpublished copy.");
+  return { collection: "articles", id: copy.id };
+}
+
+it("finishes one translated draft after an interruption and a lost reply", async () => {
+  const { page, dialog } = await interruptCopy("fr", "before save");
+  const copy = await onlyCopy();
+  const { languages } = await staff.call("content.open", copy);
+  expect(languages[0]?.values["title"]).toBe("Spring fair");
+  expect(languages[1]?.values["title"]).toBeNull();
+
+  await page.route("**/staff/call", async (route) => {
+    if (!route.request().postData()?.includes('"content.save_draft"')) return route.fallback();
+    await route.fetch();
+    return route.abort();
+  });
+  const retry = dialog.getByRole("button", { name: "Try again" });
+  await retry.click();
+  await expect(retry).toBeEnabled();
+  await page.unrouteAll();
+  const saved = await staff.call("content.open", copy);
+  expect(saved.languages[1]?.values["title"]).toBe("Fête du printemps");
+  await retry.click();
+  await expect(page).toHaveURL(new RegExp(copy.id, "u"));
+  expect(await onlyCopy()).toEqual(copy);
+  const opened = await staff.call("content.open", copy);
+  expect(opened.state?.revision).toBe(saved.state?.revision);
+  expect(opened.languages.map(({ values }) => values["title"])).toEqual([
+    "Spring fair",
+    "Fête du printemps",
+  ]);
+});
+
+it("offers to open the copy when a colleague translated it after a lost first reply", async () => {
+  const { page, dialog } = await interruptCopy("en-GB", "after save");
+  const copy = await onlyCopy();
+  const { state } = await staff.call("content.open", copy);
+  await staff.call("content.save_draft", {
+    ...copy,
+    language: "fr",
+    values: { title: "La fête de l'école" },
+    seo: null,
+    revision: state?.revision ?? null,
+  });
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(dialog).toContainText("The copy has changed");
+  await dialog.getByRole("button", { name: "Open copy" }).click();
+  await expect(page).toHaveURL(new RegExp(copy.id, "u"));
+  expect(await onlyCopy()).toEqual(copy);
+  const { languages } = await staff.call("content.open", copy);
+  expect(languages[1]?.values["title"]).toBe("La fête de l'école");
+});
+
 it("repeats an event on the website once, also when the first answer never comes", async () => {
   await addFair();
   const page = await openStudio();

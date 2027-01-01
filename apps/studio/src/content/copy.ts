@@ -1,53 +1,89 @@
 import { differsByLanguage, type Fields } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 
-import { api, type Answer } from "../api.ts";
-import { isBlank, type Values } from "../fields/values.ts";
+import { api } from "../api.ts";
+import { isBlank } from "../fields/values.ts";
 import { wasSavedBefore } from "../records/repeat.ts";
-import { isSetBySite } from "../records/use-record-form.ts";
+import { editable } from "../records/use-record-form.ts";
+import type { Collection } from "../shell/site.ts";
+import { additionsTo } from "../shop/products/additions.tsx";
+import { changedKeys } from "./differences.tsx";
+import { flatten, seoKey, startOfDraft, type Opened } from "./draft.ts";
 
-/** What a copy starts with. Without an address, because it gets one of its own from its title. */
-const copyOf = (fields: Fields, values: Values): Values =>
-  Object.fromEntries(
-    Object.entries(fields).flatMap(([name, field]) =>
-      isSetBySite(field) ? [] : [[name, values[name] ?? null] as const],
-    ),
-  );
-
-interface CopyOptions {
-  collection: string;
-  fields: Fields;
-  opened: Pick<Answer<"content.open">, "languages">;
-  /** The ID of the copy. With the same one, a second try goes on with what the first one saved. */
-  id: string;
+/** A lost answer can explain exactly one more saved language, with the others still untouched. */
+function matchesCopy(fields: Fields, sent: Opened["languages"], saved: Opened) {
+  const languages = saved.languages.map(({ language }) => language);
+  const expected = {
+    ...startOfDraft(fields, languages),
+    ...flatten(fields, { languages: sent }),
+    ...Object.fromEntries(languages.map((language) => [seoKey(language), null])),
+  };
+  return changedKeys(fields, flatten(fields, saved), expected).length === 0;
 }
 
-/** Saves the draft of an entry as another one, in every language that somebody has written in. */
-export async function saveCopy({ collection, fields, opened, id }: CopyOptions) {
-  const copy = { collection, id };
-  const [first, ...others] = opened.languages;
-  if (!first) throw new Error("A site has at least one language.");
-  let revision: string;
-  try {
-    const values = copyOf(fields, first.values);
-    const draft = { ...copy, language: first.language, values, seo: null, revision: null };
-    ({ revision } = await api.call("content.save_draft", draft));
-  } catch (error) {
-    if (!(error instanceof StaffRefusal && wasSavedBefore(error))) throw error;
-    const { state } = await api.call("content.open", copy);
-    if (!state) throw error;
-    ({ revision } = state);
-  }
-  const translated = Object.fromEntries(
-    Object.entries(fields).filter(([, field]) => differsByLanguage(field)),
+/** Keeps the original words and the last confirmed revision together until this copy is finished. */
+export async function prepareCopy({ name: collection, fields }: Collection, original: string) {
+  const copy = { collection, id: crypto.randomUUID() };
+  const { copyEntry } = additionsTo(collection);
+  const { languages } = await api.call("content.open", { collection, id: original });
+  const all = editable(fields);
+  const translated = Object.entries(all).flatMap(([name, field]) =>
+    differsByLanguage(field) ? [name] : [],
   );
-  for (const { language, values } of others) {
-    const isWritten = Object.entries(translated).some(
-      ([name, { kind }]) => kind !== "slug" && !isBlank(values[name]),
-    );
-    if (!isWritten) continue;
-    const draft = { ...copy, language, values: copyOf(translated, values), seo: null, revision };
-    ({ revision } = await api.call("content.save_draft", draft));
+  const written = languages.filter(
+    ({ values }, index) => index === 0 || translated.some((name) => !isBlank(values[name])),
+  );
+  let revision: string | null = null;
+  let next = 0;
+
+  async function findCopy() {
+    try {
+      return await api.call("content.open", copy);
+    } catch (error) {
+      if (revision === null && error instanceof StaffRefusal && error.code === "not_found")
+        return undefined;
+      throw error;
+    }
   }
-  return revision;
+
+  async function save(retry: boolean) {
+    const saved = retry ? await findCopy() : undefined;
+    if (saved && saved.state?.revision !== revision) {
+      if (copyEntry) return "found";
+      const { state } = saved;
+      if (
+        !state ||
+        state.published.length ||
+        state.scheduled ||
+        state.review ||
+        !matchesCopy(all, written.slice(0, next + 1), saved)
+      )
+        return "changed";
+      revision = state.revision;
+      next++;
+    }
+    try {
+      if (copyEntry) await copyEntry(original, copy.id);
+      else {
+        for (const { language, values } of written.slice(next)) {
+          const names = next === 0 ? Object.keys(all) : translated;
+          const draft = Object.fromEntries(names.map((name) => [name, values[name] ?? null]));
+          ({ revision } = await api.call("content.save_draft", {
+            ...copy,
+            language,
+            values: draft,
+            seo: null,
+            revision,
+          }));
+          next++;
+        }
+      }
+    } catch (error) {
+      if (error instanceof StaffRefusal && (error.code === "condition" || wasSavedBefore(error)))
+        return "changed";
+      throw error;
+    }
+    return "saved";
+  }
+  return { copy, save };
 }
