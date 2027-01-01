@@ -118,8 +118,12 @@ export const parcelsOf = Effect.fnUntraced(function* (orders: readonly string[])
   return Map.groupBy(yield* checkParcels(rows), (parcel) => parcel.order_id);
 });
 
+export const parcelsOfOrder = Effect.fnUntraced(function* (order: string) {
+  return (yield* parcelsOf([order])).get(order) ?? [];
+});
+
 export const parcelById = Effect.fnUntraced(function* (order: string, id: string) {
-  return (yield* parcelsOf([order])).get(order)?.find((parcel) => parcel.id === id) ?? null;
+  return (yield* parcelsOfOrder(order)).find((parcel) => parcel.id === id) ?? null;
 });
 
 // Keep this predicate in sync with the shop_parcels_waiting index.

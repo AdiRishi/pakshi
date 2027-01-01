@@ -5,6 +5,7 @@ import * as Base64 from "effect/encoding/Base64";
 
 import type { couriers } from "../contract/couriers.ts";
 import { orderById } from "../orders/rows.ts";
+import { orderChanged } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Cancelled } from "./answers.ts";
 import { askCourier } from "./ask.ts";
@@ -57,7 +58,7 @@ export const discardLabel = Effect.fn("couriers.discard")(function* ({
   const { sql } = yield* Database;
   const [changed] = yield* sql`UPDATE shop_bookings SET state = 'discarded'
     WHERE id = ${id} AND state = 'cancelling' RETURNING id`;
-  if (!changed) return yield* refused(forStaff.said("order.changed"));
+  if (!changed) return yield* orderChanged;
 });
 
 export const cancelBooking = Effect.fn("couriers.cancel")(function* ({

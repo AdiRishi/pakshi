@@ -9,7 +9,7 @@ import { invoiceLateCash } from "./invoice.ts";
 import { countLines, countParcels, moves, moveValues, type ParcelRow } from "./parcels.ts";
 import { assignParcelLines } from "./pieces.ts";
 import { lateUnits, paidOriginals } from "./returned.ts";
-import { hereOf, type LineRow, linesOf, type OrderRow } from "./rows.ts";
+import { hereOf, type LineRow, linesOfOrder, type OrderRow } from "./rows.ts";
 
 /** Stops a batch if a colleague or the courier has said something else about a parcel in the meantime. */
 export const ifStill = Effect.fnUntraced(function* ({ id, order_id, state, decided }: ParcelRow) {
@@ -110,7 +110,7 @@ const assignOriginals = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   for (const original of originals) {
-    const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
+    const lines = yield* linesOfOrder(order.id);
     const units = lateUnits(lines, parcels, original, remaining);
     if (!units.some((item) => (remaining ? item.replacement : item.ordinary))) continue;
     for (const item of units)

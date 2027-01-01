@@ -126,6 +126,8 @@ const en = {
   "parcel.which": "Several parcels of this order have left. Say which one it is, by its number.",
   "return.all":
     "Nothing would be left of this order. Cancel it instead, so that the buyer gets everything back.",
+  "return.orderCancelled":
+    "This order is cancelled. Decline the request, and say what the buyer should do with the items.",
   "return.unpaid": "The buyer never paid for these items. Cancel them without a refund.",
   "return.useCredit": "Refund the remaining credit on its original payment first.",
   "return.unavailable": "The original payments have too little left for this refund.",
@@ -311,6 +313,8 @@ const fr = translation<typeof en>()({
   "parcel.which": "Plusieurs colis de cette commande sont partis. Indiquez lequel, par son numéro.",
   "return.all":
     "Il ne resterait rien de cette commande. Annulez-la, pour que l'acheteur récupère tout.",
+  "return.orderCancelled":
+    "Cette commande est annulée. Refusez la demande et dites à l’acheteur quoi faire des articles.",
   "return.unpaid": "L'acheteur n'a pas payé ces articles. Annulez-les sans remboursement.",
   "return.useCredit": "Remboursez d’abord le crédit restant sur le paiement d’origine.",
   "return.unavailable": "Le solde des paiements d’origine ne suffit pas pour ce remboursement.",

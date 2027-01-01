@@ -14,12 +14,12 @@ import { carryOut } from "./carry-out.ts";
 import { closeUnpaidAt } from "./close-unpaid.ts";
 import { endHolds } from "./holds.ts";
 import { creditOrderBalance, invoiceOrder } from "./invoice.ts";
-import { countParcels, isStranded, parcelsOf, type ParcelRow } from "./parcels.ts";
+import { countParcels, isStranded, parcelsOfOrder, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
 import { deliveredInstead, replacementStock } from "./replacements.ts";
 import { writeSaleLines } from "./revisions.ts";
 import {
-  linesOf,
+  linesOfOrder,
   hereOf,
   itemsIn,
   type LineRow,
@@ -226,8 +226,8 @@ export const cancelOrder = Effect.fnUntraced(function* (
       const remaining = yield* deliveredInstead(order, parcels, parcel, "cancelled");
       if (!remaining) continue;
       duplicates.push(...replacementStock(parcel, lines, remaining));
-      lines = (yield* linesOf([id])).get(id) ?? [];
-      parcels = (yield* parcelsOf([id])).get(id) ?? [];
+      lines = yield* linesOfOrder(id);
+      parcels = yield* parcelsOfOrder(id);
     }
   }
   // Carrier intake closes the shipment. A separate refund approval credits paid goods.

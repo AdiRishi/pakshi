@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { Revision } from "../contract/revisions.ts";
 import { TaxTerms } from "../contract/taxes.ts";
-import { linesOf, OrderRow, SaleLine } from "./rows.ts";
+import { linesOfOrder, OrderRow, SaleLine } from "./rows.ts";
 
 export const EditedSale = Schema.Struct({
   reviewed: Schema.String,
@@ -70,7 +70,7 @@ export const saleFields = (sold: Revision["before"]) => ({
 export const calculationOf = Effect.fnUntraced(function* (order: OrderRow, calculation?: string) {
   if (order.placed_at === null) {
     if (calculation !== undefined && calculation !== order.quote_id) return null;
-    return { ...order, lines: (yield* linesOf([order.id])).get(order.id) ?? [] };
+    return { ...order, lines: yield* linesOfOrder(order.id) };
   }
   const sale = yield* originalSale(order.id);
   if (!sale || calculation === undefined || calculation === sale.quote_id) return sale;

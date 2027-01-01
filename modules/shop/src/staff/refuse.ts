@@ -10,6 +10,9 @@ import { forStaff } from "../texts/staff/index.ts";
 
 export const canDraft = checkPerson(["orders.edit", "payments.read"]);
 
+/** Somebody else changed the order after this person, or this code, read it. */
+export const orderChanged = staffRefusal("condition", forStaff.said("order.changed"));
+
 const noOrder = staffRefusal("not_found", forStaff.said("order.none"));
 
 /** An order with a number, also one that waits for its money. */

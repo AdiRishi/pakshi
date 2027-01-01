@@ -8,6 +8,11 @@ export const words = inLanguages({
     manual: "Review this request before the customer sends anything back.",
     approveRequest: "Approve return",
     declineRequest: "Decline return",
+    closeRequest: "Close return",
+    closeHelp:
+      "For items that are not coming back. What you already received stays recorded. The customer sees your reply on the order and by email.",
+    closing: "Reason for closing",
+    closed: "Return closed",
     reply: "Send reply",
     replyHelp:
       "The customer sees your reply on the order and by email. Inspection and refund come later.",
@@ -140,6 +145,11 @@ export const words = inLanguages({
     manual: "Vérifiez la demande avant que le client renvoie les articles.",
     approveRequest: "Autoriser le retour",
     declineRequest: "Refuser le retour",
+    closeRequest: "Clôturer le retour",
+    closeHelp:
+      "Pour les articles qui ne reviendront pas. Ceux déjà reçus restent enregistrés. Le client verra la réponse sur sa commande et par e-mail.",
+    closing: "Motif de la clôture",
+    closed: "Retour clôturé",
     reply: "Envoyer la réponse",
     replyHelp:
       "Le client verra la réponse sur sa commande et par e-mail. Le contrôle et le remboursement se font séparément.",

@@ -31,6 +31,7 @@ export const en = {
   "return.deliveryChanged":
     "The delivery changed. Do not send these items back. Contact the shop if you have them.",
   "return.declined": "Return declined",
+  "return.closed": "Return closed",
   "return.received": "Return received",
   "return.progress": "Received {received} · Damaged {damaged} · Still expected {outstanding}",
   "return.invalid":

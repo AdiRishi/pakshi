@@ -14,18 +14,23 @@ export const forgetBegun = Effect.fnUntraced(function* (orders: readonly (typeof
   const ids = orders.map(({ id }) => id);
   yield* forgetUnpaid(ids);
   const unpaid = sql`${isOneOf(sql, "id", ids)} AND status <> 'placed'`;
+  const ending = sql`order_id IN (SELECT id FROM shop_orders WHERE ${unpaid})`;
   const removed = sql`${isOneOf(sql, "order_id", ids)} AND order_id NOT IN (SELECT id FROM shop_orders)`;
   yield* batch([
     ...(yield* forgetThings({
       kind: "order",
       ids: sql`SELECT id FROM shop_orders WHERE ${unpaid}`,
     })),
+    // These refer to their order, so they go first.
+    ...["shop_returns", "shop_return_requests", "shop_order_edits", "shop_order_revisions"].map(
+      (table) => sql`DELETE FROM ${sql(table)} WHERE ${ending}`,
+    ),
     // One that was paid at this moment stays, with everything that belongs to it.
     sql`DELETE FROM shop_orders WHERE ${unpaid}`,
     sql`UPDATE shop_carts SET order_id = NULL WHERE ${removed}`,
     sql`DELETE FROM shop_parcel_lines WHERE parcel_id IN (SELECT id FROM shop_parcels
       WHERE ${removed})`,
-    ...["shop_order_lines", "shop_order_terms", "shop_holds", "shop_parcels", "shop_returns"].map(
+    ...["shop_order_lines", "shop_order_terms", "shop_holds", "shop_parcels"].map(
       (table) => sql`DELETE FROM ${sql(table)} WHERE ${removed}`,
     ),
   ]);

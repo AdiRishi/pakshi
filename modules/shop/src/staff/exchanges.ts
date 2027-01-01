@@ -17,7 +17,7 @@ import { holdOrder } from "../orders/holds.ts";
 import { describe } from "../orders/paying.ts";
 import { surrender, splitCredit } from "../orders/refund-sources.ts";
 import { refundPlan } from "../orders/refunds.ts";
-import { costOf, linesOf, writeTaxTerms } from "../orders/rows.ts";
+import { costOf, linesOfOrder, writeTaxTerms } from "../orders/rows.ts";
 import { placeOrder } from "../orders/steps.ts";
 import { soldOut } from "../refusals.ts";
 import { freeStock } from "../stock/free.ts";
@@ -39,11 +39,10 @@ import {
   reviewPlan,
   reserveExchangeRefund,
 } from "./refunds.ts";
-import { canDraft, placedOrder } from "./refuse.ts";
+import { orderChanged, canDraft, placedOrder } from "./refuse.ts";
 import { alternatives } from "./revisions.ts";
 
 type Selection = InputOf<typeof orders, "review_exchange">;
-const changed = staffRefusal("condition", forStaff.said("order.changed"));
 const unavailable = staffRefusal("condition", forStaff.said("order.replacement"));
 
 const choices = Effect.fnUntraced(function* ({
@@ -58,8 +57,8 @@ const choices = Effect.fnUntraced(function* ({
     !order.email ||
     (order.pay_by === "cash" && order.paid_at === null)
   )
-    return yield* changed;
-  const lines = (yield* linesOf([id])).get(id) ?? [];
+    return yield* orderChanged;
+  const lines = yield* linesOfOrder(id);
   const returned = Map.groupBy(saved.pieces, (piece) => piece.line);
   const selected = lines.filter((line) => returned.has(line.id));
   const offers = yield* alternatives(order, selected);
@@ -100,7 +99,7 @@ export const exchangeChoices = Effect.fn("orders.exchangeChoices")(function* (
 
 const exchangeTerms = Effect.fnUntraced(function* (input: Selection) {
   const { order, items, pieces, offers, stock, delivery } = yield* choices(input);
-  if (items.length !== input.items.length) return yield* changed;
+  if (items.length !== input.items.length) return yield* orderChanged;
   const variants = new Map(input.items.map((item) => [item.line, item.variant]));
   const things = [];
   let returned = 0;
@@ -287,7 +286,7 @@ const createOrder = Effect.fnUntraced(function* (
   // Opening a zero balance issues the replacement invoice inside this transaction.
   yield* sql`INSERT INTO shop_claims ${sql.insert({ ...claim, replacement: id, difference })}`;
   const found = yield* describe(id);
-  if (!found) return yield* changed;
+  if (!found) return yield* orderChanged;
   if (difference > 0) {
     yield* placeOrder(found);
     yield* openBalance(yield* placedOrder(id), difference, "exchange");
@@ -304,7 +303,7 @@ export const exchange = Effect.fn("orders.exchange")(function* (
   const previous = yield* previousClaim(once, request);
   if (previous?.replacement) return { id: previous.replacement };
   const checked = yield* review(input);
-  if (checked.shown.seen !== seen) return yield* changed;
+  if (checked.shown.seen !== seen) return yield* orderChanged;
   return yield* transaction(
     Effect.gen(function* () {
       const saved = yield* previousClaim(once, request);
@@ -314,7 +313,7 @@ export const exchange = Effect.fn("orders.exchange")(function* (
         !Equal.equals(current.terms, checked.terms) ||
         !unexpired(checked.taxed.terms.calculator, yield* Clock.currentTimeMillis)
       )
-        return yield* changed;
+        return yield* orderChanged;
       yield* claimReturn(id, inspection, "exchange");
       if (checked.refund)
         yield* reserveExchangeRefund(id, inspection, -current.difference, once, checked.refund);

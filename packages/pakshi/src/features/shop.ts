@@ -589,7 +589,7 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     readonly applyRevision: Method<"orders.apply_revision">;
     /** Record a return request for a buyer who contacted the shop. */
     readonly requestReturn: Method<"orders.request_return">;
-    /** Approve with instructions or decline with an explanation. */
+    /** Approve a pending request with instructions or decline it. Close an approved one if its items are not coming back. */
     readonly decideReturn: Method<"orders.decide_return">;
     /** Receive the returned units and record which can go back on sale. */
     readonly inspectReturn: Method<"orders.inspect_return">;

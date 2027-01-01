@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { add, drop, type Pool } from "../rules/books.ts";
+import { orderChanged } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { outstandingCredit } from "./allocations.ts";
 import { pieceValue, undeliveredCoverage } from "./coverage.ts";
@@ -18,7 +19,7 @@ import {
   usesFor,
 } from "./refund-sources.ts";
 import { type ReturnedPiece } from "./returned.ts";
-import { findOrders, linesOf, type LineRow, type OrderRow } from "./rows.ts";
+import { findOrders, linesOfOrder, type LineRow, type OrderRow } from "./rows.ts";
 
 const readParts = rowsOf(
   Schema.Struct({
@@ -248,6 +249,71 @@ const returnShipping = Effect.fnUntraced(function* (inspection: string) {
   return row?.left ?? 0;
 });
 
+/** What these receipts give back, as credits on the lines of each invoice. */
+function creditLines(
+  parts: Uses["parts"],
+  {
+    order,
+    current,
+    previous,
+    bySource,
+    recovered,
+    returned,
+  }: {
+    order: OrderRow;
+    current: readonly LineRow[];
+    previous: readonly { readonly lines: readonly DocumentLine[] }[];
+    bySource: ReadonlyMap<string, DocumentLine>;
+    recovered: ReadonlyMap<number, string>;
+    returned: readonly ReturnedPiece[];
+  },
+) {
+  const credits = parts.flatMap((part) =>
+    part.uses.flatMap(({ line, source, amount, inherited }) =>
+      inherited !== null || line === null || source === null ? [] : [{ line, source, amount }],
+    ),
+  );
+  const byLine = Map.groupBy(credits, (part) => part.line);
+  return current.flatMap((line) => {
+    const amounts = Map.groupBy(byLine.get(line.id) ?? [], (part) => part.source);
+    return Array.from(amounts, ([source, portions]) => {
+      const gross = portions.reduce((sum, part) => sum + part.amount, 0);
+      const before = previous.flatMap((row) => row.lines).filter((part) => part.source === source);
+      const { invoice: _, ...left } = bySource.get(source) ?? before.reduce(lessCredit, sold(line));
+      const pools = returned.flatMap<Pool>((piece) => {
+        if (piece.line !== line.id) return [];
+        const payment = piece.parcel && recovered.get(piece.parcel);
+        if (!payment || !order.issuer_id) return source === line.id ? [piece] : [];
+        // Cash can cover the same product on two invoices. Credit the recovered units first.
+        const lateLine = lateSource(payment) + line.id;
+        const units = Math.min(piece.units, bySource.get(lateLine)?.quantity ?? 0);
+        const split = drop(piece, units);
+        if (source === lateLine && units) return [split.gone];
+        return source === line.id && split.left.units ? [split.left] : [];
+      });
+      const [first, ...rest] = pools;
+      const goods = first && rest.reduce<Pool>(add, first);
+      const quantity = goods?.units ?? 0;
+      const grossDiscount = quantity ? partOf(line.discount, quantity, line.quantity) : 0;
+      // The last penny travels with the original parcel, even if another one comes back first.
+      if (
+        goods &&
+        goods.value === gross &&
+        gross < left.gross &&
+        before.every((item) => item.quantity > 0)
+      ) {
+        return { ...soldPart(line, goods), source };
+      }
+      return {
+        ...creditPart(left, gross),
+        quantity,
+        grossDiscount,
+        discount: quantity && line.discount ? partOf(left.discount, quantity, left.quantity) : 0,
+      };
+    });
+  });
+}
+
 /** Reserve against the receipts that covered the selected lines, including earlier pending refunds. */
 export const refundPlan = Effect.fnUntraced(function* (
   order: OrderRow,
@@ -255,7 +321,7 @@ export const refundPlan = Effect.fnUntraced(function* (
   exchange?: Effect.Success<ReturnType<typeof surrender>>,
 ) {
   const { id, currency } = order;
-  const current = (yield* linesOf([id])).get(id) ?? [];
+  const current = yield* linesOfOrder(id);
   const previous = yield* refundsFor(id);
   const { available, allocated, receipts, take, takePiece, recovered } =
     reason.kind === "exchange"
@@ -267,7 +333,7 @@ export const refundPlan = Effect.fnUntraced(function* (
     !(order.status === "placed" && order.paid_once) &&
     !late.has(reason.payment)
   )
-    return yield* staffRefusal("condition", forStaff.said("order.changed"));
+    return yield* orderChanged;
   const close =
     reason.kind === "return" && order.status === "cancelled" && order.pay_by === "online";
   const sale = yield* saleOf(order, order.updated_at);
@@ -341,51 +407,14 @@ export const refundPlan = Effect.fnUntraced(function* (
     reason.kind === "exchange" ? reason.limits : null,
   );
   if (reason.kind === "exchange" && parts.reduce((sum, part) => sum + part.amount, 0) !== requested)
-    return yield* staffRefusal("condition", forStaff.said("order.changed"));
-  const credits = parts.flatMap((part) =>
-    part.uses.flatMap(({ line, source, amount, inherited }) =>
-      inherited !== null || line === null || source === null ? [] : [{ line, source, amount }],
-    ),
-  );
-  const returns = reason.kind === "return" || reason.kind === "combined" ? reason.pieces : [];
-  const byLine = Map.groupBy(credits, (part) => part.line);
-  const lines = current.flatMap((line) => {
-    const amounts = Map.groupBy(byLine.get(line.id) ?? [], (part) => part.source);
-    return Array.from(amounts, ([source, portions]) => {
-      const gross = portions.reduce((sum, part) => sum + part.amount, 0);
-      const before = previous.flatMap((row) => row.lines).filter((part) => part.source === source);
-      const { invoice: _, ...left } = bySource.get(source) ?? before.reduce(lessCredit, sold(line));
-      const returned = returns.flatMap<Pool>((piece) => {
-        if (piece.line !== line.id) return [];
-        const payment = piece.parcel && recovered.get(piece.parcel);
-        if (!payment || !order.issuer_id) return source === line.id ? [piece] : [];
-        // Cash can cover the same product on two invoices. Credit the recovered units first.
-        const lateLine = lateSource(payment) + line.id;
-        const units = Math.min(piece.units, bySource.get(lateLine)?.quantity ?? 0);
-        const split = drop(piece, units);
-        if (source === lateLine && units) return [split.gone];
-        return source === line.id && split.left.units ? [split.left] : [];
-      });
-      const [first, ...rest] = returned;
-      const goods = first && rest.reduce<Pool>(add, first);
-      const quantity = goods?.units ?? 0;
-      const grossDiscount = quantity ? partOf(line.discount, quantity, line.quantity) : 0;
-      // The last penny travels with the original parcel, even if another one comes back first.
-      if (
-        goods &&
-        goods.value === gross &&
-        gross < left.gross &&
-        before.every((item) => item.quantity > 0)
-      ) {
-        return { ...soldPart(line, goods), source };
-      }
-      return {
-        ...creditPart(left, gross),
-        quantity,
-        grossDiscount,
-        discount: quantity && line.discount ? partOf(left.discount, quantity, left.quantity) : 0,
-      };
-    });
+    return yield* orderChanged;
+  const lines = creditLines(parts, {
+    order,
+    current,
+    previous,
+    bySource,
+    recovered,
+    returned: reason.kind === "return" || reason.kind === "combined" ? reason.pieces : [],
   });
   const carried =
     reason.kind === "exchange"

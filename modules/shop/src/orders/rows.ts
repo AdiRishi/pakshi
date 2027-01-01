@@ -246,6 +246,10 @@ export const linesOf = Effect.fnUntraced(function* (orders: readonly string[]) {
   return Map.groupBy(yield* Effect.orDie(decodeLines(rows)), (line) => line.order_id);
 });
 
+export const linesOfOrder = Effect.fnUntraced(function* (order: string) {
+  return (yield* linesOf([order])).get(order) ?? [];
+});
+
 export const hereOf = ({ quantity, cancelled, sent, stranded }: LineRow) =>
   quantity - cancelled - sent - stranded;
 export const withBuyer = ({ sent, returned }: LineRow) => sent - returned;

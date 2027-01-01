@@ -22,6 +22,10 @@ In **Orders**, open **Return requests**. Choose the order and check the reason, 
 - Choose **Approve return**, check the instructions and send them to the buyer. Approval lets the buyer send the items back. Stock and payments stay unchanged.
 - Choose **Decline return** and explain why. The units become eligible again if they still meet the shop's policy.
 
+If the buyer keeps the items after you approve a return, choose **Close return** on the approved request and explain why. This removes it from the open list. Items you already received stay recorded, and you can still refund them less any agreed return shipping.
+
+If you cancel an order while a return request is open, the buyer gets back everything they paid, including any return shipping you already deducted. You can decline or close the request, and the buyer gets your reply by email. You can no longer approve it.
+
 The buyer can read the reply on the private order page and receives a copy by email when the order has an email address. A shop can approve eligible requests automatically.
 
 When a parcel arrives, choose **Check what came back** on the approved request. Choose the **Receiving location** and inspect only what arrived. For example, if one of two £28 cups arrives broken, record one received and one set aside. One remains outstanding and neither cup goes on sale. Inspect the other cup when it arrives. The request leaves the open list automatically.
@@ -90,7 +94,7 @@ Use the private order link, including for guests. Generate `once` with `crypto.r
 
 The shop's return window can outlast [access to private order details](./checkout.mdx#show-the-order). A guest link hides return details and stops accepting requests 30 days after the final dispatch, delivery, collection or cancellation. If the return window is still open, contact the shop with the order number and items. Staff can verify the buyer and record the request in Studio.
 
-For a staff app, use `site.system.shop.orders.queue` with `show: "returns"` and `packing({ id })` for the order. Staff with `orders.edit` can call `requestReturn` with the order ID instead of the private link. Use `decideReturn({ id, request, decision, message })` with `"approved"` or `"declined"`. Pass the request ID and an active location ID as `request` and `location` to `inspectReturn`. Omit the request for an unrequested walk-in. Review and approve refunds separately with refund permission.
+For a staff app, use `site.system.shop.orders.queue` with `show: "returns"` and `packing({ id })` for the order. Staff with `orders.edit` can call `requestReturn` with the order ID instead of the private link. Use `decideReturn({ id, request, decision, message })` with `"approved"` or `"declined"` for a pending request. Use `"closed"` for an approved request whose remaining items are not coming back. Each is refused if a colleague has answered the request since you read it. Pass the request ID and an active location ID as `request` and `location` to `inspectReturn`. Omit the request for an unrequested walk-in. Review and approve refunds separately with refund permission.
 
 ## Inspect a buyer return
 

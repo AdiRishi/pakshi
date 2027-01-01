@@ -11,7 +11,7 @@ import { placeOrder } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { confirmDraft, getDraft, review } from "./drafts.ts";
-import { canDraft } from "./refuse.ts";
+import { orderChanged, canDraft } from "./refuse.ts";
 
 export const submitDraft = Effect.fn("orders.submitDraft")(function* (
   input: InputOf<typeof orders, "submit_draft">,
@@ -20,8 +20,7 @@ export const submitDraft = Effect.fn("orders.submitDraft")(function* (
   const { id, confirmation } = input;
   if ((yield* orderById(id))?.draft_confirmation === confirmation) return yield* getDraft({ id });
   const checked = yield* review(input);
-  if (checked.comparison.confirmation !== confirmation)
-    return yield* staffRefusal("condition", forStaff.said("order.changed"));
+  if (checked.comparison.confirmation !== confirmation) return yield* orderChanged;
   return yield* transaction(
     Effect.gen(function* () {
       if ((yield* orderById(id))?.draft_confirmation === confirmation)

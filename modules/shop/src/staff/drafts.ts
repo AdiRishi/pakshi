@@ -37,13 +37,12 @@ import { checkOpen, marketById } from "../prices/markets.ts";
 import { findVariants } from "../prices/variants.ts";
 import { nameOfCode } from "../rules/codes.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { canDraft } from "./refuse.ts";
+import { orderChanged, canDraft } from "./refuse.ts";
 
 type Input = InputOf<typeof orders, "save_draft">;
 type Draft = (typeof orders)["operations"]["draft"]["output"]["Type"];
 type Key = InputOf<typeof orders, "review_draft">;
 
-const changed = staffRefusal("condition", forStaff.said("order.changed"));
 const expired = staffRefusal("condition", forStaff.said("draft.expired"));
 
 export const draftChoices = Effect.fn("orders.draftChoices")(function* ({
@@ -283,7 +282,7 @@ const editable = Effect.fnUntraced(function* ({ id, revision }: Key) {
     order.revision !== revision ||
     (order.draft_confirmation !== null && (yield* draftStatus(order)).state !== "expired")
   )
-    return yield* changed;
+    return yield* orderChanged;
   return order;
 });
 
@@ -338,10 +337,10 @@ export const saveDraft = Effect.fn("orders.saveDraft")(function* (input: Input) 
           currency: quote.currency,
           updated_at: yield* Clock.currentTimeMillis,
         })} ON CONFLICT(id) DO NOTHING RETURNING id`;
-        if (!inserted.length) return yield* changed;
+        if (!inserted.length) return yield* orderChanged;
       }
       const order = yield* orderById(id);
-      if (!order) return yield* changed;
+      if (!order) return yield* orderChanged;
       yield* carryOut(yield* draftOf(order, quote, answers));
       return yield* getDraft({ id });
     }),
@@ -350,9 +349,9 @@ export const saveDraft = Effect.fn("orders.saveDraft")(function* (input: Input) 
 
 export const review = Effect.fnUntraced(function* ({ id, revision }: Key) {
   const { draft, order } = yield* readDraft(id);
-  if (draft.revision !== revision) return yield* changed;
+  if (draft.revision !== revision) return yield* orderChanged;
   if (draft.state === "expired") return yield* expired;
-  if (draft.state !== "held") return yield* changed;
+  if (draft.state !== "held") return yield* orderChanged;
   const priced = yield* priceDraft({ ...draft, items: draft.quote.lines });
   const confirmation = yield* hash(
     priced.seen,
@@ -393,12 +392,12 @@ export const confirmDraft = Effect.fnUntraced(function* (
 
 export const cancelDraft = Effect.fn("orders.cancelDraft")(function* ({ id, revision }: Key) {
   const { order } = yield* readDraft(id);
-  if (order.status !== "draft" || order.revision !== revision) return yield* changed;
+  if (order.status !== "draft" || order.revision !== revision) return yield* orderChanged;
   yield* settleDraft(order.payment_id);
   yield* transaction(
     Effect.gen(function* () {
       const { sql } = yield* Database;
-      if ((yield* orderById(id))?.revision !== revision) return yield* changed;
+      if ((yield* orderById(id))?.revision !== revision) return yield* orderChanged;
       if (order.payment_id) yield* closeUnpaid(order.payment_id);
       const now = yield* Clock.currentTimeMillis;
       yield* carryOut([

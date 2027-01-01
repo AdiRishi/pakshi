@@ -27,8 +27,8 @@ import {
 } from "./emails.ts";
 import { parcelById } from "./parcels.ts";
 import { latestProposal } from "./proposals.ts";
-import { requestsOf } from "./requests.ts";
-import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
+import { requestsOf, toldOf } from "./requests.ts";
+import { costOf, itemsIn, linesOfOrder, orderById } from "./rows.ts";
 
 /** What happened, and the parcel that it happened to, if it is about one. */
 const About = Schema.Union([
@@ -93,7 +93,8 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
   // Staff can have taken the step back since, and then it isn't true any more.
   const expected =
     what.about === "draft" ? "draft" : what.about === "unpaid" ? "cancelled" : "placed";
-  if (what.about !== "link" && order.status !== expected) return;
+  // A return can still be open after the order was cancelled. It checks its own state below.
+  if (what.about !== "link" && what.about !== "return" && order.status !== expected) return;
   const { tell } = yield* Email;
   const sending = {
     to: order.email,
@@ -110,12 +111,14 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     if (what.about === "return") {
       const request = (yield* requestsOf(id)).find((row) => row.id === what.request);
       if (!request || request.state === "pending") return;
+      const isCancelled = order.status === "cancelled";
+      if (isCancelled && request.state !== "declined") return;
       return yield* tell(
         orderReturn,
         {
           ...(yield* orderNews(order)),
           things: request.things,
-          approved: request.state !== "declined",
+          ...toldOf(request, isCancelled),
           message: request.message,
           deduction: request.deduction,
           currency: order.currency,
@@ -130,7 +133,7 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
       if (what.payment !== order.payment_id) return;
       const payment = yield* draftStatus(order);
       if (!payment.url) return;
-      const lines = (yield* linesOf([id])).get(id) ?? [];
+      const lines = yield* linesOfOrder(id);
       return yield* tell(
         draftLink,
         {

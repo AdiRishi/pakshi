@@ -9,7 +9,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { allocatePayments } from "./allocations.ts";
 import { creditOrderBalance, invoiceLateCash } from "./invoice.ts";
 import { isOut, type ParcelRow } from "./parcels.ts";
-import { linesOf, hereOf, type LineRow, type OrderRow, poolHere } from "./rows.ts";
+import { linesOfOrder, hereOf, type LineRow, type OrderRow, poolHere } from "./rows.ts";
 
 /*
  * Cash that a buyer pays at the door. A parcel is to bring what is in it, with the delivery and the fee in
@@ -88,7 +88,7 @@ export const takeCash = Effect.fnUntraced(function* (
   if (!parcel.collect || parcel.cash_payment !== null) return;
   const { sql } = yield* Database;
   const say = forVisitors.in(yield* readerFor(order.language));
-  const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
+  const lines = yield* linesOfOrder(order.id);
   const late = recovery !== null || parcel.decided === "cancelled" || order.status === "cancelled";
   const { id } = yield* ask(orderMoney, "cash", {
     order: order.id,
