@@ -1,5 +1,6 @@
 import { hashOf, Refused, NotNow } from "@repo/cloud-contract";
 import type { Succession, SuccessionResult } from "@repo/definition/deployment-api";
+import { minute } from "@repo/definition/time";
 import { inboxOf } from "@repo/definition/values";
 import type { BatchOf, RecordOf, ChangesOf } from "pakshi";
 
@@ -137,7 +138,7 @@ async function verify(
   const current = await checks.get({ id: accountId });
   if (typed === null) {
     const code = newCode();
-    const values = { digest: digest(code), until: new Date(site.now().getTime() + 10 * 60_000) };
+    const values = { digest: digest(code), until: new Date(site.now().getTime() + 10 * minute) };
     if (current) await checks.update(current.id, values);
     else await checks.create(values, { id: accountId });
     await site.system.email.send({

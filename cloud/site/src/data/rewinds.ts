@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/time";
 import { refused } from "pakshi";
 
 import { endDeed } from "../deeds/note";
@@ -96,7 +97,7 @@ export async function takeBack(project: RunningProject, report: (step: string) =
   return null;
 }
 
-const month = 30 * 24 * 60 * 60 * 1000;
+const month = 30 * day;
 
 /** What people read about the last one, as long as Cloudflare can still undo it. */
 export async function readLastRewind(projectId: string) {

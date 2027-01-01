@@ -1,3 +1,4 @@
+import { minute } from "@repo/definition/time";
 import { action, field, go, query } from "pakshi";
 
 import { answerOf, readProject, orRefuse, refusals } from "../command/answers";
@@ -100,7 +101,7 @@ export const openSite = query({
         isSpreading:
           status.live !== null &&
           status.live.release > 1 &&
-          site.now().getTime() - status.live.since.getTime() < 60_000,
+          site.now().getTime() - status.live.since.getTime() < minute,
         /** The address that every site has, also with a domain of its own. */
         ownAddress: addressesOf(project.name).address,
         state: stateOf(project),

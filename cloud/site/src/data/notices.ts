@@ -1,10 +1,9 @@
 import type { Notice } from "@repo/cloud-contract";
+import { day } from "@repo/definition/time";
 
 import { say } from "../say";
 import { site } from "../site";
 import type { readLastRewind } from "./rewinds";
-
-const day = 24 * 60 * 60 * 1000;
 
 /** What a project's page and `pakshi status` say about its data. */
 export function noticesFor({

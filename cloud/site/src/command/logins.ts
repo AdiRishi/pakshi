@@ -10,6 +10,7 @@ import {
   type ProjectGrant,
   Refused,
 } from "@repo/cloud-contract";
+import { day, minute } from "@repo/definition/time";
 import { currentOption, type ChangesOf, type RecordOf } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
@@ -21,10 +22,6 @@ import { isNewUse } from "./uses";
 
 /** Nobody has to answer for a login that nobody has used for so long. */
 export const LOGIN_DAYS = 30;
-
-const minute = 60_000;
-const hour = 60 * minute;
-const day = 24 * hour;
 
 const over = () =>
   new Refused({ reason: "This code doesn't work any more. Run the original login command again." });

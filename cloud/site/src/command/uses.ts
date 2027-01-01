@@ -1,6 +1,6 @@
-import { site } from "../site";
+import { hour } from "@repo/definition/time";
 
-const hour = 60 * 60 * 1000;
+import { site } from "../site";
 
 /**
  * Whether to write down that a login or a key was used. A deployment asks every second, and nobody

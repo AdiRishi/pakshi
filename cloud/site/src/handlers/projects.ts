@@ -1,3 +1,5 @@
+import { minute } from "@repo/definition/time";
+
 import { initializeMail } from "../installation/limits";
 import { warnAboutProjects } from "../installation/project-warnings";
 import {
@@ -18,7 +20,7 @@ import { deleteForGood, start } from "../projects/wanted";
 import { site } from "../site";
 
 /** A run that lives says something before each wait, and waits at most four minutes. */
-const silence = 5 * 60 * 1000;
+const silence = 5 * minute;
 
 site.job("start-dead-runs-again", {
   cron: "* * * * *",

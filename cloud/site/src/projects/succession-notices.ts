@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/time";
 import type { RecordOf } from "pakshi";
 
 import { ignore } from "../data/refusals";
@@ -43,7 +44,7 @@ export async function notify(claim: Claim) {
       pending: failed.length ? failed : null,
       failed: Math.max(claim.failed, failed.length),
       ...(first && {
-        deadline: new Date(site.now().getTime() + 24 * 60 * 60_000),
+        deadline: new Date(site.now().getTime() + day),
         state: "waiting" as const,
       }),
     })
