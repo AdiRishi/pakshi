@@ -419,10 +419,9 @@ export const secretsToSet = ({ about: { secrets } }: OpenedBackup, known: readon
  */
 export const restoreSite = Effect.fn("restoreSite")(function* <E extends KnownError, R>(
   deployment: Deployment,
-  folder: string,
+  backup: OpenedBackup,
   readRestoreSource: ReadRestoreSource<E, R>,
 ) {
-  const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
   const { erased, recheck } = yield* checkRestoreSource(backup.about, readRestoreSource);
   const plan = yield* planDeployment(deployment);

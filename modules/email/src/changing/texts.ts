@@ -86,7 +86,8 @@ export const saveOwnTexts = Effect.fnUntraced(function* (
           AND language = ${language} AND place = ${place}`;
       } else {
         const row = { email, language, place, text: text ?? "" };
-        yield* sql`INSERT OR REPLACE INTO email_texts ${sql.insert(row)}`;
+        yield* sql`INSERT INTO email_texts ${sql.insert(row)}
+          ON CONFLICT (email, language, place) DO UPDATE SET text = excluded.text`;
       }
     }
   }

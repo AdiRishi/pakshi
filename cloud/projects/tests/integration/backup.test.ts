@@ -196,12 +196,30 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
   ]);
   expect(await readFile(join(back, "files", "files%2Fa"), "utf8")).toBe("photo");
   const second = openOwnSite("second", shop.account);
-  await second.restore(back, build);
+  const opened = await onComputer(openBackup(back), shop.account.fetch);
+  await second.restore(opened, build);
   const returned = await openFolder();
   await second.backUp(returned);
   expect(contentOf(readBackup(returned))).toBe(contentOf(backup));
   expect(await readFile(join(returned, "files", "files%2Fb"), "utf8")).toBe("other");
   expect(await second.page()).toMatchObject({ page: "shop", trusted: true });
+});
+
+it("refuses a different backup saved to the same folder after the original was opened", async () => {
+  const shop = openOwnSite("shop");
+  const build = siteOf("shop");
+  await shop.deploy(build);
+  const sql = databaseOf(shop.account, "shop-runtime");
+  fillShop(sql, shop.account.files, 5, build.definition);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const original = await onComputer(openBackup(folder), shop.account.fetch);
+
+  doBusiness(sql, 1);
+  await shop.backUp(folder);
+  const second = openOwnSite("second", shop.account);
+  await expect(second.restore(original, build)).rejects.toThrow("The backup changed");
+  expect(await second.page()).toBeNull();
 });
 
 it("keeps an uploaded photo private if it was erased before the restore resumed", async () => {
@@ -396,6 +414,36 @@ it.each(
   await copy(walks, replayed);
   expect(contentOf(readBackup(replayed))).toBe(later);
   expect(await walks.page()).toMatchObject({ page: "new storefront", release: 2 });
+});
+
+it("keeps a later account block and bookings when a hosted rewind is refused", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("hosted"));
+  const { cloud, account, project } = walks;
+  const [database] = account.databases.values();
+  if (!database) throw new Error("The project has no database.");
+  const { sql } = database;
+  fillShop(sql, account.files, 5, siteOf("shop").definition, "try-walks-id");
+  sql.exec(`INSERT INTO pakshi_migrations VALUES ('accounts', 1, 'accounts');
+    CREATE TABLE accounts (id TEXT PRIMARY KEY, blocked_at INTEGER);
+    CREATE TABLE accounts_blocked_inboxes (inbox TEXT, account_id TEXT);
+    INSERT INTO accounts VALUES ('asha', NULL)`);
+  const at = new Date("2026-12-25T09:00Z");
+  noteState(database, at.getTime());
+  sql.exec("UPDATE accounts SET blocked_at = 2");
+  doBusiness(sql, 1);
+  const today = contentOf(sql);
+  const { bookmark } = foundBy(await cloud.findMoment(project, at));
+  const result = await cloud.rewind(project, {
+    id: "r1",
+    at,
+    bookmark,
+    note: async () => {},
+    report: async () => {},
+  });
+  expect(result).toMatchObject({ status: "done", problem: expect.stringMatching(/access/i) });
+  expect(sql.prepare("SELECT blocked_at FROM accounts").get()).toEqual({ blocked_at: 2 });
+  expect(contentOf(sql)).toBe(today);
 });
 
 it("goes on until today's records are back after a rewind that failed", async () => {

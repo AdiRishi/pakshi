@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema";
 import { convertV4MiniflareOptions, Miniflare, Response as WorkerResponse } from "miniflare";
 import { expect, it } from "vitest";
 
-import { openFolder, type OnFinish } from "../run-command.ts";
+import { openFolder, type OnFinish, writeBuild, writeBuildScript } from "../run-command.ts";
 
 const worker = await runtimeWorker();
 const school: SiteDefinition = {
@@ -327,6 +327,23 @@ async function registeredSchool(onTestFinished: OnFinish, definition = school) {
   await run(source.deploy.askDatabase([{ sql: "INSERT INTO pakshi_backups (began) VALUES (0)" }]));
   return source;
 }
+
+it("shows the cutoff and excluded changes even if restore cannot verify the source", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished);
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  const destination = await openFolder(onTestFinished);
+  await writeBuildScript(destination, "");
+  await writeBuild(destination);
+  await destination.write("pakshi.json", JSON.stringify({ account: "0".repeat(32), name: "copy" }));
+  const result = await destination.pakshi("restore", backup.at.folder, "--json");
+  expect(JSON.parse(result.stdout)).toMatchObject({ error: { code: "RestoreRefused" } });
+  expect(result.stderr).toContain(new Date(backup.about.takenAt).toISOString());
+  expect(result.stderr).toContain("stay on the original site");
+  expect(result.stderr).toContain("won't appear in the copy");
+  expect(result.stderr).toMatch(/doesn't reverse payments.*messages.*shipments/u);
+});
 
 it("blocks a pre-setup backup after acceptance and keeps setup closed on an ownerless copy", async ({
   onTestFinished,

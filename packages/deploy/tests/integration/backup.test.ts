@@ -471,6 +471,199 @@ async function openRewindableShop() {
   return { ...shop, at, before };
 }
 
+const paidThrough = Date.UTC(2100, 0, 1);
+const graceEnds = Date.UTC(2100, 0, 4);
+
+async function openPrivateShop(extra = "") {
+  const shop = await openBusyShop(
+    5,
+    buildOf("shop", {
+      collections: {
+        families: { made: "records", fields: { name: { kind: "text" } } },
+        courses: { made: "records", fields: { name: { kind: "text" } } },
+      },
+      accounts: {
+        join: "anyone",
+        signInWith: ["email"],
+        fields: {
+          family: { kind: "reference", to: "families", optional: true, visitor: "read" },
+          teams: { kind: "reference", to: "families", many: true, optional: true, visitor: "read" },
+        },
+      },
+      email: { from: "hello@shop.example" },
+      payments: { currencies: { GBP: "stripe" } },
+    }),
+  );
+  shop.sql.exec(`
+    INSERT INTO pakshi_migrations VALUES ('accounts', 1, 'accounts'), ('access', 1, 'access');
+    CREATE TABLE accounts (id TEXT PRIMARY KEY, blocked_at INTEGER, name TEXT, fields TEXT);
+    CREATE TABLE accounts_blocked_inboxes (inbox TEXT, account_id TEXT);
+    INSERT INTO accounts VALUES ('asha', NULL, NULL, '{"family:reference:families":"rao","teams:references:families":["lee","park"]}');
+    INSERT INTO accounts VALUES ('ben', 1, NULL, '{}');
+    INSERT INTO accounts_blocked_inboxes VALUES ('ben@shop.example', 'ben');
+    CREATE TABLE access_grants (account_id TEXT, collection TEXT, entry TEXT, kind TEXT,
+      source TEXT, since INTEGER, until INTEGER, closes_at INTEGER, closes_because TEXT, ended INTEGER);
+    INSERT INTO access_grants VALUES ('asha', 'courses', 'pottery', 'gift', 'staff',
+      1, NULL, NULL, 'expired', 0);
+    INSERT INTO access_grants VALUES ('asha', 'courses', 'dance', 'subscription', 's1',
+      1, ${paidThrough}, ${graceEnds}, 'not_renewed', 0);
+    INSERT INTO access_grants VALUES ('asha', 'courses', 'painting', 'payment', 'p0',
+      1, NULL, NULL, 'expired', 0);
+    INSERT INTO access_grants VALUES ('asha', 'courses', 'print', 'gift', 'site',
+      1, 2, 2, 'expired', 0);
+    CREATE TABLE access_shared (through TEXT, holder TEXT, collection TEXT, entry TEXT,
+      since INTEGER, until INTEGER, closes_because TEXT);
+    INSERT INTO access_shared VALUES ('families', 'rao', 'courses', 'drawing', 1, NULL, 'expired'),
+      ('families', 'park', 'courses', 'baking', 1, NULL, 'expired');
+    ${extra}
+  `);
+  const at = new Date("2027-01-01T09:00Z");
+  const before = contentOf(shop.sql);
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
+  doBusiness(shop.sql, 1);
+  return { ...shop, at, before };
+}
+
+it.for([
+  {
+    change: "an expired gift being removed",
+    sql: "DELETE FROM access_grants WHERE entry = 'print'",
+  },
+  {
+    change: "a gift replaced by access to the whole collection",
+    sql: `UPDATE access_grants SET closes_at = 2, ended = 1 WHERE entry = 'pottery';
+      INSERT INTO access_grants VALUES ('asha', 'courses', 'all', 'payment', 'p1',
+        2, NULL, NULL, 'expired', 0)`,
+  },
+  {
+    change: "a block being renewed with the same inboxes",
+    sql: "UPDATE accounts SET blocked_at = 3 WHERE id = 'ben'",
+  },
+  {
+    change: "a subscription renewal",
+    sql: `UPDATE access_grants SET until = ${Date.UTC(2100, 1, 1)}, closes_at = ${Date.UTC(2100, 1, 4)}
+      WHERE source = 's1'`,
+  },
+  {
+    change: "a purchase already refunded",
+    sql: `INSERT INTO access_grants VALUES ('asha', 'courses', 'music', 'payment', 'p1',
+      2, NULL, 3, 'refunded', 1)`,
+  },
+  {
+    change: "a new gift",
+    sql: `INSERT INTO access_grants VALUES ('asha', 'courses', 'music', 'gift', 'staff',
+      2, NULL, NULL, 'expired', 0)`,
+  },
+  {
+    change: "an account unblock",
+    sql: `DELETE FROM accounts_blocked_inboxes WHERE account_id = 'ben';
+      UPDATE accounts SET blocked_at = NULL WHERE id = 'ben'`,
+  },
+])("rewinds bookings made alongside $change", async ({ sql }) => {
+  const shop = await openPrivateShop();
+  shop.sql.exec(sql);
+  await shop.rewind(shop.at);
+  expect(contentOf(shop.sql)).toBe(shop.before);
+  expect(
+    shop.sql.prepare("SELECT until, closes_at FROM access_grants WHERE source = 's1'").get(),
+  ).toEqual({ until: paidThrough, closes_at: graceEnds });
+  expect(count(shop.sql, "access_grants WHERE entry = 'music'")).toBe(0);
+  expect(count(shop.sql, "accounts WHERE id = 'ben' AND blocked_at IS NOT NULL")).toBe(1);
+});
+
+it.for([
+  {
+    change: "ending access after a refund",
+    sql: "UPDATE access_grants SET closes_at = 2, closes_because = 'refunded', ended = 1 WHERE source = 'p0'",
+    kept: "access_grants WHERE source = 'p0' AND ended = 1",
+  },
+  {
+    change: "shortening a subscription grace period",
+    sql: `UPDATE access_grants SET closes_at = ${paidThrough} WHERE source = 's1'`,
+    kept: "access_grants WHERE source = 's1' AND closes_at = until",
+  },
+  {
+    change: "blocking an additional inbox",
+    sql: "INSERT INTO accounts_blocked_inboxes VALUES ('former@shop.example', 'ben')",
+    kept: "accounts_blocked_inboxes WHERE inbox = 'former@shop.example'",
+  },
+  {
+    change: "blocking an account",
+    sql: `UPDATE accounts SET blocked_at = 2 WHERE id = 'asha';
+      INSERT INTO accounts_blocked_inboxes VALUES ('asha@shop.example', 'asha')`,
+    kept: "accounts WHERE blocked_at = 2",
+  },
+  {
+    change: "withdrawing a shared grant",
+    sql: "UPDATE access_shared SET until = 2, closes_because = 'removed' WHERE holder = 'rao'",
+    kept: "access_shared WHERE closes_because = 'removed'",
+  },
+  {
+    change: "withdrawing a gift",
+    sql: "UPDATE access_grants SET closes_at = 2, closes_because = 'removed', ended = 1 WHERE entry = 'pottery'",
+    kept: "access_grants WHERE ended = 1",
+  },
+  {
+    change: "removing a family member with shared access",
+    sql: `UPDATE accounts SET fields = json_remove(fields, '$."family:reference:families"') WHERE id = 'asha'`,
+    kept: "accounts WHERE id = 'asha' AND fields NOT LIKE '%rao%'",
+  },
+  {
+    change: "removing one of several teams with shared access",
+    sql: `UPDATE accounts SET fields = json_remove(fields, '$."teams:references:families"[1]') WHERE id = 'asha'`,
+    kept: "accounts WHERE id = 'asha' AND fields NOT LIKE '%park%'",
+  },
+])("keeps today's records when a rewind would undo $change", async ({ sql, kept }) => {
+  const shop = await openPrivateShop();
+  shop.sql.exec(sql);
+  const today = contentOf(shop.sql);
+  await expect(shop.rewind(shop.at)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  expect(count(shop.sql, kept)).toBe(1);
+  expect(contentOf(shop.sql)).toBe(today);
+  expect(await shop.status()).toMatchObject({ unfinished: false });
+});
+
+it("keeps a withdrawal after a large class received access", async () => {
+  const shop = await openPrivateShop(`
+    WITH RECURSIVE class(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM class WHERE n < 1200)
+      INSERT INTO accounts SELECT printf('student%04d', n), NULL, NULL, '{}' FROM class;
+    INSERT INTO access_grants SELECT id, 'courses', 'music', 'gift', 'staff', 1, NULL, NULL, 'expired', 0
+      FROM accounts WHERE id LIKE 'student%';`);
+  shop.sql.exec(`UPDATE access_grants SET closes_at = 2, closes_because = 'removed', ended = 1
+    WHERE account_id = 'student1200'`);
+  await expect(shop.rewind(shop.at)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  expect(count(shop.sql, "access_grants WHERE account_id = 'student1200' AND ended = 1")).toBe(1);
+});
+
+it("can rewind a new purchase but refuses undo that would revive its grant", async () => {
+  const shop = await openPrivateShop();
+  shop.sql.exec(`INSERT INTO access_grants VALUES ('asha', 'courses', 'music', 'payment', 'p1',
+      2, NULL, NULL, 'expired', 0)`);
+  const undo = await shop.rewind(shop.at);
+  expect(count(shop.sql, "access_grants WHERE entry = 'music'")).toBe(0);
+  expect(contentOf(shop.sql)).toBe(shop.before);
+  await expect(followUndo(shop, undo)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  expect(count(shop.sql, "access_grants WHERE entry = 'music'")).toBe(0);
+  expect(contentOf(shop.sql)).toBe(shop.before);
+  expect(await shop.status()).toMatchObject({ unfinished: false });
+});
+
+it("rewinds bookings and profile edits when private access is unchanged", async () => {
+  const shop = await openPrivateShop();
+  shop.sql.exec("UPDATE accounts SET name = 'Asha' WHERE id = 'asha'");
+  const today = contentOf(shop.sql);
+  const undo = await shop.rewind(shop.at);
+  expect(contentOf(shop.sql)).toBe(shop.before);
+  expect(shop.sql.prepare("SELECT name FROM accounts WHERE id = 'asha'").get()).toEqual({
+    name: null,
+  });
+  await followUndo(shop, undo);
+  expect(contentOf(shop.sql)).toBe(today);
+  expect(shop.sql.prepare("SELECT name FROM accounts WHERE id = 'asha'").get()).toEqual({
+    name: "Asha",
+  });
+});
+
 async function openStaffShop(build = buildOf("shop")) {
   const shop = await openBusyShop(5, build, "capable");
   shop.sql.exec(`

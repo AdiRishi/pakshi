@@ -1,13 +1,8 @@
 import { Refused } from "@repo/cloud-contract";
-import {
-  checkRestoreSource,
-  fillSite,
-  openBackup,
-  secretsToSet,
-  type SiteBuild,
-} from "@repo/deploy";
+import { checkRestoreSource, fillSite, secretsToSet, type SiteBuild } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
+import { openForRestore } from "../recovery.ts";
 import { readRestoreSource } from "../restore-source.ts";
 import { pack, uploadRelease } from "./deploy.ts";
 import { openBackupCalls } from "./runtime.ts";
@@ -26,7 +21,7 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
   const { cloud, params } = project;
   // Before the build, which takes long, so that a wrong name or folder shows at once.
   yield* cloud.project.status({ params });
-  const backup = yield* openBackup(folder);
+  const backup = yield* openForRestore(folder, project.name);
   const { id, takenAt, workflows } = backup.about;
   const site = yield* Effect.flatMap(buildSite, pack);
   const { erased, recheck } = yield* checkRestoreSource(backup.about, readRestoreSource);
