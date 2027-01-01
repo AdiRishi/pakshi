@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { CloudflareError } from "./cloudflare/errors.ts";
 import { deleteSearchInstance, findSearchInstances } from "./cloudflare/search.ts";
 import { deleteBucket } from "./cloudflare/storage.ts";
+import { retireWidget } from "./cloudflare/turnstile.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
 import { deleteWorkflow } from "./cloudflare/workflows.ts";
 import { report } from "./progress.ts";
@@ -31,14 +32,17 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   const runtime = ours(state.runtime);
   if (!site && !runtime) return yield* new NothingToDestroy({ site: name });
   const { names, bucket, workflows } = state;
+  const widget = runtime?.live && readText(runtime.live, "PAKSHI_WIDGET");
   const hasSearch = runtime?.live?.bindings?.some(({ name }) => name === "AI_SEARCH") ?? false;
   const searchIndexes = hasSearch || !runtime?.label ? yield* findSearchInstances(names.mark) : [];
   return {
     ...state,
     searchIndexes,
+    widget,
     site,
     runtime,
     words: [
+      ...(widget ? ["the Turnstile widget " + widget] : []),
       ...searchIndexes.map((index) => `the search index ${index}`),
       ...(bucket === null ? [] : [`the bucket ${names.bucket} with its files`]),
       ...(state.backups ? [`the workflow ${names.backups} with its runs`] : []),
@@ -72,6 +76,7 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   site,
   runtime,
   searchIndexes,
+  widget,
   bucket,
   workflows,
   backups,
@@ -89,6 +94,7 @@ export const destroySite = Effect.fn("destroySite")(function* ({
       detail: "It is still deleting the files.",
     });
   if (workflows) yield* deleteWorkflow(siteWorkflow(names));
+  if (widget) yield* retireWidget(names.mark, widget);
   if (runtime) yield* deleteWorker(runtime.name, names.mark);
   if (site) yield* deleteWorker(site.name, names.mark);
   return {

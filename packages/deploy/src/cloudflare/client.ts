@@ -34,6 +34,7 @@ export type Permission =
   | "Workers Observability: Read"
   | "Workers Routes: Edit"
   | "AI Search: Edit"
+  | "Turnstile: Edit"
   | "Workers R2 Storage: Edit"
   | "Workers Scripts: Edit"
   | "Zone: Read";

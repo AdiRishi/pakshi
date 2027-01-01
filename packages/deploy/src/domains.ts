@@ -9,6 +9,8 @@ import {
   findNameServers,
   listDomains,
 } from "./cloudflare/domains.ts";
+import { checkWidgetDomains, ensureWidget, widgetBindings } from "./cloudflare/turnstile.ts";
+import type { NewBinding } from "./cloudflare/workers.ts";
 import { report } from "./progress.ts";
 import { AskHostname } from "./site/asking/ask-hostname.ts";
 import { keepAsking, NotYet } from "./site/asking/keep-asking.ts";
@@ -49,15 +51,27 @@ const askAt = Effect.fnUntraced(function* (hostname: string, servers: readonly s
  * tells the payment providers.
  */
 const setMainAddress = Effect.fnUntraced(function* (
-  { runtime, bucket }: LiveSite,
+  { runtime, bucket, names }: LiveSite,
   address: string,
+  hosts: readonly string[],
 ) {
-  if (readText(runtime.live, addressBinding) === address) return;
+  const sitekey = readText(runtime.live, "PAKSHI_WIDGET");
+  const change = new Map<string, NewBinding>();
+  if (readText(runtime.live, addressBinding) !== address)
+    change.set(addressBinding, { type: "plain_text", name: addressBinding, text: address });
+  if (sitekey) {
+    const widget = yield* ensureWidget({ name: names.mark, sitekey, domains: hosts });
+    if (
+      widget.sitekey !== sitekey ||
+      widget.modifiedOn !== readText(runtime.live, "PAKSHI_WIDGET_VERSION") ||
+      widget.domains.toSorted().join(",") !== readText(runtime.live, "PAKSHI_WIDGET_HOSTS")
+    )
+      for (const binding of widgetBindings(widget)) change.set(binding.name, binding);
+  }
+  if (!change.size) return;
   const version = yield* copyVersion(runtime.name, runtime.live, {
     secretsOf: runtime.live,
-    change: new Map([
-      [addressBinding, { type: "plain_text", name: addressBinding, text: address }],
-    ]),
+    change,
     tag: writeLabel(runtime.label),
   });
   yield* replaceLive(runtime, version);
@@ -104,6 +118,12 @@ export const addDomain = Effect.fn("addDomain")(function* (
   { main }: { readonly main: boolean },
 ) {
   const state = yield* lookAtLiveSite(name);
+  const hosts = readText(state.runtime.live, "PAKSHI_WIDGET_HOSTS")?.split(",") ?? [];
+  const add = hosts.length > 0 && !hosts.includes(hostname);
+  if (add) {
+    hosts.push(hostname);
+    yield* checkWidgetDomains(hosts);
+  }
   const domain = yield* connectDomain(hostname, name);
   yield* report(`Waiting for ${hostname} to show the site`);
   const servers = yield* findNameServers(domain.zone_name);
@@ -113,10 +133,13 @@ export const addDomain = Effect.fn("addDomain")(function* (
   const becomesMain = main || mainOf(state) === state.site.url;
   const before = mainOf(state);
   const next = ready && becomesMain ? addressOf(hostname) : before;
-  if (next === before) return { hostname, ready, main: before, passkeys: null };
+  if (next === before) {
+    if (ready && add) yield* setMainAddress(state, next, hosts);
+    return { hostname, ready, main: before, passkeys: null };
+  }
   const live = yield* openRuntime(state.runtime, state.bucket);
   const people = yield* live.countPasskeys;
-  yield* setMainAddress(state, next);
+  yield* setMainAddress(state, next, hosts);
   return { hostname, ready, main: next, passkeys: people ? { people, address: before } : null };
 });
 
@@ -135,8 +158,11 @@ export const removeDomain = Effect.fn("removeDomain")(function* (name: string, h
         break;
       }
     }
-    yield* setMainAddress(state, main);
   }
+  const hosts = (readText(state.runtime.live, "PAKSHI_WIDGET_HOSTS") ?? "")
+    .split(",")
+    .filter((host) => host !== hostname);
+  yield* setMainAddress(state, main, hosts);
   yield* disconnectDomain(domain);
   return { hostname, main };
 });

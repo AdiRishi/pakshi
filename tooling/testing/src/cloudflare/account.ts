@@ -189,6 +189,18 @@ export function fakeAccount() {
   const buckets = new Set<string>();
   /** The files of all buckets, by the name of the bucket, a slash and the key. */
   const files = new Map<string, Uint8Array>();
+  const widgets = new Map<
+    string,
+    {
+      name: string;
+      domains: readonly string[];
+      sitekey: string;
+      secret: string;
+      modified_on: string;
+      mode: string;
+      clearance_level: string;
+    }
+  >();
   const indexes = new Map<string, { mark: string; filters: Set<string>; public?: boolean }>();
   /** The Worker that has the class of each one. */
   const workflows = new Map<string, typeof Bodies.workflow.Type>();
@@ -542,6 +554,31 @@ export function fakeAccount() {
     });
   }
 
+  async function widgetsApi(request: Request, key?: string) {
+    if (!key && request.method === "GET") return answer([...widgets.values()]);
+    const found = key && widgets.get(key);
+    if (key && !found) return notFound();
+    if (request.method === "DELETE" && key) widgets.delete(key);
+    if (found && (request.method === "GET" || request.method === "DELETE")) return answer(found);
+    const input = Schema.decodeUnknownSync(
+      Schema.Struct({
+        name: Schema.String,
+        domains: Schema.Array(Schema.String),
+        mode: Schema.String,
+        clearance_level: Schema.String,
+      }),
+    )(await request.json());
+    const sitekey = key ?? newId();
+    const widget = {
+      ...input,
+      sitekey,
+      secret: "secret-" + sitekey,
+      modified_on: "2026-12-10T10:00:00Z",
+    };
+    widgets.set(sitekey, widget);
+    return answer(widget);
+  }
+
   function api(request: Request, url: URL) {
     const path = url.pathname.replace("/client/v4/", "").split("/");
     const isUpload = url.pathname.endsWith("/assets/upload");
@@ -551,6 +588,7 @@ export function fakeAccount() {
     if (path[0] !== "accounts" || path[1] !== accountId) return notFound();
     const [, , product, kind, ...rest] = path;
     const { method } = request;
+    if (product === "challenges" && kind === "widgets") return widgetsApi(request, rest[0]);
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
     if (product === "ai-search" && !hasSearchAccess)
       return refuse(403, 10000, "Authentication error");
@@ -658,6 +696,7 @@ export function fakeAccount() {
     buckets,
     files,
     indexes,
+    widgets,
     workflows,
     domains,
     zones,

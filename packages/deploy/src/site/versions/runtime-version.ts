@@ -9,6 +9,7 @@ import {
   runtimeScript,
 } from "../../build/runtime-build.ts";
 import type { Asset } from "../../cloudflare/assets.ts";
+import { widgetBindings, type Widget } from "../../cloudflare/turnstile.ts";
 import type { Module, NewBinding, NewVersion, Version } from "../../cloudflare/workers.ts";
 import type { Names } from "../finding/names.ts";
 import { writeAssetsRecord } from "./assets-record.ts";
@@ -29,6 +30,7 @@ export function runtimeVersion(
   build: RuntimeBuild,
   {
     live,
+    widget,
     kept,
     place,
     searchIndex,
@@ -39,6 +41,7 @@ export function runtimeVersion(
     studio,
   }: {
     readonly live: Version;
+    readonly widget: Widget | null;
     /**
      * The modules of the versions that stay in the script, in their order: the one that visitors
      * get now, or all that the script has if nobody could say which one that is.
@@ -90,7 +93,10 @@ export function runtimeVersion(
         CODES_A_DAY: null,
         VERSION: { type: "version_metadata" },
       }),
-      ...secretNames(live).map(inherit),
+      ...(widget ? widgetBindings(widget) : []),
+      ...secretNames(live)
+        .filter((name) => name !== "PAKSHI_WIDGET_SECRET")
+        .map(inherit),
     ],
     assets: { proof: studio.proof, workerFirst: true },
     tag: writeLabel(label),
