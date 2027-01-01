@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { changeWithin, type FieldDefinition, type Fields } from "@repo/definition";
 import { wireMoney, type Json, type WireMoney } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -65,28 +65,6 @@ export function fieldsWithin(field: FieldDefinition): readonly Fields[] {
 /** Whether it is money, or has money somewhere inside, such as a list of sizes with a price each. */
 export const holdsMoney = (field: FieldDefinition): boolean =>
   isMoney(field) || fieldsWithin(field).some((fields) => Object.values(fields).some(holdsMoney));
-
-/** The same field with other fields inside, for each of what `fieldsWithin` gives. */
-export function changeWithin(
-  field: FieldDefinition,
-  change: (fields: Fields, type?: string) => Fields,
-): FieldDefinition {
-  const each = (inside: { readonly [name: string]: Fields }) =>
-    Object.fromEntries(
-      Object.entries(inside).map(([type, fields]) => [type, change(fields, type)]),
-    );
-  switch (field.kind) {
-    case "list":
-    case "group":
-      return { ...field, fields: change(field.fields) };
-    case "blocks":
-      return { ...field, types: each(field.types) };
-    case "richText":
-      return field.blocks ? { ...field, blocks: each(field.blocks) } : field;
-    default:
-      return field;
-  }
-}
 
 /** The same fields without the money in them, at any depth, for whoever may not see amounts. */
 export const withoutMoney = (fields: Fields): Fields =>
