@@ -2,9 +2,9 @@ import { hasStaffScope, refuseFormat, type SiteDefinition } from "@repo/definiti
 import * as Effect from "effect/Effect";
 
 import type { RuntimeBuild } from "./build/runtime-build.ts";
-import { openKey, orderHeaders } from "./site/asking/ask-runtime.ts";
+import { openKey, orderHeaders, runtimeAsker } from "./site/asking/ask-runtime.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
-import { LiveReleaseRefused } from "./site/errors.ts";
+import { LiveReleaseRefused, RuntimeFailed } from "./site/errors.ts";
 import { findRuntime } from "./site/finding/look.ts";
 import { checkScopeReplacement, checkScopeSupport } from "./site/versions/staff-scope.ts";
 
@@ -14,6 +14,23 @@ export const openLiveRuntime = Effect.fn("openLiveRuntime")(function* (name: str
   const key = yield* openKey(bucket);
   const headers = Effect.map(key, (current) => orderHeaders(current));
   return { url: runtime.url, headers };
+});
+
+export const readSiteUsage = Effect.fn("readSiteUsage")(function* (name: string, days: number) {
+  const { once } = runtimeAsker({ who: "Pakshi's Runtime", ...(yield* openLiveRuntime(name)) });
+  const doing = "report usage";
+  return yield* once(doing, ({ deployment }) => deployment.usage({ payload: { days } }), {
+    timeout: "10 seconds",
+  }).pipe(
+    Effect.catchTag("NotYet", ({ last }) =>
+      Effect.fail(
+        new RuntimeFailed({
+          doing,
+          detail: `${last}. Check that the site has been redeployed with a Runtime that supports usage reports.`,
+        }),
+      ),
+    ),
+  );
 });
 
 /**

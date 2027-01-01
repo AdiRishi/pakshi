@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { UsageDays } from "@repo/definition/schema";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -308,6 +309,18 @@ const status = Command.make(
   ),
 ).pipe(Command.withDescription("Show what is live, and where"));
 
+const usage = Command.make(
+  "usage",
+  {
+    days: Flag.Int("days").pipe(
+      Flag.withSchema(UsageDays),
+      Flag.withDefault(7),
+      Flag.withDescription("Completed UTC days in each comparison period, 1 to 31"),
+    ),
+  },
+  answerWith(() => import("./commands/usage.ts").then(({ usage }) => usage)),
+).pipe(Command.withDescription("Compare usage and list-price estimates on a standalone site"));
+
 const failures = Command.make(
   "failures",
   {
@@ -614,6 +627,7 @@ Command.make("pakshi").pipe(
     rollback,
     pull,
     status,
+    usage,
     failures,
     owner,
     signIn,

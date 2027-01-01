@@ -10,6 +10,7 @@ import { Bindings, Versions } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import { forInstalled } from "../modules.ts";
 import { reviewRuntime } from "../release-access.ts";
+import { standaloneUsage } from "../usage.ts";
 
 /** Before the first deployment has finished. */
 const noRelease = ({ message }: Refusal) =>
@@ -25,7 +26,9 @@ const runtimeVersion = Effect.gen(function* () {
 });
 const call = calling(
   stranger,
-  Effect.flatten(forInstalled((modules) => answerStaff(modules, runtimeVersion, reviewRuntime))),
+  Effect.flatten(
+    forInstalled((modules) => answerStaff(modules, runtimeVersion, reviewRuntime, standaloneUsage)),
+  ),
 ).pipe(Effect.catchTag("Refusal", noRelease));
 
 /** A part of an upload travels by itself, so that the Runtime never holds it. */

@@ -199,6 +199,7 @@ export async function beforeSetup(options?: Parameters<typeof openStaffSite>[0])
           [...staff, notices],
           Effect.succeed("test"),
           Effect.succeed(() => "test"),
+          Effect.succeed(null),
         ),
       ),
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),

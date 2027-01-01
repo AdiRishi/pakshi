@@ -8,24 +8,29 @@ import { Browser } from "../browser/browser.ts";
 import type { own } from "../contract/index.ts";
 import { checkNewPassword, newHash, replacePassword } from "../sign-in/password.ts";
 import { Member } from "../team/member.ts";
+import { UsageReader } from "../team/usage.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { cleanName } from "./name.ts";
 
-export const me = Effect.map(Member, (member) => ({
-  id: member.id,
-  name: member.name,
-  email: member.email,
-  role: member.role,
-  permissions: member.permissions,
-  ...(member.accessRevision !== undefined && { accessRevision: member.accessRevision }),
-  getsEmails: member.getsEmails,
-  language: member.language,
-  hasAuthenticator: member.hasAuthenticator,
-  mustConnect: member.mustConnect,
-  isDeveloper: member.isDeveloper,
-  isLooking: member.isLooking,
-  needsAuthenticator: needsAuthenticator(member.permissions),
-}));
+export const me = Effect.gen(function* () {
+  const member = yield* Member;
+  return {
+    ...((yield* UsageReader) && { canReadUsage: true as const }),
+    id: member.id,
+    name: member.name,
+    email: member.email,
+    role: member.role,
+    permissions: member.permissions,
+    ...(member.accessRevision !== undefined && { accessRevision: member.accessRevision }),
+    getsEmails: member.getsEmails,
+    language: member.language,
+    hasAuthenticator: member.hasAuthenticator,
+    mustConnect: member.mustConnect,
+    isDeveloper: member.isDeveloper,
+    isLooking: member.isLooking,
+    needsAuthenticator: needsAuthenticator(member.permissions),
+  };
+});
 
 export const recoveryOptions = Effect.gen(function* () {
   const { id, hasAuthenticator } = yield* Member;

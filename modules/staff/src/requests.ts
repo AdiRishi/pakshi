@@ -40,6 +40,7 @@ import * as Schema from "effect/Schema";
 import { countAttempt } from "./browser/attempts.ts";
 import { Browser, Browsers } from "./browser/browser.ts";
 import { ownOperations, signInOperations, viewOperations } from "./calls.ts";
+import { ownerRole } from "./contract/role.ts";
 import { doMany } from "./many/many.ts";
 import { hadCode, rememberCode } from "./many/work.ts";
 import { ModuleAction, moduleAction } from "./module-action.ts";
@@ -48,6 +49,7 @@ import { askForKeys, mostWithPassword, type WantedKey } from "./sign-in/made-key
 import { keysForMember, keysForSignIn } from "./sign-in/wanted-keys.ts";
 import { checkDelivery, lookAs, Member, readMember, staffOf } from "./team/member.ts";
 import { ReviewRuntime } from "./team/review.ts";
+import { UsageReader, type ReadUsage } from "./team/usage.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { Doors } from "./views/doors.ts";
 import { viewThing } from "./views/thing.ts";
@@ -194,6 +196,7 @@ export const answerStaff = <Services, Version>(
   modules: readonly Module<Services>[],
   runtimeVersion: Effect.Effect<string, never, Version>,
   reviewRuntime: Effect.Effect<(release: number) => string | null, never, Version>,
+  usage: Effect.Effect<ReadUsage | null, never, Version>,
 ) => {
   const groups = modules.flatMap(({ staff }) => staff ?? []);
   const openToStaff = [
@@ -376,6 +379,12 @@ export const answerStaff = <Services, Version>(
     });
     return yield* work.pipe(
       Effect.provideServiceEffect(Doors, doors),
+      Effect.provideService(
+        UsageReader,
+        !member.isLooking && !member.mustConnect && member.role.id === ownerRole
+          ? yield* usage
+          : null,
+      ),
       Effect.provideService(ReviewRuntime, member.isLooking ? null : yield* reviewRuntime),
       Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff), files }),
     );
