@@ -1,3 +1,4 @@
+import { readLocal } from "@repo/definition/time";
 import {
   announce,
   createSpans,
@@ -237,6 +238,8 @@ export const week = definePrimitive({
         const span = savedOf(value);
         const track = start.slice(0, 10);
         if (!span) throw new Error(`Not in this week: ${value}`);
+        if (!readLocal(start))
+          throw new Error(`Give a day and a time such as "2026-12-29T18:30", not "${start}".`);
         if (!canCarry(span)) throw new Error("This event can't be moved here. Open it instead.");
         if (!options().days.includes(track)) throw new Error(`Not in this week: ${start}`);
         const from = minutesOf(start);
