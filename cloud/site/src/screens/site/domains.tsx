@@ -97,8 +97,10 @@ function DomainRow({ domain }: { readonly domain: Domain }) {
   const removing = useAction(removeSiteDomain);
   const isReady = state === "ready";
   const look = (isMain: boolean) => async () => {
-    const { state: now } = await orSay(connecting.run)({ name, hostname, main: isMain });
-    toast.success(isMain ? text.isMain(hostname) : text.states[now]);
+    const now = await orSay(connecting.run)({ name, hostname, main: isMain });
+    if (!isMain) toast.success(text.states[now.state]);
+    else if (now.main) toast.success(text.isMain(hostname));
+    else toast.error(text.notMain(hostname, text.states[now.state]));
   };
   const remove: Action = {
     label: text.removeDomain,

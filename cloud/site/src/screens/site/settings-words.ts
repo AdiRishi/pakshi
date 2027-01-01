@@ -13,6 +13,8 @@ export const words = inLanguages({
       `Before that, it would lead to nothing. The first release goes online at ${host}, and then someone with permission to manage domains can add one.`,
     moreFor: (what: string) => `More for ${what}`,
     isMain: (domain: string) => `${domain} is the main address now`,
+    notMain: (domain: string, state: string) =>
+      `The main address hasn't changed, because ${domain} isn't ready any more. ${state}.`,
     addDomain: "Add a domain",
     domain: "Domain",
     domainHint: "Such as www.example.com. You need access to where it is managed.",
@@ -162,6 +164,8 @@ export const words = inLanguages({
       `Avant cela, il ne mènerait à rien. La première version est mise en ligne à ${host}, puis une personne autorisée à gérer les domaines peut en ajouter un.`,
     moreFor: (what) => `Plus pour ${what}`,
     isMain: (domain) => `${domain} est maintenant l'adresse principale`,
+    notMain: (domain, state) =>
+      `L'adresse principale n'a pas changé, car ${domain} n'est plus prêt. ${state}.`,
     addDomain: "Ajouter un domaine",
     domain: "Domaine",
     domainHint: "Par exemple www.example.com. Il vous faut un accès à l'endroit où il est géré.",

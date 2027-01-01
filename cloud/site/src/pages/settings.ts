@@ -123,7 +123,8 @@ export const connectSiteDomain = action({
         hostname,
         main,
       );
-      return { state: found.state };
+      // One that has stopped working since doesn't become the main one.
+      return { main: found.main, state: found.state };
     }),
 });
 
