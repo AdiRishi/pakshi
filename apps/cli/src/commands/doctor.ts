@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 
-import { compareBlocks } from "../blocks/compare.ts";
+import { compareBlocks, describeBehind } from "../blocks/compare.ts";
 import { nothingCopied } from "../blocks/nothing-copied.ts";
 import type { Answer } from "../output.ts";
 import { readManifest } from "../project.ts";
@@ -9,17 +9,14 @@ export const doctor = Effect.gen(function* () {
   yield* readManifest;
   const { files, missing } = yield* compareBlocks;
   if (!files.length) return nothingCopied;
-  const pathsOf = (which: "isMarked" | "isBehind" | "isNews") =>
+  const pathsOf = (which: "isMarked" | "behind" | "isNews") =>
     files.filter((file) => file[which]).map(({ path }) => path);
-  const [marked, behind, newer] = [pathsOf("isMarked"), pathsOf("isBehind"), pathsOf("isNews")];
+  const [marked, behind, newer] = [pathsOf("isMarked"), pathsOf("behind"), pathsOf("isNews")];
   const gone = files.filter(({ mine }) => mine === null).map(({ path }) => path);
   const changed = new Set(files.filter(({ isChanged }) => isChanged).map(({ path }) => path));
   const lines = [
     ...marked.map((path) => `${path} still has places marked with <<<<<<<. Decide them.`),
-    ...behind.map(
-      (path) =>
-        `${path} is older than pakshi.blocks.json says, so a merge took only one of them. Take the older pakshi.blocks.json from Git and run \`npx pakshi update\`.`,
-    ),
+    ...files.flatMap(({ path, behind }) => (behind ? [describeBehind(path, behind)] : [])),
     ...gone.map(
       (path) =>
         `${path} isn't there. If you moved it, write its new path into pakshi.blocks.json. If you deleted it, nothing brings it back.`,

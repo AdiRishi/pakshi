@@ -142,9 +142,14 @@ it("recovers a stale block after a merge by updating with its original record", 
     gone: [],
     behind: [file],
   });
-  await pakshi("update");
+  // A later version must not count the corrections of this one as something the site took out.
+  await install("1.11.0", { ...newer, "parts.ts": 'export const quiet = "rounded-xl";\n' });
+  const updated = await pakshi("update", "--json");
+  expect(JSON.parse(updated.stdout)).toMatchObject({
+    behind: [file],
+    updated: [{ path: "src/ui/parts.ts", clashes: 0 }],
+  });
   expect(await read(file)).toBe(mine);
-  expect(JSON.parse((await pakshi("doctor", "--json")).stdout)).toMatchObject({ behind: [file] });
 
   await write("pakshi.blocks.json", record);
   expect((await pakshi("update")).code).toBe(0);

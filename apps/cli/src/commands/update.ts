@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-import { compareBlocks } from "../blocks/compare.ts";
+import { compareBlocks, describeBehind } from "../blocks/compare.ts";
 import { type CopiedFile, saveCopied } from "../blocks/copied.ts";
 import { copyFiles } from "../blocks/copy.ts";
 import { StillMarked } from "../blocks/errors.ts";
@@ -26,7 +26,7 @@ export const update = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const joined = yield* Effect.forEach(
     files.flatMap((file) =>
-      file.mine !== null && file.isNews ? [{ ...file, mine: file.mine }] : [],
+      file.mine !== null && file.isNews && !file.behind ? [{ ...file, mine: file.mine }] : [],
     ),
     Effect.fnUntraced(function* ({ path, from, mine, original, today, isChanged }) {
       const { text, clashes } = join({ mine, original, today });
@@ -49,11 +49,19 @@ export const update = Effect.gen(function* () {
       return `${path}: ${isChanged ? "joined with your changes" : "updated"}`;
     }),
   ];
+  const left = files.flatMap(({ path, behind }) => (behind ? [{ path, behind }] : []));
+  const told = [
+    ...(lines.length
+      ? [`${lines.join("\n")}\n\nRead what changed with \`git diff\` before you commit.`]
+      : []),
+    ...left.map(({ path, behind }) => describeBehind(path, behind)),
+  ];
   return {
-    text: lines.length
-      ? `${lines.join("\n")}\n\nRead what changed with \`git diff\` before you commit.`
-      : "Your blocks have everything that this version of Pakshi has. Newer ones come with `npm install pakshi@latest`.",
+    text:
+      told.join("\n\n") ||
+      "Your blocks have everything that this version of Pakshi has. Newer ones come with `npm install pakshi@latest`.",
     data: {
+      behind: left.map(({ path }) => path),
       added: added.map(([path]) => path),
       updated: joined.map(({ path, clashes }) => ({ path, clashes })),
     },

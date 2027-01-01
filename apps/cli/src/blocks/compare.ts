@@ -22,6 +22,9 @@ export const readBlocks = Effect.gen(function* () {
 
 const inLines = (text: string) => text.replaceAll("\r\n", "\n");
 
+export const describeBehind = (path: string, recorded: string) =>
+  `${path} is older than pakshi.blocks.json says, so a merge took only one of them. Take the older pakshi.blocks.json from Git and run \`npx pakshi update\`. If you kept the older text on purpose, write ${recorded} into its first line.`;
+
 /** How each copied file of a site compares with the package that the site has now. */
 export const compareBlocks = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -43,8 +46,11 @@ export const compareBlocks = Effect.gen(function* () {
         isNews: mine !== null && isNews,
         isChanged: mine !== null && inLines(mine) !== original,
         isMarked: mine !== null && isMarked(mine),
-        /** A merge took a newer record than the file, so nothing would bring what lies between. */
-        isBehind: Boolean(here && recorded) && isOlder(here ?? "", recorded ?? ""),
+        /**
+         * The version of the record if the file is older. A merge in Git took only one of them, and an
+         * update would take what changed between the two for something that the site took out.
+         */
+        behind: here && recorded && isOlder(here, recorded) ? recorded : null,
       };
     }),
   );
