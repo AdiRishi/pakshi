@@ -98,7 +98,7 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
   } as const;
   const send = Effect.gen(function* () {
     if (what.about === "proposal") {
-      const edit = yield* latestProposal(id);
+      const edit = yield* latestProposal(id, yield* Clock.currentTimeMillis);
       if (edit?.status !== "pending" || edit.proposal !== what.proposal) return;
       return yield* tell(orderProposal, yield* proposalNews(order), sending);
     }

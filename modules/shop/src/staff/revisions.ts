@@ -107,7 +107,7 @@ export const revisions = Effect.fn("orders.revisions")(function* ({
   });
   return {
     revision: order.revision,
-    proposals: yield* proposals(id),
+    proposals: yield* proposals(id, yield* Clock.currentTimeMillis),
     outstanding: lines.map((line) => line.id),
     market: order.market,
     language: order.language,

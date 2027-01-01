@@ -1,5 +1,4 @@
 import { Database, rowsOf } from "@repo/module/runtime";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -23,9 +22,8 @@ const read = rowsOf(
   }),
 );
 
-export const proposals = Effect.fnUntraced(function* (id: string, latest = false) {
+export const proposals = Effect.fnUntraced(function* (id: string, now: number, latest = false) {
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
   const rows =
     yield* read(sql`SELECT id AS proposal,terms,until,at,by,buyer,reviewed,decided_by AS decidedBy,
     CASE WHEN status='pending' AND until<=${now} THEN 'expired' ELSE status END AS status,
@@ -34,7 +32,7 @@ export const proposals = Effect.fnUntraced(function* (id: string, latest = false
   return rows.map(({ terms, ...entry }) => ({ ...terms, ...entry }));
 });
 
-export const latestProposal = Effect.fnUntraced(function* (id: string) {
-  const [proposal] = yield* proposals(id, true);
+export const latestProposal = Effect.fnUntraced(function* (id: string, now: number) {
+  const [proposal] = yield* proposals(id, now, true);
   return proposal ? forBuyer(proposal) : null;
 });

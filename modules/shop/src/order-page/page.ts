@@ -1,5 +1,5 @@
 import type { Reader, Value } from "@repo/definition/texts";
-import { epochMillis } from "@repo/definition/time";
+import { epochMillis, momentText, zoned } from "@repo/definition/time";
 import { describeThing, moneyText } from "@repo/definition/values";
 import type { WireDate, WireMoney } from "@repo/definition/wire";
 import { Call, readerFor } from "@repo/module/runtime";
@@ -142,6 +142,8 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
           ${details.tax !== null && row(say("includedTax"), amount(details.tax))}
           ${row(say("total"), amount(details.total))}
         </dl>`;
+    const deadline = momentText(edit.until, { locale: language.locale, timeZone });
+    const { offset } = zoned(edit.until, timeZone);
     const to = order.editUrl + "/edit";
     const action = (decision: "accept" | "decline") =>
       form(
@@ -152,9 +154,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
       );
     return html`<section class="proposal">
       <h2>${say("edit.review")}</h2>
-      <p>
-        ${say("edit.until")} <strong>${stamp.format(new Date(edit.until))} (${timeZone})</strong>
-      </p>
+      <p>${say("edit.until")} <strong>${deadline} (${timeZone}, UTC${offset})</strong></p>
       ${terms(say("edit.before"), edit.before)} ${terms(say("edit.after"), edit.after)}
       <dl class="sums">
         ${row(say("receipt.difference"), amount(edit.difference))}

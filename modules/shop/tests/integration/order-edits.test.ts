@@ -1,3 +1,4 @@
+import { epochMillis } from "@repo/definition/time";
 import { assert, expect, it } from "vitest";
 
 import { addCode, addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
@@ -44,9 +45,10 @@ it("quotes a larger shirt and a belt together without committing either", async 
   expect((await get()).lines).toMatchObject([{ variant: medium }]);
 });
 
-async function proposed() {
+async function proposed(atTime?: number) {
   const order = await outfit();
   const { shop, edit, buyer, review } = order;
+  if (atTime !== undefined) shop.elapse(atTime - shop.now());
   const { reviewed } = await review();
   const send = () =>
     shop.staff("orders.submit_edit", { ...edit, reviewed, action: { kind: "send", minutes: 15 } });
@@ -60,6 +62,18 @@ async function proposed() {
     shop.call("shop.orders.respond", { link, proposal, decision }, { visitor: buyer.visitor });
   return { ...order, proposal, until, at, send, url, link, respond };
 }
+
+it("shows which 01:05 ends a fifteen-minute hold when London clocks go back", async () => {
+  const { shop, buyer, url, at, until, respond } = await proposed(
+    epochMillis("2027-10-31T00:50:00Z"),
+  );
+  expect(until - at).toBe(900000);
+  const page = await buyer.get(url);
+  expect(page.text).toContain("01:05");
+  expect(page.text).toContain("UTC+00:00");
+  shop.elapse(until - shop.now());
+  await expect(respond("accept")).rejects.toMatchObject({ code: "condition" });
+});
 
 it("holds the last belt as well as the new size until the buyer accepts once", async () => {
   const { shop, buyer, edit, get, medium, large, belt, until, at, proposal, url, respond } =

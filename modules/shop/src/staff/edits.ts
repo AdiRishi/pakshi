@@ -1,3 +1,4 @@
+import { minute } from "@repo/definition/time";
 import type { InputOf } from "@repo/module/contract";
 import { Database, rightsBehind, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -47,7 +48,7 @@ const decide = Effect.fnUntraced(function* (
       AND revision=${order.revision} RETURNING id`;
   if (!saved) return yield* editChanged;
   if (decision === "accepted") yield* applyEdit(order, proposal, at);
-  return (yield* proposals(order.id, true))[0]!;
+  return (yield* proposals(order.id, at, true))[0]!;
 });
 
 type Submit = InputOf<typeof orders, "submit_edit">;
@@ -65,7 +66,7 @@ const save = Effect.fnUntraced(function* (
   const { calculator } = snapshot;
   if (!unexpired(calculator, at)) return yield* editChanged;
   const until = Math.min(
-    at + (action.kind === "send" ? action.minutes : 0) * 60_000,
+    at + (action.kind === "send" ? action.minutes : 0) * minute,
     calculator.kind === "provider" && calculator.expiresAt !== null
       ? calculator.expiresAt
       : Infinity,
@@ -99,7 +100,7 @@ const save = Effect.fnUntraced(function* (
   }
   if (action.kind === "send" && inputs.notify)
     yield* yield* emailBuyer(id, { about: "proposal", parcel: null, proposal });
-  return (yield* proposals(id, true))[0]!;
+  return (yield* proposals(id, at, true))[0]!;
 });
 
 export const submitEdit = Effect.fn("orders.submitEdit")(function* (input: Submit) {
@@ -119,7 +120,7 @@ const respond = Effect.fnUntraced(function* (
 ) {
   const order = yield* lookup;
   if (!order || !order.person_id) return yield* editChanged;
-  const [pending] = yield* proposals(order.id, true);
+  const [pending] = yield* proposals(order.id, yield* Clock.currentTimeMillis, true);
   if (!pending || pending.proposal !== proposal || pending.status !== "pending")
     return yield* editChanged;
   if (decision === "accepted" && pending.difference && order.pay_by === "online")
