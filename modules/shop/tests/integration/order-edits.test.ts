@@ -2,7 +2,7 @@ import { assert, expect, it } from "vitest";
 
 import { addCode, addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
 import { clothingShop } from "../revised-order.ts";
-import { mira, openShop, pounds } from "../site.ts";
+import { mira, openShop, pounds, type Shop } from "../site.ts";
 
 async function outfit() {
   const shop = await openShop();
@@ -451,4 +451,99 @@ it("allows fewer of an unpublished shirt at the agreed price but refuses more or
     credit: pounds(3000),
   });
   expect(await shop.staff("stock.item", { item: medium })).toMatchObject({ promised: 1, free: 2 });
+});
+
+async function offerBook(shop: Shop) {
+  const { id: product } = await shop.publishProduct(
+    {},
+    {
+      title: "Moor tales",
+      variants: [{ id: "paper", price: pounds(3000), taxClass: "books" }],
+    },
+  );
+  await shop.staff("stock.count", {
+    once: "books",
+    changes: [{ product, variant: "paper", revision: 0, from: 0, to: 2 }],
+  });
+}
+
+it("apportions delivery and cash fee tax across the revised goods before dispatch", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await allowCash(shop, { fee: 205 });
+  const { ids } = await addProduct(shop, { sizes: { M: [3000, 2] } });
+  await offerBook(shop);
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(ids["M"]!);
+  const id = await buyer.orderWithCash();
+  const other = browserOf(shop, "jamie");
+  await other.add(ids["M"]!);
+  await other.add("paper");
+  const fresh = await other.orderWithCash();
+  expect(await shop.staff("orders.get", { order: fresh })).toMatchObject({ tax: pounds(550) });
+  const { revision } = await shop.staff("orders.get", { order: id });
+  const edit = { id, revision, changes: [], additions: [{ variant: "paper", quantity: 1 }] };
+  const quote = await shop.staff("orders.review_edit", edit);
+  expect(quote).toMatchObject({
+    before: { total: 3600, tax: 600 },
+    after: { total: 6600, tax: 550, delivery: 395, fee: 205 },
+  });
+  await shop.staff("orders.submit_edit", {
+    ...edit,
+    reviewed: quote.reviewed,
+    action: { kind: "confirm", buyerApproved: true },
+  });
+  await shop.settle();
+  expect(await buyer.order(id)).toMatchObject({ total: pounds(6600), tax: pounds(550) });
+  const charges = [
+    { kind: "delivery", value: 395, taxes: [{ amount: 33 }, { amount: 0 }] },
+    { kind: "fee", value: 205, taxes: [{ amount: 17 }, { amount: 0 }] },
+  ];
+  expect(
+    await shop.staff("taxes.of_order", { order: id, calculation: quote.reviewed }),
+  ).toMatchObject({
+    lines: [{}, {}, ...charges],
+  });
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+    { kind: "invoice", gross: pounds(3600), net: pounds(3000) },
+    { kind: "credit_note", gross: pounds(600), net: pounds(500) },
+    { kind: "invoice", gross: pounds(3600), net: pounds(3550) },
+  ]);
+  await shop.staff("orders.send", { id, tracking: "BOOK" });
+  expect((await buyer.order(id))?.parcels).toMatchObject([{ due: pounds(6600) }]);
+});
+
+it("preserves tax on the delivery and fee already sent with the first parcel", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await allowCash(shop, { fee: 205 });
+  await offerBook(shop);
+  const { ids } = await addProduct(shop, { sizes: { M: [3000, 1], L: [3000, 1] } });
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(ids["M"]!);
+  await buyer.add(ids["L"]!);
+  const id = await buyer.orderWithCash();
+  const get = () => shop.staff("orders.get", { order: id });
+  const { lines } = await get();
+  await shop.staff("orders.send", {
+    id,
+    items: [{ line: lines[0]!.id, quantity: 1 }],
+    tracking: "FIRST",
+  });
+  await shop.settle();
+  const { revision, parcels } = await get();
+  const edit = { id, revision, changes: [], additions: [{ variant: "paper", quantity: 1 }] };
+  const quote = await shop.staff("orders.review_edit", edit);
+  expect(quote.after).toMatchObject({ total: 9600, tax: 1100 });
+  await shop.staff("orders.submit_edit", {
+    ...edit,
+    reviewed: quote.reviewed,
+    action: { kind: "confirm", buyerApproved: true },
+  });
+  await shop.settle();
+  expect((await get()).parcels).toEqual(parcels);
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+    { kind: "invoice", gross: pounds(6600), net: pounds(5500) },
+    { kind: "invoice", gross: pounds(3000), net: pounds(3000) },
+  ]);
 });

@@ -681,9 +681,10 @@ it("ends a stock hold at the provider's earlier deadline and keeps the accepted 
     changes: [{ line: lines[0]!.id, variant, quantity: 2 }],
     additions: [],
   };
+  service.rate = 200_000;
   service.expiresAt = shop.now() + minute;
   const review = await shop.staff("orders.review_edit", edit);
-  expect(review.after).toMatchObject({ total: 6395, tax: 1279 });
+  expect(review.after).toMatchObject({ total: 6395, tax: 1065 });
   const send = () =>
     shop.staff("orders.submit_edit", {
       ...edit,
@@ -714,8 +715,8 @@ it("ends a stock hold at the provider's earlier deadline and keeps the accepted 
   ).toMatchObject({
     calculator: { kind: "provider", id: "postcode", expiresAt: service.expiresAt },
     lines: [
-      { value: 6000, taxes: [{ amount: 1200 }] },
-      { value: 395, taxes: [{ amount: 79 }] },
+      { value: 6000, taxes: [{ amount: 1000 }] },
+      { value: 395, taxes: [{ amount: 65 }] },
     ],
   });
 });

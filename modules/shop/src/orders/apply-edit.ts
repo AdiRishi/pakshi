@@ -6,19 +6,13 @@ import * as Schema from "effect/Schema";
 import { writeOptions } from "../catalogue/options.ts";
 import { reviewStock, stockDelta, swapStock } from "../stock/revision.ts";
 import { carryOut } from "./carry-out.ts";
+import { ridesAlong } from "./cash.ts";
 import { editChanged, editContext, Snapshot } from "./edit-quote.ts";
 import { reviseFunding } from "./funding.ts";
 import { adjustInvoice, sold } from "./invoice.ts";
 import { countParcels } from "./parcels.ts";
 import { writeRevision } from "./revisions.ts";
-import {
-  costOf,
-  itemsIn,
-  type OrderRow,
-  writeRateSource,
-  writeTaxes,
-  writeTaxTerms,
-} from "./rows.ts";
+import { costOf, type OrderRow, writeRateSource, writeTaxes, writeTaxTerms } from "./rows.ts";
 import { emailBuyer } from "./tell-buyer.ts";
 
 const snapshots = rowsOf(Schema.Struct({ snapshot: Snapshot, revision: Schema.Int }));
@@ -39,8 +33,9 @@ export const applyEdit = Effect.fnUntraced(function* (
   if (paid !== snapshot.paid || credit !== snapshot.credit) return yield* editChanged;
   const { number, changed, calculator } = snapshot;
   const before = lines.filter((line) => changed.includes(line.id));
-  if (before.some((line) => !editable.includes(line))) return yield* editChanged;
-  const after = itemsIn(snapshot.lines).filter((line) => changed.includes(line.id));
+  if (before.some((line) => !editable.includes(line) && !ridesAlong(line)))
+    return yield* editChanged;
+  const after = snapshot.lines.filter((line) => changed.includes(line.id));
   const delta = stockDelta(lines, snapshot.lines);
   const { reserve } = yield* reviewStock(id, delta);
   if (!Equal.equals(reserve, snapshot.reserve)) return yield* editChanged;
@@ -59,8 +54,8 @@ export const applyEdit = Effect.fnUntraced(function* (
       sent_taxes: writeTaxes(line.taxes.map((tax) => ({ ...tax, amount: 0, base: 0 }))),
       unbilled_value: line.value,
       unbilled_taxes: writeTaxes(line.taxes),
-      to_send: line.quantity,
-      on_slip: printed ? -1 : null,
+      to_send: line.kind === "item" ? line.quantity : 0,
+      on_slip: printed && line.kind === "item" ? -1 : null,
     };
     if (before.some((item) => item.id === line.id))
       yield* sql`UPDATE shop_order_lines SET ${sql.update(fields)} WHERE id=${line.id}`;

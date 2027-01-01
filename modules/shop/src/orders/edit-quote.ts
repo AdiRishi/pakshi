@@ -3,6 +3,7 @@ import type { InputOf } from "@repo/module/contract";
 import { hash, staffRefusal } from "@repo/module/runtime";
 import { checkOrderAmount } from "@repo/payments";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { productsOf } from "../cart/selection.ts";
@@ -15,6 +16,7 @@ import { alternatives, outstanding } from "../staff/revisions.ts";
 import { Part, reviewStock, stockDelta } from "../stock/revision.ts";
 import { agreedCalculator, quoteTax, taxFactsOf } from "../tax/at-checkout.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { ridesAlong } from "./cash.ts";
 import { fundingOf } from "./funding.ts";
 import { cannotReprice, revisionTax } from "./reprice.ts";
 import { changesOf, EditedSale } from "./revisions.ts";
@@ -188,6 +190,7 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
     }
   }
   const { reserve, net } = yield* reviewStock(id, delta);
+  const taxable = [...goods, ...extras.filter(ridesAlong)];
   return {
     id,
     revision,
@@ -198,12 +201,12 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
     payBy: order.pay_by,
     notify: order.email !== null,
     before: saleLines(lines),
-    goods: saleLines(goods),
-    extras: saleLines(extras),
+    taxable: saleLines(taxable),
+    dispatchedCharges: saleLines(extras.filter((line) => !ridesAlong(line))),
     changed: [...changed],
     reserve,
     holds: [...net].filter(([, units]) => units < 0),
-    tax: yield* revisionTax(order, goods),
+    tax: yield* revisionTax(order, taxable),
     calculator: order.tax_terms.calculator,
   };
 });
@@ -234,19 +237,24 @@ function summary(lines: readonly SaleLine[]) {
 
 export const quoteEdit = Effect.fnUntraced(function* (edit: Edit) {
   const inputs = yield* inputsForEdit(edit);
-  const { number, changed, goods, extras, currency, paid, credit, reserve } = inputs;
+  const { number, taxable, dispatchedCharges, currency, paid, credit, reserve } = inputs;
+  const changed = [...inputs.changed];
   const taxes = inputs.tax && (yield* quoteTax(inputs.tax));
   if (inputs.tax && !taxes) return yield* cannotReprice;
   const lines: SaleLine[] = [];
-  for (const [index, line] of goods.entries()) {
+  for (const [index, line] of taxable.entries()) {
     const tax = taxes?.taxes[index];
-    if (!tax || !changed.includes(line.id)) {
+    if (!tax || (line.kind === "item" && !changed.includes(line.id))) {
       if (tax && (line.no_tax === "export") !== (tax.noTax === "export"))
         return yield* cannotReprice;
       lines.push(line);
-    } else lines.push({ ...line, taxes: tax.taxes, tax_rate: tax.source, no_tax: tax.noTax });
+      continue;
+    }
+    const revised = { ...line, taxes: tax.taxes, tax_rate: tax.source, no_tax: tax.noTax };
+    if (line.kind !== "item" && !Equal.equals(revised, line)) changed.push(line.id);
+    lines.push(revised);
   }
-  lines.push(...extras);
+  lines.push(...dispatchedCharges);
   const before = summary(inputs.before);
   const after = summary(lines);
   const difference = after.total - before.total;

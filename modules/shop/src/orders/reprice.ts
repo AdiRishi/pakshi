@@ -5,8 +5,8 @@ import * as Effect from "effect/Effect";
 import type { Offered } from "../catalogue/product.ts";
 import type { Revision } from "../contract/revisions.ts";
 import { taxPlaceOf } from "../rules/tax-area.ts";
-import { taxInputs } from "../rules/tax.ts";
-import { quoteTax, taxFactsOf } from "../tax/at-checkout.ts";
+import { deliveryKind, taxInputs } from "../rules/tax.ts";
+import { chargeForTax, quoteTax, taxFactsOf } from "../tax/at-checkout.ts";
 import { rateFor, readOwnRates } from "../tax/rates.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { itemsIn, type LineRow, type OrderRow, type SaleLine } from "./rows.ts";
@@ -52,7 +52,7 @@ export const reprice = Effect.fnUntraced(function* (
 
 export const revisionTax = Effect.fnUntraced(function* (
   order: OrderRow,
-  goods: readonly SaleLine[],
+  lines: readonly SaleLine[],
 ) {
   const terms = order.tax_terms;
   if (!terms?.registration || !terms.seller || !terms.on || !order.issuer_id) return null;
@@ -67,31 +67,37 @@ export const revisionTax = Effect.fnUntraced(function* (
       on,
       to: quotedAddress,
       currency: order.currency,
-      lines: goods.map((line) => ({
-        id: `item-${line.position}`,
-        isGoods: true,
-        quantity: line.quantity,
-        taxClass: line.tax_class,
-        code: line.hs_code,
-        amount: line.amount,
-        value: line.value,
-      })),
+      lines: lines.map((line) =>
+        line.kind === "item"
+          ? {
+              id: `item-${line.position}`,
+              isGoods: true,
+              quantity: line.quantity,
+              taxClass: line.tax_class,
+              code: line.hs_code,
+              amount: line.amount,
+              value: line.value,
+            }
+          : chargeForTax(line.kind, line.value),
+      ),
     };
   }
   const rates = yield* readOwnRates;
+  const delivery = lines.find((line) => line.kind === "delivery");
   const local = taxInputs({
     from: { id: order.issuer_id, place: taxPlaceOf(seller.place), collects: [registration] },
     to: destination,
     currency: order.currency,
-    lines: goods.map((line) => ({
-      isGoods: true,
+    lines: lines.map((line) => ({
+      isGoods: line.kind === "item",
       quantity: line.quantity,
       kind: line.tax_class,
       amount: line.amount,
       value: line.value,
       agreed: line.tax_rate,
     })),
-    rateFor: (kind, of, to) => rateFor(rates, kind, of, to, on),
+    rateFor: (kind, of, to) =>
+      kind === deliveryKind && delivery ? delivery.tax_rate : rateFor(rates, kind, of, to, on),
   });
   return { kind: "pakshi" as const, seller, on, destination, order: local };
 });
