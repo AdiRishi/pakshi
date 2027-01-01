@@ -31,9 +31,9 @@ export const tables = [
     purchase TEXT PRIMARY KEY, anonymous TEXT NOT NULL, account TEXT) STRICT`,
   "CREATE INDEX visits_by_browser ON visits_checkouts (anonymous)",
   `CREATE TABLE visits_pending (
-    id TEXT NOT NULL, site TEXT NOT NULL, happened INTEGER NOT NULL, zone TEXT NOT NULL,
-    event TEXT NOT NULL, PRIMARY KEY (site, id)) STRICT`,
-  "CREATE INDEX visits_waiting ON visits_pending (site, happened)",
+    id TEXT NOT NULL, site TEXT NOT NULL, queued_at INTEGER NOT NULL,
+    happened INTEGER NOT NULL, zone TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (site, id)) STRICT`,
+  "CREATE INDEX visits_waiting ON visits_pending (site, queued_at)",
 ] as const;
 
 const seconds = 90 * 86_400;
@@ -109,7 +109,7 @@ const deliver = Effect.fnUntraced(
     const { sql } = yield* Database;
     const which = id ? sql`AND id = ${id}` : sql.literal("");
     const rows = yield* pending(sql`SELECT id, happened, zone, event FROM visits_pending
-    WHERE site = ${site} ${which} ORDER BY happened LIMIT 100`);
+    WHERE site = ${site} ${which} ORDER BY queued_at LIMIT 100`);
     yield* Effect.forEach(
       rows,
       Effect.fnUntraced(function* (row) {
@@ -128,7 +128,7 @@ export const maintenance = Effect.gen(function* () {
   yield* sql`DELETE FROM visits_browsers WHERE expires <= ${now}`;
   yield* sql`DELETE FROM visits_checkouts WHERE NOT EXISTS
     (SELECT 1 FROM visits_browsers b WHERE b.anonymous = visits_checkouts.anonymous)`;
-  yield* sql`DELETE FROM visits_pending WHERE happened < ${now - 30 * 86_400_000}`;
+  yield* sql`DELETE FROM visits_pending WHERE queued_at < ${now - 30 * 86_400_000}`;
   yield* deliver(undefined);
 }).pipe(Effect.orDie);
 
@@ -232,8 +232,8 @@ export const analyticsLayer = (
           }
           const id = eventId(event);
           const at = fact.kind === "order.paid" ? fact.at : now;
-          yield* sql`INSERT INTO visits_pending (site, id, happened, zone, event)
-        VALUES (${site}, ${id}, ${at}, ${timeZone}, ${JSON.stringify(event)}) ON CONFLICT DO NOTHING`;
+          yield* sql`INSERT INTO visits_pending (site, id, queued_at, happened, zone, event)
+        VALUES (${site}, ${id}, ${now}, ${at}, ${timeZone}, ${JSON.stringify(event)}) ON CONFLICT DO NOTHING`;
           // A later step can still roll back the transaction. Re-read the committed row.
           after(
             deliver(id).pipe(

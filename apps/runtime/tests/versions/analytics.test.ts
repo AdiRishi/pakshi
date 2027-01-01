@@ -295,6 +295,42 @@ it("reports only the cash collected when cancelling a refused parcel settles the
   );
 });
 
+it("retries a newly reported delivery even when the payment happened 31 days ago", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2040, 0, 2, 12) });
+  const purchases: { event: Received; at: number | undefined }[] = [];
+  const events = bind((event, at) => {
+    if (!("kind" in event) || event.kind !== "order.paid") return;
+    purchases.push({ event, at });
+    if (purchases.length === 1) throw new Error("Reporting unavailable");
+  });
+  const { id, send } = await cashOrder(events);
+  await send(3);
+  await runDurableObjectAlarm(site());
+  const delivered = Date.UTC(2040, 0, 3, 12);
+  vi.setSystemTime(Date.UTC(2040, 1, 3, 12));
+  const report = await askAsSite(
+    "orders.report",
+    {
+      id,
+      parcel: 1,
+      state: "delivered",
+      at: delivered,
+    },
+    null,
+  );
+  expect(await report.json()).toHaveProperty("ok");
+  await vi.waitFor(() =>
+    expect(purchases[0]).toMatchObject({
+      at: delivered,
+      event: { order: id, amount: 3600, currency: "GBP" },
+    }),
+  );
+  await restart(site());
+  vi.setSystemTime(Date.UTC(2040, 1, 4, 12));
+  await runDurableObjectAlarm(site());
+  await vi.waitFor(() => expect(purchases[1]).toEqual(purchases[0]));
+});
+
 it("keeps a submitted enquiry through a lost acknowledgement and retries with its original time and ID", async () => {
   const sent: { event: Received; at: number | undefined }[] = [];
   const monday = Date.UTC(2040, 0, 2, 12);
