@@ -56,7 +56,7 @@ it("explains failed delivery history refreshes in French and lets staff retry", 
   await page.evaluate(() => localStorage.setItem("pakshi.studio.language", "fr"));
   await page.goto(new URL("/studio/emails/history?list=look", page.url()).href);
   const main = page.getByRole("main");
-  const clear = main.getByText("Rien n'a été refusé, et rien n'est incertain");
+  const clear = main.getByText("Aucun problème d'envoi à vérifier");
   const alert = main.getByRole("alert");
   const retry = main.getByRole("button", { name: "Réessayer" });
   await expect(clear).toBeVisible();
