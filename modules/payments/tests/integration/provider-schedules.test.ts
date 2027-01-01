@@ -93,6 +93,7 @@ it("recovers lost enrollment and cancellation replies without restoring a cancel
 it("keeps provider renewal on the original account even if Pakshi can charge the new one", async () => {
   const { site, asha, bank, join } = await openScheduledSchool();
   await join();
+  await site.advanceTo(april - day);
   bank.eligible = false;
   site.useAccount("second");
   await site.advanceTo(april + day);
@@ -352,11 +353,14 @@ it("keeps the alert of a provider that nobody can read until it answers, and tel
 it("closes access after 30 days offline and recovers the missed receipt on reconnection", async () => {
   const { site, bank, mayWatch, shown } = await unreadable();
   bank.payments.set(april, paid);
-  await site.advanceTo(april + 30 * day - 1);
+  await site.advanceTo(april + day);
+  site.sleepUntil(april + 30 * day - 1);
+  await site.hourly();
   expect(await mayWatch()).toBe(true);
   await site.advance(1);
   expect(await mayWatch()).toBe(false);
-  await site.advanceTo(april + 35 * day);
+  site.sleepUntil(april + 35 * day);
+  await site.hourly();
   expect(await mayWatch()).toBe(false);
   expect(await shown()).toEqual({ state: "closed", until: april + 30 * day, unlessPaid: false });
   site.reconnectProvider("pretend");
@@ -369,7 +373,9 @@ it("closes access after 30 days offline and recovers the missed receipt on recon
 
 it("keeps the 30-day access end when staff stop billing during a provider outage", async () => {
   const { site, id, plan, mayWatch } = await unreadable();
-  await site.advanceTo(may - 1);
+  await site.advanceTo(april + day);
+  site.sleepUntil(may - 1);
+  await site.hourly();
   expect(await mayWatch()).toBe(true);
   await site.advanceTo(may);
   expect(await mayWatch()).toBe(false);
@@ -742,12 +748,14 @@ it("returns a provider debit that settles after cancellation without reopening a
   const { site, bank, asha, join } = await openScheduledSchool();
   const plan = await join();
   bank.payments.set(april, { state: "processing" });
-  await site.advanceTo(april - 60_000);
+  await site.advanceTo(april);
   await site.call("payments.cancel", { id: plan.id }, { visitor: asha.visitor });
   await site.settleDown();
   expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
+  expect(bank.refunds.size).toBe(0);
   bank.payments.set(april, paid);
-  await site.advanceTo(april);
+  await site.advance(60 * 60_000);
+  expect(bank.refunds.size).toBe(1);
   await notify(site, { id: plan.id });
   await site.settleDown();
   expect([...bank.refunds.values()]).toMatchObject([

@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import {
@@ -39,6 +40,11 @@ export async function openScheduledSchool(onStart?: (id: string) => Promise<void
     eligible: true,
   };
   const lost = new ProviderUnclear({ message: "Connection lost", keyRefused: false });
+  /** A provider has no invoice for a period that hasn't begun. */
+  const invoiceOf = (due: number) =>
+    Effect.map(Clock.currentTimeMillis, (now) =>
+      due <= now ? (bank.payments.get(due) ?? null) : null,
+    );
   const schedules: ProviderSchedules = {
     supports: ({ amount }) => bank.eligible && amount.currency === "GBP",
     start: (schedule) =>
@@ -49,25 +55,26 @@ export async function openScheduledSchool(onStart?: (id: string) => Promise<void
         if (bank.loseStart) return yield* lost;
         return `series-${schedule.id}`;
       }),
-    read: ({ id, due }) => {
-      if (bank.unreadableInvoice)
-        return new ProviderUnclear({ message: "Unexpected invoice lines", keyRefused: false });
-      return Effect.succeed(
-        bank.series.has(id)
-          ? {
-              state: bank.stopped.has(`series-${id}`) ? "stopped" : "active",
-              reference: `series-${id}`,
-              payment: bank.payments.get(due.getTime()) ?? null,
-            }
-          : null,
-      );
-    },
+    read: ({ id, due }) =>
+      Effect.gen(function* () {
+        if (bank.unreadableInvoice)
+          return yield* new ProviderUnclear({
+            message: "Unexpected invoice lines",
+            keyRefused: false,
+          });
+        if (!bank.series.has(id)) return null;
+        return {
+          state: bank.stopped.has(`series-${id}`) ? "stopped" : "active",
+          reference: `series-${id}`,
+          payment: yield* invoiceOf(due.getTime()),
+        };
+      }),
     stop: (reference) =>
       Effect.gen(function* () {
         if (bank.cannotStop) return yield* lost;
         bank.stopped.add(reference);
         if (bank.loseStop) return yield* lost;
-        if (bank.payments.get(april)?.state === "retrying") {
+        if ((yield* invoiceOf(april))?.state === "retrying") {
           if (bank.payOnClose) bank.payments.set(april, paid);
           else bank.payments.delete(april);
         }
