@@ -1,4 +1,5 @@
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { permissionOn } from "@repo/definition";
+import { Call, Database, mayWork, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { actionsOn } from "../actions/actions.ts";
@@ -45,12 +46,14 @@ export const chooseFrom = Effect.fnUntraced(function* (
   const access = directory
     ? staffSelection(directory.from, { directoryId: "e.id", live: true }, staff, directory.needs)
     : staffSelection(target, "e", staff);
+  const mayRead = mayWork(staff, permissionOn(target.name, "read"), target.staffScope?.directory);
   return yield* matchingTitles({
     collections,
     source,
     language,
     search,
-    titleOnly: !!directory,
+    // A match in another field would tell what somebody can't read.
+    titleOnly: !!directory || !mayRead,
     access: { text: `${there} AND ${access.text}`, values: access.values },
   });
 });
