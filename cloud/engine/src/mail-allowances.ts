@@ -61,7 +61,7 @@ export function initializeMail(kv: Store, { forAll, sites }: Limits, at: number)
 }
 
 /** Only the three existing site windows run for 24 hours after the first attempt. */
-export function mailDay(kv: Store, at: number, meter: EmailMeter, preview = false): Book {
+function mailDay(kv: Store, at: number, meter: EmailMeter, preview = false): Book {
   const resource = resourceOf(meter);
   const until = startOfDay(addDays(dayOf(at, "UTC"), 1), "UTC");
   const key = (scope: string) =>
