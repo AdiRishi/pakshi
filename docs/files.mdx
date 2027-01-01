@@ -130,6 +130,8 @@ function Photo() {
 
 For audio or video, give `field.file` the allowed MIME types. Add `field.transcript({ from: "video", optional: true })` beside a field named `video` for captions. Read the entry with `get` to receive them.
 
+If Studio reports that transcription is waiting, Pakshi keeps the completed parts and retries the next part automatically. You can still read finished transcripts. If one part exceeds a full day's allowance, ask the administrator to [raise the transcription limit](./host.mdx#set-daily-transcription-limits) or split the recording into shorter files. After a limit change, you can retry in Studio without waiting for the scheduled check.
+
 ## Try both pages
 
 1. Run `npm run check`, then `npm run dev`. In Studio, invite two members. Use separate browser profiles to sign in.

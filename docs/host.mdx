@@ -109,6 +109,16 @@ Shared and combined pools reset at midnight UTC. Each site's other pools reset 2
 
 At 80% and at exhaustion, check **Installation** and **Usage** for warnings. The console also emails administrators and affected organization owners. Check the other applicable pools before raising a ceiling. Account limits and the site's own sign-in protections still apply.
 
+## Set daily transcription limits
+
+Update the host, then [roll out the Runtime](#roll-out-the-runtime). Older Runtimes enforce their own rolling 24-hour limit. The shared counters start with the updated Runtime and reset at midnight UTC. The initial site limit is 36,000 seconds, or ten hours. There is no initial shared ceiling.
+
+Open **Installation**, then **Daily transcription limits** and **View limits**. Choose **Change defaults** to set seconds per site, per organization and for the installation. Leave a field empty to count without a ceiling. To start with transcription off, set the site default to zero. Choose **Set site limit** to grant a site time, such as 600 seconds for ten minutes. Shared limits still apply. Review affected sites and give a reason. **Undo last change** reviews the previous limits against today's usage.
+
+Each piece must fit in all three pools. Pakshi counts the seconds it submits, including overlap and retries, rounded up per piece. For a short file Pakshi cannot split, it estimates duration from the file size. A lost reply still counts. A recorded start cannot confirm what the provider received or billed. Release candidates share the live site's allowance. Dedicated previews cannot submit audio.
+
+Check **Usage** for the remaining seconds, deferred attempts and reset time. The console warns administrators and affected organization owners at 80% and exhaustion. A transfer keeps the site's remaining allowance. Earlier submissions stay with the organization that made them. Restoring site data does not reset the host's counters.
+
 ## Roll out the Runtime
 
 1. In **Installation**, choose **Try on one site** for the new version. This changes a live site. Check the site's version, public pages, sign-in and Studio.
