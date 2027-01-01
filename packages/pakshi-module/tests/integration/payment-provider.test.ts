@@ -1,4 +1,4 @@
-import { Books } from "@repo/payments";
+import { Database } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
 import { day, openTheatre } from "../support/theatre.ts";
@@ -191,12 +191,23 @@ it("leaves a short payment unpaid and tells staff how much Kitepay received", as
   ]);
 });
 
-it("keeps the merchant identity that earlier Kitepay checkouts used", async (context) => {
+it("recognizes an earlier Kitepay checkout when the buyer pays after an upgrade", async (context) => {
   const theatre = await openTheatre(context);
-  theatre.settings.KITEPAY_MERCHANT = "1234";
   const { id, url } = await theatre.start();
   const checkout = await theatre.checkout(url);
-  const attempt = await theatre.during(Books.use(({ attempts }) => attempts.one(checkout)));
+  // This is how earlier releases stored Kitepay merchant 1234 with test keys.
+  await theatre.during(
+    Database.use(
+      ({ sql }) =>
+        sql`UPDATE payments_attempts SET account = 'test:hash:03ac674216f3e15c' WHERE id = ${checkout}`,
+    ),
+  );
 
-  expect(attempt).toMatchObject({ paymentId: id, account: "test:hash:03ac674216f3e15c" });
+  theatre.settings.KITEPAY_MERCHANT = "1234";
+  theatre.company.pay(checkout);
+  await theatre.comeBack(url);
+  expect(await theatre.staff("money.payment", { id })).toMatchObject({
+    standing: "paid",
+    attempts: [{ state: "paid", reference: `kite-${checkout}` }],
+  });
 });

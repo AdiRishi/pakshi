@@ -180,6 +180,11 @@ export async function openTheatre(
 
   return {
     deliver,
+    /** Run the queued work once and surface the handler error before the queue retries it. */
+    async runQueued() {
+      for (let job = opened.queue.shift(); job; job = opened.queue.shift())
+        await opened.runJob(job.name, job.payload);
+    },
     company,
     settings,
     during: opened.during,

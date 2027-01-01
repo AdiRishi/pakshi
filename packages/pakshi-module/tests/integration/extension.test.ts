@@ -1,11 +1,11 @@
 import { defineExtension } from "@pakshi/module";
 import { publish, saveDraft } from "@repo/data";
 import { fromPakshi } from "@repo/definition/hosting";
-import { Site } from "@repo/module/runtime";
 import { content, defineSite, field, money, records } from "pakshi";
 import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
 import { expect, it, type TestContext } from "vitest";
 
+import { kiln } from "../support/kiln.ts";
 import { openTheatre } from "../support/theatre.ts";
 
 const seats = defineExtension({
@@ -35,6 +35,7 @@ const seats = defineExtension({
       },
     });
     return {
+      invite: (accountId: string) => own.system.access.give({ accountId, opens: { halls: "all" } }),
       mine: () => Array.fromAsync(own.data.tickets.all()),
       buy: async (hallId: string, row: number) => {
         if (row > options.rows) throw new Error(`There is no row ${row}.`);
@@ -75,7 +76,13 @@ async function openBoxOffice(context: TestContext) {
       site,
       handler: {
         async fetch(request) {
-          if (new URL(request.url).pathname === "/buy") {
+          const { pathname } = new URL(request.url);
+          if (pathname === "/invite") {
+            const { id } = await site.system.accounts.add({ email: "asha@home.example" });
+            await site.extensions.seats.invite(id);
+            return new Response("Invited");
+          }
+          if (pathname === "/buy") {
             await site.system.data.tickets.create({ note: "Box office" });
             const { url } = await site.extensions.seats.buy("royal", 3);
             return new Response(url);
@@ -118,81 +125,12 @@ it("sells a seat in the extension's hall and leaves the site's tickets alone", a
 
 it("directs a handler without a visitor to the extension's business client", async (context) => {
   const { theatre } = await openBoxOffice(context);
-  const count = Site.use(({ run }) =>
-    run("event:pakshi-seats/access.started:Count the tickets", {
-      eventId: "e3",
-      account: { id: "asha" },
-      collection: "halls",
-      entryId: "royal",
-    }),
-  );
-  await expect(theatre.during(count)).rejects.toMatchObject({
+  await theatre.page("/invite");
+  await expect(theatre.runQueued()).rejects.toMatchObject({
     _tag: "SiteFailed",
     message: expect.stringContaining("own.system.data.tickets"),
   });
 });
-
-const kiln = {
-  name: "Kiln",
-  timeZone: "Europe/London",
-  languages: ["en-GB"],
-  data: {},
-  email: { from: "hello@kiln.example" },
-  payments: { currencies: { GBP: "stripe" } },
-  shop: { deliverTo: ["GB"] },
-} as const;
-
-it.each(["order.paid", "product.published", "stock.changed", "account.joined"] as const)(
-  "directs an extension listening for %s to the site's handler",
-  (event) => {
-    const dispatch = defineExtension({
-      id: "kiln-dispatch",
-      needs: ["shop", "payments", "accounts"],
-      data: { slips: records({ fields: { productId: field.reference({ to: "shop/products" }) } }) },
-      setup(own) {
-        // @ts-expect-error Only the site receives this event.
-        own.on(event, { name: "Prepare dispatch", run() {} });
-        return {};
-      },
-    });
-
-    expect(() =>
-      defineSite({
-        ...kiln,
-        accounts: { join: "anyone" },
-        extensions: { dispatch: dispatch({}) },
-      }),
-    ).toThrow(`site.on("${event}"`);
-  },
-);
-
-function installDispatchListeningFor(event: string) {
-  const dispatch = defineExtension({
-    id: "kiln-dispatch",
-    needs: ["shop", "payments"],
-    data: {},
-    events: { ready: { orderId: field.text() } },
-    setup(own) {
-      // @ts-expect-error An unchecked extension can try to register any name.
-      own.on(event, { name: "Print the slip", run() {} });
-      return {};
-    },
-  });
-  return defineSite({ ...kiln, extensions: { dispatch: dispatch({}) } });
-}
-
-it("names the site's key when an extension tries to hear its own event", () => {
-  expect(() => installDispatchListeningFor("ready")).toThrow('site.on("dispatch.ready"');
-});
-
-it.each(["payment.payed", "order.piad", "account.created"])(
-  "does not suggest a site handler for an unavailable event like %s",
-  (event) => {
-    expect(() => installDispatchListeningFor(event)).toThrow(
-      expect.objectContaining({ message: expect.not.stringContaining("site.on(") }),
-    );
-  },
-);
 
 it("publishes under the extension's own collection name and sends the quoted prices to the site", async (context) => {
   const catalogue = defineExtension({

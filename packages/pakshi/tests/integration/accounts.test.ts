@@ -28,24 +28,39 @@ test("keeps each visitor's account and page number during overlapping queries", 
   };
   const asha = await session("asha@school.example");
   const ravi = await session("ravi@school.example");
+  const paused = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
   const notes = (signedIn: boolean) =>
     query({
       signedIn,
       input: { page: field.number({ default: 1 }) },
-      run: ({ account, input }) => ({ owner: account?.email, page: input.page }),
+      async run({ account, input }) {
+        if (input.page === 3) {
+          paused.resolve();
+          await resume.promise;
+        }
+        return { owner: account?.email, page: input.page };
+      },
     });
   const mine = notes(true);
   const shared = notes(false);
   const { result } = await visit(async () => {
-    const first = await mine();
-    const other = await visit(async () => [await mine(), await shared()], ravi);
-    return { first, other: other.result, next: await mine({ page: 2 }) };
+    const first = mine();
+    const other = visit(async () => {
+      const [initial] = await Promise.all([mine({ page: 2 }), first]);
+      return [initial, await mine({ page: 3 }), await shared(), await mine()];
+    }, ravi);
+    await Promise.race([paused.promise, other]);
+    const next = await mine({ page: 2 }).finally(resume.resolve);
+    return { first: await first, other: (await other).result, next };
   }, asha);
   expect(result).toStrictEqual({
     first: { owner: "asha@school.example", page: 1 },
     other: [
-      { owner: "ravi@school.example", page: 1 },
+      { owner: "ravi@school.example", page: 2 },
+      { owner: "ravi@school.example", page: 3 },
       { owner: undefined, page: 1 },
+      { owner: "ravi@school.example", page: 1 },
     ],
     next: { owner: "asha@school.example", page: 2 },
   });

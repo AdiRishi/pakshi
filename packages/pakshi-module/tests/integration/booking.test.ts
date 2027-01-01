@@ -23,6 +23,7 @@ import type { attention } from "@repo/kernel/contract";
 import type { OperationsOf } from "@repo/module/contract";
 import { Jobs as RuntimeJobs, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
+import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -43,7 +44,7 @@ const bookings = contract("school-bookings", {
     }),
     print: operation({
       says: "Send a ticket to the print shop.",
-      input: {},
+      input: { ticket: Schema.String },
       output: Schema.String,
       waits: true,
     }),
@@ -86,8 +87,8 @@ const bookingModule = defineModule(bookings, {
         return yield* new Refusal({ code: "condition", message: "Book as a visitor." });
       return `${(yield* Site).address}/seats/${seat}`;
     }),
-    print: () =>
-      HttpClient.post("https://printer.example/tickets").pipe(
+    print: ({ ticket }) =>
+      HttpClient.post("https://printer.example/tickets", { headers: { "X-Ticket": ticket } }).pipe(
         Effect.match({
           onFailure: (error) => error.reason._tag,
           onSuccess: (response) => String(response.status),
@@ -239,12 +240,16 @@ it("shows visitors the confirmed seat count and a booking link on the installed 
 it("lets an installed module send tickets to a printer only outside a hosted preview", async () => {
   const live = await openSchool();
   const preview = await openSchool({ preview: true });
-  const print = (site: typeof live) => {
+  const batch = crypto.randomUUID();
+  const print = (site: typeof live, seat: number) => {
     const call = site.asking<OperationsOf<typeof bookings>>();
-    return call("school-bookings.print", {});
+    return call("school-bookings.print", { ticket: `${batch}/seat-${seat}` });
   };
-  expect(await print(live)).toBe("202");
-  expect(await print(preview)).toBe("TransportError");
+  expect(await print(live, 5)).toBe("202");
+  const blocked = await print(preview, 6);
+  const tickets = await env.FILES.list({ prefix: batch });
+  expect(tickets.objects.map(({ key }) => key)).toEqual([`${batch}/seat-5`]);
+  expect(blocked).toBe("TransportError");
 });
 
 it("requires both installed modules' permissions before changing a student's sign-in address", async () => {

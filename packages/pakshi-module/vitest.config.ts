@@ -9,10 +9,13 @@ const runtime = moduleTests({
       {
         name: "printer",
         modules: true,
+        r2Buckets: ["FILES"],
         script: `export default {
-          fetch(request) {
+          async fetch(request, env) {
             const order = request.method === "POST" && request.url === "https://printer.example/tickets";
-            return new Response(null, { status: order ? 202 : 404 });
+            if (!order) return new Response(null, { status: 404 });
+            await env.FILES.put(request.headers.get("X-Ticket"), "printed");
+            return new Response(null, { status: 202 });
           }
         }`,
       },
