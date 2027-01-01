@@ -1,5 +1,5 @@
 import type { OpenedOrder } from "pakshi";
-import { Time } from "pakshi/react";
+import { Time, variantLabel } from "pakshi/react";
 import type { ReactNode } from "react";
 
 import { link, notice, quiet, strong } from "./parts";
@@ -304,7 +304,7 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
             {lines.map(({ id, quantity, cancelled, returned, total: amount, ...line }) => (
               <Row
                 key={id}
-                name={nameOf(line)}
+                name={variantLabel(line.options, line.title)}
                 help={[
                   quantity > 1 && `× ${quantity}`,
                   cancelled > 0 && status !== "cancelled" && words.notSent(cancelled),
@@ -444,7 +444,6 @@ interface Thing {
   readonly title: string;
   readonly options: { readonly [name: string]: string };
 }
-const nameOf = ({ title, options }: Thing) => [title, ...Object.values(options)].join(", ");
 
 const Things = ({
   things,
@@ -454,7 +453,7 @@ const Things = ({
   <ul className="m-0 pl-5">
     {things.map(({ quantity, ...thing }, index) => (
       <li key={index}>
-        {nameOf(thing)}
+        {variantLabel(thing.options, thing.title)}
         {quantity > 1 && ` × ${quantity}`}
       </li>
     ))}
@@ -465,7 +464,7 @@ function StockNotice({ line }: { line: OpenedOrder["lines"][number] }) {
   const { comesOn, waiting, late, missing } = line;
   const about = (quantity: number, message: ReactNode) => (
     <p className={notice}>
-      {nameOf(line)} × {quantity}. {message}
+      {variantLabel(line.options, line.title)} × {quantity}. {message}
     </p>
   );
   return (

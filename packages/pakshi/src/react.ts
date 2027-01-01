@@ -1,3 +1,4 @@
+export { variantLabel } from "@repo/definition/values";
 export { currentOption } from "./data/current-option.ts";
 export { previewField } from "./page/preview-field.ts";
 export { Turnstile } from "./react/turnstile.tsx";

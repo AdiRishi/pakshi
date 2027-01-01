@@ -23,7 +23,7 @@ export const checkout = action(() => site.shop.checkout.start());
 
 ```tsx title="src/routes/cart.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { ActionForm, Time } from "pakshi/react";
+import { ActionForm, Time, variantLabel } from "pakshi/react";
 import { cart, checkout, discount, quantity } from "../cart";
 
 export const Route = createFileRoute("/cart")({
@@ -43,7 +43,7 @@ function Cart() {
           {(form) => (
             <>
               <p>
-                {[line.title, ...Object.values(line.options)].join(", ")} {ready && line.total.text}
+                {variantLabel(line.options, line.title)} {ready && line.total.text}
               </p>
               {line.comesOn && (
                 <p>
