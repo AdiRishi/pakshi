@@ -10,6 +10,7 @@ import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { words as frameWords } from "../frame/words";
 import { searchWords } from "../installation/search-words";
+import { Billing } from "./billing";
 import { words } from "./words";
 
 const installation = getRouteApi("/_app/installation_/usage");
@@ -42,7 +43,11 @@ export function InstallationUsage() {
       // A request after UTC midnight belongs to a different pair of periods.
       const open = new Set(items.flatMap(({ report }) => (report ? [report.today] : [])));
       if (open.size > 1) return router.invalidate();
-      setLoaded({ first, page: { items, nextCursor: next.nextCursor }, failed: false });
+      setLoaded({
+        first,
+        page: { ...(cursor ? page : next), items, nextCursor: next.nextCursor },
+        failed: false,
+      });
     } catch (error) {
       if (isNotFound(error) || isRedirect(error)) return router.invalidate();
       setLoaded({ first, page, failed: true });
@@ -70,6 +75,7 @@ export function InstallationUsage() {
         />
       </div>
       {current?.failed && <Notice tone="waiting">{text.failed}</Notice>}
+      {page.billing && <Billing billing={page.billing} days={days} />}
       {page.nextCursor && (
         <Notice
           tone="waiting"

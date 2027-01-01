@@ -1,11 +1,11 @@
 import { usagePageSize } from "@repo/cloud-projects";
 import type { UsageReport } from "@repo/definition/schema";
 import { usageDays } from "@repo/definition/wire";
-import { field, query } from "pakshi";
+import { action, field, query } from "pakshi";
 
-import { orNotFound, readProject } from "../command/answers";
+import { orNotFound, orRefuse, readProject, refusals } from "../command/answers";
 import { openAsAdministrator } from "../people/people";
-import { openPlatform } from "../platform";
+import { limitTo, openPlatform } from "../platform";
 import { findUsageOwners } from "../projects/ownership";
 import { site } from "../site";
 
@@ -68,11 +68,23 @@ export const openSiteUsage = query({
     }),
 });
 
+async function billingFor(email: string, days: number) {
+  const report = await openPlatform().readBilling(email, days, false);
+  if (!report) return null;
+  const ids = report.cost.rows.flatMap(
+    ({ allocation }) => allocation?.shares.map(({ projectId }) => projectId) ?? [],
+  );
+  const sites = ids.length
+    ? await site.system.data.projects.all({ where: { id: { in: ids } } })
+    : [];
+  return { report, names: Object.fromEntries(sites.map(({ id, name }) => [id, name])) };
+}
+
 export const openInstallationUsage = query({
   signedIn: true,
   input: { days, cursor: field.text({ optional: true }) },
   run: async ({ account, input: { days, cursor } }) => {
-    await orNotFound(openAsAdministrator(account));
+    const { actor } = await orNotFound(openAsAdministrator(account));
     const { items, nextCursor } = await site.system.data.projects.list({
       where: { dataGoesAt: null },
       orderBy: { name: "asc" },
@@ -80,9 +92,15 @@ export const openInstallationUsage = query({
       limit: usagePageSize,
       ...(cursor !== null && { cursor }),
     });
-    const reports = await reportsFor(items, days);
-    await orNotFound(openAsAdministrator(account));
+    const [reports, billing] = await Promise.all([
+      reportsFor(items, days),
+      cursor === null
+        ? billingFor(actor.email, days).catch(() => "unavailable" as const)
+        : Promise.resolve(null),
+    ]);
+    const current = await orNotFound(openAsAdministrator(account));
     return {
+      billing: current.actor.email === actor.email ? billing : null,
       items: items.map(({ id, name, organization }) => ({
         name,
         organization: organization?.name ?? "",
@@ -91,4 +109,19 @@ export const openInstallationUsage = query({
       nextCursor,
     };
   },
+});
+
+export const refreshBilling = action({
+  signedIn: true,
+  input: { days },
+  refusals,
+  run: ({ account, input, refuse }) =>
+    orRefuse(refuse, async () => {
+      const { actor } = await openAsAdministrator(account);
+      await limitTo(5, "billing", account.id, "minute");
+      const report = await openPlatform().readBilling(actor.email, input.days, true);
+      await openAsAdministrator(account);
+      if (!report)
+        return refuse("refused", "The account owner hasn't enabled billing access for you.");
+    }),
 });
