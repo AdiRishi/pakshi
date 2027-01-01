@@ -6,7 +6,13 @@ import * as Redacted from "effect/Redacted";
 import { Browsers } from "./browser/browser.ts";
 import { cleanUp } from "./clean-up.ts";
 import { team } from "./contract/index.ts";
-import { colleagueEmail, guessedEmail, ownerEmail, passwordEmail } from "./emails.ts";
+import {
+  colleagueEmail,
+  guessedEmail,
+  ownerEmail,
+  passwordEmail,
+  passwordResetEmail,
+} from "./emails.ts";
 import { linkForColleague } from "./sign-in/new-password.ts";
 import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
@@ -15,7 +21,7 @@ import { listAssignments, saveAssignments } from "./team/assignments.ts";
 import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
 import { findColleagues } from "./team/finds.ts";
 import { staffScopeRemarks } from "./team/impact.ts";
-import { cancelInvitation, invite } from "./team/invitations.ts";
+import { cancelInvitation, invite, replace } from "./team/invitations.ts";
 import { findRoleProblems, forgetPermissions } from "./team/lost.ts";
 import { approveScope, scopeReview } from "./team/review.ts";
 import { changeRole, list, remove } from "./team/team.ts";
@@ -48,10 +54,11 @@ export const staffModule = defineModule(team, {
   remarks: staffScopeRemarks,
   finds: findColleagues,
   attention: findRoleProblems,
-  emails: [colleagueEmail, passwordEmail, guessedEmail, ownerEmail],
+  emails: [colleagueEmail, passwordEmail, passwordResetEmail, guessedEmail, ownerEmail],
   handlers: {
     list: () => list,
     invite,
+    replace,
     require_app: requireApp,
     cancel_invitation: cancelInvitation,
     assignments: listAssignments,

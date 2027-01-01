@@ -3,7 +3,14 @@ import * as Effect from "effect/Effect";
 
 import { own, signIn, views } from "./contract/index.ts";
 import { confirm, connect, disconnect, renewRecoveryCodes } from "./own/authenticator.ts";
-import { changePassword, chooseLanguage, me, saveSettings, signOut } from "./own/settings.ts";
+import {
+  changePassword,
+  chooseLanguage,
+  me,
+  recoveryOptions,
+  saveSettings,
+  signOut,
+} from "./own/settings.ts";
 import { forgotPassword, readPasswordLink, setPassword } from "./sign-in/new-password.ts";
 import { finish, start } from "./sign-in/sign-in.ts";
 import { acceptInvitation, readInvitation } from "./team/invitations.ts";
@@ -33,6 +40,7 @@ export const ownOperations = defineModule(own, {
   migrations: [],
   handlers: {
     me: () => me,
+    recovery_options: () => recoveryOptions,
     sign_out: () => signOut,
     save_settings: saveSettings,
     choose_language: chooseLanguage,

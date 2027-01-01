@@ -103,4 +103,5 @@ export const migrations: Migrations = [
       UPDATE staff_setup SET access_revision = lower(hex(randomblob(16)));
     END`,
   ],
+  [`ALTER TABLE staff_invitations ADD COLUMN replacement TEXT`],
 ];

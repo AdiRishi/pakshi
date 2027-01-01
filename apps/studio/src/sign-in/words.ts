@@ -7,7 +7,12 @@ export const words = inLanguages({
     email: "Email",
     password: "Password",
     code: "Code",
-    codeHint: "Six digits from your authenticator app, or one of your recovery codes.",
+    codeHint: "Enter six digits from your authenticator app or an unused recovery code.",
+    lostPhone: "Lost your phone?",
+    recover:
+      "Use one recovery code to sign in. Then select your name and open Your account. Keep a second code to replace the app.",
+    lastCode:
+      "If you use your last code here, you'll need the app to turn off the phone code or get new codes. Neither email nor a password reset can replace a code. If you have no way to get a code, ask a Studio owner for help.",
     startAgain: "Start again",
     forgot: "I forgot my password",
     forgotTitle: "Forgot your password?",
@@ -24,6 +29,8 @@ export const words = inLanguages({
     linkOverWhy: "It was used already, or it's too old. Ask for a new one.",
     notLoaded: "This couldn't be loaded",
     welcome: "Welcome",
+    noResetEmail:
+      "This site can't email you a password reset link. Keep your password safe. Until another owner joins, nobody on the team can make a link for you.",
     yourRole: (role: string) => `You join as: ${role}.`,
     name: "Your name",
     choosePassword: "Choose a password",
@@ -44,7 +51,12 @@ export const words = inLanguages({
     password: "Mot de passe",
     code: "Code",
     codeHint:
-      "Les six chiffres de votre application d'authentification, ou l'un de vos codes de secours.",
+      "Saisissez les six chiffres de votre application d'authentification ou un code de secours inutilisé.",
+    lostPhone: "Vous avez perdu votre téléphone ?",
+    recover:
+      "Utilisez un code de secours pour vous connecter. Sélectionnez ensuite votre nom, puis Votre compte. Gardez un deuxième code pour remplacer l'application.",
+    lastCode:
+      "Si vous utilisez votre dernier code ici, il vous faudra l'application pour désactiver le code par téléphone ou obtenir de nouveaux codes. Ni un e-mail ni un nouveau mot de passe ne remplacent un code. Sans application ni code, demandez de l'aide à un propriétaire du Studio.",
     startAgain: "Recommencer",
     forgot: "J'ai oublié mon mot de passe",
     forgotTitle: "Mot de passe oublié ?",
@@ -61,6 +73,8 @@ export const words = inLanguages({
     linkOverWhy: "Il a déjà servi, ou il est trop ancien. Demandez-en un nouveau.",
     notLoaded: "Impossible de charger cette page",
     welcome: "Bienvenue",
+    noResetEmail:
+      "Ce site ne peut pas vous envoyer de lien pour changer de mot de passe. Gardez votre mot de passe en lieu sûr. Seul un autre propriétaire pourra créer un lien pour vous.",
     yourRole: (role: string) => `Vous rejoignez l'équipe avec ce rôle : ${role}.`,
     name: "Votre nom",
     choosePassword: "Choisissez un mot de passe",

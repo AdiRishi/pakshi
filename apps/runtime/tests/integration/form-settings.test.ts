@@ -304,10 +304,11 @@ it("goes on with a reply that asks for a question of before, and says so to staf
 it("stops writing to somebody who has left the team", async () => {
   await openSite(site);
   const olga = await openAsOwner("Olga");
-  await openAsColleague(olga, "Hal", "helper");
+  const hal = await openAsColleague(olga, "Hal", "helper");
   await olga.call("forms.save_settings", { ...settings, notify: ["Hal@site.example"], reply: {} });
-  const { members } = await olga.call("staff.list", {});
-  await olga.call("staff.remove", { id: members.find(({ name }) => name === "Hal")?.id ?? "" });
+  const { id } = await hal.call("staff.me", {});
+  const change = await withApp(olga);
+  await change.call("staff.remove", { id });
   await send({ name: "Asha", email: "asha@home.example" });
   expect(await emailsTo("Hal@site.example")).toEqual([]);
   const { revision, notify } = await olga.call("forms.settings", { collection });

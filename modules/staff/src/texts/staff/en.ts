@@ -1,5 +1,11 @@
 export const en = {
   "access.changed": "Staff access changed. Refresh and try again.",
+  "did.staff.replace": "Issued a replacement invitation to {thing}",
+  "did.sign_in.accept_invitation": "{thing} accepted a replacement invitation",
+  "log.previous": "Previous member ID",
+  "log.invitation": "Invitation ID",
+  "member.reviewInvitation": "Review or cancel the pending invitation first.",
+  "member.replaceSelf": "Only another owner can replace your membership.",
   "did.staff.approve_scope": "Approved record access for {thing}",
   "review.release": "release {release}",
   "review.approved": "Approved",
@@ -7,6 +13,8 @@ export const en = {
   "review.gone": "This release is no longer available.",
   "review.unavailable": "This Runtime cannot verify the staff restrictions for this release.",
   "assignments.all": "All {directory}",
+  "assignments.newInvitation":
+    "Staff access changed. Ask an owner to review your access and send you a new invitation.",
   "assignments.changed": "Staff access changed. Review the assignments again.",
   "assignments.duplicate": "Choose one role per record.",
   "assignments.exclusive": "Choose All or individual records.",
@@ -84,6 +92,10 @@ export const en = {
   "mail.passwordText":
     "Somebody asked for a new password for your account at {site}. If it was you, choose one within an hour.",
   "mail.passwordCare": "If it wasn't you, you can ignore this email. Your password stays as it is.",
+  "mail.passwordReset": "Your Studio password for {site} was reset",
+  "mail.passwordResetHeading": "Your Studio password was reset",
+  "mail.passwordResetText":
+    "We signed you out of all previous sessions. If you didn't reset your password, reset it now from the Studio sign-in page and tell a site owner.",
   "email.guessed": "Somebody guesses codes",
   "email.guessedWhen": "After ten wrong codes in a row.",
   "email.invited": "Invitation to Studio",
@@ -92,6 +104,8 @@ export const en = {
   "email.ownerWhen": "When someone invites the first owner.",
   "email.password": "New password",
   "email.passwordWhen": "When a colleague asks for a new password.",
+  "email.passwordReset": "Password reset confirmation",
+  "email.passwordResetWhen": "When a colleague resets their password.",
   "value.site": "Name of the site",
   "value.minutes": "Minutes",
   "value.name": "Who invited",

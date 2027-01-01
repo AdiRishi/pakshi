@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import {
   DataTable,
   Mark,
@@ -10,21 +11,34 @@ import {
   type Action,
   type Column,
 } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 
 import { api } from "../../api.ts";
+import { emailStandingQuery } from "../../emails/data.ts";
 import { useWords } from "../../i18n/words.ts";
-import { useMe } from "../../shell/me.ts";
+import { SecondStep } from "../../money/second-step.tsx";
+import { useHasSecondStep, useMe } from "../../shell/me.ts";
 import { useBackToSettings } from "../back.tsx";
 import { words as settingsWords } from "../words.ts";
 import { words as assignmentWords } from "./assignments/words.ts";
-import { accessQuery, teamQuery, useRefreshTeam, type Team } from "./data.ts";
+import {
+  accessQuery,
+  otherOwner,
+  ownerRole,
+  rolesQuery,
+  teamQuery,
+  useRefreshTeam,
+  type Team,
+} from "./data.ts";
 import { InviteDialog, LinkDialog, RoleDialog, type NewLink } from "./dialogs.tsx";
+import { RecoveryOptions } from "./recovery-options.tsx";
 import { ReleaseDialog } from "./release/number-dialog.tsx";
 import { words as releaseWords } from "./release/words.ts";
+import { replacementWords } from "./replacement-words.ts";
+import { ReplacementDialog, type Review } from "./replacement.tsx";
 import { words } from "./words.ts";
 
 type Member = Team["members"][number];
@@ -33,6 +47,7 @@ type Invitation = Team["invitations"][number];
 type Open =
   | { kind: "invite"; again?: Invitation }
   | { kind: "role"; member: Member }
+  | ({ kind: "replace" } & Review)
   | { kind: "release" }
   | ({ kind: "link" } & NewLink);
 
@@ -45,19 +60,26 @@ const all = { id: "all", name: "", view: {} };
 /** Who works on the site, and what each of them can do. */
 export function TeamPage() {
   const text = useWords(words);
+  const replacement = useWords(replacementWords);
+  const client = useQueryClient();
   const { nobodyGets, nobodyGetsWhy, yourAccount } = useWords(settingsWords);
   const { choose } = useWords(releaseWords);
   const { assignments } = useWords(assignmentWords);
   const { momentInside } = useFormat();
   const back = useBackToSettings();
   const me = useMe();
-  const query = useQuery(teamQuery);
+  const { invites, recovery } = getRouteApi("/studio/settings/team/").useSearch();
+  const query = useQuery({ ...teamQuery, staleTime: 0 });
+  const hasSecondStep = useHasSecondStep();
+  const email = useQuery({ ...emailStandingQuery, enabled: !me.isLooking });
+  const canMakeLink = !me.isLooking && email.isSuccess && email.data.from === null;
   const { data: access } = useQuery({ ...accessQuery(me.id), enabled: !me.isLooking });
   const refresh = useRefreshTeam();
   const [view, setView] = useState(() => openView(all));
   const navigate = useNavigate();
-  const { invites } = getRouteApi("/studio/settings/team/").useSearch();
+  const other = recovery && !me.isLooking && query.isSuccess && otherOwner(query.data, me.id);
   const [chosen, setOpen] = useState<Open>();
+  const [isConnecting, setIsConnecting] = useState(false);
   const open = chosen ?? (invites && ({ kind: "invite" } satisfies Open));
   function close() {
     setOpen(undefined);
@@ -94,7 +116,9 @@ export function TeamPage() {
         ) : (
           <Mark tone="waiting">
             <span className="text-balance whitespace-normal">
-              {text.invited(momentInside(row.invitation.expiresAt))}
+              {(row.invitation.isReplacement ? replacement.pending : text.invited)(
+                momentInside(row.invitation.expiresAt),
+              )}
             </span>
           </Mark>
         ),
@@ -113,21 +137,45 @@ export function TeamPage() {
     },
   ];
 
+  const passwordLink = (member: Member): Action => ({
+    label: text.passwordLink,
+    onAction: async () => {
+      if (!hasSecondStep) {
+        setIsConnecting(true);
+        return;
+      }
+      const link = await api.call("staff.make_password_link", { id: member.id });
+      setOpen({
+        kind: "link",
+        link,
+        title: text.passwordFor(member.name),
+        why: text.passwordWhy(member.name, member.hasAuthenticator),
+      });
+    },
+  });
+  const replace = (person: Member | Invitation): Action[] => {
+    if (me.isLooking || me.role.id !== ownerRole) return [];
+    return [
+      {
+        label: "name" in person ? replacement.replace : replacement.review,
+        onAction: async () => {
+          try {
+            const access = await client.query({ ...accessQuery(person.id), staleTime: 0 });
+            const roles = await client.query({ ...rolesQuery, staleTime: 0 });
+            setOpen({ kind: "replace", person, access, roles });
+          } catch (error) {
+            if (error instanceof StaffRefusal) await refresh();
+            throw error;
+          }
+        },
+      },
+    ];
+  };
   const ofMember = (member: Member): readonly (readonly Action[])[] => [
     [
       { label: text.changeRole, onAction: () => setOpen({ kind: "role", member }) },
-      {
-        label: text.passwordLink,
-        onAction: async () => {
-          const link = await api.call("staff.make_password_link", { id: member.id });
-          setOpen({
-            kind: "link",
-            link,
-            title: text.passwordFor(member.name),
-            why: text.passwordWhy,
-          });
-        },
-      },
+      ...(canMakeLink ? [passwordLink(member)] : []),
+      ...replace(member),
     ],
     [
       {
@@ -148,10 +196,14 @@ export function TeamPage() {
   ];
   const ofInvitation = (invitation: Invitation): readonly (readonly Action[])[] => [
     [
-      {
-        label: text.inviteAgain,
-        onAction: () => setOpen({ kind: "invite", again: invitation }),
-      },
+      ...(invitation.isReplacement
+        ? replace(invitation)
+        : [
+            {
+              label: text.inviteAgain,
+              onAction: () => setOpen({ kind: "invite", again: invitation }),
+            },
+          ]),
       {
         label: text.cancelInvitation,
         onAction: async () => {
@@ -162,7 +214,7 @@ export function TeamPage() {
         asks: {
           kind: "delete",
           question: text.cancelTitle(invitation.email),
-          consequence: text.cancelWhy,
+          consequence: invitation.isReplacement ? replacement.cancel : text.cancelWhy,
           confirm: text.cancelConfirm,
         },
       },
@@ -218,6 +270,7 @@ export function TeamPage() {
         onAction: () => navigate({ to: "/settings/team", search: { invites: true } }),
       }}
     >
+      {other && <RecoveryOptions other={other} />}
       {query.data && !query.data.members.some(({ getsEmails }) => getsEmails) && (
         <Notice
           tone="waiting"
@@ -256,13 +309,24 @@ export function TeamPage() {
       />
       {open?.kind === "invite" && (
         <InviteDialog
-          again={open.again && { email: open.again.email, role: open.again.role.id }}
+          email={open.again?.email ?? ""}
+          role={open.again?.role.id ?? (invites === ownerRole ? ownerRole : null)}
           onLink={(link) => setOpen({ kind: "link", ...link })}
           onClose={close}
         />
       )}
+      {open?.kind === "replace" && (
+        <SecondStep onClose={close}>
+          <ReplacementDialog
+            {...open}
+            onClose={close}
+            onLink={(link) => setOpen({ kind: "link", ...link })}
+          />
+        </SecondStep>
+      )}
       {open?.kind === "role" && <RoleDialog member={open.member} onClose={close} />}
       {open?.kind === "release" && <ReleaseDialog onClose={close} />}
+      {isConnecting && <SecondStep onClose={() => setIsConnecting(false)}>{null}</SecondStep>}
       {open?.kind === "link" && <LinkDialog {...open} onClose={close} />}
     </Page>
   );

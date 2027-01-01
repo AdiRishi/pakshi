@@ -33,7 +33,7 @@ export const words = inLanguages({
     notAnEmail: "This isn't an email address.",
     whatCanTheyDo: "What can they do?",
     send: "Invite",
-    inviteWhy: "They get an email with a link.",
+    inviteWhy: "They can join the team with this role once they accept.",
     sent: (email: string) => `The invitation is on its way to ${email}`,
     inviteAgain: "Invite again…",
     cancelInvitation: "Take the invitation back…",
@@ -43,12 +43,17 @@ export const words = inLanguages({
     cancelled: "The invitation is taken back",
 
     linkFor: (email: string) => `Give this link to ${email}`,
-    linkWhy: "Your site doesn't send emails, so send it yourself. It's shown only once.",
+    linkWhy: "Send this link in a private message. You'll only see it once.",
     linkUntil: (moment: string) => `It works once, until ${moment}`,
     copyLink: "Copy the link",
     passwordLink: "Make a link for a new password",
     passwordFor: (name: string) => `A new password for ${name}`,
-    passwordWhy: "Give them this link. It's shown only once.",
+    passwordWhy: (name: string, hasAuthenticator: boolean) => {
+      const handoff = `Send this link to ${name} in a private message. You'll only see it once.`;
+      return hasAuthenticator
+        ? `${handoff} They'll still need a code from their authenticator app or a recovery code.`
+        : handoff;
+    },
 
     changeRole: "Change role…",
     roleOf: (name: string) => `What can ${name} do?`,
@@ -145,7 +150,7 @@ export const words = inLanguages({
     notAnEmail: "Ce n'est pas une adresse e-mail.",
     whatCanTheyDo: "Que peut faire cette personne ?",
     send: "Inviter",
-    inviteWhy: "Cette personne reçoit un e-mail avec un lien.",
+    inviteWhy: "Cette personne pourra rejoindre l'équipe avec ce rôle en acceptant l'invitation.",
     sent: (email) => `L'invitation est en route vers ${email}`,
     inviteAgain: "Inviter à nouveau…",
     cancelInvitation: "Annuler l'invitation…",
@@ -155,13 +160,17 @@ export const words = inLanguages({
     cancelled: "L'invitation est annulée",
 
     linkFor: (email) => `Donnez ce lien à ${email}`,
-    linkWhy:
-      "Votre site n'envoie pas d'e-mails, donc envoyez-le vous-même. Il ne s'affiche qu'une fois.",
+    linkWhy: "Envoyez ce lien par message privé. Il ne s'affiche qu'une fois.",
     linkUntil: (moment) => `Il fonctionne une fois, jusqu'à : ${moment}`,
     copyLink: "Copier le lien",
     passwordLink: "Créer un lien pour un nouveau mot de passe",
     passwordFor: (name) => `Un nouveau mot de passe pour ${name}`,
-    passwordWhy: "Donnez-lui ce lien. Il ne s'affiche qu'une fois.",
+    passwordWhy: (name, hasAuthenticator) => {
+      const handoff = `Envoyez ce lien à ${name} par message privé. Il ne s'affiche qu'une fois.`;
+      return hasAuthenticator
+        ? `${handoff} Il faudra toujours un code de l'application d'authentification ou un code de secours.`
+        : handoff;
+    },
 
     changeRole: "Changer le rôle…",
     roleOf: (name) => `Que peut faire ${name} ?`,

@@ -47,6 +47,14 @@ export const own = contract("staff", {
       who,
       reads: true,
     }),
+    recovery_options: operation({
+      says: "Whether the signed-in person has an authenticator app and any unused recovery codes.",
+      input: {},
+      output: Schema.Literals(["no_app", "available", "exhausted"]),
+      who,
+      reads: true,
+      waits: true,
+    }),
     sign_out: operation({
       says: "Signs this browser out.",
       input: {},

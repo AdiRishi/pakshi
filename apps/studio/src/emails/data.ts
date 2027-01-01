@@ -16,6 +16,9 @@ export const refreshEmails = (client: QueryClient) =>
 
 export const emailStandingQuery = ask("email.standing", {});
 
+export const canTryEmail = ({ from, state }: Answer<"email.standing">) =>
+  Boolean(from) && state !== "missing" && state !== "pretend";
+
 const isOnItsWay = ({ state }: Delivery) => state === "queued" || state === "retrying";
 
 /** The last ones, of one email or of all. It asks again while one of them is still on its way. */

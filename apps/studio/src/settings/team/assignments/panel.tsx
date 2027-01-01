@@ -68,7 +68,9 @@ const isSame = (one: Assignments, other: Assignments) =>
   );
 
 interface AssignmentsPanelProps {
-  member: Team["members"][number];
+  member: Pick<Team["members"][number], "id" | "name">;
+  /** Stages choices on an invitation without changing live access. */
+  onChoose?: (access: Access) => void;
   directory: Access["directories"][number];
   access: Access;
   roles: Roles;
@@ -78,6 +80,7 @@ interface AssignmentsPanelProps {
 /** Changes what somebody works with in one directory. It saves against the access that it shows. */
 export function AssignmentsPanel({
   member: { id, name },
+  onChoose,
   directory: { directory, collections: known },
   access,
   roles,
@@ -123,6 +126,17 @@ export function AssignmentsPanel({
     save: async (values) => {
       setStale(undefined);
       const assignments = assignmentsOf(values.access);
+      if (onChoose) {
+        onChoose({
+          ...seen,
+          titles,
+          assignments: [
+            ...seen.assignments.filter((one) => one.directory !== directory),
+            ...assignments.map((one) => ({ directory, ...one })),
+          ],
+        });
+        return undefined;
+      }
       try {
         const { revision } = seen;
         await api.call("staff.save_assignments", { id, directory, revision, assignments });
@@ -172,13 +186,17 @@ export function AssignmentsPanel({
       form={form}
       title={text.title(name, place)}
       description={text.decide(opened)}
-      submit={text.save}
-      done={text.saved(name)}
-      needsPerson={{
-        kind: "allow",
-        consequence: draft.reach === "nothing" ? text.takesAway(name, opened) : text.covers(opened),
-      }}
+      submit={onChoose ? text.choose : text.save}
+      {...(!onChoose && {
+        done: text.saved(name),
+        needsPerson: {
+          kind: "allow",
+          consequence:
+            draft.reach === "nothing" ? text.takesAway(name, opened) : text.covers(opened),
+        },
+      })}
     >
+      {onChoose && <Notice>{text.onInvitation}</Notice>}
       {isOwn && <Notice>{text.own}</Notice>}
       <RadioField
         label={text.worksWith(name)}

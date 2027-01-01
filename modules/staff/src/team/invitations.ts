@@ -8,6 +8,8 @@ import {
   checkSecondStep,
   Database,
   hash,
+  lineFor,
+  type Staff,
   readerFor,
   staffRefusal,
   Studio,
@@ -29,35 +31,51 @@ import { invitationLasts, linkIsOver, linkTo } from "../sign-in/links.ts";
 import { findMember } from "../sign-in/new-password.ts";
 import { checkNewPassword, newHash } from "../sign-in/password.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import {
+  checkReplacement,
+  currentRevision,
+  insertAssignments,
+  pendingReplacement,
+  Replacement,
+  stale,
+} from "./assignments.ts";
 import { readRoles } from "./roles.ts";
-import { checkRole, signedInStaff } from "./team.ts";
+import { checkRole, removeMember, signedInOwner, signedInStaff } from "./team.ts";
+import { replacementThing } from "./things.ts";
 
 interface NewInvitation {
   readonly email: string;
   readonly role: string;
   readonly invitedBy: string | null;
+  readonly replacement?: typeof Replacement.Type;
   readonly setup?: { readonly ownership: number; readonly studio: string };
 }
 
 /** Makes the link. An earlier invitation of the same person stops working. */
 export const addInvitation = Effect.fnUntraced(function* (invitation: NewInvitation) {
-  const { email, role, invitedBy, setup } = invitation;
+  const { email, role, invitedBy, setup, replacement } = invitation;
   const { sql } = yield* Database;
   const id = crypto.randomUUID();
   const token = newSecret();
   const tokenHash = yield* hash(token);
-  const expiresAt = (yield* Clock.currentTimeMillis) + invitationLasts;
+  const now = yield* Clock.currentTimeMillis;
+  const expiresAt = now + invitationLasts;
   // A colleague can take the owner's role away while this runs, and then it must do nothing.
-  yield* sql`INSERT INTO staff_invitations (id, token_hash, email, role, invited_by, setup_ownership, setup_studio,
-      expires_at)
+  const [sent] =
+    yield* sql`INSERT INTO staff_invitations (id, token_hash, email, role, invited_by, setup_ownership, setup_studio,
+      expires_at, replacement)
     SELECT ${id}, ${tokenHash}, ${email}, ${role}, ${invitedBy},
-      ${setup?.ownership ?? null}, ${setup?.studio ?? null}, ${expiresAt}
+      ${setup?.ownership ?? null}, ${setup?.studio ?? null}, ${expiresAt}, ${replacement ? JSON.stringify(replacement) : null}
     WHERE ${invitedBy} IS NULL
       OR EXISTS (SELECT 1 FROM staff_users WHERE id = ${invitedBy} AND role = ${ownerRole})
     ON CONFLICT (email) DO UPDATE SET id = excluded.id, token_hash = excluded.token_hash,
       role = excluded.role, invited_by = excluded.invited_by,
       setup_ownership = excluded.setup_ownership, setup_studio = excluded.setup_studio,
-      expires_at = excluded.expires_at`;
+      expires_at = excluded.expires_at, replacement = excluded.replacement
+    WHERE staff_invitations.expires_at <= ${now}
+      OR (staff_invitations.replacement IS NULL AND excluded.replacement IS NULL)
+    RETURNING id`;
+  if (!sent) return yield* staffRefusal("condition", forStaff.said("member.reviewInvitation"));
   return { id, url: yield* linkTo("invitation", token), expiresAt };
 });
 
@@ -79,17 +97,29 @@ export const previewStudio = Effect.fnUntraced(function* (text: string) {
   return { url };
 }, transaction);
 
-export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "invite">) {
-  const inviter = yield* signedInStaff;
+const sendInvitation = Effect.fnUntraced(function* (
+  inviter: Staff,
+  email: string,
+  role: string,
+  replacement?: typeof Replacement.Type,
+) {
   const { definition } = (yield* Call).release;
-  // Somebody at an owner's open computer could let themselves in for good.
-  if (input.role === ownerRole && asksForCode("staff.invite_owner"))
-    yield* checkSecondStep(inviter);
-  yield* checkRole(input.role);
-  const email = yield* cleanAddress(input.email);
-  if (yield* findMember(email))
-    return yield* staffRefusal("duplicate", forStaff.said("member.already"), { fields: ["email"] });
-  const link = yield* addInvitation({ email, role: input.role, invitedBy: inviter.id });
+  const link = yield* addInvitation({
+    email,
+    role,
+    invitedBy: inviter.id,
+    ...(replacement && { replacement }),
+  });
+  if (replacement) {
+    const thing = replacementThing(link.id, email, role, replacement);
+    const { statement } = yield* lineFor({
+      operation: "staff.replace",
+      did: "staff.staff.did.staff.replace",
+      before: { ...thing, fields: {} },
+      thing,
+    });
+    yield* statement;
+  }
   const emailed = definition.email !== undefined;
   if (emailed)
     yield* (yield* Email).tellStaff(
@@ -99,6 +129,59 @@ export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "
       { to: email, otherwise: inviter.language, secret: { until: link.expiresAt } },
     );
   return { url: link.url, expiresAt: link.expiresAt, emailed };
+});
+
+const recipient = Effect.fnUntraced(function* (
+  { email: text, role }: InputOf<typeof team, "invite">,
+  previous?: string,
+) {
+  yield* checkRole(role);
+  const email = yield* cleanAddress(text);
+  const member = yield* findMember(email);
+  if (member && member.id !== previous)
+    return yield* staffRefusal("duplicate", forStaff.said("member.already"), { fields: ["email"] });
+  return email;
+});
+
+export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "invite">) {
+  const inviter = yield* signedInStaff;
+  // Somebody at an owner's open computer could let themselves in for good.
+  if (input.role === ownerRole && asksForCode("staff.invite_owner"))
+    yield* checkSecondStep(inviter);
+  return yield* sendInvitation(inviter, yield* recipient(input), input.role);
+});
+
+export const replace = Effect.fnUntraced(function* (input: InputOf<typeof team, "replace">) {
+  const inviter = yield* signedInOwner;
+  const { source, role, assignments } = input;
+  const { sql } = yield* Database;
+  const email = yield* recipient(input, source.kind === "member" ? source.id : undefined);
+  yield* checkReplacement(input);
+  let previous: string;
+  if (source.kind === "member") {
+    if (source.id === inviter.id)
+      return yield* staffRefusal("not_allowed", forStaff.said("member.replaceSelf"));
+    const [member] = yield* sql`SELECT 1 FROM staff_users WHERE id = ${source.id}
+      AND email = ${source.email} AND role = ${source.role}`;
+    if (!member) return yield* stale();
+    // Removal also cancels the invitations this member sent.
+    const [conflict] = yield* sql`SELECT 1 FROM staff_invitations WHERE email = ${email}
+      AND expires_at > ${yield* Clock.currentTimeMillis}`;
+    if (conflict)
+      return yield* staffRefusal("duplicate", forStaff.said("member.reviewInvitation"), {
+        fields: ["email"],
+      });
+    previous = source.id;
+    yield* removeMember(previous);
+  } else {
+    previous = (yield* pendingReplacement(source.id)).previous;
+    yield* cancelInvitation(source);
+  }
+  return yield* sendInvitation(inviter, email, role, {
+    previous,
+    assignments,
+    revision: yield* currentRevision,
+  });
 });
 
 export const cancelInvitation = Effect.fnUntraced(function* ({
@@ -114,17 +197,21 @@ const findInvitation = SqlSchema.findOneOption({
     email: Schema.String,
     role: Schema.String,
     first: Schema.BooleanFromBit,
+    id: Schema.String,
+    replacement: Schema.NullOr(Replacement),
     /** The address of whoever sent it, if anybody did. */
     sender: Schema.NullOr(Schema.String),
   }),
   execute: ({ tokenHash, now, studio }) =>
     Effect.flatMap(
       Database,
-      ({ sql }) => sql`SELECT email, role,
+      ({ sql }) => sql`SELECT id, email, role, replacement,
           setup_ownership IS NOT NULL AS first,
           (SELECT u.email FROM staff_users u WHERE u.id = invited_by) AS sender
         FROM staff_invitations
         WHERE token_hash = ${tokenHash} AND expires_at > ${now}
+          AND (replacement IS NULL OR EXISTS
+            (SELECT 1 FROM staff_users WHERE id = invited_by AND role = ${ownerRole}))
           AND (setup_ownership IS NULL OR (setup_studio = ${studio}
             AND setup_ownership = (SELECT ownership FROM staff_setup WHERE initialized_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM staff_users)))`,
@@ -138,15 +225,25 @@ export const openInvitation = Effect.fnUntraced(function* (token: string) {
   if (Option.isNone(found)) return yield* linkIsOver();
   const role = (yield* readRoles).get(found.value.role);
   if (!role) return yield* staffRefusal("condition", forStaff.said("role.invitationUnavailable"));
+  if (found.value.replacement)
+    yield* checkReplacement(found.value.replacement).pipe(
+      Effect.catchTag("Refusal", ({ code }) =>
+        staffRefusal(code, forStaff.said("assignments.newInvitation")),
+      ),
+    );
   return { ...found.value, role };
 });
 
 export const readInvitation = Effect.fnUntraced(function* ({
   token,
 }: InputOf<typeof signIn, "read_invitation">) {
-  const { email, role } = yield* openInvitation(token);
+  const { email, role, first } = yield* openInvitation(token);
   const reader = yield* readerFor((yield* Browser).language);
-  return { email, role: { id: role.id, label: write(role.label, reader) } };
+  return {
+    email,
+    role: { id: role.id, label: write(role.label, reader) },
+    setup: first ? { sendsEmails: (yield* Call).release.definition.email !== undefined } : null,
+  };
 });
 
 /** Makes the account, uses the link up and signs in. */
@@ -161,7 +258,14 @@ export const acceptInvitation = Effect.fnUntraced(function* (
   const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   const id = crypto.randomUUID();
   const join = Effect.gen(function* () {
-    const { email, role, sender, first } = yield* openInvitation(input.token);
+    const {
+      email,
+      role,
+      sender,
+      first,
+      id: invitation,
+      replacement,
+    } = yield* openInvitation(input.token);
     if (first)
       yield* sql`UPDATE staff_setup SET initialized_at = ${yield* Clock.currentTimeMillis}`;
     // The link came to this address, or an owner gave it to the person by hand.
@@ -173,7 +277,18 @@ export const acceptInvitation = Effect.fnUntraced(function* (
     yield* sql`INSERT INTO staff_accounts
         (id, accountId, providerId, userId, password, createdAt, updatedAt)
       VALUES (${crypto.randomUUID()}, ${id}, 'credential', ${id}, ${password}, ${now}, ${now})`;
-    yield* sql`DELETE FROM staff_invitations WHERE email = ${email}`;
+    if (replacement) {
+      yield* insertAssignments(id, replacement.assignments);
+      const thing = replacementThing(invitation, email, role.id, replacement);
+      const { statement } = yield* lineFor({
+        operation: "sign_in.accept_invitation",
+        did: "staff.staff.did.sign_in.accept_invitation",
+        before: { ...thing, fields: {} },
+        thing: { ...thing, id, name },
+      });
+      yield* statement;
+    }
+    yield* sql`DELETE FROM staff_invitations WHERE id = ${invitation}`;
   });
   yield* transaction(join);
   yield* ask((api, headers) =>

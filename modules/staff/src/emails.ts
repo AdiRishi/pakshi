@@ -44,6 +44,22 @@ export const passwordEmail = defineEmail({
   example: Effect.all({ site: nameOfSite, link: somePage }),
 });
 
+export const passwordResetEmail = defineEmail({
+  id: "staff.password_reset",
+  to: "staff",
+  title: forStaff.said("email.passwordReset"),
+  when: forStaff.said("email.passwordResetWhen"),
+  says: forStaff,
+  texts: {
+    subject: "mail.passwordReset",
+    heading: "mail.passwordResetHeading",
+    opening: "mail.passwordResetText",
+  },
+  labels: site,
+  write: (about: { readonly site: string }) => ({ values: about, parts: [] }),
+  example: Effect.map(nameOfSite, (site) => ({ site })),
+});
+
 interface Invitation {
   /** Of whoever invites. */
   readonly name: string;

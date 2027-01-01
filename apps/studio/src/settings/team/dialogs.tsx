@@ -12,10 +12,14 @@ import {
   type FormField,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
-import { api, type Answer, type Question } from "../../api.ts";
+import { api, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { rolesQuery, useRefreshTeam, type Team } from "./data.ts";
+import { SecondStep } from "../../money/second-step.tsx";
+import { useHasSecondStep } from "../../shell/me.ts";
+import { ownerRole, rolesQuery, useRefreshTeam, type Team } from "./data.ts";
+import { recoveryWords } from "./recovery-words.ts";
 import { words } from "./words.ts";
 
 /** A link that somebody has to pass on, with whom it is for. */
@@ -47,26 +51,44 @@ function RoleField(field: FormField<string | null>) {
 }
 
 interface InviteDialogProps {
-  /** An invitation that ran out or got lost. */
-  again?: Question<"staff.invite"> | undefined;
+  email: string;
+  role: string | null;
   /** Shows the link, on a site that sends no emails. */
   onLink: (link: NewLink) => void;
   onClose: () => void;
 }
 
-export function InviteDialog({ again, onLink, onClose }: InviteDialogProps) {
+export function useInvitationDelivery({
+  onClose,
+  onLink,
+}: Pick<InviteDialogProps, "onClose" | "onLink">) {
   const text = useWords(words);
   const refresh = useRefreshTeam();
-  const form = useForm<{ email: string; role: string | null }>({
-    saved: { email: again?.email ?? "", role: again?.role ?? null },
+  return async (email: string, link: Answer<"staff.invite">) => {
+    await refresh();
+    onClose();
+    if (link.emailed) toast.success(text.sent(email));
+    else onLink({ link, title: text.linkFor(email), why: text.linkWhy });
+  };
+}
+
+export function InviteDialog({ email, role, onLink, onClose }: InviteDialogProps) {
+  const text = useWords(words);
+  const { powers } = useWords(recoveryWords);
+  const hasSecondStep = useHasSecondStep();
+  const [isConnecting, setIsConnecting] = useState(false);
+  const deliver = useInvitationDelivery({ onClose, onLink });
+  const form = useForm({
+    saved: { email, role },
     required: ["email", "role"],
     save: async ({ email, role }) => {
+      if (role === ownerRole && !hasSecondStep) {
+        setIsConnecting(true);
+        return;
+      }
       try {
         const link = await api.call("staff.invite", { email, role: role ?? "" });
-        await refresh();
-        onClose();
-        if (link.emailed) toast.success(text.sent(email));
-        else onLink({ link, title: text.linkFor(email), why: text.linkWhy });
+        await deliver(email, link);
         return undefined;
       } catch (error) {
         if (!(error instanceof StaffRefusal && error.fields.includes("email"))) throw error;
@@ -74,7 +96,7 @@ export function InviteDialog({ again, onLink, onClose }: InviteDialogProps) {
       }
     },
   });
-  return (
+  const dialog = (
     <FormDialog
       isOpen
       onOpenChange={(isOpen) => {
@@ -83,11 +105,21 @@ export function InviteDialog({ again, onLink, onClose }: InviteDialogProps) {
       form={form}
       title={text.invite}
       submit={text.send}
-      needsPerson={{ kind: "send", consequence: text.inviteWhy }}
+      needsPerson={{
+        kind: "send",
+        consequence: form.values.role === ownerRole ? powers : text.inviteWhy,
+      }}
     >
       <TextField label={text.theirEmail} type="email" {...form.field("email")} />
       <RoleField {...form.field("role")} />
     </FormDialog>
+  );
+  return role === ownerRole || isConnecting ? (
+    <SecondStep onClose={isConnecting ? () => setIsConnecting(false) : onClose}>
+      {dialog}
+    </SecondStep>
+  ) : (
+    dialog
   );
 }
 

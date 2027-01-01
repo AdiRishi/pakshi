@@ -21,6 +21,8 @@ export const words = inLanguages({
     phoneCode: "Phone code",
     phoneCodeWhy:
       "An app on your phone shows a code that you type when you sign in. Then a stolen password isn't enough.",
+    replacePhone:
+      "Lost your phone? Turn off the phone code with a spare recovery code. Set it up again with your new app and save the new codes. Out of codes? Ask a Studio owner for help.",
     isOn: "On",
     isOff: "Off",
     setUp: "Set it up",
@@ -35,18 +37,20 @@ export const words = inLanguages({
     keyHint: "Is the app on this device? Then copy this key into it.",
     copyKey: "Copy the key",
     code: "Code",
-    askCode: "A code from your phone",
+    askCode: "Verify with a new code",
     goOn: "Go on",
     keepCodes: "Keep these codes",
     keepCodesWhy:
-      "If you lose your phone, each of them lets you sign in once. Print them or put them somewhere safe. They're shown only now.",
+      "Save these recovery codes somewhere safe, separate from your phone. Each works once. You won't see them again.",
     codesKept: "I've kept them",
     copyCodes: "Copy the codes",
     newCodes: "New recovery codes",
-    newCodesWhy: "The codes that you have now stop working.",
+    newCodesWhy: "Your old recovery codes will stop working.",
+    verifyHint:
+      "After your password, enter a fresh app code or an unused recovery code. A recovery code counts as used even if the password is wrong.",
     disconnect: "Turn it off",
     disconnectApp: "Turn off the phone code",
-    disconnectWhy: "From then on, your password is enough to sign in.",
+    disconnectWhy: "Your password alone lets you sign in until you set up the app again.",
     disconnected: "The phone code is off",
     teamUsesApp: "Your team uses a phone code",
     teamUsesAppWhy:
@@ -72,6 +76,8 @@ export const words = inLanguages({
     phoneCode: "Code par téléphone",
     phoneCodeWhy:
       "Une application sur votre téléphone affiche un code demandé à la connexion. Un mot de passe volé ne suffit alors plus.",
+    replacePhone:
+      "Vous avez perdu votre téléphone ? Désactivez le code par téléphone avec un code de secours inutilisé. Configurez la nouvelle application et gardez les nouveaux codes. Vous n'avez plus de codes ? Demandez de l'aide à un propriétaire du Studio.",
     isOn: "Activé",
     isOff: "Désactivé",
     setUp: "Configurer",
@@ -86,18 +92,21 @@ export const words = inLanguages({
     keyHint: "L'application est sur cet appareil ? Copiez-y cette clé.",
     copyKey: "Copier la clé",
     code: "Code",
-    askCode: "Un code de votre téléphone",
+    askCode: "Confirmez avec un nouveau code",
     goOn: "Continuer",
     keepCodes: "Gardez ces codes",
     keepCodesWhy:
-      "Si vous perdez votre téléphone, chacun permet de vous connecter une fois. Imprimez-les ou rangez-les en lieu sûr. Ils ne s'affichent que maintenant.",
+      "Conservez ces codes de secours en lieu sûr, ailleurs que sur votre téléphone. Chacun ne sert qu'une fois. Ils ne s'afficheront plus.",
     codesKept: "Je les ai gardés",
     copyCodes: "Copier les codes",
     newCodes: "Nouveaux codes de secours",
-    newCodesWhy: "Les codes que vous avez ne fonctionneront plus.",
+    newCodesWhy: "Vos anciens codes de secours ne fonctionneront plus.",
+    verifyHint:
+      "Après votre mot de passe, saisissez un nouveau code de l'application ou un code de secours inutilisé. Le code de secours ne servira plus, même si le mot de passe est incorrect.",
     disconnect: "Désactiver",
     disconnectApp: "Désactiver le code par téléphone",
-    disconnectWhy: "Votre mot de passe suffira alors pour vous connecter.",
+    disconnectWhy:
+      "Votre mot de passe suffira pour vous connecter jusqu'à ce que vous configuriez à nouveau l'application.",
     disconnected: "Le code par téléphone est désactivé",
     teamUsesApp: "Votre équipe utilise un code de téléphone",
     teamUsesAppWhy:

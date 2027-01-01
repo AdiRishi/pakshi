@@ -12,6 +12,8 @@ const Link = Schema.Struct({
   expiresAt: Schema.Int,
 });
 
+const SentInvitation = Schema.Struct({ ...Link.fields, emailed: Schema.Boolean });
+
 export const Assignment = Schema.Struct({
   /** An explicit null assigns this role to all current and future targets. */
   target: Schema.NullOr(Schema.NonEmptyString),
@@ -86,6 +88,7 @@ export const team = contract("staff", {
             email: Schema.String,
             role: RoleName,
             expiresAt: Schema.Int,
+            isReplacement: Schema.optionalKey(Schema.Literal(true)),
           }),
         ),
         /** Everybody has to use an authenticator app. */
@@ -95,11 +98,32 @@ export const team = contract("staff", {
       reads: true,
     }),
     invite: operation({
-      says: "Invites somebody to work on the site. A second invitation replaces the first one. To invite an owner asks for a code from the authenticator app.",
+      says: "Invites somebody to work on the site. A second ordinary invitation replaces the first one. To invite an owner asks for a code from the authenticator app.",
       input: { email: Schema.String, role: Schema.String },
-      output: Schema.Struct({ ...Link.fields, emailed: Schema.Boolean }),
+      output: SentInvitation,
       who: owners,
       thing: "member",
+    }),
+    replace: operation({
+      says: "Removes another member and invites them with the reviewed access, or reissues that invitation after a new review. Requires a fresh owner code.",
+      input: {
+        source: Schema.Union([
+          Schema.Struct({
+            kind: Schema.Literal("member"),
+            id: Schema.NonEmptyString,
+            email: Schema.String,
+            role: Schema.NonEmptyString,
+          }),
+          Schema.Struct({ kind: Schema.Literal("invitation"), id: Schema.NonEmptyString }),
+        ]),
+        email: Schema.String,
+        role: Schema.NonEmptyString,
+        revision: Schema.NonEmptyString,
+        assignments: Schema.Array(StoredAssignment),
+      },
+      output: SentInvitation,
+      who: owners,
+      log: "never",
     }),
     require_app: operation({
       says: "Asks everybody on the team to use an authenticator app, or no longer. Whoever has none connects one before they go on. It asks for a code from the owner's app.",
@@ -116,7 +140,7 @@ export const team = contract("staff", {
       thing: "member",
     }),
     assignments: operation({
-      says: "Lists a member's assignments and the collections each directory controls.",
+      says: "Lists assignments for a member or pending replacement invitation and the collections each directory controls.",
       input: { id: Schema.NonEmptyString },
       output: Schema.Struct({
         revision: Schema.String,

@@ -30,6 +30,7 @@ const closing = (onClose: () => void) => ({
 interface AskPasswordProps<Value> extends DialogProps {
   title: string;
   description: string;
+  hint?: string;
   submit: string;
   done?: string;
   run: (password: string) => Promise<Value>;
@@ -37,7 +38,7 @@ interface AskPasswordProps<Value> extends DialogProps {
 }
 
 /** Asks for the password first, because somebody else may be sitting at an open computer. */
-function AskPassword<Value>({ run, onDone, onClose, ...dialog }: AskPasswordProps<Value>) {
+function AskPassword<Value>({ hint, run, onDone, onClose, ...dialog }: AskPasswordProps<Value>) {
   const text = useWords(words);
   const form = useForm({
     saved: { password: "" },
@@ -58,6 +59,7 @@ function AskPassword<Value>({ run, onDone, onClose, ...dialog }: AskPasswordProp
     <FormDialog {...dialog} {...closing(onClose)} form={form}>
       <PasswordField
         label={text.currentPassword}
+        hint={hint}
         autoComplete="current-password"
         {...form.field("password")}
       />
@@ -182,6 +184,7 @@ export function RenewCodes({ onClose }: DialogProps) {
     <AskPassword
       title={text.newCodes}
       description={text.newCodesWhy}
+      hint={text.verifyHint}
       submit={text.newCodes}
       run={(password) => api.call("staff.renew_recovery_codes", { password })}
       onDone={({ recoveryCodes }) => setCodes(recoveryCodes)}
@@ -197,6 +200,7 @@ export function DisconnectAuthenticator({ onClose }: DialogProps) {
     <AskPassword
       title={text.disconnectApp}
       description={text.disconnectWhy}
+      hint={text.verifyHint}
       submit={text.disconnect}
       done={text.disconnected}
       run={(password) => api.call("staff.disconnect_authenticator", { password })}

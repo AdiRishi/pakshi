@@ -12,6 +12,18 @@ Use a [site role](./studio.mdx) when every tutor can read the whole register. If
 3. For a local test, use different addresses and browser profiles. Open the invitation link from the `npm run dev` terminal. If the site has no email configured, copy the link Studio shows when you invite someone.
 4. Try the work as each colleague. **See Studio with this role** lets an owner inspect navigation and data. It blocks all writes, even those a colleague could make.
 
+## Help a colleague who has lost access
+
+If a colleague has lost every way to sign in, another Studio owner can replace their account. Replacement signs them out everywhere at once. Their credentials, reset links, and invitations they sent stop working. Earlier activity stays under their name.
+
+1. Contact the colleague outside Pakshi. Confirm their identity and an email address they can use.
+2. In **Settings**, open **Team**. Choose **Replace account** from the colleague's actions.
+3. Compare the current access with the new invitation. Check the address, site role, and [assignments](#assign-a-role-per-branch). **Everything** includes future branches. **Nothing** gives no access to records that depend on those assignments.
+4. Confirm your checks. Choose **Replace account** and enter a fresh code from your authenticator app.
+5. If the site has no email configured, give the one-time link to the colleague privately. Ask them to accept the invitation and set a new password.
+
+If the live release or staff access changes before acceptance, open the invitation in **Team** and choose **Review replacement**. Check the assignments again. Replace or remove unavailable choices. **Reissue invitation** stops the old link from working. If the invitation expires or you take it back, a new ordinary invitation starts without assignments.
+
 ## Set up the school
 
 Replace `src/site.ts` in a fresh starter. On an existing site, merge only the parts you need. The branch example uses `branches`, `requests`, the approval permission, and the roles `reader` and `branchManager`. Only the coach example needs visitor accounts and `pupils`.

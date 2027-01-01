@@ -4,6 +4,12 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   "access.changed": "Les accès de l'équipe ont changé. Actualisez la page et réessayez.",
+  "did.staff.replace": "A envoyé une invitation de remplacement à {thing}",
+  "did.sign_in.accept_invitation": "{thing} a accepté une invitation de remplacement",
+  "log.previous": "Identifiant du membre précédent",
+  "log.invitation": "Identifiant de l'invitation",
+  "member.reviewInvitation": "Vérifiez ou annulez d'abord l'invitation en attente.",
+  "member.replaceSelf": "Seul un autre propriétaire peut remplacer votre compte.",
   "did.staff.approve_scope": "A approuvé les accès aux enregistrements pour {thing}",
   "review.release": "la version {release}",
   "review.approved": "Approuvé",
@@ -13,6 +19,8 @@ export const fr = translation<typeof en>()({
   "review.unavailable":
     "Ce Runtime ne peut pas vérifier les restrictions d'accès de cette version.",
   "assignments.all": "Tous les enregistrements de {directory}",
+  "assignments.newInvitation":
+    "Les accès ont changé. Demandez à un propriétaire de vérifier vos droits et de vous envoyer une nouvelle invitation.",
   "assignments.changed": "Les accès de l'équipe ont changé. Vérifiez à nouveau les affectations.",
   "assignments.duplicate": "Choisissez un seul rôle par enregistrement.",
   "assignments.exclusive":
@@ -98,6 +106,10 @@ export const fr = translation<typeof en>()({
     "Quelqu'un a demandé un nouveau mot de passe pour votre compte chez {site}. Si c'était vous, choisissez-en un dans l'heure.",
   "mail.passwordCare":
     "Si ce n'était pas vous, vous pouvez ignorer cet e-mail. Votre mot de passe ne change pas.",
+  "mail.passwordReset": "Votre mot de passe Studio pour {site} a été réinitialisé",
+  "mail.passwordResetHeading": "Votre mot de passe Studio a été réinitialisé",
+  "mail.passwordResetText":
+    "Nous avons fermé toutes vos sessions précédentes. Si vous n'avez pas réinitialisé votre mot de passe, réinitialisez-le sans attendre depuis la page de connexion à Studio et prévenez un propriétaire du site.",
   "email.guessed": "Quelqu'un devine des codes",
   "email.guessedWhen": "Après dix codes faux de suite.",
   "email.invited": "Invitation à Studio",
@@ -106,6 +118,8 @@ export const fr = translation<typeof en>()({
   "email.ownerWhen": "Lors de l’invitation du premier propriétaire.",
   "email.password": "Nouveau mot de passe",
   "email.passwordWhen": "Quand un collègue demande un nouveau mot de passe.",
+  "email.passwordReset": "Confirmation de réinitialisation du mot de passe",
+  "email.passwordResetWhen": "Quand un collègue réinitialise son mot de passe.",
   "value.site": "Nom du site",
   "value.minutes": "Minutes",
   "value.name": "Qui a invité",
