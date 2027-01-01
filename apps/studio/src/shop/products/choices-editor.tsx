@@ -114,18 +114,17 @@ function OneChoice({
     if (isNew) (nameInput.current?.value ? input : nameInput).current?.focus();
   }, [isNew]);
 
-  /** Takes "S, M, L" as three. */
   function add(more: string) {
     if (!name) return;
     const all = more
-      .split(/[,;\n]/u)
+      .split(/[;\n]/u)
       .map((one) => one.trim())
       .filter(Boolean);
     setText("");
     if (all.length) onChange((now) => all.reduce((made, one) => addValue(made, name, one), now));
   }
   function press(event: KeyboardEvent) {
-    if (event.key !== "Enter" && event.key !== ",") return;
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
     add(text);
   }
@@ -184,7 +183,7 @@ function OneChoice({
           onBlur={() => add(text)}
           onPaste={(event) => {
             const pasted = event.clipboardData.getData("text");
-            if (!/[,;\n]/u.test(pasted)) return;
+            if (!/[;\n]/u.test(pasted)) return;
             event.preventDefault();
             add(pasted);
           }}

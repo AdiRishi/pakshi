@@ -35,6 +35,8 @@ import {
   addedTo,
   missingIn,
   nameOfVariant,
+  optionKey,
+  optionLabel,
   restore,
   sameOptions,
 } from "./variants.ts";
@@ -485,10 +487,11 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground">{labels.notOffered}</span>
           {missing.map((options) => {
-            const name = options.map(({ value }) => value).join(", ");
+            const name = optionLabel(options);
             return (
               <Button
-                key={name}
+                key={optionKey(options)}
+                wraps
                 icon={<Plus aria-hidden />}
                 aria-label={labels.offer(name)}
                 onClick={() => change((now) => addMissing(now, options))}

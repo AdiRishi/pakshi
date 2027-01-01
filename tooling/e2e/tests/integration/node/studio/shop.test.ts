@@ -753,6 +753,41 @@ it("keeps each colour's prices when a second size goes on sale", async ({ onTest
   await expect(page.getByRole("heading", { level: 1, name: "Scarf, Long, Rust" })).toBeVisible();
 });
 
+it("keeps comma-containing colours and finishes separate when offering a style again", async () => {
+  const page = await openStudio();
+  await openPage(page, "Products", "All products");
+  await page.getByRole("link", { name: "New product" }).first().click();
+  await page.getByLabel("Name", { exact: true }).fill("Glazed bowl");
+  const add = page.getByRole("button", { name: "Add sizes or colours" });
+  await add.click();
+  await page.getByRole("menuitem", { name: "Colour" }).click();
+  await page.keyboard.type("Blue, Grey");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Blue");
+  await page.keyboard.press("Enter");
+  await add.click();
+  await page.getByRole("menuitem", { name: "Something else" }).click();
+  await page.keyboard.type("Finish");
+  await page.keyboard.press("Enter");
+  await paste(page.getByLabel("Add to Finish"), "Matte\nGrey, Matte");
+  const first = '"Blue, Grey", Matte';
+  const second = 'Blue, "Grey, Matte"';
+  await page.getByLabel(`${first}, Price`, { exact: true }).fill("16");
+  await page.getByLabel(`${second}, Price`, { exact: true }).fill("25");
+  await page.getByLabel(`${second}, In stock`).fill("5");
+  const remove = async () => {
+    await page.getByRole("button", { name: `More about ${second}` }).click();
+    await page.getByRole("menuitem", { name: `Don't offer ${second}` }).click();
+  };
+  await remove();
+  await messagesOn(page).getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByLabel(`${second}, In stock`)).toHaveValue("5");
+  await remove();
+  await page.getByRole("button", { name: `Offer ${second}` }).press("Enter");
+  await expect(page.getByLabel(`${first}, Price`, { exact: true })).toHaveValue("16.00");
+  await expect(page.getByLabel(`${second}, In stock`)).toHaveValue("");
+});
+
 it("sets prices for several products in the list without republishing them", async () => {
   const first = await addJumper("Shetland jumper", 4);
   const second = await addJumper("Fair Isle jumper", 5);

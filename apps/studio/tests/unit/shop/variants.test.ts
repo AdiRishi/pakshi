@@ -73,3 +73,24 @@ it("undoes removing a choice without losing a later SKU edit", () => {
   expect(names(restored)).toEqual(["S, Moss", "S, Rust", "M, Moss", "M, Rust"]);
   expect(restored[0]).toMatchObject({ id: "first", sku: "JU-S" });
 });
+
+it("offers the missing colour and finish even when another pair reads the same with commas", () => {
+  const style = (id: string, colour: string, finish: string): Item => ({
+    id,
+    options: [
+      { id: "colour", name: "Colour", value: colour },
+      { id: "finish", name: "Finish", value: finish },
+    ],
+  });
+  const styles = [
+    style("a", "Blue, Grey", "Matte"),
+    style("b", "Blue", "Matte"),
+    style("c", "Blue, Grey", "Grey, Matte"),
+  ];
+  expect(missingIn(styles)).toEqual([
+    [
+      { name: "Colour", value: "Blue" },
+      { name: "Finish", value: "Grey, Matte" },
+    ],
+  ]);
+});

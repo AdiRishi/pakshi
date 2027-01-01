@@ -28,11 +28,15 @@ const withOptions = (variant: Item, options: readonly Option[]): Item => ({
   options: options.map((option) => ({ id: crypto.randomUUID(), ...option })),
 });
 
+/** A variant keeps its identity when its options are listed in a different order. */
+export const optionKey = (options: readonly Option[]) =>
+  JSON.stringify(options.map(({ name, value }) => JSON.stringify([name, value])).toSorted());
+
+export const optionLabel = (options: readonly Option[]) =>
+  options.map(({ value }) => (/[",]/u.test(value) ? JSON.stringify(value) : value)).join(", ");
+
 /** Such as "S, Moss". Empty for a product that comes in one kind. */
-export const nameOfVariant = (variant: Item) =>
-  optionsOf(variant)
-    .map(({ value }) => value)
-    .join(", ");
+export const nameOfVariant = (variant: Item) => optionLabel(optionsOf(variant));
 
 export const choicesOf = (variants: readonly Item[]): readonly Choice[] =>
   [...Map.groupBy(variants.flatMap(optionsOf), ({ name }) => name)].map(([name, all]) => ({
@@ -53,11 +57,7 @@ function arrange(variants: readonly Item[], choices: readonly Choice[]) {
 /** The variants that are the same but for one choice, such as all colours of S. */
 const groupsWithout = (variants: readonly Item[], name: string) => [
   ...Map.groupBy(variants, (variant) =>
-    JSON.stringify(
-      optionsOf(variant)
-        .filter((option) => option.name !== name)
-        .map((option) => [option.name, option.value]),
-    ),
+    optionKey(optionsOf(variant).filter((option) => option.name !== name)),
   ).values(),
 ];
 
@@ -218,8 +218,8 @@ export function missingIn(variants: readonly Item[]): readonly (readonly Option[
       made.flatMap((options) => values.map((value) => [...options, { name, value }])),
     [[]],
   );
-  const known = new Set(variants.map(nameOfVariant));
-  return all.filter((options) => !known.has(options.map(({ value }) => value).join(", ")));
+  const known = new Set(variants.map((variant) => optionKey(optionsOf(variant))));
+  return all.filter((options) => !known.has(optionKey(options)));
 }
 
 /** The one of these that has the most in common with something. */
