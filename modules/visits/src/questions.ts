@@ -71,7 +71,7 @@ const series = Schema.Struct({
   omitted: Schema.Int,
 });
 
-export const exploration = Schema.Union([
+const exploration = Schema.Union([
   Schema.Struct({
     status: Schema.Literals(["disabled", "unavailable", "too_large", "outside_history"]),
     series: Schema.Null,
