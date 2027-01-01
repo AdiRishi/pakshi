@@ -54,7 +54,7 @@ site.on("order.reported", {
   run: ({ orderId, parcel, state }) => void parcels.push({ orderId, number: parcel, state }),
 });
 const refunds: { orderId: string | null; amount: string }[] = [];
-site.on("payment.refunded", {
+site.on("refund.succeeded", {
   name: "Record shop refunds",
   run: ({ payment, amount }) => {
     if (payment.source === "shop") refunds.push({ orderId: payment.orderId, amount: amount.text });

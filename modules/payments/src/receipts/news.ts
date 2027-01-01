@@ -1,6 +1,6 @@
 import { type RecordName, records } from "@repo/data/contract";
 import { startOfDay, dayOf, hour } from "@repo/definition/time";
-import { nameWithOwner, wireMoney } from "@repo/definition/wire";
+import { nameWithOwner, wireDate, wireMoney } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import {
   ask,
@@ -24,6 +24,7 @@ import { runTheirs } from "../books/theirs.ts";
 import { orderMoney, type Payment as ShownPayment } from "../contract/index.ts";
 import { documentJob, doAt, newsJob } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
+import { RefundProgress } from "../reading/refunds.ts";
 import { endsUnpaid as graceEnds, shownRenewal } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
 import { wayOf } from "../rules/by-hand.ts";
@@ -61,6 +62,17 @@ const News = Schema.Struct({
       amount: Schema.optionalKey(Schema.Int),
       terms: Schema.optionalKey(Schema.String),
       refunded: Schema.optionalKey(Schema.Int),
+      approval: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      progress: Schema.optionalKey(RefundProgress),
+      transfer: Schema.optionalKey(
+        Schema.Struct({
+          approval: Schema.String,
+          reference: Schema.String,
+          amount: Schema.Int,
+          currency: Schema.String,
+          at: Schema.Int,
+        }),
+      ),
       first: Schema.optionalKey(Schema.Boolean),
       due: Schema.optionalKey(Schema.Int),
       removed: Schema.optionalKey(Schema.Array(RecordNameSchema)),
@@ -107,7 +119,7 @@ export const sendNews = Effect.fnUntraced(function* (id: string) {
   }
   const subject = { news, payment, one, document: yield* findDocument(news, payment) };
   // The email service sends each of these once, so a crash after it repeats nothing.
-  yield* sendEmail(subject);
+  if (news.what !== "transfer") yield* sendEmail(subject);
   const events = yield* eventsAbout(subject);
   const { save } = yield* Events;
   yield* transaction(
@@ -180,11 +192,14 @@ const event = (name: string, payload: EventPayload, extension: string | null) =>
 });
 
 const paymentEvents = Effect.fnUntraced(function* (payment: Payment, news: News) {
-  const { amount, refunded, disputed, mistaken, removed = [] } = news.details;
-  const back = news.what === "refunded";
+  const { amount, refunded, disputed, mistaken, removed = [], progress, transfer } = news.details;
+  const back = news.what === "refunded" || news.what === "came_too_late";
   if (back && (disputed || mistaken || payment.mistaken)) return [];
-  const shown = yield* presentPayment(refunded === undefined ? payment : { ...payment, refunded });
-  const names = back ? removed : payment.renewal ? [] : payment.creates;
+  const shown = yield* presentPayment(
+    refunded === undefined ? payment : { ...payment, refunded },
+    progress,
+  );
+  const names = back ? removed : transfer || payment.renewal ? [] : payment.creates;
   const lists = yield* describeRecords(names);
   const recipients: { sale: ShownPayment; records: typeof lists; extension: string | null }[] = [
     { sale: shown, records: lists, extension: payment.extension },
@@ -192,13 +207,30 @@ const paymentEvents = Effect.fnUntraced(function* (payment: Payment, news: News)
   if (payment.extension !== null)
     recipients.push({ sale: forSite(shown), records: {}, extension: null });
   return recipients.flatMap(({ sale, records, extension }) => {
+    if (transfer) {
+      const { approval, reference, amount, currency, at } = transfer;
+      return [
+        event(
+          "refund.succeeded",
+          {
+            approval,
+            reference,
+            payment: sale,
+            amount: wireMoney(amount, currency),
+            at: wireDate(new Date(at)),
+          },
+          extension,
+        ),
+      ];
+    }
     if (back) {
       const refund = {
+        approval: news.details.approval ?? null,
         payment: sale,
         amount: wireMoney(amount ?? 0, payment.currency),
         removed: records,
       };
-      return [event("payment.refunded", refund, extension)];
+      return [event("refund.approved", refund, extension)];
     }
     const paid = event("payment.paid", { payment: sale, created: records }, extension);
     if (!sale.renewal || !sale.subscription) return [paid];
@@ -208,7 +240,13 @@ const paymentEvents = Effect.fnUntraced(function* (payment: Payment, news: News)
 });
 
 const eventsAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
-  if (payment && (news.what === "paid" || news.what === "refunded"))
+  if (
+    payment &&
+    (news.what === "paid" ||
+      news.what === "refunded" ||
+      news.what === "came_too_late" ||
+      news.details.transfer)
+  )
     return yield* paymentEvents(payment, news);
   const { removed = [], first = false } = news.details;
   if (!one) return [];

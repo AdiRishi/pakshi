@@ -45,6 +45,9 @@ const paid = {
   amount: WireMoney,
   status: Schema.Literals(["unpaid", "processing", "paid", "failed", "refunded"]),
   refunded: Schema.NullOr(WireMoney),
+  confirmed: WireMoney,
+  goingBack: WireMoney,
+  disputed: WireMoney,
   paidAt: Schema.NullOr(WireDate),
 };
 export const Payment = Schema.Struct({

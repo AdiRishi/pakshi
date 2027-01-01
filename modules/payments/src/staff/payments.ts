@@ -16,12 +16,13 @@ import type { money, PaymentsAsked } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
 import { paymentLinks } from "../reading/links.ts";
 import { approvalsOf } from "../refunding/approval.ts";
+import { transfersOf } from "../refunding/transfers.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { retainedAmount, totalOf } from "../rules/money.ts";
 import { sayCause } from "../sentences.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
-import { agreedTo, attemptLines, periodPaid, settledOf, titleOf, transfersOf } from "./evidence.ts";
+import { agreedTo, attemptLines, periodPaid, settledOf, titleOf } from "./evidence.ts";
 import { accountOfBuyer, contains, isBill, paymentLines, storyOf } from "./lines.ts";
 import { paymentsTable } from "./lists.ts";
 

@@ -7,6 +7,9 @@ import { Books, restoreGeneration } from "../books/books.ts";
 import type { Attempt, Cause, Refund } from "../books/rows.ts";
 import type { Amount, PaymentProvider } from "../provider/index.ts";
 import { lookRefund } from "../providers.ts";
+import { confirmDashboard } from "./transfers.ts";
+
+const readResolved = rowsOf(Schema.Struct({ payment: Schema.String, reference: Schema.String }));
 
 /** What names the alert for a refund that Pakshi can't send. */
 export const refundAlert = (id: string) => `refund:${id}`;
@@ -14,8 +17,11 @@ export const refundAlert = (id: string) => `refund:${id}`;
 /** Nobody has to say any more whether money from the provider was for this refund. */
 export const noLongerInDoubt = Effect.fnUntraced(function* (marked: string) {
   const { sql } = yield* Books;
-  yield* sql`UPDATE payments_attention SET solved_at = ${yield* Clock.currentTimeMillis}
-    WHERE solved_at IS NULL AND alert ->> '$.marked.refund' = ${marked}`;
+  const resolved =
+    yield* readResolved(sql`UPDATE payments_attention SET solved_at = ${yield* Clock.currentTimeMillis}
+    WHERE solved_at IS NULL AND alert ->> '$.marked.refund' = ${marked}
+    RETURNING payment_id AS payment, alert ->> 'taken' AS reference`);
+  for (const { payment, reference } of resolved) yield* confirmDashboard(payment, reference);
 });
 
 /** Whether the provider never gave this back. It can have done so although its answer got lost. */

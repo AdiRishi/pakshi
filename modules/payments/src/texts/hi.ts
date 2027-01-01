@@ -167,6 +167,7 @@ export const hi = translation<typeof en>()({
   kept: "यह पहले की तरह चलता रहेगा।",
   payments: "भुगतान",
   none: "अभी तक कोई भुगतान नहीं है।",
+  refundPending: "{amount} का रिफ़ंड लंबित है",
   refunded: "{amount} वापस दिए गए",
   processing: "प्रोसेसिंग में",
   manage: "इसे बदलें या बंद करें",

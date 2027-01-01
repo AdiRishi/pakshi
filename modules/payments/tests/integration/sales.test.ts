@@ -140,6 +140,11 @@ it("shows the original refund currency when a buyer pays an older checkout", asy
   const { approvals, refunds } = await site.staff("money.payment", { id });
   expect(approvals).toMatchObject([{ id: expect.any(String), amount: money(1000, "GBP") }]);
   expect(refunds).toMatchObject([{ approval: approvals[0]?.id, amount: money(1000, "GBP") }]);
+  const part = { approval: approvals[0]?.id, amount: money(1000, "GBP") };
+  expect(site.events).toMatchObject([
+    { name: "refund.approved", event: part },
+    { name: "refund.succeeded", event: part },
+  ]);
 });
 
 it("counts the payment as it was if the buyer was faster than the new price", async () => {
@@ -274,7 +279,10 @@ it("sends the money back when it comes after the place is gone", async () => {
   await site.advance(day);
   expect(await late.payment(id)).toMatchObject({ status: "refunded", refunded: money(1000) });
   expect(await listOf(site, "bookings")).toHaveLength(2);
-  expect(site.events.filter(({ event }) => JSON.stringify(event).includes(id))).toEqual([]);
+  expect(site.events.filter(({ event }) => JSON.stringify(event).includes(id))).toMatchObject([
+    { name: "refund.approved", event: { payment: { id }, removed: {} } },
+    { name: "refund.succeeded", event: { payment: { id }, amount: money(1000) } },
+  ]);
   expect(site.emails.at(-1)).toMatchObject({ subject: "Your money goes back: A sale" });
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1000 }]);
   await booksAgree(site);
@@ -446,7 +454,10 @@ it("closes a bill with its record, and money on its way goes back", async () => 
   expect(await site.bank.pay(checkout)).toBe(false);
   await site.advance(3 * day);
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1000 }]);
-  expect(site.events).toEqual([]);
+  expect(site.events).toMatchObject([
+    { name: "refund.approved", event: { payment: { id: slow.id }, removed: {} } },
+    { name: "refund.succeeded", event: { payment: { id: slow.id }, amount: money(1000) } },
+  ]);
   await booksAgree(site);
 });
 
@@ -550,7 +561,8 @@ it("tells the site and the extension about the same sale, keeping its records wi
         events: [
           ...definition.handlers.events,
           { event: "seats/payment.paid", name: "Hear it" },
-          { event: "seats/payment.refunded", name: "Hear it" },
+          { event: "seats/refund.approved", name: "Hear it" },
+          { event: "seats/refund.succeeded", name: "Hear it" },
         ],
       },
     },
@@ -582,13 +594,15 @@ it("tells the site and the extension about the same sale, keeping its records wi
     { extension: "seats" },
   );
   await site.settleDown();
-  const refunds = site.events.filter(({ name }) => name.endsWith("payment.refunded"));
+  const refunds = site.events.filter(({ name }) => name.includes("refund."));
   expect(refunds.map(({ name }) => name).toSorted()).toEqual([
-    "payment.refunded",
-    "seats/payment.refunded",
+    "refund.approved",
+    "refund.succeeded",
+    "seats/refund.approved",
+    "seats/refund.succeeded",
   ]);
   for (const { event } of refunds) expect(event).toMatchObject({ payment, amount: money(1000) });
-  expect(refunds.find(({ name }) => name === "payment.refunded")?.event["removed"]).toEqual({});
+  expect(refunds.find(({ name }) => name === "refund.approved")?.event["removed"]).toEqual({});
 });
 
 it("reads notices from the provider, and nothing from anybody else", async () => {

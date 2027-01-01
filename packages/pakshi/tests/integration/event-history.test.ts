@@ -210,7 +210,7 @@ it("delivers refunded bookings without their deleted form answers", async () => 
   });
   const received: unknown[] = [];
   inHandlers(() =>
-    site.on("payment.refunded", {
+    site.on("refund.approved", {
       name: "Free seats",
       run({ removed }) {
         received.push(removed);
@@ -219,7 +219,7 @@ it("delivers refunded bookings without their deleted form answers", async () => 
   );
   const { handle } = openSite(site);
   await handle(
-    "event:payment.refunded:Free seats",
+    "event:refund.approved:Free seats",
     {
       eventId: "refund",
       payment: { id: "p1", opens: null, for: null, subscription: null },

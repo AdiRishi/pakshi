@@ -184,6 +184,12 @@ it("retries only the refused £6 upgrade after the deposit went back", async () 
       { kind: "credit_note", credit: { amount: pounds(600), tax: pounds(100) } },
     ],
   });
+  const notices = (name: string) =>
+    shop.events.filter((one) => one.name === name).map((one) => one.event);
+  const original = { approval: refund.approval, payment: { id: deposit }, amount: pounds(3000) };
+  const extra = { approval: refund.approval, payment: { id: upgrade }, amount: pounds(600) };
+  expect(notices("refund.approved")).toMatchObject([original, extra]);
+  expect(notices("refund.succeeded")).toMatchObject([original]);
   const refused = refund.parts[1];
   assert.isDefined(refused);
   shop.setRefundResponse((provider) => provider.refund);
@@ -196,6 +202,9 @@ it("retries only the refused £6 upgrade after the deposit went back", async () 
   ).rejects.toMatchObject({ code: "condition" });
   await shop.settle();
   expect((await shop.refunds()).map((row) => row.minorUnits)).toEqual([3000, 600]);
+  expect(notices("refund.approved")).toMatchObject([original, extra]);
+  expect(notices("refund.succeeded")).toMatchObject([original, extra]);
+  expect(await buyer.order(next.id)).toMatchObject({ refunded: pounds(600), goingBack: pounds(0) });
   expect((await stockOf(shop, shirts.id))(variant)).toMatchObject({ stock: 2, toSend: 0 });
   for (const payment of [deposit, upgrade]) {
     expect((await shop.staff("money.payment", { id: payment })).transfers).toMatchObject([

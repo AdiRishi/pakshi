@@ -26,6 +26,7 @@ import { Alert } from "../books/story.ts";
 import type { Alerts, money } from "../contract/staff.ts";
 import { decideTaken } from "../refunding/decide.ts";
 import { holdRestored } from "../refunding/outcome.ts";
+import { confirmDashboard } from "../refunding/transfers.ts";
 import { matchAccess } from "../renewing/unsettled.ts";
 import { takenByHand } from "../rules/by-hand.ts";
 import { type LostSale, sayAlert } from "../sentences.ts";
@@ -281,6 +282,8 @@ export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof
     yield* decideTaken(taken.payment, { about, staff: yield* staffName });
   else {
     yield* solved(about);
+    if (taken?.payment && taken.alert?._tag === "which_refund")
+      yield* confirmDashboard(taken.payment, taken.alert.taken);
     yield* matchAccess(taken?.payment ?? null);
   }
 });

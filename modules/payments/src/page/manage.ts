@@ -25,7 +25,7 @@ import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { currentPerson } from "../starting/people.ts";
 import { askForLink, canChangeCard, changeCard, goesOnByLink, isBuyer } from "./card.ts";
 import { showEntrance } from "./entrance.ts";
-import { message, readerIn, signInFor, trouble, writingFor } from "./look.ts";
+import { message, paymentHistory, readerIn, signInFor, trouble, writingFor } from "./look.ts";
 
 /** With the page in the language of the subscription, which its emails have too. */
 const openPage = Effect.fnUntraced(function* (asked: Visit) {
@@ -207,23 +207,15 @@ const wayOn = Effect.fnUntraced(function* (visit: Visit, one: Subscription, canN
 });
 
 const listPayments = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
-  const { say, money, date } = yield* writingFor(visit);
+  const words = yield* writingFor(visit);
+  const { say } = words;
   const { sql, payments: all } = yield* Books;
   const payments = yield* all.find(sql`subscription_id = ${one.id}
     AND state IN ('paid', 'processing')`);
   return html`<section>
     <h2>${say("payments")}</h2>
     ${payments.length === 0 && html`<p class="help">${say("none")}</p>`}
-    ${payments
-      .toReversed()
-      .map(
-        ({ amount, currency, paidAt, createdAt, state, refunded }) =>
-          html`<p>
-            ${date(paidAt ?? createdAt)}: <strong>${money(amount, currency)}</strong>${
-              state === "processing" && `, ${say("processing")}`
-            }${refunded > 0 && `, ${say("refunded", { amount: money(refunded, currency) })}`}
-          </p>`,
-      )}
+    ${yield* paymentHistory(payments.toReversed(), words, false)}
   </section>`;
 });
 

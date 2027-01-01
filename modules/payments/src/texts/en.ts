@@ -161,6 +161,7 @@ export const en = {
   kept: "It goes on as before.",
   payments: "Payments",
   none: "There are no payments yet.",
+  refundPending: "{amount} refund pending",
   refunded: "{amount} went back",
   processing: "on its way",
   manage: "Change or stop it",

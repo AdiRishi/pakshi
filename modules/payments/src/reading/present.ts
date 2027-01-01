@@ -11,6 +11,7 @@ import { isGivenBack } from "../rules/money.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { manageUrl } from "../starting/addresses.ts";
 import { paymentLinks } from "./links.ts";
+import { type RefundProgress, refundsFor } from "./refunds.ts";
 
 const oneRecord = (record: RecordName | null) => record && { [record.collection]: record.id };
 
@@ -67,18 +68,22 @@ const readPlans = Effect.fnUntraced(function* (payments: readonly Payment[]) {
   return new Map(shown.map((one) => [one.id, one]));
 });
 
-const describePayments = Effect.fnUntraced(function* (payments: readonly Payment[]) {
+const describePayments = Effect.fnUntraced(function* (
+  payments: readonly Payment[],
+  progress?: typeof RefundProgress.Type,
+) {
   const plans = yield* readPlans(payments);
   const links = yield* paymentLinks(
     payments.map((one) => ({ record: recordFor(one), opens: one.opens })),
   );
-  return (payment: Payment) => describe(payment, plans, links);
+  const totals = progress ? () => progress : yield* refundsFor(payments);
+  return (payment: Payment) => describe(payment, plans, links, totals(payment));
 });
 
 export const presentPayments = (payments: readonly Payment[]) =>
   Effect.map(describePayments(payments), (show) => payments.map(show));
-export const presentPayment = (payment: Payment) =>
-  Effect.map(describePayments([payment]), (show) => show(payment));
+export const presentPayment = (payment: Payment, progress?: typeof RefundProgress.Type) =>
+  Effect.map(describePayments([payment], progress), (show) => show(payment));
 
 function soldBy({ extension, goods, bill }: Payment): Contract.Payment["source"] {
   if (extension !== null) return `extension:${extension}`;
@@ -90,6 +95,7 @@ function describe(
   payment: Payment,
   plans: ReadonlyMap<string, Contract.Subscription>,
   links: Effect.Success<ReturnType<typeof paymentLinks>>,
+  { confirmed, goingBack, disputed }: typeof RefundProgress.Type,
 ) {
   const { id, title, amount, currency, refunded, paidAt, accountId, opens, once } = payment;
   const { metadata, subscriptionId, renewal } = payment;
@@ -102,6 +108,9 @@ function describe(
     amount: wireMoney(amount, currency),
     status,
     refunded: refunded > 0 || status === "refunded" ? wireMoney(refunded, currency) : null,
+    confirmed: wireMoney(confirmed, currency),
+    goingBack: wireMoney(goingBack, currency),
+    disputed: wireMoney(disputed, currency),
     paidAt: paidAt === null ? null : wireDate(new Date(paidAt)),
     buyer: buyerOfRow(payment),
     accountId,
@@ -121,5 +130,19 @@ export const asPaidByAnother = ({
   amount,
   status,
   refunded,
+  confirmed,
+  goingBack,
+  disputed,
   paidAt,
-}: Contract.Payment) => ({ id, title, amount, status, refunded, paidAt, buyer: null });
+}: Contract.Payment) => ({
+  id,
+  title,
+  amount,
+  status,
+  refunded,
+  confirmed,
+  goingBack,
+  disputed,
+  paidAt,
+  buyer: null,
+});

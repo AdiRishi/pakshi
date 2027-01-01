@@ -406,6 +406,7 @@ export const money = contract("money", {
             source: Schema.String,
             attempt: Schema.String,
             amount: WireMoney,
+            /** Provider refund time, which can precede confirmation. */
             at: Time,
           }),
         ),

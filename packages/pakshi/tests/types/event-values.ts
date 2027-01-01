@@ -54,7 +54,7 @@ site.on("product.unpublished", {
     expectTypeOf(product.priceList).toEqualTypeOf<Money>();
   },
 });
-site.on("payment.refunded", {
+site.on("refund.approved", {
   name: "Reconcile",
   run({ removed }) {
     expectTypeOf(removed.bookings).items.toHaveProperty("paid").toEqualTypeOf<Money>();

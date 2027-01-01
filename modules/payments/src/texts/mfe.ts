@@ -169,6 +169,7 @@ export const mfe = translation<typeof en>()({
   kept: "Li kontigne kouma avan.",
   payments: "Bann peyman",
   none: "Pena okenn peyman ankor.",
+  refundPending: "Ranboursman {amount} an atant",
   refunded: "{amount} finn retourne",
   processing: "pe vini",
   manage: "Sanz li ouswa aret li",

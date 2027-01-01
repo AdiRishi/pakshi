@@ -15,7 +15,7 @@ it(
       paid: [2500],
       back: [2500],
       bookings: 0,
-      events: ["payment.paid", "payment.refunded"],
+      events: ["payment.paid", "refund.approved", "refund.succeeded"],
     });
   },
   longStory,

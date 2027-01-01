@@ -18,6 +18,21 @@ const site = defineSite({
     }),
   },
 });
+const approved: { id: string; approval: string | null; places: string[] }[] = [];
+const transfers: { id: string; approval: string; reference: string; amount: string; at: Date }[] =
+  [];
+site.on("refund.approved", {
+  name: "Release the seats",
+  run({ payment, approval, removed }) {
+    approved.push({ id: payment.id, approval, places: removed.bookings.map(({ name }) => name) });
+  },
+});
+site.on("refund.succeeded", {
+  name: "Record the transfer",
+  run({ payment, approval, reference, amount, at }) {
+    transfers.push({ id: payment.id, approval, reference, amount: amount.text, at });
+  },
+});
 const local = await startTestSite(site, { now: "2027-01-01" });
 afterAll(() => local.stop());
 
@@ -65,6 +80,19 @@ it("sells the last place once, and frees it again with a refund", async () => {
     });
   });
   await local.refund(asha.id);
+  expect(approved.filter(({ id }) => id === asha.id)).toEqual([
+    { id: asha.id, approval: expect.any(String), places: ["asha"] },
+  ]);
+  const decision = approved.find(({ id }) => id === asha.id);
+  expect(transfers.filter(({ id }) => id === asha.id)).toEqual([
+    {
+      id: asha.id,
+      approval: decision?.approval,
+      reference: expect.any(String),
+      amount: "£12.50",
+      at: expect.any(Date),
+    },
+  ]);
   await guest.run(async () => {
     expect((await site.system.data.bookings.list({ limit: 10 })).items).toEqual([]);
     expect(await site.data.bookings.left({ eveningId: evening.id })).toBe(1);

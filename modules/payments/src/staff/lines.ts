@@ -16,10 +16,10 @@ import { uncountedOf } from "../books/uncounted.ts";
 import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
 import { automaticRenewals, eachProviderOnce, Providers, providerTitle } from "../providers.ts";
+import { refundsFor } from "../reading/refunds.ts";
 import { endsUnpaid, isDueAtProvider, shownRenewal } from "../renewing/calendar.ts";
 import { isBeingPaid } from "../renewing/next-payment.ts";
 import { isKeptOpen } from "../renewing/unsettled.ts";
-import { confirmedRefund, refundAmounts } from "../rules/money.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -81,10 +81,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
     FROM payments WHERE ${isOneOf(sql, "id", ids)}`);
   const known = new Map(found.map((one) => [one.id, one]));
   const unresolved = yield* stillGoingBack(ids);
-  const attempts = payments.flatMap(({ paidBy, refunded }) => (refunded ? (paidBy ?? []) : []));
-  const evidence = yield* (yield* Books).refunds.find(sql`${isOneOf(sql, "attempt_id", attempts)}
-    AND (state <> 'done' OR kind = 'dispute')`);
-  const byAttempt = Map.groupBy(evidence, (one) => one.attemptId);
+  const totals = yield* refundsFor(payments);
   const uncounted = yield* uncountedOf(ids);
   const perhapsPaid = yield* mayBePaid(ids);
   const lines = payments.flatMap((payment) => {
@@ -94,10 +91,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   return yield* Effect.forEach(lines, ({ payment, standing, isTest, isUnsure }) =>
     Effect.gen(function* () {
       const { id, title, amount, currency, refunded, buyerName, buyerEmail, state } = payment;
-      const { disputed, goingBack } = refundAmounts(
-        payment.paidBy ? (byAttempt.get(payment.paidBy) ?? []) : [],
-      );
-      const confirmed = payment.mistaken ? 0 : confirmedRefund({ refunded, disputed, goingBack });
+      const { confirmed, disputed, goingBack } = totals(payment);
       const isOpen = state === "open" && !uncounted.has(id) && !(yield* orderOnHold(payment));
       return {
         id,

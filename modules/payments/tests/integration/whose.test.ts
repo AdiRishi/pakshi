@@ -103,6 +103,47 @@ it("opens a course in the account that the bill names, whoever pays", async () =
   expect(await browserOf(site, "ann").payment(other.id)).toMatchObject({ accountId: "ann" });
 });
 
+it("shows the payer a pending refund and its completion without the recipient's details", async () => {
+  const { site, id, url, anna } = await openBill({
+    ...typed("member"),
+    metadata: { note: "private" },
+  });
+  await anna.payAt(url);
+  await site.bank.feel({ refunds: "refused" });
+  await site.call("payments.refund", {
+    payment: id,
+    record: null,
+    amount: money(400),
+    keep: true,
+    once: "late",
+  });
+  await site.settleDown();
+  const receipt = {
+    id,
+    title: "The rest",
+    amount: money(1000),
+    status: "paid",
+    refunded: money(400),
+    disputed: money(0),
+    paidAt: expect.anything(),
+    buyer: null,
+  };
+  expect(await anna.payment(id)).toEqual({
+    ...receipt,
+    goingBack: money(400),
+    confirmed: money(0),
+  });
+  expect(await browserOf(site, "eve").payment(id)).toBeNull();
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(day);
+  expect(await anna.payment(id)).toEqual({
+    ...receipt,
+    goingBack: money(0),
+    confirmed: money(400),
+  });
+  await expect(anna.refund(id)).rejects.toMatchObject(gone);
+});
+
 it("starts a free month only for the owner of the plan, who gives a card", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");
@@ -250,6 +291,9 @@ it("takes one month from somebody who pays for the plan of another person", asyn
     amount: { $money: [1000, "GBP"] },
     status: "paid",
     refunded: null,
+    goingBack: money(0),
+    confirmed: money(0),
+    disputed: money(0),
     paidAt: expect.anything(),
     buyer: null,
   });

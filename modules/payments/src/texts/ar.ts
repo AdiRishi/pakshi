@@ -161,6 +161,7 @@ export const ar = translation<typeof en>()({
   kept: "يستمر الاشتراك كما كان.",
   payments: "المدفوعات",
   none: "لا توجد مدفوعات بعد.",
+  refundPending: "بانتظار رد مبلغ {amount}",
   refunded: "أُعيد {amount}",
   processing: "قيد المعالجة",
   manage: "تغييره أو إيقافه",
