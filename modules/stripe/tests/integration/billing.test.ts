@@ -1,4 +1,4 @@
-import { checkoutOf, Connection } from "@repo/payments/provider-cases";
+import { checkoutOf, Connection, now } from "@repo/payments/provider-cases";
 import { expect, it } from "vitest";
 
 import { agreement, member, withKey } from "../membership.ts";
@@ -425,6 +425,10 @@ it("schedules a quarterly card renewal without taking a payment during setup", a
   if (standing?.state !== "paid" || !standing.method || !provider.schedules)
     throw new Error("Expected a saved card.");
   expect(standing.amount).toEqual({ minorUnits: 0, currency: "GBP" });
+  if (!provider.history) throw new Error("Expected Stripe history");
+  expect((await run(provider.history(now))).paid).toMatchObject([
+    { id: checkout.id, amount: { minorUnits: 0, currency: "GBP" }, payment: null },
+  ]);
   await run(
     provider.schedules.start({
       id: "choir-quarter",

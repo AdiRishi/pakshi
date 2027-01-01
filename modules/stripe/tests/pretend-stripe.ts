@@ -261,7 +261,9 @@ export class PretendStripe implements PretendCompany {
             customer_details: { email: session.form.get("customer_email") ?? null },
             form: undefined,
             payment: undefined,
-            payment_intent: session.payment?.id ?? null,
+            payment_intent: query.has("expand[]", "data.payment_intent")
+              ? session.payment
+              : (session.payment?.id ?? null),
           }))
         : kind === "payment_intents"
           ? of(this.intents, "customer")

@@ -342,6 +342,26 @@ it("finds a partial refund behind 100 later refunds and reports its reversal", a
   expect((await run(provider.history(now))).takenBack).toEqual([payment]);
 });
 
+it("finds a dispute after a short page in both account and payment history", async () => {
+  const { razorpay, run, payment } = await member();
+  const dispute = {
+    currency: "INR",
+    created_at: now.getTime() / 1000,
+    amount: 10000,
+    status: "lost",
+  };
+  razorpay.disputePageSize = 1;
+  razorpay.disputes.push(
+    { ...dispute, id: "disp_other", payment_id: "pay_other" },
+    { ...dispute, id: "disp_1", payment_id: payment },
+  );
+  if (!provider.history) throw new Error("Expected Razorpay history");
+  expect((await run(provider.history(now))).takenBack).toContain(payment);
+  expect(await run(provider.takenBack(payment))).toMatchObject([
+    { id: "disp_1", why: "dispute", amount: rupees(100), decided: "lost" },
+  ]);
+});
+
 it("keeps a dispute debit and an independent dashboard refund of equal value", async () => {
   const { razorpay, run, payment } = await member();
   const created_at = now.getTime() / 1000;

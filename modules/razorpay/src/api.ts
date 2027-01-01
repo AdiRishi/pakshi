@@ -3,10 +3,8 @@ import { ask, hideSecrets, understand } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type { Input } from "effect/http/UrlParams";
-import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 
 import { ErrorAnswer, reasonIn } from "./objects.ts";
 
@@ -76,16 +74,26 @@ export function razorpayApi(keyId: Redacted.Redacted, keySecret: Redacted.Redact
   };
 }
 
-export const pageSize = 100;
+const pageSize = 100;
 
-export const allPages = <Item, Error>(
-  read: (skip: number) => Effect.Effect<readonly Item[], Error>,
-): Effect.Effect<readonly Item[], Error> =>
-  Stream.paginate(0, (skip) =>
-    read(skip).pipe(
-      Effect.map((items) => {
-        const next = items.length < pageSize ? Option.none() : Option.some(skip + pageSize);
-        return [items, next] as const;
-      }),
-    ),
-  ).pipe(Stream.runCollect);
+interface Page<Item> {
+  readonly items?: readonly Item[];
+  readonly has_more?: boolean;
+}
+
+export const allPages = Effect.fnUntraced(function* <Item>(
+  read: (page: { count: number; skip: number }) => Effect.Effect<Page<Item>, ProviderUnclear>,
+) {
+  const all: Item[] = [];
+  for (;;) {
+    const { items = [], has_more } = yield* read({ count: pageSize, skip: all.length });
+    all.push(...items);
+    // Only disputes tell us whether another page follows.
+    const more = has_more ?? items.length === pageSize;
+    if (!more) return all;
+    if (items.length === 0)
+      return yield* unclear({
+        message: "Razorpay returned an empty page with more results pending.",
+      });
+  }
+});

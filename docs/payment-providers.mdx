@@ -17,7 +17,9 @@ Keep sales closed until the results agree. Use an approved test environment firs
 
 ## Stripe
 
-Set `STRIPE_ACCOUNT` and `STRIPE_SECRET_KEY` for the same account. Allow Pakshi to manage its webhook. Confirm that the endpoint at `/pakshi/webhooks/stripe` receives events for this site. For eligible recurring cards, confirm that the key can create products and subscriptions and read invoices. Verify Stripe Billing fees, invoice settings, renewal time in UTC, authentication and cancellation. Compare the captured amount with the fee even when checkout completes.
+Set `STRIPE_ACCOUNT` and `STRIPE_SECRET_KEY` for the same account. Allow Pakshi to manage its webhook. Confirm that the endpoint at `/pakshi/webhooks/stripe` receives events for this site. Compare the captured amount with the checkout total even when checkout completes.
+
+Before you offer eligible recurring card payments, test the same key with Stripe Billing. Confirm that Pakshi can create products, create and cancel subscriptions, read invoices and their payments, and void unpaid renewal invoices. Verify billing fees, invoice settings, renewal time in UTC, authentication and cancellation.
 
 ## Razorpay
 

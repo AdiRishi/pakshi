@@ -2,7 +2,7 @@ import type { History } from "@repo/payments/provider";
 import { quoteTime } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 
-import { allPages, pageSize, type RazorpayApi } from "./api.ts";
+import { allPages, type RazorpayApi } from "./api.ts";
 import { ours } from "./currencies.ts";
 import { Disputes, Orders, ourNotes, Payers, TakenFrom } from "./objects.ts";
 
@@ -10,21 +10,12 @@ import { Disputes, Orders, ourNotes, Payers, TakenFrom } from "./objects.ts";
 export const history = (api: RazorpayApi) =>
   Effect.fn("Razorpay.history")(function* (since: Date) {
     const from = Math.floor(since.getTime() / 1000);
-    const pageAt = (skip: number) => ({ from, count: pageSize, skip });
     const [orders, payments, refunds, disputes] = yield* Effect.all(
       [
-        allPages((skip) =>
-          Effect.map(api.get("orders", Orders, pageAt(skip)), ({ items }) => items),
-        ),
-        allPages((skip) =>
-          Effect.map(api.get("payments", Payers, pageAt(skip)), ({ items }) => items),
-        ),
-        allPages((skip) =>
-          Effect.map(api.get("refunds", TakenFrom, pageAt(skip)), ({ items }) => items),
-        ),
-        allPages((skip) =>
-          Effect.map(api.get("disputes", Disputes, pageAt(skip)), ({ items = [] }) => items),
-        ),
+        allPages((page) => api.get("orders", Orders, { from, ...page })),
+        allPages((page) => api.get("payments", Payers, { from, ...page })),
+        allPages((page) => api.get("refunds", TakenFrom, { from, ...page })),
+        allPages((page) => api.get("disputes", Disputes, { from, ...page })),
       ],
       { concurrency: "unbounded" },
     );

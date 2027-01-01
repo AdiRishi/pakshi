@@ -5,10 +5,8 @@ import {
   type TakenBack,
 } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 
-import { allPages, pageSize, type RazorpayApi, refused } from "./api.ts";
+import { allPages, type RazorpayApi, refused } from "./api.ts";
 import { ours, theirs } from "./currencies.ts";
 import * as objects from "./objects.ts";
 
@@ -36,16 +34,7 @@ const ourName = ({ notes }: typeof objects.Refund.Type) => objects.ourNotes(note
 /** Razorpay can't look for the disputes of one payment, so this reads all since it was made. */
 const disputesOf = Effect.fnUntraced(function* (api: RazorpayApi, payment: string) {
   const { created_at: from } = yield* api.get(`payments/${payment}`, objects.Payment);
-  const all = yield* Stream.paginate(0, (skip) =>
-    api
-      .get("disputes", objects.Disputes, { from, count: 100, skip })
-      .pipe(
-        Effect.map(
-          ({ items = [], has_more }) =>
-            [items, has_more ? Option.some(skip + 100) : Option.none()] as const,
-        ),
-      ),
-  ).pipe(Stream.runCollect);
+  const all = yield* allPages((page) => api.get("disputes", objects.Disputes, { from, ...page }));
   return all.filter((one) => one.payment_id === payment);
 });
 
@@ -70,14 +59,15 @@ const differentPayment = () =>
   });
 
 const refundsOf = (api: RazorpayApi, payment: string) =>
-  allPages((skip) =>
-    api.get(`payments/${payment}/refunds`, objects.Refunds, { count: pageSize, skip }).pipe(
-      Effect.map(({ items }) => items),
-      Effect.filterOrFail(
-        (items) => items.every((refund) => refund.payment_id === payment),
-        differentPayment,
+  allPages((page) =>
+    api
+      .get(`payments/${payment}/refunds`, objects.Refunds, page)
+      .pipe(
+        Effect.filterOrFail(
+          ({ items }) => items.every((refund) => refund.payment_id === payment),
+          differentPayment,
+        ),
       ),
-    ),
   );
 
 export function refunds(api: RazorpayApi) {

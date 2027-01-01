@@ -293,7 +293,8 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
     case "processing":
       yield* lookLater(attempt, { state: "processing", silentSince: null });
       if (!payment || !isExpected(payment, attempt)) return "processing";
-      if (attempt.state !== "processing") yield* onItsWay(payment);
+      if (attempt.state !== "processing" || payment.state !== "processing")
+        yield* onItsWay(payment);
       yield* transaction(holdLonger(payment, now + 14 * day)).pipe(
         // Somebody else has the place. If it isn't free when the money comes, the money goes back.
         Effect.catchTag("Refusal", () => Effect.void),

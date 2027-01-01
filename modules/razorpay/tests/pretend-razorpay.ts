@@ -56,6 +56,7 @@ export class PretendRazorpay implements PretendCompany {
   /** What was settled on a day such as "2027-3-12", for the tests that write it. */
   readonly settlements = new Map<string, readonly object[]>();
   readonly disputes: object[] = [];
+  disputePageSize = 100;
   /** The mandate of the buyer, or `null` once it is deleted. */
   mandate: { method: string; status: string } | null = null;
   /** Not every account knows `unique_receipt`, by one of the two pages that say what happens. */
@@ -157,9 +158,9 @@ export class PretendRazorpay implements PretendCompany {
         return page(this.refunds);
       case "GET disputes": {
         const skip = Number(url.searchParams.get("skip"));
-        const page = this.disputes.slice(skip, skip + 100);
+        const page = this.disputes.slice(skip, skip + this.disputePageSize);
         return Response.json({
-          has_more: skip + 100 < this.disputes.length,
+          has_more: skip + page.length < this.disputes.length,
           ...(page.length > 0 && { items: page }),
         });
       }

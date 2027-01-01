@@ -16,7 +16,7 @@ import { refused, type StripeApi } from "./api.ts";
 import { ours, theirs } from "./currencies.ts";
 import { languageOf } from "./languages.ts";
 import { savedMethod } from "./method.ts";
-import { CheckoutSession, ListedSession } from "./objects.ts";
+import { CheckoutSession, SessionIdentity } from "./objects.ts";
 
 const mostLines = 100;
 const lookbackSeconds = Duration.toSeconds({ days: 1, minutes: 1 });
@@ -54,7 +54,8 @@ function questionFor(checkout: Checkout) {
   };
   if (amount.minorUnits === 0)
     return { ...shared, mode: "setup", currency, setup_intent_data: { metadata } };
-  const lines = linesOf(checkout).map(({ title, amount: price }) => ({
+  const lines = linesOf(checkout);
+  const items = lines.map(({ title, amount: price }) => ({
     quantity: 1,
     price_data: { currency, unit_amount: theirs(price), product_data: { name: title } },
   }));
@@ -63,10 +64,10 @@ function questionFor(checkout: Checkout) {
     mode: "payment",
     // Otherwise Stripe can show and take another currency than the site does.
     adaptive_pricing: { enabled: false },
-    line_items: Object.fromEntries(lines.entries()),
+    line_items: Object.fromEntries(items.entries()),
     payment_intent_data: {
       metadata,
-      description: linesOf(checkout)
+      description: lines
         .map(({ title }) => title)
         .join(", ")
         .slice(0, 1000),
@@ -145,7 +146,7 @@ export function checkouts(api: StripeApi) {
   const find = Effect.fnUntraced(function* (checkout: Checkout) {
     const expires = Math.floor(checkout.expiresAt.getTime() / 1000);
     const found = yield* api
-      .list("checkout/sessions", ListedSession, {
+      .list("checkout/sessions", SessionIdentity, {
         created: { gte: expires - lookbackSeconds, lte: expires },
       })
       .pipe(
