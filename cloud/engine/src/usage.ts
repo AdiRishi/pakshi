@@ -4,7 +4,13 @@ import type {
   WorkflowAdmission,
   WorkflowService,
 } from "@repo/cloud-contract/limits";
-import type { Engine, SearchResult, UsageChange, UsageOwner } from "@repo/cloud-projects";
+import {
+  buildFolders,
+  type Engine,
+  type SearchResult,
+  type UsageChange,
+  type UsageOwner,
+} from "@repo/cloud-projects";
 import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
 import {
@@ -126,24 +132,27 @@ export class HostedStorage
   }
   async observe(sample: StorageSample) {
     const { projectId, previewId } = this.bucket;
-    let builds: number | undefined;
-    if (previewId === null) {
-      try {
-        builds = 0;
-        const prefix = "projects/" + projectId + "/";
-        let cursor: string | undefined;
-        do {
-          const page = await this.env.BUILDS.list({ prefix, ...(cursor && { cursor }) });
-          for (const file of page.objects)
-            if (file.key.startsWith(prefix + "files/") || file.key.startsWith(prefix + "builds/"))
-              builds += file.size;
-          cursor = page.truncated ? page.cursor : undefined;
-        } while (cursor);
-      } catch {
-        builds = undefined;
-      }
-    }
+    const builds =
+      previewId === null
+        ? await this.#sizeOfBuilds(projectId).catch((error) => {
+            console.error("The builds of a project weren't measured", error);
+            return undefined;
+          })
+        : undefined;
     await usageOf(this.env).observeStorage(this.bucket, sample, builds);
+  }
+
+  async #sizeOfBuilds(projectId: string) {
+    let bytes = 0;
+    for (const prefix of buildFolders(projectId)) {
+      let cursor: string | undefined;
+      do {
+        const page = await this.env.BUILDS.list({ prefix, ...(cursor && { cursor }) });
+        for (const { size } of page.objects) bytes += size;
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+    }
+    return bytes;
   }
 }
 

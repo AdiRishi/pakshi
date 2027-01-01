@@ -308,12 +308,12 @@ const callsWith = (runtime: OwnRuntime) => ({
   /** See `last-time.ts`. */
   lastTime: () => lastTime,
   noteTime,
-  /** See `offer.ts`. */
+  /** See `builds/offer.ts`. */
   offerBuild: (project: Project, manifest: BuildManifest, needed: readonly string[]) =>
     outcomeOf(offerBuild(project, manifest, needed)),
   findUpload: (project: Project, build: string, hash: string) =>
     outcomeOf(findUpload(project, build, hash)),
-  /** See `own-runtime.ts`. */
+  /** See `builds/own-runtime.ts`. */
   listRuntimes: () => Effect.map(withOwn(runtime), ({ stored }) => stored),
 });
 
@@ -338,6 +338,7 @@ const promised = <
 };
 
 export { previewExpiry } from "@repo/cloud-edge/names";
+export { buildFolders } from "./builds/store.ts";
 export { domainKey } from "./claims.ts";
 export { widgetFile, Widgets } from "./turnstile.ts";
 
