@@ -3,7 +3,13 @@ import type * as Redacted from "effect/Redacted";
 
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
-import { checkOwner, findRuntime, lookAtSite, refuseOwnTool } from "./site/finding/look.ts";
+import {
+  checkOwner,
+  findRuntime,
+  type FoundWorker,
+  lookAtSite,
+  refuseOwnTool,
+} from "./site/finding/look.ts";
 import { copyVersion, secretNames } from "./site/versions/copy-version.ts";
 import { writeLabel } from "./site/versions/label.ts";
 import { replaceLive } from "./site/versions/replace-live.ts";
@@ -29,7 +35,7 @@ const changeSecret = Effect.fn("changeSecret")(function* (
  * live again connects whoever the setting is for, so that nobody has to deploy for a key.
  */
 const changeRuntimeSecret = Effect.fnUntraced(function* (
-  { site, runtime }: Effect.Success<ReturnType<typeof claimWorkers>>,
+  { site, runtime }: { readonly site: FoundWorker | null; readonly runtime: ClaimedWorker },
   name: string,
   value: Redacted.Redacted | null,
   bucket: string | null,
@@ -39,7 +45,7 @@ const changeRuntimeSecret = Effect.fnUntraced(function* (
   const live = yield* openRuntime(runtime, bucket);
   yield* live.runs(version);
   // A private restore already reports the release that was live on the source.
-  if (site.label?.release !== undefined) yield* live.activateAgain;
+  if (site?.label?.release !== undefined) yield* live.activateAgain;
 });
 
 const openWorkers = Effect.fnUntraced(function* (name: string) {
@@ -66,7 +72,7 @@ export const setSecret = Effect.fn("setSecret")(function* (
   return { reader } as const;
 });
 
-const hasSecret = (worker: { readonly live: ClaimedWorker["live"] | null } | null, name: string) =>
+const hasSecret = (worker: FoundWorker | null, name: string): worker is ClaimedWorker =>
   !!worker?.live && secretNames(worker.live).includes(name);
 
 export const listSecrets = Effect.fn("listSecrets")(function* (site: string) {
@@ -81,15 +87,14 @@ export const renewKey = Effect.fn("renewKey")(function* (name: string) {
   yield* (yield* openRuntime(runtime, bucket)).renewKey({ duringRewind: false });
 });
 
-/** `false` if there was no such secret. */
+/** `false` if there was no such secret. Only changes the Workers that have it, and never makes one. */
 export const deleteSecret = Effect.fn("deleteSecret")(function* (name: string, secret: string) {
   const found = yield* openWorkers(name);
   const { site, runtime } = found;
   const inSite = hasSecret(site, secret);
   const inRuntime = hasSecret(runtime, secret);
   if (!inSite && !inRuntime) return false;
-  const workers = yield* claimWorkers(found);
-  if (inSite) yield* changeSecret(workers.site, secret, null);
-  if (inRuntime) yield* changeRuntimeSecret(workers, secret, null, found.bucket);
+  if (inSite) yield* changeSecret(site, secret, null);
+  if (inRuntime) yield* changeRuntimeSecret({ site, runtime }, secret, null, found.bucket);
   return true;
 });

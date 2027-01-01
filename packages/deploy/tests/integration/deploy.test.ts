@@ -536,6 +536,16 @@ it("asks for the secrets that the site needs before it changes anything", async 
   expect(shop.account.workers.size).toBe(0);
 });
 
+it("deletes a secret without putting an empty Runtime in the place of a missing one", async () => {
+  const shop = openShop();
+  await shop.setSecret("CRM_KEY", "crm_1", ["CRM_KEY"]);
+  await shop.deploy(buildOf("one", { secrets: ["CRM_KEY"] }));
+  shop.account.workers.delete("shop-runtime");
+  expect(await shop.deleteSecret("CRM_KEY")).toBe(true);
+  expect(await shop.listSecrets()).toEqual({ site: [], runtime: [] });
+  expect([...shop.account.workers.keys()]).toEqual(["shop"]);
+});
+
 it("binds a site to the Workers that pakshi.json names, once they are in the account", async () => {
   const shop = openShop();
   const services = { WAREHOUSE: "stock" };
