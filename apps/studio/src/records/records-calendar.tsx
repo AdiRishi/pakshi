@@ -7,7 +7,7 @@ import type { ReactElement } from "react";
 
 import { api, type Question } from "../api.ts";
 import { readMoment, readText } from "../fields/values.ts";
-import { fromLocalInput, toLocalInput } from "../format/clock.ts";
+import { fromLocalInput, moveToMinute, toLocalInput } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock, type Collection } from "../shell/site.ts";
 import type { Row } from "./columns.tsx";
@@ -154,7 +154,7 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
   const canChange =
     canInList(collection).change &&
     times.every((field) => fields[field] && !isSetBySite(fields[field]));
-  const valuesAt = (at: Pick<CalendarEvent, "start" | "end">, row?: Row) => {
+  const valuesAt = (at: Pick<CalendarEvent, "start" | "end">, row?: Row, stretched = false) => {
     if (isByDay) {
       const day = at.start.slice(0, 10);
       return {
@@ -164,21 +164,21 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
     }
     const read = (field: string, local: string) => {
       const original = row && readMoment(row.values[field]);
-      if (original !== undefined && toLocalInput(original, clock) === local) return original;
-      const next = fromLocalInput(local, clock);
-      if (next === undefined || original === undefined) return next;
-      const { second, millisecond } = zoned(original, clock.timeZone);
-      return next + second * 1000 + millisecond;
+      return original === undefined
+        ? fromLocalInput(local, clock)
+        : moveToMinute(original, local, clock);
     };
     const first = read(start, at.start);
-    const last = end !== undefined ? read(end, at.end) : undefined;
-    if (first === undefined || (end !== undefined && (last === undefined || last <= first))) {
+    const saveEnd =
+      end !== undefined && (!row || stretched || readMoment(row.values[end]) !== undefined);
+    const last = saveEnd ? read(end, at.end) : undefined;
+    if (first === undefined || (saveEnd && (last === undefined || last <= first))) {
       toast.error(text.invalidTime);
       return undefined;
     }
     return {
       [start]: wireDate(new Date(first)),
-      ...(end !== undefined && last !== undefined && { [end]: wireDate(new Date(last)) }),
+      ...(saveEnd && last !== undefined && { [end]: wireDate(new Date(last)) }),
     };
   };
 
@@ -234,12 +234,9 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
             onMove: async (event, to) => {
               const row = rows.find(({ id }) => id === event.id);
               if (!row) return;
-              const values = valuesAt(to, row);
-              if (!values) return;
               const stretched = to.start === event.start && to.end !== event.end;
-              if (end !== undefined && !stretched && readMoment(row.values[end]) === undefined)
-                delete values[end];
-              await carry(row, values, text.isMoved(event.title));
+              const values = valuesAt(to, row, stretched);
+              if (values) await carry(row, values, text.isMoved(event.title));
             },
           })}
         {...(can.create && {

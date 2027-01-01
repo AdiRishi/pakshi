@@ -799,7 +799,9 @@ test("a skipped hour blocks saving an optional concert time without clearing it"
     fireEvent.input(date, { target: { value } });
     fireEvent.blur(date);
   };
+  changeDay("26/03/2027");
   changeDay("28/03/2027");
+  await press("Save");
   expect(await screen.findByText(/clocks skip/u)).toBeDefined();
   expect(saved).toEqual([]);
   changeDay("29/03/2027");
