@@ -91,6 +91,11 @@ export const cloudflareDelivery = (binding: Binding) =>
             if (!hasCode(error))
               return new DeliveryUncertain({ message: "Cloudflare did not confirm the send." });
             const { code } = error;
+            if (code === "E_MAIL_UNAVAILABLE")
+              return new DeliveryFailed({
+                message: "The host could not authorize email delivery.",
+                says: forStaff.said("hostUnavailable"),
+              });
             const refusal = refusals.get(code);
             if (refusal) {
               const [about, why] = refusal;

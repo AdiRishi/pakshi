@@ -16,6 +16,10 @@ interface ProjectEmail {
   readonly attachments?: EmailAttachment[];
 }
 
+class MailUnavailable extends Error {
+  readonly code = "E_MAIL_UNAVAILABLE";
+}
+
 class DailyLimitExceeded extends Error {
   readonly code = "E_DAILY_LIMIT_EXCEEDED";
   readonly roomAt: number | null;
@@ -30,22 +34,37 @@ export class Email extends WorkerEntrypoint<Bindings, ProjectProps> {
   async send({ from, ...email }: ProjectEmail, { purpose }: { readonly purpose: EmailPurpose }) {
     const { project } = this.ctx.props;
     const { EMAIL, EMAIL_DOMAIN, MAIL } = this.env;
+    const unavailable = new MailUnavailable(
+      "The host could not authorize delivery. No email was sent.",
+    );
+    const deliver = async () =>
+      EMAIL.send({
+        replyTo: from.email,
+        ...email,
+        from: { name: from.name, email: `${project}@${EMAIL_DOMAIN}` },
+      });
     let delivery: Promise<EmailSendResult> | undefined;
-    const decision = await MAIL.send(
-      { project, purpose, previewId: null },
-      () => usageOf(this.env, project).emailWindows(),
-      async () => {
-        delivery ??= EMAIL.send({
-          replyTo: from.email,
-          ...email,
-          from: { name: from.name, email: `${project}@${EMAIL_DOMAIN}` },
-        });
-        await delivery;
-      },
-    ).catch(() => null);
+    let open = true;
+    let decision;
+    try {
+      decision = await MAIL.send(
+        { project, purpose, previewId: null },
+        () => usageOf(this.env, project).emailWindows(),
+        async () => {
+          if (!open) throw unavailable;
+          delivery ??= deliver();
+          await delivery;
+        },
+      );
+    } catch {
+      if (!delivery) throw unavailable;
+    } finally {
+      open = false;
+    }
 
     // Only the provider can distinguish refusal from a lost reply after the handoff starts.
     if (delivery) return delivery;
-    throw new DailyLimitExceeded(decision?.kind === "wait" ? decision.roomAt : null);
+    if (decision?.kind === "wait") throw new DailyLimitExceeded(decision.roomAt);
+    throw unavailable;
   }
 }

@@ -23,7 +23,7 @@ export const siteDelivery = Layer.effect(
     const site = yield* Site;
     return Delivery.of({
       state: Effect.succeed("ready" as const),
-      deliver: Effect.fnUntraced(function* ({ from, attachments, ...email }) {
+      deliver: Effect.fnUntraced(function* ({ from, attachments, ...email }, isSecret) {
         const files = attachments.map((file) => ({ ...file }));
         const answer = yield* site
           .run(handler, { ...email, from: { ...from }, attachments: files })
@@ -50,10 +50,7 @@ export const siteDelivery = Layer.effect(
         return yield* new DeliveryRefused({
           message: "The email provider refused the email.",
           // A provider can quote the original subject or body in its refusal.
-          says:
-            email.purpose === "code"
-              ? forStaff.said("refused.secret", { to: email.to })
-              : outcome.refused,
+          says: isSecret ? forStaff.said("refused.secret", { to: email.to }) : outcome.refused,
           about: "reader",
         });
       }),

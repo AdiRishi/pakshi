@@ -42,13 +42,22 @@ it("carries the active first-use window to the host without charging the project
   await expect(send()).rejects.toMatchObject({ code: "E_DAILY_LIMIT_EXCEEDED", roomAt: until });
 });
 
-it("defers an unavailable allowance and preserves an accepted send after a lost accounting reply", async () => {
+it("reports unavailable admission separately from a daily refusal", async () => {
   bind({
     async send() {
       throw new Error("Unavailable");
     },
   });
-  await expect(send()).rejects.toMatchObject({ code: "E_DAILY_LIMIT_EXCEEDED", roomAt: null });
+  await expect(send()).rejects.toMatchObject({ code: "E_MAIL_UNAVAILABLE" });
+  bind({
+    async send() {
+      return { kind: "unavailable" };
+    },
+  });
+  await expect(send()).rejects.toMatchObject({ code: "E_MAIL_UNAVAILABLE" });
+});
+
+it("preserves an accepted send after a lost accounting reply", async () => {
   bind({
     async send(_, __, start) {
       await start();

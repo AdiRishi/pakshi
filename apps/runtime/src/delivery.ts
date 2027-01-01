@@ -38,12 +38,12 @@ export const delivery = (bound: Bound, sql: SiteStorage["sql"]) =>
       );
       return Delivery.of({
         state: Effect.flatMap(chosen, ({ state }) => state),
-        deliver: Effect.fnUntraced(function* (email) {
+        deliver: Effect.fnUntraced(function* (email, isSecret) {
           const provider = yield* chosen;
-          if (!standalone) return yield* provider.deliver(email);
+          if (!standalone) return yield* provider.deliver(email, isSecret);
           const at = yield* Clock.currentTimeMillis;
           observe("email.attempted", at);
-          const result = yield* provider.deliver(email);
+          const result = yield* provider.deliver(email, isSecret);
           observe("email.accepted", at);
           return result;
         }),

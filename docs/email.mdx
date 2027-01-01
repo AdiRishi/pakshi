@@ -204,4 +204,4 @@ Copies expire after 31 days by default. Set `email.archiveDays` in `defineSite` 
 
 For messages such as payment requests and receipts, Pakshi keeps the wording and marks where it removed a link or picture. Button labels and picture descriptions stay in the copy. The button that opens a form entry in Studio stays intact because it requires sign-in.
 
-Pakshi skips copies of account and staff security messages, including invitations. It also skips messages with codes or links it cannot safely remove, such as a URL in the subject. Use `secret: true` for your own codes and private access messages. Backups omit the copies and their private references.
+Pakshi skips copies of account and staff security messages, including invitations. It also skips messages with codes or links it cannot safely remove, such as a URL in the subject. Use `secret: true` for your own codes and private access messages. These still count as notices or letters and toward the combined limit. Only Pakshi authentication messages use the separate sign-in allowance. Backups omit the copies and their private references.
