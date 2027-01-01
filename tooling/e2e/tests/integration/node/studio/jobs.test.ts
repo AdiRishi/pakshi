@@ -123,6 +123,37 @@ it("keeps what somebody writes while a film is on its way", async () => {
   });
 });
 
+it("offers to remove the old film only when no new one is on its way", async () => {
+  const page = await openStudio();
+  await openPage(page, "Website", "About us");
+  await page.getByRole("button", { name: "Add a section" }).click();
+  await page.getByRole("menuitem", { name: "Film" }).click();
+  const choose = async (name: string) =>
+    page
+      .locator("input[type=file]")
+      .last()
+      .setInputFiles({
+        name,
+        mimeType: "video/mp4",
+        // Only a file above 2 MB travels in the parts that this test holds back.
+        buffer: Buffer.alloc(3 * 1024 * 1024, name),
+      });
+  const film = page.getByRole("group", { name: "Video" });
+  const remove = film.getByRole("button", { name: "Remove", exact: true });
+  await choose("old.mp4");
+  await expect(film.getByRole("link", { name: "old.mp4" })).toBeVisible();
+  await expect(remove).toBeVisible();
+
+  await page.route("**/staff/uploads/**", () => {});
+  await choose("new.mp4");
+  await expect(film.getByRole("progressbar")).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await film.getByRole("button", { name: "Cancel" }).click();
+  await remove.click();
+  await expect(film.getByRole("link", { name: "old.mp4" })).toHaveCount(0);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});
+
 it("corrects a line of the subtitles of a film", async () => {
   const page = await openStudio();
   await openPage(page, "Website", "About us");

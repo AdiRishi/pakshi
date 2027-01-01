@@ -28,7 +28,7 @@ interface DropProps {
   upload: Pick<ReturnType<typeof useUpload>, "share" | "error" | "send" | "cancel">;
   /** What is there already. The button then replaces it. */
   children?: ReactNode;
-  /** Takes away what is there. */
+  /** Takes away what is there. It waits while a new file is on its way, which would come back. */
   remove?: ReactNode;
   /** Chooses what the library has already. */
   library?: ReactNode;
@@ -265,6 +265,15 @@ export function FileField(props: EditProps<"file">) {
             />
           )
         }
+        remove={
+          <Button
+            variant="quiet"
+            icon={<Trash2 aria-hidden />}
+            onClick={() => props.onChange(null)}
+          >
+            {text.remove}
+          </Button>
+        }
       >
         {file && (
           <div className="bg-wash flex items-center gap-3 rounded-xl px-4 py-2">
@@ -278,9 +287,6 @@ export function FileField(props: EditProps<"file">) {
               {file.name}
             </a>
             <span className="text-muted-foreground text-sm">{formatBytes(file.bytes, locale)}</span>
-            <Button variant="quiet" onClick={() => props.onChange(null)}>
-              {text.remove}
-            </Button>
           </div>
         )}
         {file && isRecording(file) && (
