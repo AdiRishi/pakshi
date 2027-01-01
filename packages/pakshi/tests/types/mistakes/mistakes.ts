@@ -1673,3 +1673,7 @@ query({ input: { photo: field.image() }, run: () => null });
 // @ts-expect-error An optional file is still a file.
 query({ input: { notes: field.file({ optional: true }) }, run: () => null });
 action({ input: { photo: field.image(), notes: field.file({ optional: true }) }, run: () => {} });
+
+// @ts-expect-error Everybody here has a name, so a visitor cannot clear theirs.
+await orchestra.accounts.save({ name: null });
+await orchestra.accounts.save({ name: "Ada", phone: null });
