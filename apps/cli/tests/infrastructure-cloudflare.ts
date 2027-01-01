@@ -89,17 +89,19 @@ globalThis.fetch = async (input, init) => {
           { success: false, errors: [{ code: 10200, message: "Workflow not found" }] },
           { status: 404 },
         );
-      if (path === "/workers/scripts/club-outbound/settings") return success({ bindings: [] });
+      const installed = ["club-outbound", "club-engine"];
+      if (installed.some((id) => path === `/workers/scripts/${id}/settings`))
+        return success({ bindings: [] });
       if (path === "/workers/scripts")
-        return success([
-          {
-            id: "club-outbound",
-            tag: "test-immutable-id",
+        return success(
+          installed.map((id) => ({
+            id,
+            tag: `test-${id}-id`,
             created_on: "2026-01-01T00:00:00Z",
             modified_on: "2026-01-01T00:00:00Z",
             etag: "ok",
-          },
-        ]);
+          })),
+        );
       if (path === "/workers/scripts/club-edge/settings")
         return Response.json(
           { success: false, errors: [{ code: 10007, message: "Worker not found" }] },
