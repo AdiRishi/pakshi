@@ -58,10 +58,13 @@ export function checkCurrencyFrom({
 
 /** The same for all that a site brings, before the Runtime gives one of them a key. */
 export function checkProviders({
+  format,
   payments,
   shop,
   secrets,
-}: Pick<SiteDefinition, "payments" | "shop" | "secrets">): readonly string[] {
+}: Pick<SiteDefinition, "format" | "payments" | "shop" | "secrets">): readonly string[] {
+  if (format < 7 && Object.keys(shop?.taxProviders ?? {}).length)
+    return ["Tax providers need site format 7 or later. Rebuild the site."];
   const check = (kind: Kind, all: Readonly<Record<string, Pick<SiteCourier, "secrets">>> = {}) =>
     Object.entries(all).flatMap(([id, provider]) => {
       const names = Object.keys(provider.secrets);

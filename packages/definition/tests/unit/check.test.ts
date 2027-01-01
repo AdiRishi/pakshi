@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { checkDefinition, checkProvider } from "../../src/check.ts";
+import { checkDefinition, checkProvider, checkProviders } from "../../src/check.ts";
 import {
   siteFormat,
   refuseFormat,
@@ -652,6 +652,23 @@ it("rejects a built tile that takes another extension's permission", () => {
 const branches = records({ name: text });
 const branchId = { kind: "reference", to: "branches" } as const;
 const requests = { ...records({ branchId }), staffScope: "branchId" };
+
+it("keeps shops with tax providers off Runtimes that would ignore the calculator", () => {
+  const site = siteOf(
+    {},
+    {
+      shop: {
+        deliverTo: ["GB"],
+        path: "/products",
+        fields: {},
+        taxProviders: { postcode: { title: "Postcode", secrets: {} } },
+      },
+    },
+  );
+  expect(refuseFormat(site.format, { oldest: 5, newest: 6 })).toMatch(/newer version/u);
+  expect(checkProviders(site)).toEqual([]);
+  expect(checkProviders({ ...site, format: 6 })).toContainEqual(expect.stringMatching(/format 7/u));
+});
 
 it("keeps staffScope when reading a built site", () => {
   const parsed = parseSiteDefinition(JSON.stringify(siteOf({ requests, branches })));
