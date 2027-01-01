@@ -58,11 +58,15 @@ export function changeWithin(
   }
 }
 
+/** Whether only Studio shows it. Whoever has a private link can open what it leads to. */
+export const staysInStudio = (field: FieldDefinition) =>
+  isPrivate(field) || field.kind === "privateLink";
+
 /** The fields that an email to staff or a reply may quote, also inside a group or a list. */
 export const openFields = (fields: Fields): Fields =>
   Object.fromEntries(
     Object.entries(fields).flatMap(([name, field]) =>
-      isPrivate(field) ? [] : [[name, changeWithin(field, openFields)]],
+      staysInStudio(field) ? [] : [[name, changeWithin(field, openFields)]],
     ),
   );
 

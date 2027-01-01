@@ -60,7 +60,10 @@ export function useLeadsTo() {
   };
 }
 
-/** Gives a function that says a value in one line, for a table or a summary. */
+/**
+ * Gives a function that says a value in one line, for a table or a summary. Without titles, it says
+ * nothing where it would need one, because visitors may not know what staff call it.
+ */
 export type Describe = ReturnType<typeof useDescribe>;
 export function useDescribe() {
   const text = useWords(words);
@@ -73,7 +76,7 @@ export function useDescribe() {
   return function describe(
     field: FieldDefinition,
     value: Json | undefined,
-    titles: Titles,
+    titles: Titles | null,
   ): string {
     if (isBlank(value)) return "";
     switch (field.kind) {
@@ -103,11 +106,12 @@ export function useDescribe() {
       case "select":
         return field.many ? list.format(readTexts(value)) : (readText(value) ?? "");
       case "reference": {
+        if (!titles) return "";
         const ids = field.many ? readTexts(value) : [readText(value) ?? ""];
         return list.format(ids.map((id) => titleOf(titles, field.to, id)));
       }
       case "account":
-        return titleOf(titles, "accounts", readText(value) ?? "");
+        return titles ? titleOf(titles, "accounts", readText(value) ?? "") : "";
       case "image":
         return readImage(value)?.alt || text.picture;
       case "file":
@@ -116,8 +120,11 @@ export function useDescribe() {
         return readRichText(value)?.plain ?? "";
       case "transcript":
         return textOfLines(readTranscript(value) ?? []);
-      case "link":
-        return leadsTo(readText(value) ?? "", titles);
+      case "link": {
+        const link = readText(value) ?? "";
+        if (titles) return leadsTo(link, titles);
+        return linkedPage(link) ? "" : plainAddress(link);
+      }
       case "privateLink":
         return readPrivateLink(value)?.url ?? "";
       case "address":
@@ -143,7 +150,8 @@ export function useDescribe() {
           });
           return first ?? [];
         });
-        return summaries.length ? list.format(summaries) : text.items(items.length);
+        if (summaries.length) return list.format(summaries);
+        return titles ? text.items(items.length) : "";
       }
       default:
         return readText(value) ?? "";

@@ -1,3 +1,4 @@
+import { linkToPage } from "@repo/definition/wire";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 
@@ -20,8 +21,19 @@ const enquiries: Collection = {
       fields: {
         role: { kind: "text", label: "Role" },
         diet: { kind: "text", label: "Diet", private: true },
+        lessonId: { kind: "reference", label: "Lesson", to: "courses" },
       },
     },
+    courseId: { kind: "reference", label: "Course", to: "courses" },
+    wishes: {
+      kind: "list",
+      label: "Other courses",
+      fields: { courseId: { kind: "reference", label: "Course", to: "courses" } },
+    },
+    website: { kind: "link", label: "Website" },
+    page: { kind: "link", label: "Seen on" },
+    accountId: { kind: "account", label: "Account" },
+    status: { kind: "privateLink", label: "Status page", path: "/status/$token" },
   },
   path: null,
   owned: false,
@@ -52,11 +64,24 @@ const record: Answer<"records.open">["record"] = {
     company: "Willow Labs",
     contact: "office@willow.example",
     needs: "A room without stairs",
-    people: { role: "Designer", diet: "No gluten" },
+    people: { role: "Designer", diet: "No gluten", lessonId: "glaze" },
+    courseId: "glaze",
+    wishes: [{ id: "first", courseId: "glaze" }],
+    website: "https://willow.example/team",
+    page: linkToPage({ collection: "courses", id: "glaze" }),
+    accountId: "ines",
+    status: {
+      $link: { token: "secret-token", url: "https://tea.example.test/status/secret-token" },
+    },
   },
 };
+/** What staff call them. Visitors don't know these names yet. */
+const titles = [
+  { collection: "courses", id: "glaze", title: "Unannounced glaze week" },
+  { collection: "accounts", id: "ines", title: "Ines of Willow" },
+];
 
-it("starts a reply to the company without its private answers, which staff still read", async () => {
+it("starts a reply to the company with only what it may read, and shows staff everything", async () => {
   renderStudio<
     | "staff.me"
     | "studio.open"
@@ -85,7 +110,7 @@ it("starts a reply to the company without its private answers, which staff still
           } satisfies Answer<"records.list">,
         });
       case "records.open":
-        return Response.json({ ok: { record, titles: [] } });
+        return Response.json({ ok: { record, titles } });
       default:
         return Response.json({ ok: [] });
     }
@@ -99,6 +124,9 @@ it("starts a reply to the company without its private answers, which staff still
     "> Company: Willow Labs",
     "> Company contact: office@willow.example",
     "> First person: Designer",
+    "> Website: https://willow.example/team",
   ]);
-  within(screen.getByRole("dialog")).getByText("A room without stairs");
+  const panel = within(screen.getByRole("dialog"));
+  panel.getByText("A room without stairs");
+  expect(panel.getAllByText(/Unannounced glaze week/u).length).toBeGreaterThan(0);
 });

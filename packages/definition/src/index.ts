@@ -19,6 +19,7 @@ export {
   replyAddress,
   replyFields,
   sentByVisitors,
+  staysInStudio,
   storedName,
   type FieldDefinition,
   type FieldKind,

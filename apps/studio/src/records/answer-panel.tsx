@@ -109,7 +109,7 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
   );
   const quoted = open
     .flatMap(([name, field]) => {
-      const said = describe(field, values[name], titles).replaceAll("\n", "\n> ");
+      const said = describe(field, values[name], null).replaceAll("\n", "\n> ");
       return said ? [`> ${labelOf(name, field)}: ${said}`] : [];
     })
     .join("\n");
