@@ -68,12 +68,11 @@ function bind(
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: midnight }));
 afterEach(() => {
   vi.useRealTimers();
-  for (const key of ["VERSION", "AI_SEARCH", "SIMULATED"]) Reflect.deleteProperty(env, key);
+  for (const key of ["VERSION", "AI_SEARCH", "SIMULATED", "HOSTED_SEARCH"])
+    Reflect.deleteProperty(env, key);
 });
 
-it("adds starts from both releases in the same millisecond and opens a new UTC day after restart", async () => {
-  bind();
-  vi.setSystemTime(tomorrow - 1);
+async function openReleases() {
   const first = await openSite(news);
   const { post } = await openDeployer();
   const prepared = await post("/deploy/prepare", JSON.stringify({ ...news, name: "Journal" }), {
@@ -81,6 +80,13 @@ it("adds starts from both releases in the same millisecond and opens a new UTC d
   });
   const { release: second } = await prepared.json<{ release: number }>();
   await activateRelease(second);
+  return { first, second };
+}
+
+it("adds starts from both releases in the same millisecond and opens a new UTC day after restart", async () => {
+  bind();
+  vi.setSystemTime(tomorrow - 1);
+  const { first, second } = await openReleases();
   expect(await find({ ...question, exact: true }, first)).toEqual({ ok: [] });
   expect(await find({ ...question, words: " " }, second)).toEqual({ ok: [] });
   expect(await report()).toMatchObject({ total: null });
@@ -173,18 +179,41 @@ const hosted = {
   search: { installation: "test", projectId: "news", previewId: null },
 };
 it.each([
-  { kind: "hosted", remote: true, bindings: { VERSION: hosted } },
-  { kind: "old hosted", remote: true, bindings: { VERSION: { id: "previous" } } },
-  { kind: "unidentified", remote: true, bindings: { VERSION: undefined } },
-  { kind: "incomplete", remote: true, bindings: { VERSION: { id: version.id, tag: "" } } },
-  { kind: "unbound", remote: false, bindings: { AI_SEARCH: undefined } },
-  { kind: "preview", remote: false, bindings: { SIMULATED: "preview" } },
-  { kind: "local", remote: false, bindings: { SIMULATED: "true" } },
-])("keeps $kind searches out of standalone usage", async ({ remote, bindings }) => {
+  { kind: "hosted", bindings: { VERSION: hosted } },
+  { kind: "old hosted", bindings: { VERSION: { id: "previous" } } },
+  { kind: "unidentified", bindings: { VERSION: undefined } },
+  { kind: "incomplete", bindings: { VERSION: { id: version.id, tag: "" } } },
+  { kind: "unbound", bindings: { AI_SEARCH: undefined } },
+  { kind: "preview", bindings: { SIMULATED: "preview" } },
+  { kind: "local", bindings: { SIMULATED: "true" } },
+])("keeps $kind searches out of standalone usage", async ({ bindings }) => {
   const { queries } = bind();
   Object.assign(env, bindings);
   await openSite(news);
   expect(await find(english)).toEqual({ ok: [] });
-  expect(queries).toEqual(remote ? ["Rain"] : []);
+  expect(queries).toEqual([]);
+  expect(await report()).toMatchObject({ total: null });
+});
+
+it("sends each hosted page through the host and keeps word matches when it refuses", async () => {
+  const { queries } = bind();
+  const starts: string[] = [];
+  const service = {
+    async search(input: Parameters<SearchBinding["search"]>[0]) {
+      starts.push(input.query ?? "");
+      if (starts.length === 1) throw new Error("The host is unavailable");
+      return null;
+    },
+  };
+  Object.assign(env, { VERSION: hosted, HOSTED_SEARCH: service });
+  const { first, second } = await openReleases();
+  await publish("Rain");
+  const match = { ok: [{ entry: { title: "Rain" } }] };
+  expect(await find({ ...english, exact: true })).toMatchObject(match);
+  expect(await find(question, first)).toMatchObject(match);
+  await restart(site());
+  expect(await find(question, second)).toMatchObject(match);
+  expect(starts).toEqual(["Rain", "Rain", "Rain", "Rain"]);
+  expect(queries).toEqual([]);
   expect(await report()).toMatchObject({ total: null });
 });

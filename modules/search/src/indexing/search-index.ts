@@ -5,7 +5,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-export interface SearchBinding extends Pick<AiSearchInstance, "search"> {
+export const searchTimeout = 2000;
+
+export interface SearchBinding {
+  search(
+    input: Parameters<AiSearchInstance["search"]>[0],
+    deadline?: number,
+  ): ReturnType<AiSearchInstance["search"]>;
   readonly items: Pick<AiSearchInstance["items"], "upload" | "list" | "delete">;
 }
 

@@ -28,48 +28,57 @@ function failReadiness(walks: Walks, fetch = walks.account.fetch) {
   return cloud.converge(walks.project, walks.record);
 }
 
-it("restores an older indexed Runtime and adds search identity on the next deployment", async () => {
-  const walks = await openWalks();
-  const original = await walks.wantBuild(buildOf("one", { search: { articles: ["title"] } }));
-  foundBy(await walks.converge());
-  const scripts = walks.account.scripts;
-  const key = scriptOf.runtime("walks");
-  const runtime = scripts.get(key);
-  assert.isDefined(runtime);
-  // Recorded for the original indexed deployment with only the upload ID in VERSION.
-  const settings = "149722ef4b4a4595a456390439dc6973";
-  const id = `${runtimeOf("first").version}-${settings}`;
-  scripts.set(key, {
-    ...runtime,
-    tags: runtime.tags.map((tag) => (tag.startsWith("settings=") ? `settings=${settings}` : tag)),
-    bindings: runtime.bindings.map((binding) =>
-      binding.name === "VERSION" ? { ...binding, json: { id } } : binding,
-    ),
-  });
-  const siteKey = scriptOf.site("sites", "walks");
-  const site = scripts.get(siteKey);
-  assert.isDefined(site);
-  scripts.set(siteKey, {
-    ...site,
-    tags: site.tags.map((tag) => (tag.startsWith("worker=") ? `worker=${id}` : tag)),
-  });
+it.each([
+  { kind: "upload ID", settings: "149722ef4b4a4595a456390439dc6973", identified: false },
+  { kind: "search identity", settings: "bad9fee33923db5624303c14c42b0e09", identified: true },
+])(
+  "restores an indexed Runtime with only its $kind and upgrades it on the next deployment",
+  async ({ settings, identified }) => {
+    const walks = await openWalks();
+    const original = await walks.wantBuild(buildOf("one", { search: { articles: ["title"] } }));
+    foundBy(await walks.converge());
+    const scripts = walks.account.scripts;
+    const key = scriptOf.runtime("walks");
+    const runtime = scripts.get(key);
+    assert.isDefined(runtime);
+    const id = `${runtimeOf("first").version}-${settings}`;
+    const version = identified
+      ? { id, search: { installation: "try", projectId: "walks-id", previewId: null } }
+      : { id };
+    scripts.set(key, {
+      ...runtime,
+      tags: runtime.tags.map((tag) => (tag.startsWith("settings=") ? `settings=${settings}` : tag)),
+      bindings: runtime.bindings
+        .filter(({ name }) => name !== "HOSTED_SEARCH")
+        .map((binding) => (binding.name === "VERSION" ? { ...binding, json: version } : binding)),
+    });
+    const siteKey = scriptOf.site("sites", "walks");
+    const site = scripts.get(siteKey);
+    assert.isDefined(site);
+    scripts.set(siteKey, {
+      ...site,
+      tags: site.tags.map((tag) => (tag.startsWith("worker=") ? `worker=${id}` : tag)),
+    });
 
-  await walks.connect(domain);
-  walks.wantDomain(domain);
-  expect(await failReadiness(walks)).toMatchObject({ status: "later", isTried: true });
-  expect(walks.boundTo("VERSION")?.json).toEqual({ id });
-  expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe("try-walks-id-search-1");
-  expect(await walks.page()).toMatchObject({ page: "one", release: 1 });
+    await walks.connect(domain);
+    walks.wantDomain(domain);
+    expect(await failReadiness(walks)).toMatchObject({ status: "later", isTried: true });
+    expect(walks.boundTo("VERSION")?.json).toEqual(version);
+    expect(walks.boundTo("HOSTED_SEARCH")).toBeUndefined();
+    expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe("try-walks-id-search-1");
+    expect(await walks.page()).toMatchObject({ page: "one", release: 1 });
 
-  walks.want(original);
-  expect(await walks.converge()).toMatchObject({ status: "done", release: 2 });
-  expect(walks.boundTo("VERSION")?.json?.search).toEqual({
-    installation: "try",
-    projectId: "walks-id",
-    previewId: null,
-  });
-  expect(await walks.converge()).toMatchObject({ status: "done", release: 2 });
-});
+    walks.want(original);
+    expect(await walks.converge()).toMatchObject({ status: "done", release: 2 });
+    expect(walks.boundTo("HOSTED_SEARCH")?.entrypoint).toBe("HostedSearch");
+    expect(walks.boundTo("VERSION")?.json?.search).toEqual({
+      installation: "try",
+      projectId: "walks-id",
+      previewId: null,
+    });
+    expect(await walks.converge()).toMatchObject({ status: "done", release: 2 });
+  },
+);
 
 it("restores the working address and Runtime when a new main domain fails readiness", async () => {
   const walks = await openWalks();

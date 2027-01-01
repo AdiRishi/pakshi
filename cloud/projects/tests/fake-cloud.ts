@@ -50,6 +50,8 @@ const Metadata = Schema.fromJsonString(
         props: Schema.optionalKey(
           Schema.Struct({
             project: Schema.optionalKey(Schema.String),
+            projectId: Schema.optionalKey(Schema.String),
+            index: Schema.optionalKey(Schema.String),
             site: Schema.optionalKey(Schema.String),
             release: Schema.optionalKey(Schema.Int),
             folder: Schema.optionalKey(Schema.String),

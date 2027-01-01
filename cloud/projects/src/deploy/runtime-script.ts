@@ -36,7 +36,8 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
   const studio = yield* studioAddress(project);
-  const bindingsOf = (id: string, identify: boolean) =>
+  type Search = "none" | "identity" | "hosted";
+  const bindingsOf = (id: string, layout: Search) =>
     runtimeBindings({
       place,
       bucket,
@@ -53,21 +54,33 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       DEPLOYERS: toEdge(entrypoints.deployers, { folder: folderOf(project) }),
       HOURS_HEARD_A_DAY: preview ? null : { type: "plain_text", text: String(hoursHeardADay) },
       CODES_A_DAY: { type: "plain_text", text: String(codesADay) },
+      ...(layout === "hosted" && {
+        HOSTED_SEARCH: {
+          type: "service",
+          service: `${prefix}-engine`,
+          entrypoint: "HostedSearch",
+          props: { projectId: project.id, index: searchIndex },
+        },
+      }),
       VERSION: {
         type: "json",
         json: {
           id,
-          ...(identify && {
+          ...(layout !== "none" && {
             search: { installation: prefix, projectId: project.id, previewId: null },
           }),
         },
       },
     });
-  const settingsOf = (identify: boolean) =>
-    fingerprint([JSON.stringify([bindingsOf("", identify), secretsChange])]);
-  // Recovery must reproduce the exact upload, including older indexes with only an ID in VERSION.
-  const identify =
-    !!search && !preview && !("settings" in input && input.settings === settingsOf(false));
+  const settingsOf = (layout: Search) =>
+    fingerprint([JSON.stringify([bindingsOf("", layout), secretsChange])]);
+  // Failed replacements must restore the exact binding layout of the previous upload.
+  const older = ["none", "identity"] as const;
+  const layout =
+    !search || preview
+      ? "none"
+      : ("settings" in input && older.find((one) => input.settings === settingsOf(one))) ||
+        "hosted";
   const label: RuntimeLabel = {
     attempt: randomUUID(),
     project: project.id,
@@ -75,10 +88,10 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     config,
     // With the last change of its secrets, because a payment company is only connected when a release
     // goes live, and that must be a Runtime with the new key.
-    settings: settingsOf(identify),
+    settings: settingsOf(layout),
     ...(search && { search }),
   };
-  return { bindings: bindingsOf(uploadOf(label), identify), label };
+  return { bindings: bindingsOf(uploadOf(label), layout), label };
 });
 
 export type RuntimeSettings = Effect.Success<ReturnType<typeof runtimeSettingsOf>>;

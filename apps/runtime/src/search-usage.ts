@@ -1,15 +1,27 @@
 import { writeLine } from "@repo/module/log";
 import { recordSearchStart } from "@repo/module/usage";
+import { searchTimeout } from "@repo/search/runtime";
 
 import { type Bound, type DeploymentBindings, isStandalone } from "./bindings.ts";
 
-export type SearchBindings = DeploymentBindings & Pick<Bound, "AI_SEARCH">;
+export type SearchBindings = DeploymentBindings & Pick<Bound, "AI_SEARCH" | "HOSTED_SEARCH">;
 
 export function withSearchUsage<Env extends SearchBindings>(env: Env, sql: SqlStorage): Env {
   const { AI_SEARCH: index } = env;
-  if (!index || !isStandalone(env)) return env;
+  if (!index || env.SIMULATED) return env;
+  const standalone = isStandalone(env);
+  const { VERSION, HOSTED_SEARCH } = env;
+  const hosted = VERSION && "search" in VERSION && VERSION.search && HOSTED_SEARCH;
 
-  const search: typeof index.search = (input) => {
+  const search = async (
+    input: Parameters<typeof index.search>[0],
+    deadline = Date.now() + searchTimeout,
+  ) => {
+    if (!standalone) {
+      const result = hosted && (await hosted.search(input, deadline));
+      if (!result) throw new Error("The host could not authorize remote search.");
+      return result;
+    }
     const at = Date.now();
     try {
       return index.search(input);
