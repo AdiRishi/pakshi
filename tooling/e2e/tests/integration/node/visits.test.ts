@@ -1,8 +1,44 @@
+import { join, resolve } from "node:path";
+
 import { chromium, expect } from "@playwright/test";
+import { startOfDay } from "@repo/definition/time";
+import { readGuide } from "@repo/packaging/guide";
 import { createStaffClient } from "@repo/staff-client";
 import { it, onTestFinished } from "vitest";
 
 import { buildSite, openBuiltSite } from "./built-site";
+
+it("reports one visit to the clinic and a view of each page in the visits guide", async () => {
+  const sdk = resolve("node_modules/pakshi/dist");
+  const guide = await readGuide(join(sdk, "docs/visits.md"), sdk);
+  const files = Object.fromEntries(
+    [...guide]
+      .filter(([path]) => path.startsWith("src/"))
+      .map(([path, sample]) => [path, sample.code]),
+  );
+  const site = await buildSite(files);
+  const { address, runtime } = await openBuiltSite({
+    ...site,
+    now: new Date(startOfDay("2027-04-20", "Europe/London")),
+  });
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(address, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "Opening hours" }).click();
+  await expect(page).toHaveURL(address + "/hours");
+  await expect(page.getByText("Monday to Friday, 9 am to 5 pm.")).toBeVisible();
+  await expect
+    .poll(() => staff.call("visits.look", { period: "today" }))
+    .toMatchObject({
+      now: { visits: 1, views: 2 },
+      pages: [
+        { name: "/", count: 1 },
+        { name: "/hours", count: 1 },
+      ],
+    });
+}, 60_000);
 
 it("counts a document and an internal link as one visit without keeping the invitation", async () => {
   const site = await buildSite({

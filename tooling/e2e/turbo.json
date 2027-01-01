@@ -4,6 +4,7 @@
     "test": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/packaging/src/guide.ts",
         "$TURBO_ROOT$/examples/*/{src,public,demo,goods,stock,programme,spreadsheets,edition,example-content,texts,tools,archive}/**",
         "!$TURBO_ROOT$/examples/newspaper/archive/import/**",
         "$TURBO_ROOT$/examples/*/{package.json,pakshi.blocks.json,tsconfig.json,vite.config.ts}",

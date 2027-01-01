@@ -2889,6 +2889,9 @@ importers:
       '@repo/module':
         specifier: workspace:*
         version: link:../../packages/module
+      '@repo/packaging':
+        specifier: workspace:*
+        version: link:../packaging
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client

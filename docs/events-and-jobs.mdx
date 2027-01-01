@@ -78,7 +78,7 @@ The job runs at 9 am in the site's time zone. Each submission starts its own wor
 
 ## Check an early answer
 
-Create `tests/reminders.test.ts`. Run `npm test`. The clock starts at midnight. Mark the request answered before 9 am and advance past both deadlines.
+Create `tests/reminders.test.ts`. Run `npm test`. The clock starts at midnight. Answer the first request before 9 am. Leave the second request open the next day.
 
 ```ts title="tests/reminders.test.ts"
 import { startTestSite } from "pakshi/testing";
@@ -88,7 +88,7 @@ import { site } from "../src/site";
 const local = await startTestSite(site, { now: "2027-04-20" });
 afterAll(() => local.stop());
 
-it("skips the morning email and reminder after an answer", async () => {
+it("sends the morning count and reminder only for unanswered requests", async () => {
   await local.submit("requests", { message: "Opening hours?" });
   const desk = await local.visitor();
   await desk.run(async () => {
@@ -98,10 +98,27 @@ it("skips the morning email and reminder after an answer", async () => {
   });
   await local.advance("25 hours");
   expect(await local.emails()).toEqual([]);
+
+  await local.submit("requests", { message: "Any cancellations?" });
+  const [open] = await desk.run(() =>
+    site.system.data.requests.all({ where: { answered: false } }),
+  );
+  expect.assert(open);
+  await local.advance("25 hours");
+  expect(await local.emails()).toMatchObject([
+    {
+      to: "developer@example.com",
+      subject: "Unanswered requests",
+      text: expect.stringMatching(/\b1\b/u),
+    },
+    {
+      to: "developer@example.com",
+      subject: "A request has waited a day",
+      text: expect.stringContaining(open.id),
+    },
+  ]);
 });
 ```
-
-For the opposite case, omit the update and inspect `await local.emails()` instead of expecting an empty inbox. Expect **Unanswered requests** with a count of one, then **A request has waited a day** with the request ID.
 
 ## Include phone enquiries
 

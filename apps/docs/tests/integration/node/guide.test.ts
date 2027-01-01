@@ -2,9 +2,8 @@ import { mkdtempDisposable, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { readGuide } from "@repo/packaging/guide";
 import { expect, it } from "vitest";
-
-import { readGuide } from "../../scripts/guide.ts";
 
 async function guide(...lines: string[]) {
   await using folder = await mkdtempDisposable(join(tmpdir(), "pakshi-guide-"));
@@ -13,15 +12,23 @@ async function guide(...lines: string[]) {
   return await readGuide(page, folder.path);
 }
 
-it("includes the TypeScript file a reader copies from a typescript fence", async () => {
+it("keeps the TypeScript definition and its importing page in separate files", async () => {
   const files = await guide(
     '```typescript title="src/site.ts"',
     'import { field } from "pakshi";',
     "export const due = field.date();",
     "```",
+    "",
+    '```tsx title="src/routes/index.tsx"',
+    'import { due } from "../site";',
+    "export const fields = { due };",
+    "```",
   );
   expect(files.get("src/site.ts")?.code).toBe(
     'import { field } from "pakshi";\nexport const due = field.date();\n',
+  );
+  expect(files.get("src/routes/index.tsx")?.code).toBe(
+    'import { due } from "../site";\nexport const fields = { due };\n',
   );
 });
 

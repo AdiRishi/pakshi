@@ -44,10 +44,12 @@ export async function openBuiltSite(
   {
     output,
     assets,
+    now,
     secrets = {},
     worker,
     onCleanup = onTestFinished,
   }: Awaited<ReturnType<typeof buildSite>> & {
+    readonly now?: Date;
     readonly secrets?: Readonly<Record<string, string>>;
     readonly worker?: string;
     readonly onCleanup?: OnCleanup;
@@ -133,6 +135,6 @@ export async function openBuiltSite(
   });
   onCleanup(() => runtime.stop());
   const definition = await (await askSite("/pakshi/definition")).json();
-  await runtime.use(definition);
+  await runtime.use(definition, { now });
   return { address, runtime, definition };
 }

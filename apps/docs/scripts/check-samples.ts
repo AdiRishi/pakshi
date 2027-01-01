@@ -4,11 +4,10 @@ import { cp, glob, mkdir, mkdtempDisposable, readdir, rm, writeFile } from "node
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
+import { readGuide, type Sample } from "@repo/packaging/guide";
 import { installPacked } from "@repo/packaging/packed-copy";
 import { Generator, getConfig } from "@tanstack/router-generator";
 import { parseCLI } from "vitest/node";
-
-import { readGuide, type Sample } from "./guide.ts";
 
 const starter = "node_modules/@example/starter";
 // Turbo can restore dist over an older build that still has retired guides.
@@ -138,6 +137,8 @@ async function prepare(name: string, folder: string, files: Map<string, Sample>)
   const check = checks.get(name);
   if (check) {
     await cp("tests/local.ts", join(tests, "local.ts"));
+    if (name === "existing-app" || name === "worker")
+      await cp("tests/contact.ts", join(tests, "contact.ts"));
     await cp(check, join(folder, check));
   } else if (![...files.keys()].some((file) => /\.test\.tsx?$/u.test(file))) {
     throw new Error(`Missing guide test for ${name}.`);
@@ -198,8 +199,10 @@ const { filter: paths, options } = parseCLI(["vitest", "run", ...args]);
 // File-based projects inherit the CLI limit but not the root config's maxWorkers.
 if (options.maxWorkers === undefined) args.unshift("--maxWorkers=3");
 if (selected.size && paths.length) throw new Error(`Unknown guide: ${paths[0]}`);
-const unitFiles = selected.size ? [] : await Array.fromAsync(glob("tests/unit/**/*.test.ts"));
-const testFiles = [...unitFiles, ...checks.values()];
+const nodeFiles = selected.size
+  ? []
+  : await Array.fromAsync(glob("tests/integration/node/**/*.test.ts"));
+const testFiles = [...nodeFiles, ...checks.values()];
 const matched = new Set(
   paths.flatMap((path) => {
     const fragment = path.toLowerCase().replace(/:\d+$/u, "");
@@ -210,7 +213,7 @@ const matched = new Set(
 );
 const matches = (file: string | undefined) =>
   !paths.length || (file !== undefined && matched.has(file));
-const units = unitFiles.filter(matches);
+const nodeTests = nodeFiles.filter(matches);
 
 await mkdir(".samples", { recursive: true });
 await using samplesDir = await mkdtempDisposable(".samples/run-");
@@ -236,7 +239,7 @@ for (const page of pages) {
 }
 if (projects.length) await compile(projects, typed);
 const suites = [
-  ...(units.length ? [{ test: { include: units } }] : []),
+  ...(nodeTests.length ? [{ test: { include: nodeTests } }] : []),
   ...(projects.length ? [join(output, "*/vite.config.ts")] : []),
 ];
 const config = join(output, "vitest.config.ts");

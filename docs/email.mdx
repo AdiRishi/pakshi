@@ -112,11 +112,8 @@ const local = await startTestSite(site);
 afterAll(() => local.stop());
 
 it("confirms the enquiry once and alerts reception", async () => {
-  await local.submit("enquiries", {
-    name: "Ada",
-    email: "ada@example.com",
-    message: "Are you open on Saturday?",
-  });
+  const message = "Are you open on Saturday?";
+  await local.submit("enquiries", { name: "Ada", email: "ada@example.com", message });
   const inbox = await local.emails();
   expect(inbox).toHaveLength(2);
   expect(inbox).toContainEqual(
@@ -129,9 +126,15 @@ it("confirms the enquiry once and alerts reception", async () => {
   expect(inbox).toContainEqual(
     expect.objectContaining({
       to: "developer@example.com",
+      replyTo: "ada@example.com",
       subject: "New enquiry",
     }),
   );
+  for (const email of inbox) {
+    expect(email.subject).not.toContain(message);
+    expect(email.text).not.toContain(message);
+    expect(email.html).not.toContain(message);
+  }
 });
 ```
 

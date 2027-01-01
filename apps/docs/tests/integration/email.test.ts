@@ -12,6 +12,7 @@ it("keeps the visitor's private question out of both emails", async () => {
   for (const email of inbox) {
     expect(email.subject).not.toContain(message);
     expect(email.text).not.toContain(message);
+    expect(email.html).not.toContain(message);
   }
 });
 
