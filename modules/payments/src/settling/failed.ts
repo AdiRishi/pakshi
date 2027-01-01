@@ -70,12 +70,9 @@ const saleUnpaid = Effect.fnUntraced(function* (attempt: Attempt, payment: Payme
     yield* payments.update(payment.id, { failedAt });
     yield* freePlaces(payment);
   }
-  yield* announce(
-    "payment_failed",
-    [attempt.id],
-    { payment: payment.id },
-    { to: attempt.payer?.email ?? null },
-  );
+  yield* announce({ _tag: "payment_failed", to: attempt.payer?.email ?? null }, [attempt.id], {
+    payment: payment.id,
+  });
 });
 
 const periodUnpaid = Effect.fnUntraced(function* (
@@ -96,9 +93,11 @@ const periodUnpaid = Effect.fnUntraced(function* (
   });
   // Nobody has to pay for a plan that stops anyway.
   if (one.renews && one.replacedBy === null)
-    yield* announce(needsBuyer ? "to_pay" : "payment_failed", [payment.id, failures], about, {
-      first: failures === 1,
-    });
+    yield* announce(
+      needsBuyer ? { _tag: "to_pay" } : { _tag: "payment_failed", first: failures === 1 },
+      [payment.id, failures],
+      about,
+    );
   if (one.state === "active") yield* changeAccess(one, periodOf(one));
   yield* startSooner(one);
 });

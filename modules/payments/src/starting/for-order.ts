@@ -128,7 +128,7 @@ export const startPayment = Effect.fnUntraced(function* (input: ForOrder, balanc
     yield* note({ payment: row.id }, { _tag: "started", title: row.title });
   }
   yield* askOrder(order);
-  if (balance) yield* announce("asked", [row.id, row.terms], { payment: row.id });
+  if (balance) yield* announce({ _tag: "asked" }, [row.id, row.terms], { payment: row.id });
   if (input.amount > 0) return { id: row.id, url: yield* payUrl(row) };
   yield* deliverForNothing(row.id);
   return { id: row.id, url: yield* returnUrl(returnTo, row) };

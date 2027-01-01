@@ -165,7 +165,9 @@ export const sendIfLate = Effect.fnUntraced(function* ({
     // The credit may be refused even when the replacement is accepted.
     if (kind === "invoice") {
       const correction = once.slice(prefix.length, -":invoice".length);
-      yield* announce("invoice_corrected", [correction], { payment: sourceId }, { correction });
+      yield* announce({ _tag: "invoice_corrected", correction }, [correction], {
+        payment: sourceId,
+      });
     } else if (wasDeferred) {
       yield* doAt(lateDocumentJob, once);
       return { sends: true };

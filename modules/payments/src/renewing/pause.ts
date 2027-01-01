@@ -53,7 +53,7 @@ export const pausePlan = Effect.fnUntraced(function* (id: string, until: number,
   });
   const about = { subscription: id };
   yield* note(about, { _tag: "taking_a_break", staff, until, timeZone: yield* siteTimeZone });
-  yield* announce("on_a_break", [id, now], about);
+  yield* announce({ _tag: "on_a_break" }, [id, now], about);
   return true;
 }, transaction);
 

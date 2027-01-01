@@ -77,8 +77,8 @@ export const undoRecord = Effect.fnUntraced(function* (mistake: Mistake) {
   const amount = { minorUnits: left, currency: payment.currency };
   if (left > 0) yield* refundOnce({ target, amount, keep: true, once: "staff:mistake", cause });
   else {
-    const details = { amount: 0, mistaken: true, removed: [] };
-    yield* announce("refunded", ["mistake", payment.id], target, details);
+    const news = { _tag: "refunded", amount: 0, mistaken: true } as const;
+    yield* announce(news, ["mistake", payment.id], target);
   }
   yield* payments.update(payment.id, { mistaken: true });
 
