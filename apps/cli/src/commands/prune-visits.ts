@@ -68,7 +68,7 @@ export const pruneVisits = Effect.fnUntraced(function* (
         }),
       catch: () =>
         new InstallationError({
-          message: `Could not verify cleanup in ${bucket}. Check Python 3 with PyIceberg and PyArrow, catalog access and pending writes. Repeat the same command to resume.`,
+          message: `Could not verify cleanup in ${bucket}. Check Python 3 with PyIceberg, PyArrow and pyiceberg-core, catalog access and pending writes. Repeat the same command to resume.`,
         }),
     });
   }

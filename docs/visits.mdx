@@ -166,7 +166,7 @@ Local and preview samples hold up to 10,000 events and disappear when the Runtim
 
 ## Expire old rows or retire a site
 
-Only the operator who runs cleanup needs Python 3 with [PyIceberg and PyArrow](https://developers.cloudflare.com/basin-catalog/config-examples/pyiceberg/). Install `pyiceberg[pyarrow]==0.12.0` in an isolated environment and make its `python3` available on your path. Supply `PAKSHI_BASIN_MAINTENANCE_TOKEN` with catalog and object read and write permissions for this bucket. Deployments and the reporting Worker never need this environment.
+Only the operator who runs cleanup needs Python 3 with [PyIceberg and PyArrow](https://developers.cloudflare.com/basin-catalog/config-examples/pyiceberg/). Install `pyiceberg[pyarrow,pyiceberg-core]==0.12.0` in an isolated environment and make its `python3` available on your path. Supply `PAKSHI_BASIN_MAINTENANCE_TOKEN` with catalog and object read and write permissions for this bucket. Deployments and the reporting Worker never need this environment.
 
 Schedule the confirmed command monthly. Preview the cutoff first. Pakshi keeps the current month and 25 full months for comparisons and allows for sites still on the previous day.
 
