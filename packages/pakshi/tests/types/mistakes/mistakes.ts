@@ -1672,6 +1672,10 @@ await readers.search.like({ books: "a" }, { mode: "exact" });
 query({ input: { photo: field.image() }, run: () => null });
 // @ts-expect-error An optional file is still a file.
 query({ input: { notes: field.file({ optional: true }) }, run: () => null });
+declare const uploadsEnabled: boolean;
+const source = uploadsEnabled ? field.image() : field.text();
+// @ts-expect-error The query must work with either field.
+query({ input: { source }, run: () => null });
 action({ input: { photo: field.image(), notes: field.file({ optional: true }) }, run: () => {} });
 
 // @ts-expect-error Everybody here has a name, so a visitor cannot clear theirs.

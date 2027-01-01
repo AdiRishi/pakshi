@@ -36,9 +36,9 @@ export type InputProblems<I> = {
 };
 /** The browser sends the input of a query in its address, which has no place for a file. */
 export type FileProblems<I> = {
-  readonly [K in keyof I]: I[K] extends { readonly kind: "file" | "image" }
-    ? Problem<"A query takes no file. Use an action.">
-    : unknown;
+  readonly [K in keyof I]: Extract<I[K], { readonly kind: "file" | "image" }> extends never
+    ? unknown
+    : Problem<"A query takes no file. Use an action.">;
 };
 export type FieldsOf<I> = I extends Fields ? I : {};
 
