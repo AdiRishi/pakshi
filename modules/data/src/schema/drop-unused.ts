@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/time";
 import { foldedIn } from "@repo/fields";
 import { Database, isOneOf, rowsOf, storedDefinitions, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -15,7 +16,7 @@ import { isNestedKey, type NestedPath, readPath, storageKeys, topLevel } from ".
 import { identifier } from "./text.ts";
 
 /** A release is prepared a few minutes before it is stored, and must find its columns then. */
-const keepAfterPrepare = 86_400_000;
+const keepAfterPrepare = day;
 
 const Place = Schema.Struct({
   table_name: Schema.String,

@@ -1,4 +1,5 @@
 import { write } from "@repo/definition/texts";
+import { minute } from "@repo/definition/time";
 import { newSecret } from "@repo/definition/values";
 import { saidTo } from "@repo/fields";
 import { Call, Database, hash, rowsOf, Site, staffReader } from "@repo/module/runtime";
@@ -17,7 +18,6 @@ import { Collections } from "../schema/collections.ts";
 import { findForContent } from "../studio/find.ts";
 import { needsPage, pathOfRow, PreviewRows, rowsOfDraft, withDraft, writeRows } from "./rows.ts";
 
-const minute = 60_000;
 /** A link travels no further than from Studio to a new tab. */
 const linkWorksFor = 10 * minute;
 export const previewLasts = 60 * minute;

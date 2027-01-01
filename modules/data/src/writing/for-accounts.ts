@@ -19,6 +19,7 @@ import { readableLinks } from "../reading/references.ts";
 import { readSaved, valuesIn } from "../reading/rows.ts";
 import { readersOf } from "../reading/scope.ts";
 import { Collections, leftApproved, openCollections, readPlaces } from "../schema/collections.ts";
+import { isEmail } from "../schema/emails.ts";
 import {
   assignment,
   type Collection,
@@ -59,10 +60,7 @@ function belongingTo(collection: Collection, { account, addresses }: Subject) {
   if (collection.definition.made !== "form") return null;
   if (!addresses.length) return own;
   const email =
-    addressField(collection) ??
-    describingFields(collection).find(
-      ({ field }) => field.kind === "text" && field.format === "email",
-    );
+    addressField(collection) ?? describingFields(collection).find(({ field }) => isEmail(field));
   if (!email) return own;
   return {
     text: `(e.account_id = ? OR (e.account_id IS NULL AND lower(${storedValue(email, "e")}) IN (SELECT value FROM json_each(?))))`,

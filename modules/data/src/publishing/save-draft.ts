@@ -1,3 +1,4 @@
+import { hour, minute } from "@repo/definition/time";
 import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -26,9 +27,9 @@ interface ToSave extends EntryName, Writing {
 }
 
 /** Whoever writes on after this long can't undo what they wrote before. */
-const oneSitting = 60 * 60_000;
+const oneSitting = hour;
 /** Two colleagues who write at once would else keep a draft for each change. */
-const oneTurn = 5 * 60_000;
+const oneTurn = 5 * minute;
 
 /**
  * Keeps the draft that somebody goes on with, if somebody else wrote it, or if they did so earlier.

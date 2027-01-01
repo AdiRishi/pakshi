@@ -4,6 +4,7 @@ import {
   isPrivate,
   type SiteDefinition,
 } from "@repo/definition";
+import { day } from "@repo/definition/time";
 import type { Json } from "@repo/definition/wire";
 import { addressesIn, asRead, namedFiles, type Stored, wordsAsRead } from "@repo/fields";
 import { Database, isOneOf, transaction } from "@repo/module/runtime";
@@ -355,7 +356,7 @@ export const approveWhatWasThere = Effect.fnUntraced(function* (
   }
 }, Effect.orDie);
 
-const twoDays = 2 * 86_400_000;
+const twoDays = 2 * day;
 /**
  * For the night. The site before can still save something in the moment after another release has gone
  * live. If that one began to ask for approval, nobody would find the record any more.
