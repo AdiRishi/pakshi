@@ -1,6 +1,7 @@
 /**
  * node tooling/e2e/scripts/host.ts <zone> <Studio owner email>
  * Build the CLI and run its prepack script first.
+ * Besides the permissions in docs/host.mdx, the token must be able to edit SSL and Certificates.
  * Use a test mailbox you control. Paste the emailed invitation into stdin when prompted.
  */
 import assert from "node:assert/strict";
@@ -16,6 +17,8 @@ import * as Dns from "@distilled.cloud/cloudflare/dns";
 import * as Email from "@distilled.cloud/cloudflare/email-sending";
 import * as Kv from "@distilled.cloud/cloudflare/kv";
 import { listBuckets } from "@distilled.cloud/cloudflare/r2";
+import { deleteCertificatePack, listCertificatePacks } from "@distilled.cloud/cloudflare/ssl";
+import { listWidgets } from "@distilled.cloud/cloudflare/turnstile";
 import * as Artifacts from "@distilled.cloud/cloudflare/unstable/artifacts";
 import * as Secrets from "@distilled.cloud/cloudflare/unstable/secrets_store";
 import * as Workers from "@distilled.cloud/cloudflare/workers";
@@ -33,7 +36,14 @@ import {
   Hostname,
   listLiveVersions,
 } from "@repo/deploy";
-import { call, CloudflareError, deleteBucket, orNull } from "@repo/deploy/shared";
+import {
+  type ApiCall,
+  call,
+  CloudflareError,
+  deleteBucket,
+  orNull,
+  retireWidget,
+} from "@repo/deploy/shared";
 import { createStaffClient } from "@repo/staff-client";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -78,13 +88,14 @@ const Id = Schema.Struct({ id: Schema.String });
 const list = <A>(
   operation: Effect.Effect<{ readonly result: unknown }, Error, CloudflareOpContext>,
   item: Schema.Codec<A, unknown>,
+  permission: ApiCall<unknown>["permission"] = "Workers Scripts: Edit",
 ) =>
   runtime
     .runPromise(
       orNull(
         call({
           doing: "list trial resources",
-          permission: "Workers Scripts: Edit",
+          permission,
           operation: Effect.map(operation, (page) => page.result),
           answer: Schema.Array(item),
         }),
@@ -109,7 +120,11 @@ const edge = `${prefix}-edge`;
 const outbound = `${prefix}-outbound`;
 const web = `${prefix}-website`;
 const named = Schema.Struct({ id: Schema.String, name: Schema.String });
-const mail = () => list(Email.listSubdomains({ zoneId }), named);
+const mail = () =>
+  list(
+    Email.listSubdomains({ zoneId }),
+    Schema.Struct({ tag: Schema.String, name: Schema.String }),
+  );
 const dns = () =>
   list(Dns.listRecords({ zoneId, name: { endswith: domain }, perPage: 1000 }), named);
 const bucketNames = async () =>
@@ -144,8 +159,45 @@ async function stateSecrets() {
     .map(({ id }) => ({ accountId, storeId, secretId: id }));
 }
 
+/** The console has a widget of its own, and its sites share another. */
+async function widgets() {
+  const found = await list(
+    listWidgets({ accountId, filter: `name:${prefix}` }),
+    Schema.Struct({ name: Schema.String, sitekey: Schema.String }),
+    "Turnstile: Edit",
+  );
+  return found.filter(({ name }) => name === `pakshi:${web}` || name === `${prefix}-sites`);
+}
+
+/** Cloudflare issues one for each Worker domain. These are the ones that could outlive it. */
+async function certificates() {
+  const perPage = 50;
+  const all = [];
+  for (let page = 1; ; page++) {
+    const found = await list(
+      listCertificatePacks({ zoneId, status: "all", page, perPage }),
+      Schema.Struct({
+        id: Schema.String,
+        hosts: Schema.Array(Schema.String),
+        status: Schema.String,
+      }),
+      "SSL and Certificates: Edit",
+    );
+    all.push(...found);
+    if (found.length < perPage) break;
+  }
+  return all.filter(
+    ({ hosts, status }) =>
+      hosts.length > 0 &&
+      hosts.every((host) => host.endsWith("." + domain)) &&
+      !["deleted", "pending_deletion", "pending_cleanup"].includes(status),
+  );
+}
+
 assert.equal(await runtime.runPromise(findWorker(stateWorker)), null);
 assert.deepEqual(await stateSecrets(), []);
+assert.deepEqual(await widgets(), []);
+assert.deepEqual(await certificates(), []);
 
 async function clean() {
   console.info("Removing", prefix);
@@ -162,8 +214,9 @@ async function clean() {
     ))
       if (hostname.endsWith(`.${domain}`))
         await remove(Workers.deleteDomain({ accountId, domainId: id }));
-  for (const { id, name } of await mail())
-    if (name === `mail.${domain}`) await remove(Email.deleteSubdomain({ zoneId, subdomainId: id }));
+  for (const { tag, name } of await mail())
+    if (name === `mail.${domain}`)
+      await remove(Email.deleteSubdomain({ zoneId, subdomainId: tag }));
   for (const { id, name } of await dns())
     if (name.endsWith(`.${domain}`)) await remove(Dns.deleteRecord({ zoneId, dnsRecordId: id }));
   for (const workflowName of [
@@ -175,6 +228,8 @@ async function clean() {
     await remove(deleteWorkflow({ accountId, workflowName }));
   for (const workerId of [web, web + "-runtime", edge, prefix + "-engine"])
     await remove(Workers.deleteWorker({ accountId, workerId, force: true }));
+  for (const { name, sitekey } of await widgets())
+    await runtime.runPromise(retireWidget(name, sitekey));
   for (const suffix of ["sites", "site-candidates", "previews", "runtimes"]) {
     const space = { accountId, dispatchNamespace: prefix + "-" + suffix };
     for (const { id } of await list(Platforms.listDispatchNamespaceScripts(space), Id))
@@ -206,8 +261,11 @@ async function clean() {
     }
   await remove(Workers.deleteWorker({ accountId, workerId: stateWorker, force: true }));
   for (const secret of await stateSecrets()) await remove(Secrets.deleteSecret(secret));
+  for (const { id } of await certificates())
+    await remove(deleteCertificatePack({ zoneId, certificatePackId: id }));
   assert.equal(await runtime.runPromise(findWorker(outbound)), null);
   assert.equal((await bucketNames()).length, 0);
+  assert.deepEqual(await widgets(), []);
   assert(!(await mail()).some((record) => record.name.endsWith("." + domain)));
   assert(!(await dns()).some((record) => record.name.endsWith("." + domain)));
 }
