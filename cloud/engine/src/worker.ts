@@ -6,6 +6,7 @@ import { guard } from "./door.ts";
 import { uploadsTo } from "./uploads.ts";
 import { usageOf } from "./usage.ts";
 
+export { HostedTurnstile } from "./turnstile.ts";
 export { HostedReporting, HostedSearch, InstallationUsage } from "./usage.ts";
 
 const files = { version: "version.txt", about: "about.json", files: "files.json" };

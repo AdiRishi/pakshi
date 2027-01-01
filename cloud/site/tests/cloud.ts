@@ -19,7 +19,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import { startTestSite, type TestVisitor } from "pakshi/testing";
-import type { SiteBindings } from "pakshi/worker";
+import { serve, type SiteBindings } from "pakshi/worker";
 import { afterAll, afterEach, assert, expect, inject, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 
@@ -149,7 +149,13 @@ export const outside = (happens: {
 }) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
 
 export async function signInCode(visitor: TestVisitor, email: string) {
-  expect(await visitor.run(() => sendCode({ email }))).toMatchObject({ ok: true });
+  const form = new FormData();
+  form.set("email", email);
+  form.set("pakshi.turnstile", "local-email_code");
+  // SAFETY: The Worker supplies the server action behind this public type.
+  expect(await visitor.run(() => serve(sendCode as never, form))).toMatchObject({
+    answer: { ok: true },
+  });
   const sent = (await local.emails()).findLast(({ to }) => to === email);
   return sent?.text.match(/\d{4} \d{4}/u)?.[0];
 }

@@ -1,3 +1,5 @@
+import { frenchVerificationLabels } from "@repo/definition/wire";
+
 import { inLanguages } from "../../words";
 
 export const words = inLanguages({
@@ -14,6 +16,7 @@ export const words = inLanguages({
     review: "Review the limits under Installation.",
     after: (time: string, limit: string) => `Site default from ${time} · ${limit}`,
     ongoing: "No expiry",
+    protection: "Turnstile checks submissions to",
     live: "Live usage",
     compare: "Compare periods of",
     days: (n: number) => (n === 1 ? "1 day" : `${n} days`),
@@ -74,6 +77,7 @@ export const words = inLanguages({
     review: "Vérifiez les limites dans Installation.",
     after: (time, limit) => `Limite par défaut du site à partir du ${time} · ${limit}`,
     ongoing: "Sans expiration",
+    protection: "Turnstile vérifie les envois vers",
     live: "Utilisation en production",
     compare: "Comparer des périodes de",
     days: (n) => (n === 1 ? "1 jour" : `${n} jours`),
@@ -109,7 +113,10 @@ export const words = inLanguages({
     noEstimate: "Sans tarif",
     estimate: (price) => `Estimation de ${price}`,
     noChange: "Comparaison impossible",
-    labels: new Map([["search.remote", "Tentatives de recherche à distance"]]),
+    labels: new Map([
+      ...frenchVerificationLabels,
+      ["search.remote", "Tentatives de recherche à distance"],
+    ]),
     units: new Map([["requests", "requêtes"]]),
     how: "À propos des relevés",
     attempts:

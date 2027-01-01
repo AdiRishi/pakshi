@@ -1,6 +1,8 @@
 import { needsSearchIndex } from "@repo/definition";
 import {
   type BuildManifest,
+  widgetPlan,
+  needsWidget,
   checkScopeReplacement,
   encodeBuild,
   findMissingSecrets,
@@ -11,7 +13,8 @@ import * as Effect from "effect/Effect";
 import { filesMissing, checkLimits } from "../builds/offer.ts";
 import { readRuntime } from "../builds/runtimes.ts";
 import { listFiles } from "../builds/store.ts";
-import type { Project } from "../platform.ts";
+import { listOwnDomains } from "../claims.ts";
+import { siteAddress, type Project } from "../platform.ts";
 import { listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
 import { lookAt, refuseUsedName } from "./look.ts";
@@ -54,6 +57,12 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
     steps: isLive
       ? []
       : [
+          ...(needsWidget(manifest.definition)
+            ? widgetPlan(manifest.definition, [
+                yield* siteAddress(project),
+                ...(yield* listOwnDomains(project, false)),
+              ])
+            : []),
           ...(liveRuntime === null ? ["Create the database and the bucket"] : []),
           ...(needsSearchIndex(manifest.definition) && liveRuntime?.search !== "yes"
             ? ["Create the search"]

@@ -34,13 +34,24 @@ async function fillWebsite(site: string, installationSettings: InstallationSetti
   const rule = String.raw`\{\s*"?domains"?\s*:\s*\[\s*["'\x60]${RegExp.escape(templateDomain)}["'\x60]\s*\]\s*\}`;
   const names = Array.from(marks.keys(), (mark) => RegExp.escape(mark));
   const pattern = new RegExp([rule, ...names].join("|"), "gu");
+  // The console puts this flag immediately before its name in both the Worker and definition.
+  const protection = /"?turnstile"?\s*:\s*(?:true|!0)\s*,\s*(?="?name"?\s*:)/gu;
+  let changedWorker = false;
+  let changedDefinition = false;
   for (const name of await readdir(site, { recursive: true })) {
     if (name !== "definition.json" && !name.endsWith(".js")) continue;
     const file = join(site, name);
     const source = await readFile(file, "utf8");
-    const filled = source.replace(pattern, (mark) => marks.get(mark) ?? replacement);
+    const configured = installationSettings.turnstile ? source : source.replace(protection, "");
+    if (configured !== source) {
+      if (name === "definition.json") changedDefinition = true;
+      else changedWorker = true;
+    }
+    const filled = configured.replace(pattern, (mark) => marks.get(mark) ?? replacement);
     if (source !== filled) await writeFile(file, filled);
   }
+  if (!installationSettings.turnstile && !(changedWorker && changedDefinition))
+    throw new Error("The console build cannot preserve the existing sign-in policy.");
 }
 
 type Resources = Omit<Installation, keyof ReturnType<typeof namesFor>> & {

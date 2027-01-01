@@ -54,6 +54,18 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
           props: { projectId: project.id },
         },
       }),
+      ...(config.turnstile && {
+        PAKSHI_TURNSTILE: {
+          type: "service",
+          service: prefix + "-engine",
+          entrypoint: "HostedTurnstile",
+          props: {
+            projectId: config.turnstile,
+            name: project.name,
+            ...(preview && { previewId: project.id }),
+          },
+        },
+      }),
       JOBS_A_MINUTE: { type: "plain_text", text: String(jobsAMinute) },
       ...(preview && { SIMULATED: { type: "plain_text", text: "preview" } }),
       EMAIL: preview ? null : toEdge(entrypoints.email),

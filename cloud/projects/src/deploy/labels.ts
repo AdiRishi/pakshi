@@ -47,6 +47,7 @@ const RuntimeConfig = Schema.Struct({
   domain: Schema.NullOr(Schema.String),
   place: Schema.NullOr(Schema.Literals(placeNames)),
   secretsChange: Schema.String,
+  turnstile: Schema.optionalKey(Schema.String),
 });
 
 const RuntimeLabel = Schema.Struct({

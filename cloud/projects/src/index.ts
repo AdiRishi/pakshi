@@ -323,6 +323,10 @@ const promised = <
   ) as Promised<Calls>;
 };
 
+export { previewExpiry } from "@repo/cloud-edge/names";
+export { domainKey } from "./claims.ts";
+export { widgetFile, Widgets } from "./turnstile.ts";
+
 /** The engine, for whoever has its token and its bindings. The Cloud site asks the one in `cloud/engine`. */
 export const openEngine = (settings: EngineSettings) =>
   promised(layerOf(settings), callsWith(settings.runtime));

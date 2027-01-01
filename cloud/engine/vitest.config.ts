@@ -19,6 +19,8 @@ export default workerTests({
   miniflare: {
     outboundService: (request: Request) => {
       const { pathname } = new URL(request.url);
+      if (pathname === "/turnstile/v0/siteverify")
+        return Response.json({ success: true, hostname: "news.example", action: "comment" });
       if (pathname.endsWith("/workers/observability/telemetry/query")) {
         const failure = {
           timestamp: Date.now() - 1_000,
