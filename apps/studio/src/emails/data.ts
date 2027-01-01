@@ -36,8 +36,7 @@ type History = Question<"email.history">;
 const start: History["before"] = undefined;
 
 export function useHistory(selection: Question<"email.summary">) {
-  const totals = { ...selection };
-  delete totals.problems;
+  const totals = { ...selection, problems: false };
   return useInfiniteQuery({
     queryKey: ["email.history", "pages", selection],
     initialPageParam: start,

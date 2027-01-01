@@ -71,9 +71,17 @@ export function EmailHistoryPage() {
     view.id === "look"
       ? summary.filter(needsLook).reduce((count, one) => count + one.count, 0)
       : total;
+  const failed = summary.find((one) => one.state === "failed")?.count ?? 0;
+  const failedBeforeQueue =
+    rows && !query.hasNextPage && failed > rows.filter((one) => one.state === "failed").length;
   const views: readonly SavedView[] = [
     { id: "all", name: all, view: {} },
-    { id: "look", name: text.needsLook, view: {}, empty: { title: text.allWent } },
+    {
+      id: "look",
+      name: text.needsLook,
+      view: {},
+      empty: { title: failedBeforeQueue ? text.batchFailed : text.allWent },
+    },
     { id: "tests", name: text.tests, view: {} },
   ];
   const open = views.find(({ id }) => id === view.id);
@@ -159,11 +167,14 @@ export function EmailHistoryPage() {
         error={query.error}
         onRetry={refresh}
         empty={
-          summary.some((one) => one.state === "queued")
-            ? { title: text.preparingSend }
-            : { title: text.nothingSent, text: text.nothingSentWhy }
+          failedBeforeQueue
+            ? { title: text.batchFailed }
+            : summary.some((one) => one.state === "queued")
+              ? { title: text.preparingSend }
+              : { title: text.nothingSent, text: text.nothingSentWhy }
         }
       />
+      {failedBeforeQueue && rows.length > 0 && <p>{text.batchFailed}</p>}
       {query.hasNextPage && rows && rows.length < matching && (
         <Button
           label={text.more}

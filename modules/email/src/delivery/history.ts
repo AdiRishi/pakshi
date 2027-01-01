@@ -1,11 +1,13 @@
 import { day, minute } from "@repo/definition/time";
 import type { InputOf } from "@repo/module/contract";
+import { jobId } from "@repo/module/host";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { DeliveryCount, DeliveryRecord, type email } from "../contract/index.ts";
+import { dispatchJob } from "../sending/dispatch.ts";
 
 /** Longer than a job or a colleague can bring an email back. */
 export const remember = 31 * day;
@@ -59,11 +61,14 @@ export const summary = Effect.fn("email.summary")(function* (
 ) {
   const { sql } = yield* Database;
   const selected = sql`SELECT o.state, count(*) AS count ${yield* outcomes(input)} GROUP BY o.state`;
-  if (input.problems || input.tests || input.id !== undefined)
+  if (input.tests || input.id !== undefined)
     return yield* counts(sql`${selected} ORDER BY o.state`);
   const batch =
     input.communication === undefined ? sql`` : sql`WHERE communication = ${input.communication}`;
+  // Dispatch replaces each batch with individual deliveries in one transaction.
   return yield* counts(sql`SELECT state, sum(count) AS count FROM (
-    ${selected} UNION ALL SELECT 'queued', json_array_length(destinations) FROM email_batches ${batch}
-  ) GROUP BY state HAVING sum(count) > 0 ORDER BY state`);
+    ${selected} UNION ALL SELECT iif(j.id IS NULL, 'failed', 'queued'), json_array_length(b.destinations)
+    FROM email_batches b LEFT JOIN pakshi_jobs j ON j.id = ${jobId(dispatchJob, "")} || b.communication ${batch}
+  ) ${input.problems ? sql`WHERE state <> 'queued'` : sql``}
+    GROUP BY state HAVING sum(count) > 0 ORDER BY state`);
 }, Effect.orDie);

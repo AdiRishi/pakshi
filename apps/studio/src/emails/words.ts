@@ -139,6 +139,8 @@ export const words = inLanguages({
       "Outcomes for this send across all pages. Acceptance by the email service doesn't confirm arrival.",
     total: "Total",
     preparingSend: "Pakshi is preparing these emails",
+    batchFailed:
+      "Some emails failed before Pakshi could list them. Check Home for jobs that need attention.",
     more: "Show more",
     refresh: "Refresh",
     openRecord: "Open record",
@@ -348,6 +350,8 @@ export const words = inLanguages({
       "Résultats de cet envoi sur toutes les pages. L'acceptation par le service d'e-mail ne confirme pas la réception.",
     total: "Total",
     preparingSend: "Pakshi prépare ces e-mails",
+    batchFailed:
+      "Certains e-mails ont échoué avant d’apparaître dans la liste. Consultez les tâches à vérifier dans Accueil.",
     more: "Afficher la suite",
     refresh: "Actualiser",
     openRecord: "Ouvrir la fiche",
