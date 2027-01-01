@@ -145,7 +145,7 @@ export const readReleases = query({
             changed,
             files: (files ?? []).map(({ path, change }) => ({ path, change })),
             noStory: release.noStory,
-            canComeBack: !release.isLive && isKept(release.build),
+            canComeBack: !release.isLive && (isKept?.(release.build) ?? false),
           }),
         ),
         nextCursor,

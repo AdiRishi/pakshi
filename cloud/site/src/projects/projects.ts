@@ -118,7 +118,7 @@ export async function readStatus(project: Asked): Promise<ProjectStatus> {
     ...status,
     previews,
     earlier: items
-      .filter(({ isLive, build }) => !isLive && isKept(build))
+      .filter(({ isLive, build }) => !isLive && isKept?.(build))
       .slice(0, shownReleases)
       .map(({ number, at, by, deployKey }) => ({
         release: number,

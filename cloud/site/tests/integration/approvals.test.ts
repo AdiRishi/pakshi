@@ -183,3 +183,16 @@ it("doesn't replace a release that comes while the rollback is being saved", asy
   expect((await tea.status()).live).toMatchObject({ release: 3, build: hotfix.build });
   expect(await tea.page()).toBe("mail");
 });
+
+it("doesn't say that no release can come back when the stored builds can't be listed", async () => {
+  const tea = await invite("unlisted");
+  await tea.deploy("one");
+  await tea.deploy("two");
+  const back = () =>
+    tea.visitor.run(() => goBack({ name: tea.params.project, release: 1, replaces: 2 }));
+  using listing = vi.spyOn(env.ENGINE, "listBuilds");
+  listing.mockResolvedValueOnce({ status: "later", reason: "Cloudflare didn't answer." });
+  const answer = await back();
+  expect(answer).toMatchObject({ ok: false, message: expect.stringContaining("Try again") });
+  expect(await back()).toMatchObject({ ok: true });
+});
