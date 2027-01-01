@@ -57,8 +57,8 @@ Visitors can already be on the new release when a deployment stops. Let other de
 
 Keep the source, `.cloudflare/output` and the CLI version you started with.
 
-1. If `status` says the deployment is unfinished, visitors have the new release. Studio and background jobs may still use the previous one. If `status` shows the previous release and nothing unfinished, visitors never switched.
-2. In both cases, run the same `npx pakshi deploy --reviewed REVIEW_ID` command again. It uses the files you reviewed and continues from what is already on Cloudflare. If the output is gone or has changed, review a new build from the source you want live.
+1. Check the release number in `status`. An unfinished deployment means the active Runtime and the site disagree. Visitors may already see the new release while Studio and background jobs still use the previous one.
+2. If the deployment is unfinished or the previous release is still live, run the same `npx pakshi deploy --reviewed REVIEW_ID` command again. It uses the files you reviewed and continues from what is already on Cloudflare. If the output is gone or has changed, review a new build from the source you want live.
 3. If the Runtime refuses the new release, deploy a compatible build or run `npx pakshi rollback` with the number of a compatible release.
 4. Run `status` again. Finish when it shows the intended release and no unfinished deployment.
 

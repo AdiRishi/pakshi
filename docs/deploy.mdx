@@ -86,6 +86,16 @@ npx pakshi deploy --dry-run
 
 Review the target, resources and [production settings](#check-production-settings-before-launch). With launch approval, run the printed `npx pakshi deploy --reviewed REVIEW_ID` command. It refuses changes to the compiled site, Runtime or Studio. The review ID doesn't pin the account or settings. Check those separately. To review existing output again, run `npx pakshi deploy --prebuilt --dry-run`.
 
+## Upgrade a standalone site
+
+1. Run `npx pakshi status`. [Resolve an unfinished deployment](./faults.mdx#resolve-an-interrupted-deployment) first. [Download a backup](./backups.mdx#download-a-backup).
+2. Set `pakshi`, `@pakshi/cli` and any `@pakshi/module` dependency to the same release. Install them and commit the lockfile. Run `npx pakshi info` and fix any version mismatch it reports.
+3. If you copied blocks into the site, [merge their changes](./blocks.mdx#add-account-links-or-update-a-copy). Run `npm run check`.
+4. Run `npx pakshi deploy --dry-run`. The plan includes the new Runtime. Review it and run the printed command. Keep the build output until you finish.
+5. During the switch, visitors can get either release for up to a minute. [Verify the release](#verify-the-release-and-give-staff-access) with a real page, form and staff sign-in.
+
+If the new release misbehaves, [roll back](./faults.mdx#roll-back-compatible-code). The rollback keeps new records and leaves the upgraded database in place. On Pakshi Cloud, an administrator [rolls out the Runtime](./host.mdx#roll-out-the-runtime).
+
 ## Enable Turnstile
 
 1. Use matching CLI, site and Runtime versions. Existing sites opt in with `turnstile: true` in `defineSite`. The starter already sets it. Choose any [forms that must work without JavaScript](./forms.mdx#choose-which-forms-require-javascript) before upgrading. [Actions](./actions.mdx#protect-comments-and-reviews) opt in separately.
@@ -128,7 +138,7 @@ npx pakshi usage --days 1 --json
 ## Verify the release and give staff access
 
 1. Run `npx pakshi status` with production access. Check the live release, site and Studio addresses. On Pakshi Cloud, match the reviewed build ID under **Releases** or against `live.build` in `npx pakshi status --json`. Two revisions can produce the same build. Match `live.commit` with the reviewed commit. For older releases, check `live.hasSource` before relying on a pull. A switch can take time to reach visitors. Check a visible change in a fresh browser.
-2. For a new standalone Studio, verify the intended owner's address and run `npx pakshi owner owner@example.org` with that address. Studio emails a seven-day invitation. If the site has no email configured, give the one-time link privately to that person. Anyone holding it can become the first owner. Repeating the command shows the pending invitation ID. To withdraw that invitation and issue another, use `npx pakshi owner owner@example.org --replace ID`. After acceptance, setup stays closed even if the last owner leaves. Use **Forgot password** for your own account or ask a Studio owner to invite you. The owner command is unavailable on Pakshi Cloud.
+2. For a new standalone Studio, verify the intended owner's address and run `npx pakshi owner owner@example.org` with that address. Studio emails a seven-day invitation. If the site has no email configured, give the one-time link privately to that person. Anyone holding it can become the first owner. Repeating the command shows the pending invitation ID. To withdraw that invitation and issue another, use `npx pakshi owner owner@example.org --replace ID`. After acceptance, setup stays closed even if the last owner leaves. Use **Forgot password** for your own account or ask a Studio owner to invite you. Pakshi has no command to replace a lost standalone owner. Have the first owner invite a second one. Each owner should store their recovery codes. On Pakshi Cloud, [an organization owner invites the first Studio owner](./organizations.mdx#invite-the-first-studio-owner).
 3. Confirm that the owner can sign in and that no test orders appear. [Import live content](./import.mdx) with member access or standalone credentials. Start with `--dry-run`. Omit `--local` and `--publish`. Staff publish drafts and approve moderated records in Studio. Ordinary records, prices and stock can change immediately.
 4. Check a published item as a visitor. Confirm delivery settings, real sign-in mail and payment callbacks. [Investigate failures](./faults.mdx) before accepting orders. End a finished review with `npx pakshi preview --end ID` using its preview ID. Cleanup can take time.
 

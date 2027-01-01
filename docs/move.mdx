@@ -12,7 +12,7 @@ If the owner wants another organization on **the same Pakshi Cloud installation*
 3. Run `npx pakshi transfer "Client sites"` with the receiving organization's exact name. Check both organizations before typing the project name to confirm.
 4. If you own both organizations, the transfer is immediate. Otherwise the receiving owner checks the live release and saved commit in the console offer before choosing **Accept** or **Decline**. If the offer reports missing source, get the original files from the sender first. Until acceptance, the sender can withdraw the offer with `npx pakshi transfer --cancel`.
 
-Once the project moves, check the organization on the project's page. The live site keeps its address, data, files, secrets, release history and saved source. Members of the previous organization lose access through that membership. Project logins, previews and deploy keys end. Replace deployment keys and authorize new project sessions. Review Studio staff separately. The transfer leaves them in place.
+Once the project moves, check the organization on the project's page. The live site keeps its address, data, files, secrets, release history and saved source. Members of the previous organization lose access through that membership. Site permissions, project logins, previews and deploy keys end. An owner of the receiving organization must [grant permissions again](./organizations.mdx#choose-site-permissions), even if the same person owns both. Replace deployment keys and authorize new project sessions. Review Studio staff separately. The transfer leaves them and their sessions in place.
 
 ### Resume work on the live release
 
@@ -31,10 +31,10 @@ Install with the project's lockfile in `tea-copy`. Check `pakshi.json` and run `
 
 **Restore launches the copy online.** Arrange access restrictions in advance if the copy must stay private. A backup omits code and secret values. Obtain the corresponding source, lockfile, modules and secret settings separately. Use a second project folder. Change only its destination settings in `pakshi.json`.
 
-- **Pakshi Cloud** requires a new, empty project and an owner's full login. For example, use `{ "origin": "https://pakshi.acme-sites.com", "cloud": "tea-new" }`. Replace direct Worker bindings with services the site can reach. Get [Runtime module approval](./host.mdx) if needed.
+- **Pakshi Cloud** requires a new, empty project and a full login with **See the site and its status**, **Deploy to production** and **Restore a backup**. For example, use `{ "origin": "https://pakshi.acme-sites.com", "cloud": "tea-new" }`. Replace direct Worker bindings with services the site can reach. Get [Runtime module approval](./host.mdx) if needed.
 - **Standalone** requires the owner's Cloudflare deployment access, a new site name and the [account and visitor region](./deploy.mdx). Pakshi deploys the restored copy itself. It refuses to restore while `pakshi.json` has `ownTool: true`.
 
-Keep access to the source in the same workspace. For a hosted source, use an owner's full login. For a standalone source, keep access to the original Cloudflare account. The CLI can use one hosted login at a time. It can't restore directly across two hosted installations when it must recheck the source.
+Keep access to the source in the same workspace. For a hosted source, use a full login with **Copy all data**. For a standalone source, keep access to the original Cloudflare account. The CLI can use one hosted login at a time. It can't restore directly across two hosted installations when it must recheck the source.
 
 Once you've confirmed access to both sites, [sign in to the console](./organizations.mdx) for the hosted side and use the [standalone deployment credentials](./deploy.mdx#deploy-standalone) for the Cloudflare account.
 
@@ -46,11 +46,13 @@ The CLI shows the backup time in UTC before restoring the copy. Later orders and
 
 1. Agree on a time to pause orders, edits and other writes. Keep the original reachable. For a move, take a [fresh backup](./backups.mdx) in the source folder after pausing writes. For recovery from an older copy, agree which later changes you'll need to reconcile.
 2. In the destination folder, recheck the target and backup time. Get approval to launch. Run `npx pakshi restore ../tea-copy-data` with the private backup path. If a required secret blocks launch, [set it privately](./deploy.mdx) and retry. After an interruption, repeat the restore with the same CLI version, build inputs, backup and destination.
-3. Run `npx pakshi status`. Verify the release and address. Check the restore output for the backup time, missing files, erased files, missing secrets and waiting workflows. Replace any missing keys. Everyone signs in again. Staff keep their passwords and reconnect their authenticator apps.
+3. Run `npx pakshi status`. Verify the release and address. The release number can differ from the original. Compare the public pages instead. Check the restore output for the backup time, missing files, erased files, missing secrets and waiting workflows. Replace any missing keys. Check **Home** in Studio for [work that was in progress](./backups.mdx#check-work-that-was-in-progress). Everyone signs in again. Staff keep their passwords and reconnect their authenticator apps.
 4. Verify the public page, Studio access, private files and erased accounts. Check that old private links for erased guests no longer work. Open actual orders and compare stock, payment totals, refunds, invoices and credits with independent records. A zero missing-file count cannot prove that orders open.
 5. Check mail, provider callbacks and courier purchases before repeating any action. For a move, disconnect the domain in the source folder with `npx pakshi domain remove www.tea.example` using the real hostname. [Connect it at the destination](./deploy.mdx). Allow for a gap. Verify which site receives traffic and webhooks before reopening orders. Retire the source only after verification and separate approval.
 
 ### If the restore stops
+
+An incomplete copy serves none of the site's pages. Run the same restore command again to continue.
 
 Pakshi checks the source before copying and again before launch if the backup includes people, file references or access history. References to missing files count too. If the source doesn't match or can't answer, restore access to the original and retry. Update its Runtime if it can't report account blocks.
 
