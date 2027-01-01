@@ -9,7 +9,7 @@ it("adds Pakshi to an app that has a counter, a queue and a nightly job of its o
   expect(await read("/about")).toContain("<h1>Our studio</h1>");
   await fetch(`${address}/letters`, { method: "POST", body: "Dear studio" });
   await expect.poll(() => read("/")).toContain("<li>Dear studio</li>");
-  await read("/cdn-cgi/handler/scheduled");
+  await read("/cdn-cgi/local/scheduled");
   expect(await read("/last-night")).toBe("1 letters");
   expect((await fetch(`${address}/pakshi/definition`)).status).toBe(404);
 

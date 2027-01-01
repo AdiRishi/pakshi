@@ -3,6 +3,5 @@
   "root": true,
   "packageManager": "pnpm",
   "workspaces": true,
-  "cooldown": "1d",
-  "reject": ["cloudflare-vite-plugin-1"]
+  "cooldown": "1d"
 }

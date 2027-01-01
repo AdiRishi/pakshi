@@ -60,7 +60,7 @@ async function buildApp(onCleanup: OnCleanup) {
   // However somebody calls the place where it is built, it isn't their own computer.
   const env = { ...siteEnv, NODE_ENV: "staging" };
   await promisify(execFile)(process.execPath, vite, { cwd: app, env });
-  return builtModules(join(app, "dist/server"));
+  return builtModules(join(app, ".cloudflare/output/v1/workers/default/bundle"));
 }
 
 /** The app as it is online, beside a Runtime that does what the test says. */

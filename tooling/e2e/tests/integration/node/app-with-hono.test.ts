@@ -7,7 +7,7 @@ import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient } from "@repo/staff-client";
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv, startDev, workerName, wranglerConfig } from "./dev-server";
+import { copySite, siteEnv, startDev, workerName } from "./dev-server";
 
 /** As Cloudflare's template for React is set up, whose Worker only sees what isn't a page. */
 const files = {
@@ -18,7 +18,7 @@ const files = {
   }),
   "index.html": "<h1>The app in the browser</h1>",
   "vite.config.ts": `
-import { cloudflare } from "cloudflare-vite-plugin-1";
+import { cloudflare } from "@cloudflare/vite-plugin";
 import { pakshi } from "pakshi/vite";
 import { defineConfig } from "vite";
 
@@ -62,15 +62,29 @@ export const site = defineSite({
 `,
 };
 
+const workerConfig = (name: string, assets = "") => `
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "${name}",
+    entrypoint: "./src/worker.ts",
+    compatibilityDate: "2026-12-01",
+    compatibilityFlags: ["nodejs_compat"],
+    env: { PAKSHI: bindings.worker({ worker: "${name}-runtime", props: { door: "site" } }) },
+    ${assets}
+  },
+});
+`;
+
 async function makeApp(copyOf?: string) {
   const app = await copySite("tooling/e2e/app/src/routes", "tooling/e2e");
   const name = workerName(copyOf ?? app, "orchard");
-  const wrangler = {
-    ...wranglerConfig(name),
-    assets: { not_found_handling: "single-page-application" },
-  };
   await writeFile(join(app, "pakshi.json"), JSON.stringify({ name, ownTool: true }));
-  await writeFile(join(app, "wrangler.json"), JSON.stringify(wrangler));
+  await writeFile(
+    join(app, "cloudflare.config.ts"),
+    workerConfig(name, 'assets: { notFoundHandling: "single-page-application" },'),
+  );
   for (const [path, code] of Object.entries(files)) {
     await mkdir(join(app, path, ".."), { recursive: true });
     await writeFile(join(app, path), code);
@@ -81,7 +95,7 @@ async function makeApp(copyOf?: string) {
 async function checkedApp() {
   const app = await makeApp();
   const name = workerName(app, "orchard");
-  await writeFile(join(app, "wrangler.json"), JSON.stringify(wranglerConfig(name)));
+  await writeFile(join(app, "cloudflare.config.ts"), workerConfig(name));
   await writeFile(join(app, ".gitignore"), ".pakshi/");
   const command = (...args: string[]) =>
     promisify(execFile)(process.execPath, ["node_modules/@pakshi/cli/dist/index.js", ...args], {
@@ -112,7 +126,7 @@ export default worker;
   await writeFile(
     join(app, "vite.config.ts"),
     `
-import { cloudflare } from "cloudflare-vite-plugin-1";
+import { cloudflare } from "@cloudflare/vite-plugin";
 import { pakshi } from "pakshi/vite";
 export default { plugins: [pakshi(), cloudflare()], resolve: { alias: { "@": import.meta.dirname + "/src" } } };`,
   );
@@ -152,7 +166,7 @@ it("reports a Cloudflare plugin missing in development", async () => {
   await writeFile(
     join(app, "vite.config.ts"),
     `import { pakshi } from "pakshi/vite";
-import { cloudflare } from "cloudflare-vite-plugin-1";
+import { cloudflare } from "@cloudflare/vite-plugin";
 export default ({ command }) => ({ plugins: [pakshi(), command === "build" && cloudflare()] });`,
   );
   await expect(command("check")).rejects.toMatchObject({
@@ -213,7 +227,7 @@ process.env.CHOKIDAR_INTERVAL = "60000";`,
       input: {},
     }),
   ).toEqual({ message: "Picked" });
-  expect(printed()).toContain('"run_worker_first": ["/pakshi/*", "/api/*"]');
+  expect(printed()).toContain("In cloudflare.config.ts, this is runWorkerFirst.");
 }, 90_000);
 
 it("refuses a second worktree that shares a running app's database", async () => {
