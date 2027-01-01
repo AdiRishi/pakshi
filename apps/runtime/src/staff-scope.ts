@@ -2,6 +2,8 @@ import type { DurableObjectStorage } from "@cloudflare/workers-types";
 import { hasStaffScope } from "@repo/definition";
 import * as Schema from "effect/Schema";
 
+import { tableExists } from "./has-table.ts";
+
 export const staffScopeNeeded =
   "This site needs a Runtime that enforces staffScope. Deploy a compatible Runtime.";
 
@@ -28,16 +30,15 @@ function hasActiveScopes({ sql }: Pick<DurableObjectStorage, "sql">) {
   );
 }
 
-export function staffScopeRequired({ sql }: DurableObjectStorage) {
+export function staffScopeRequired(storage: DurableObjectStorage) {
+  const { sql } = storage;
   let hasReleases = false;
   let hasScopes = false;
   let checked: { definition: string; required: boolean } | undefined;
-  const exists = (name: string) =>
-    sql.exec("SELECT 1 FROM sqlite_schema WHERE name = ? LIMIT 1", name).toArray().length > 0;
   return (release?: number) => {
-    hasScopes ||= exists("staff_active_scopes");
+    hasScopes ||= tableExists(storage, "staff_active_scopes");
     if (hasScopes && hasActiveScopes({ sql })) return true;
-    hasReleases ||= exists("pakshi_releases");
+    hasReleases ||= tableExists(storage, "pakshi_releases");
     if (!hasReleases) return false;
     const [live] = sql
       .exec<{ definition: string }>(

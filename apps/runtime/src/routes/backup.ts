@@ -18,6 +18,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { backupSource, supportedBy, wantedFiles } from "../backup/source.ts";
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
+import { tableExists } from "../has-table.ts";
 import { modulesFor } from "../modules.ts";
 import { fileAccounting } from "../storage-usage.ts";
 
@@ -102,54 +103,37 @@ const write = Effect.fnUntraced(function* (
   return receipt(stored);
 });
 
+/** What a restore compares with its backup, also for a source that has lost some of its tables. */
+const readErasures = Effect.fnUntraced(function* (forRestore: boolean) {
+  const { storage } = yield* SiteObject;
+  const { sql } = storage;
+  const has = (table: string) => tableExists(storage, table);
+  const entries = (statement: string) => sql.exec<{ entry: string }>(statement);
+  const [backup] = has("pakshi_backups")
+    ? sql.exec<{ source: string }>("SELECT source FROM pakshi_backups").toArray()
+    : [];
+  const files = has("files_erased")
+    ? sql.exec<{ id: string }>("SELECT id FROM files_erased").toArray()
+    : [];
+  const grants = has("staff_users")
+    ? [...entries(readStaffGrantsSql), ...entries(readStaffScopesSql(has("staff_active_scopes")))]
+    : [];
+  return {
+    source: backup?.source ?? null,
+    accessRevision:
+      forRestore && has("access_grants") ? accessRevision(entries, createHash("sha256")) : null,
+    ...(forRestore &&
+      has("accounts") && { blockRevision: blockRevision(entries, createHash("sha256")) }),
+    staffRevision: yield* Effect.promise(() => staffRevision(grants.map(({ entry }) => entry))),
+    accounts: yield* Effect.orDie(erasedIds),
+    files: files.map(({ id }) => "files/" + id),
+  };
+});
+
 export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls) =>
   calls
     .handle("about", () => about)
-    .handle("erased", ({ query }) =>
-      Effect.gen(function* () {
-        const {
-          storage: { sql },
-        } = yield* SiteObject;
-        const tables = new Set(
-          sql
-            .exec<{ name: string }>("SELECT name FROM sqlite_schema WHERE type='table'")
-            .toArray()
-            .map((row) => row.name),
-        );
-        const source = tables.has("pakshi_backups")
-          ? sql.exec<{ source: string }>("SELECT source FROM pakshi_backups").toArray()[0]?.source
-          : null;
-        const files = tables.has("files_erased")
-          ? sql
-              .exec<{ id: string }>("SELECT id FROM files_erased")
-              .toArray()
-              .map(({ id }) => "files/" + id)
-          : [];
-        const entries = (statement: string) => sql.exec<{ entry: string }>(statement);
-        const grants = tables.has("staff_users")
-          ? [
-              ...entries(readStaffGrantsSql),
-              ...entries(readStaffScopesSql(tables.has("staff_active_scopes"))),
-            ]
-          : [];
-        return {
-          source: source ?? null,
-          accessRevision:
-            query.restore && tables.has("access_grants")
-              ? accessRevision(entries, createHash("sha256"))
-              : null,
-          ...(query.restore &&
-            tables.has("accounts") && {
-              blockRevision: blockRevision(entries, createHash("sha256")),
-            }),
-          staffRevision: yield* Effect.promise(() =>
-            staffRevision(grants.map(({ entry }) => entry)),
-          ),
-          accounts: yield* Effect.orDie(erasedIds),
-          files,
-        };
-      }),
-    )
+    .handle("erased", ({ query }) => readErasures(Boolean(query.restore)))
     .handle("listFiles", () => listFiles)
     .handle("knownFiles", ({ payload }) => findKnown(payload))
     .handle("readFile", ({ query }) => read(query.key))

@@ -20,6 +20,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
+import { tableExists } from "../has-table.ts";
 
 /** Whoever made the key has left a file for it, where nobody else can write. */
 const isKnown = Effect.fnUntraced(function* (key: string, purposes: readonly DeployerPurpose[]) {
@@ -47,11 +48,8 @@ const refuseAfterRestore = Effect.gen(function* () {
   const { headers } = yield* HttpServerRequest.HttpServerRequest;
   if (!headers["authorization"]?.startsWith("Bearer restore.")) return;
   const { storage } = yield* SiteObject;
-  const names = ["pakshi_releases", restoringTable, restoredTable];
-  const found = storage.sql
-    .exec("SELECT name FROM sqlite_schema WHERE name IN (?, ?, ?)", ...names)
-    .toArray();
-  if (found.length === 0 || found.some(({ name }) => name !== "pakshi_releases")) return;
+  const has = (name: string) => tableExists(storage, name);
+  if (!has("pakshi_releases") || has(restoringTable) || has(restoredTable)) return;
   return yield* new OrderRefused({
     refused: "No restore into this site is under way, so this key can't open it.",
   });
