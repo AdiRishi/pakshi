@@ -27,4 +27,4 @@ In Studio, open **Products** and add a piece. Include the description and close-
 
 [The site definition](src/site.ts) adds the two required fields to the shop. [The demo](demo/seed.mjs) imports [the product files](goods/) and then [the stock counts](stock/products.csv) by SKU. It also sets the delivery charges. Editing the words on the shelf leaves the checkout price unchanged.
 
-[The basket](src/basket.ts) uses Pakshi's cart and checkout. [The tests](tests/site.test.ts) check that two buyers cannot both pay for the same piece and that each tracking number reaches the order page.
+[The basket](src/basket.ts) uses Pakshi's cart and checkout. [The tests](tests/site.test.ts) check that another buyer sees a piece as taken during checkout and that each tracking number reaches the order page.
