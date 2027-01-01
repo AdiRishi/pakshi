@@ -91,6 +91,22 @@ it.each([
   },
 );
 
+it("protects a view that names a request directly by ID", async () => {
+  const { ask, assign, signInAs } = await viewDesk();
+  const requests = { ...list, collection: "requests" };
+  const view = { ...artView, list: requests, asked: { ...asked, where: { id: "art" } } };
+  expect(await ask("staff.save_view", view)).toEqual({ ok: null });
+  await assign("ana", [perth]);
+  await signInAs("ana");
+  expect(await ask("staff.views", { list: requests })).toEqual({ ok: [] });
+  expect(await ask("activity.list", { ...history, search: "portrait" })).toMatchObject({
+    ok: { total: 0 },
+  });
+  expect(await ask("staff.delete_view", { id: view.id, list: requests })).toMatchObject({
+    refused: { code: "not_found" },
+  });
+});
+
 it("refuses to change or delete a view whose record is out of reach, and frees its name", async () => {
   const { ask, assign, signInAs } = await viewDesk();
   expect(await ask("staff.save_view", artView)).toEqual({ ok: null });

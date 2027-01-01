@@ -20,7 +20,7 @@ export const namedIn = Effect.fnUntraced(function* (
   const { release } = yield* Call;
   const collections = yield* Collections.forStaff;
   const { fields } = collection.definition;
-  const names: Named[] = [...(yield* checkNamedLinks(fields, where))];
+  const names: Named[] = [...(yield* checkNamedLinks(fields, where, collection.name))];
   for (const [name, wanted] of Object.entries(where))
     if (isOfOthers(name)) names.push((yield* askOthers(collection, name, wanted)).needs);
   for (const name of [...Object.keys(where), ...orderBy.map(([one]) => one)]) {
