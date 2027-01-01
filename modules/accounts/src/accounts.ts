@@ -39,7 +39,7 @@ export class Accounts extends Context.Service<
       email: string,
       options?: { readonly proven: boolean },
     ) => Effect.Effect<string | null, SqlError>;
-    /** Whether they can sign in here. Somebody without an address can't. */
+    /** Whether they can sign in here. Only app users can sign in without an address. */
     readonly canSignIn: (id: string) => Effect.Effect<boolean, SqlError, Call>;
     /**
      * Saves somebody from the file of an import, with their address, and gives their ID. Whoever has it,

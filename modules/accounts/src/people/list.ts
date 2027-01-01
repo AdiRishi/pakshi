@@ -217,15 +217,17 @@ const wantedByStaff = Effect.fnUntraced(function* ({ search, where = {} }: Wante
   if (sets.some(({ needs }) => !mayDo(staff, needs)))
     return yield* staffRefusal("not_allowed", forStaff.said("person.noSet"));
   yield* checkAmounts(fields);
-  return sql`${yield* matching(search)} AND ${isInAll}
+  const wanted = sql`${yield* matching(search)} AND ${isInAll}
     AND (${yield* filterAccounts(fields, "staff")})`;
+  return { wanted, sets, fields };
 });
 
 /** Everybody, for Studio. */
 export const listAccounts = Effect.fn("accounts.list")(function* (asked: Input<"list">) {
   const { search, where = {}, orderBy, cursor, total: withTotal } = asked;
+  const { wanted } = yield* wantedByStaff(asked);
   const { rows, nextCursor, total, seen } = yield* readPeople(
-    yield* wantedByStaff(asked),
+    wanted,
     [search, where],
     { limit: yield* checkLimit(asked.limit), cursor, total: withTotal },
     orderBy,
@@ -278,15 +280,16 @@ const showListed = (
 });
 
 /**
- * What somebody has to be allowed to read to know a filter: what it points at, or an amount. Whoever
- * may only see people gets no saved list that names one of these.
+ * Bulk changes use the same selection as the list. Saved views also need the permissions
+ * for anything the filter names, even if the selection is empty.
  */
-const namedIn = Effect.fnUntraced(function* (where: Where) {
+export const chooseAccounts = Effect.fnUntraced(function* (asked: Wanted) {
+  const { wanted, sets, fields } = yield* wantedByStaff(asked);
   const { definition } = (yield* Call).release;
   const own = accountFields(definition);
-  const { sets, fields } = yield* splitSets(where);
+  const rows = yield* rowsOf(wanted, asked.orderBy);
   yield* checkNamedLinks(own, fields);
-  return [
+  const names = [
     ...sets.map(({ needs }) => needs),
     ...Object.keys(fields).flatMap((name): readonly Permission[] => {
       const field = own[name];
@@ -295,18 +298,7 @@ const namedIn = Effect.fnUntraced(function* (where: Where) {
       return field && holdsMoney(field) ? ["payments.read"] : [];
     }),
   ];
-});
-
-/** All of them, for whoever chooses many. */
-export const chooseAccounts = Effect.fnUntraced(function* (asked: Wanted) {
-  return {
-    ...(yield* rowsOf(yield* wantedByStaff(asked), asked.orderBy)),
-    id: "id",
-    version: "version",
-    addedAt: createdAt,
-    changedAt,
-    names: yield* namedIn(asked.where ?? {}),
-  };
+  return { ...rows, id: "id", version: "version", addedAt: createdAt, changedAt, names };
 });
 
 /** SQL for a phone number without what people write between the digits. */
