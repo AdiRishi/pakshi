@@ -49,10 +49,7 @@ export type Status = (typeof statuses)[number];
 export const visitsPerHalfYear = 6;
 export const useSoonDays = 10;
 
-/**
- * A family's details go after eleven months and not after twelve. Cloudflare keeps the history of
- * the database for 30 more days, so nothing is left when the year is over.
- */
+/** How long the warehouse keeps referrals. Backups have their own retention policy. */
 export const keepFamilyDays = 335;
 
 export const weekdays = [
