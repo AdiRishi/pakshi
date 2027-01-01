@@ -9,6 +9,7 @@
     "./csv": "./dist/csv.js",
     "./deployment-api": "./dist/deployment-api/index.js",
     "./hosting": "./dist/hosting.js",
+    "./numbers": "./dist/numbers.js",
     "./schema": "./dist/schema.js",
     "./texts": "./dist/texts.js",
     "./time": "./dist/time.js",
