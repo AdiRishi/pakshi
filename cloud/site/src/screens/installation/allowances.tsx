@@ -365,6 +365,7 @@ function ApplyLimits({
   refresh: () => Promise<void>;
 }) {
   const { text, defaults, exception, nameOf } = useLimits(proposal);
+  const workflows = useWords(workflowWords);
   const mail = useWords(mailWords);
   const { run } = useAction(applyAllowances);
   const stopped = proposal.sites
@@ -387,6 +388,7 @@ function ApplyLimits({
           [text.local(stopped.length), stopped.join(", ") || text.none],
         ]}
       />
+      {isWorkflowMeter(proposal.meter) && countsOpen(proposal.meter) && <p>{workflows.noReset}</p>}
       {proposal.sites.some(({ site }) => site.pending) && (
         <Notice tone="waiting">{mail.pending}</Notice>
       )}

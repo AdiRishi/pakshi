@@ -16,7 +16,8 @@ export const workflowWords = inLanguages({
       "Enter the number of runs that can stay open. Leave a field empty for no limit. Zero pauses new starts.",
     undoHelp: "Review the previous limits with the current counts.",
     reset: "Minute ends",
-    noReset: "Places free up as runs finish.",
+    noReset:
+      "Places free up as runs finish. Runs that started before tracking began still use site capacity but are missing from these counts.",
     remaining: "Available",
     confirm: "Review workflow limits",
     consequence: "New starts and restarts wait for capacity. Active runs continue.",
@@ -42,7 +43,8 @@ export const workflowWords = inLanguages({
       "Indiquez le nombre maximal d’exécutions simultanées. Un champ vide ne fixe aucune limite. Zéro suspend les démarrages.",
     undoHelp: "Vérifiez les limites précédentes avec les compteurs actuels.",
     reset: "Fin de la minute",
-    noReset: "Chaque exécution terminée libère une place.",
+    noReset:
+      "Chaque exécution terminée libère une place. Les exécutions lancées avant le début du suivi occupent des places sur le site sans apparaître dans ces compteurs.",
     remaining: "Disponibles",
     confirm: "Vérifier les limites des workflows",
     consequence:

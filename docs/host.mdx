@@ -103,7 +103,9 @@ Open **Installation**, then **Workflow limits**. Choose starts per minute or ope
 
 Choose **View limits**, then **Change defaults**. Set the site, organization and installation ceilings separately. Leave a field blank to observe usage without a ceiling. Zero pauses new starts and restarts. An exception changes only the site ceiling. Review the affected sites, enter a reason and apply the change. **Undo last change** checks the previous limits against current use.
 
-Starts and restarts count against the same minute. An open run holds a place while it sleeps or waits for the site to return. Lowering a limit leaves active runs alone. When a limit blocks a start or the host cannot check it, the project queues the request. Each pool can hold 2,000 waiting requests. Further starts fail until space opens. A lost provider reply keeps the place occupied until the host checks the instance ID. Withdrawing a preview prevents its queued starts.
+Starts and restarts count against the same minute. An open run holds a place while it sleeps or waits for the site to return. Lowering a limit leaves active runs alone. When a limit blocks a start or the host cannot check it, the project queues the request. Each pool can hold 2,000 waiting requests. Further starts fail until space opens. New arrivals give earlier requests in that pool priority. A lost provider reply keeps the place occupied until the host checks the instance ID. Studio keeps a restart job until it receives confirmation. If the provider rejects a restart, staff can retry the failed job. Withdrawing a preview prevents its queued starts.
+
+Runs that were open before the host began tracking workflows still take site places. Usage and the impact review exclude them, so a site can have fewer places available than the counts suggest.
 
 At 80% and exhaustion, check **Usage** and installation activity. The console sends warnings to administrators and affected organization owners. Minute warnings can arrive after the window closes. Check the current counts before changing limits.
 

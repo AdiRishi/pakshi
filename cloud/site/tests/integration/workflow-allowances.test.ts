@@ -53,6 +53,7 @@ it("restricts workflow changes to administrators and warns only the operator and
   expect(JSON.stringify(report)).not.toContain("Paused during testing");
   const page = await draw(shop.visitor, "/sites/pottery-site/usage");
   expect(page.text).toContain("Preview open runs");
+  expect(page.text).toContain("Runs that started before tracking began still use site capacity");
   expect(page.text).toContain("New starts and restarts wait for capacity. Active runs continue.");
   expect((await draw(admin, "/installation/usage")).text).toContain("Preview open runs");
   await admin.run(warnAboutWorkflows);
