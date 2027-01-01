@@ -1,5 +1,5 @@
 import { Refused } from "@repo/cloud-contract";
-import { emailMeters, type EmailMeter } from "@repo/cloud-contract/limits";
+import { emailMeters, workflowMeters, isWorkflowMeter } from "@repo/cloud-contract/limits";
 import type { SearchEdit, SearchRequest } from "@repo/cloud-projects";
 import { startOfDay } from "@repo/definition/time";
 import { action, field, query } from "pakshi";
@@ -11,7 +11,10 @@ import { authorize, hasChanged, save, type By } from "../people/save";
 import { openPlatform } from "../platform";
 import { site } from "../site";
 
-async function allowances(by: By, request: SearchRequest, meter: EmailMeter | "search" | "audio") {
+const meters = ["search", "audio", ...emailMeters, ...workflowMeters] as const;
+export type AllowanceMeter = (typeof meters)[number];
+
+async function allowances(by: By, request: SearchRequest, meter: AllowanceMeter) {
   // A recoverable deletion keeps its host assignment until the platform confirms removal.
   const projects = await site.system.data.projects.all({
     orderBy: { name: "asc" },
@@ -35,7 +38,9 @@ async function allowances(by: By, request: SearchRequest, meter: EmailMeter | "s
       ? await platform.audioAllowances(...args)
       : meter === "search"
         ? await platform.searchAllowances(...args)
-        : await platform.mailAllowances(meter, ...args);
+        : isWorkflowMeter(meter)
+          ? await platform.workflowAllowances(meter, ...args)
+          : await platform.mailAllowances(meter, ...args);
   const names = projects.map(({ id, name, organization }) => ({
     id,
     name,
@@ -54,7 +59,7 @@ async function allowances(by: By, request: SearchRequest, meter: EmailMeter | "s
   return { result, names, actors };
 }
 
-const meter = field.select({ options: ["search", "audio", ...emailMeters] });
+const meter = field.select({ options: meters });
 
 export const readAllowances = query({
   signedIn: true,

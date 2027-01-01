@@ -44,6 +44,7 @@ async function reportsFor(projects: Parameters<typeof findUsageOwners>[0], days:
           search,
           audio: reading.audio,
           mail: reading.mail,
+          workflows: reading.workflows,
           previewChecks: reading.previewChecks,
           since: since.getTime(),
           readAt: today.until - 1,

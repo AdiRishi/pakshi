@@ -112,10 +112,16 @@ const words = inLanguages<Words>({
         `Transcription paused for ${site || organization || "the installation"}`,
       "limits.mail_near": (site, about, { organization }) =>
         `Email reached 80% of the daily limit for ${site || organization || "the installation"} · ${about}`,
+      "limits.workflows_near": (site, about, { organization }) =>
+        `Workflow capacity reached 80% of the limit for ${site || organization || "the installation"} · ${about}`,
       "limits.mail_spent": (site, about, { organization }) =>
         `Email reached the daily limit for ${site || organization || "the installation"} · ${about}`,
+      "limits.workflows_spent": (site, about, { organization }) =>
+        `Workflow capacity reached the limit for ${site || organization || "the installation"} · ${about}`,
       "limits.mail_paused": (site, about, { organization }) =>
         `Email paused for ${site || organization || "the installation"} · ${about}`,
+      "limits.workflows_paused": (site, about, { organization }) =>
+        `Workflow capacity paused for ${site || organization || "the installation"} · ${about}`,
       "limits.search_near": (site, _, { organization }) =>
         `Remote search reached 80% of the monthly limit for ${site || organization || "the installation"}`,
       "limits.search_spent": (site, _, { organization }) =>
@@ -236,10 +242,16 @@ const words = inLanguages<Words>({
         `Transcription suspendue pour ${site || organization || "l’installation"}`,
       "limits.mail_near": (site, about, { organization }) =>
         `80 % du quota quotidien d’e-mails atteint pour ${site || organization || "l’installation"} · ${about}`,
+      "limits.workflows_near": (site, about, { organization }) =>
+        `80 % du quota de workflows atteint pour ${site || organization || "l’installation"} · ${about}`,
       "limits.mail_spent": (site, about, { organization }) =>
         `Quota quotidien d’e-mails atteint pour ${site || organization || "l’installation"} · ${about}`,
+      "limits.workflows_spent": (site, about, { organization }) =>
+        `Quota de workflows atteint pour ${site || organization || "l’installation"} · ${about}`,
       "limits.mail_paused": (site, about, { organization }) =>
         `Envoi d’e-mails suspendu pour ${site || organization || "l’installation"} · ${about}`,
+      "limits.workflows_paused": (site, about, { organization }) =>
+        `Démarrage des workflows suspendu pour ${site || organization || "l’installation"} · ${about}`,
       "limits.search_near": (site, _, { organization }) =>
         `Recherche à distance à 80 % du quota mensuel pour ${site || organization || "l’installation"}`,
       "limits.search_spent": (site, _, { organization }) =>

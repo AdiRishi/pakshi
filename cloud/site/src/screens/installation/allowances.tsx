@@ -1,4 +1,11 @@
-import { emailMeters, type EmailMeter } from "@repo/cloud-contract/limits";
+import {
+  countsOpen,
+  emailMeters,
+  type EmailMeter,
+  workflowMeters,
+  type WorkflowMeter,
+  isWorkflowMeter,
+} from "@repo/cloud-contract/limits";
 import type { SearchEdit, SearchReport } from "@repo/cloud-projects";
 import { dayOf } from "@repo/definition/time";
 import {
@@ -18,13 +25,18 @@ import {
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import { applyAllowances, readAllowances, reviewAllowances } from "../../pages/allowances";
+import {
+  type AllowanceMeter as Meter,
+  applyAllowances,
+  readAllowances,
+  reviewAllowances,
+} from "../../pages/allowances";
 import { useWords } from "../../words";
 import { refusedForm } from "../use-do";
 import { ConfirmLimits } from "./confirm-limits";
 import { audioWords, mailWords, searchWords } from "./search-words";
+import { workflowWords } from "./workflow-words";
 
-type Meter = EmailMeter | "search" | "audio";
 type Current = Awaited<ReturnType<typeof readAllowances>> & { meter: Meter };
 type Review = Extract<Awaited<ReturnType<typeof reviewAllowances>>, { ok: true }>["value"] & {
   meter: Meter;
@@ -37,7 +49,16 @@ function useLabels(meter: Meter) {
   const search = useWords(searchWords);
   const mail = useWords(mailWords);
   const audio = useWords(audioWords);
+  const workflows = useWords(workflowWords);
   if (meter === "audio") return { ...search, ...audio };
+  if (isWorkflowMeter(meter))
+    return {
+      ...search,
+      ...workflows,
+      title: workflows[meter],
+      confirm: workflows.confirm + " · " + workflows[meter],
+      help: countsOpen(meter) ? workflows.openHelp : workflows.minuteHelp,
+    };
   return meter !== "search"
     ? { ...search, ...mail, title: mail[meter], confirm: mail.confirm + " · " + mail[meter] }
     : search;
@@ -85,15 +106,20 @@ function useLimits({ names, meter }: Pick<Current, "names" | "meter">) {
   return { text, limit, count, defaults, exception, nameOf, describe };
 }
 
-export function MailAllowances() {
-  const text = useWords(mailWords);
-  const [meter, select] = useState<EmailMeter>("notice");
+function Pools<Meter extends EmailMeter | WorkflowMeter>({
+  choices,
+  text,
+}: {
+  choices: readonly [Meter, ...Meter[]];
+  text: Record<Meter, string> & { title: string; description: string; purpose: string };
+}) {
+  const [meter, select] = useState<Meter>(choices[0]);
   return (
     <Section title={text.title} description={text.description}>
       <SelectField
         label={text.purpose}
         value={meter}
-        choices={emailMeters.map((value) => ({ value, label: text[value] }))}
+        choices={choices.map((value) => ({ value, label: text[value] }))}
         onChange={(value) => {
           if (value) select(value);
         }}
@@ -101,6 +127,14 @@ export function MailAllowances() {
       <AllowanceSettings key={meter} meter={meter} />
     </Section>
   );
+}
+
+export function WorkflowAllowances() {
+  return <Pools choices={workflowMeters} text={useWords(workflowWords)} />;
+}
+
+export function MailAllowances() {
+  return <Pools choices={emailMeters} text={useWords(mailWords)} />;
 }
 
 export function AllowanceSettings({ meter = "search" }: { meter?: Meter }) {
@@ -132,6 +166,7 @@ function Limits({ current, refresh }: { current: Current; refresh: () => Promise
   const { text, limit, count, describe } = useLimits(current);
   const mail = useWords(mailWords);
   const { number, momentInside } = useFormat();
+  const workflows = useWords(workflowWords);
   const [selected, select] = useState<string | null>(null);
   const [history, showHistory] = useState(false);
   const [target, edit] = useState<Target>();
@@ -157,9 +192,17 @@ function Limits({ current, refresh }: { current: Current; refresh: () => Promise
           [text.installation, count(installation)],
           [text.organization, limit(policy.organization)],
           [text.defaultSite, limit(policy.site)],
-          [text.reset, utc(current.until)],
+          [
+            text.reset,
+            isWorkflowMeter(current.meter)
+              ? current.until
+                ? momentInside(current.until)
+                : false
+              : utc(current.until),
+          ],
         ]}
       />
+      {isWorkflowMeter(current.meter) && countsOpen(current.meter) && <p>{workflows.noReset}</p>}
       <div className="flex flex-wrap gap-2">
         <Button label={text.defaults} onAction={() => edit({ kind: "defaults" })} />
         {revision > 0 && <Button label={text.undo} onAction={() => edit({ kind: "undo" })} />}
@@ -183,6 +226,7 @@ function Limits({ current, refresh }: { current: Current; refresh: () => Promise
                 mail.siteReset,
                 current.meter !== "search" &&
                   current.meter !== "audio" &&
+                  !isWorkflowMeter(current.meter) &&
                   !entry.site.pending &&
                   (current.meter === "recipients"
                     ? utc(current.until)
