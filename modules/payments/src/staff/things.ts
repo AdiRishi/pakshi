@@ -1,9 +1,8 @@
 import { wireMoney } from "@repo/definition/wire";
-import { Database, type ReadThing } from "@repo/module/runtime";
+import { Database, type ReadThing, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -21,15 +20,17 @@ const readInput = Schema.decodeUnknownOption(
   }),
 );
 const readMade = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }));
-const PaymentRow = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  currency: Schema.String,
-  account_id: Schema.NullOr(Schema.String),
-  refunded: Schema.Int,
-  on_its_way: Schema.Int,
-  failed: Schema.Int,
-});
+const readPayments = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    title: Schema.String,
+    currency: Schema.String,
+    account_id: Schema.NullOr(Schema.String),
+    refunded: Schema.Int,
+    on_its_way: Schema.Int,
+    failed: Schema.Int,
+  }),
+);
 
 /** A payment for the activity log, with what went back of it. */
 export const paymentThing: ReadThing<Database> = Effect.fnUntraced(function* (input, done) {
@@ -37,10 +38,7 @@ export const paymentThing: ReadThing<Database> = Effect.fnUntraced(function* (in
   const made = Option.getOrUndefined(readMade(done));
   const [[collection, record] = [null, null]] = Object.entries(asked?.record ?? {});
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: PaymentRow,
-    execute: () => sql`SELECT p.id, p.title, p.currency, p.account_id, p.refunded,
+  const [row] = yield* readPayments(sql`SELECT p.id, p.title, p.currency, p.account_id, p.refunded,
         coalesce(sum(r.amount) FILTER (WHERE r.state IN ('asked', 'processing')), 0) AS on_its_way,
         coalesce(sum(r.amount) FILTER (WHERE r.state IN ('failed', 'by_hand')), 0) AS failed
       FROM payments p LEFT JOIN payments_refunds r ON r.payment_id = p.id
@@ -50,9 +48,7 @@ export const paymentThing: ReadThing<Database> = Effect.fnUntraced(function* (in
         (SELECT payment_id FROM payments_created
           WHERE collection = ${collection} AND record_id = ${record}),
         ${made?.id ?? null})
-      GROUP BY p.id`,
-  });
-  const [row] = yield* read();
+      GROUP BY p.id`);
   if (!row) return null;
   const money = (minorUnits: number) => wireMoney(minorUnits, row.currency);
   return {
@@ -75,25 +71,23 @@ export const paymentThing: ReadThing<Database> = Effect.fnUntraced(function* (in
   };
 });
 
-const PayoutRow = Schema.Struct({
-  id: Schema.String,
-  provider: Schema.String,
-  reference: Schema.String,
-  checked: Schema.NullOr(Schema.String),
-});
+const readPayouts = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    provider: Schema.String,
+    reference: Schema.String,
+    checked: Schema.NullOr(Schema.String),
+  }),
+);
 const readPayout = Schema.decodeUnknownOption(Schema.Struct({ payout: Schema.String }));
 
 /** A payout for the activity log, with whether staff found it on the bank statement. */
 export const payoutThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
   const payout = Option.getOrUndefined(readPayout(input))?.payout ?? null;
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: PayoutRow,
-    execute: () =>
-      sql`SELECT id, provider, reference, checked FROM payments_payouts WHERE id = ${payout}`,
-  });
-  const [row] = yield* read();
+  const [row] = yield* readPayouts(
+    sql`SELECT id, provider, reference, checked FROM payments_payouts WHERE id = ${payout}`,
+  );
   if (!row) return null;
   const { id, provider, reference, checked } = row;
   return {
@@ -110,26 +104,23 @@ export const payoutThing: ReadThing<Database> = Effect.fnUntraced(function* (inp
   };
 });
 
-const SubscriptionRow = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  account_id: Schema.NullOr(Schema.String),
-  renews: Schema.BooleanFromBit,
-  is_over: Schema.BooleanFromBit,
-});
+const readSubscriptions = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    title: Schema.String,
+    account_id: Schema.NullOr(Schema.String),
+    renews: Schema.BooleanFromBit,
+    is_over: Schema.BooleanFromBit,
+  }),
+);
 
 export const subscriptionThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
   const asked = Option.getOrUndefined(readInput(input));
   const membership = asked?.membership ?? asked?.id ?? null;
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: SubscriptionRow,
-    execute:
-      () => sql`SELECT id, title, account_id, renews, state IN ('ended', 'replaced') AS is_over
-      FROM payments_subscriptions WHERE id = ${membership}`,
-  });
-  const [row] = yield* read();
+  const [row] =
+    yield* readSubscriptions(sql`SELECT id, title, account_id, renews, state IN ('ended', 'replaced') AS is_over
+      FROM payments_subscriptions WHERE id = ${membership}`);
   if (!row) return null;
   return {
     kind: "subscription",

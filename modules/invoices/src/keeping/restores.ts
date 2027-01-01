@@ -1,24 +1,18 @@
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { inBucket } from "./bucket.ts";
 import { folder } from "./files.ts";
 
-const Restore = Schema.Struct({ id: Schema.String });
-const Named = Schema.Struct({ name: Schema.String });
+const readRestores = rowsOf(Schema.Struct({ id: Schema.String }));
+const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
 
 /** The times that the database went back, of which nobody has read the copies yet. */
 export const newRestores = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Restore,
-    execute: () => sql`SELECT id FROM pakshi_restores
-      WHERE restored_at > 0 AND id NOT IN (SELECT restore_id FROM invoices_read_back)`,
-  });
-  return yield* read();
+  return yield* readRestores(sql`SELECT id FROM pakshi_restores
+      WHERE restored_at > 0 AND id NOT IN (SELECT restore_id FROM invoices_read_back)`);
 });
 
 /** Whether staff have to say which numbers come next after a restore, as `invoices_read_back.asks`. */
@@ -60,12 +54,8 @@ const nameInBucket = inBucket(async (bucket) => (await bucket.get(nameFile))?.te
 
 const readName = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Named,
-    execute: () => sql`SELECT name FROM invoices_bucket`,
-  });
-  return (yield* read())[0]?.name;
+  const [bucket] = yield* readNames(sql`SELECT name FROM invoices_bucket`);
+  return bucket?.name;
 });
 
 /** Gives the bucket a name, before the first copy is in it, and remembers that name. */

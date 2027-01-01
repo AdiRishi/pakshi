@@ -6,12 +6,12 @@ import {
   Database,
   type Finds,
   readPage,
+  rowsOf,
   type Site,
   staffRefusal,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Kind } from "../contract/document.ts";
@@ -46,6 +46,7 @@ const Row = Schema.Struct({
   status: Schema.NullOr(FiscalStatus),
   corrects: Schema.fromJsonString(Schema.Array(Schema.Struct({ number: Schema.String }))),
 });
+const readRows = rowsOf(Row);
 const columns = `${Object.keys(storedColumns).join(", ")}, ${readySql} AS ready,
   copy_bytes IS NOT NULL AS archived, fiscal ->> 'status' AS status,
   content ->> '$.document.corrects' AS corrects`;
@@ -112,29 +113,20 @@ const listed = Effect.fnUntraced(function* ({ secret, currency, ...one }: typeof
 
 export const findListed = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Row,
-    execute: () => sql`SELECT ${sql.literal(columns)} FROM invoices_documents
-      WHERE ${where} ORDER BY issued_at, rowid`,
-  });
-  return yield* Effect.forEach(yield* read(), listed);
+  const rows = yield* readRows(sql`SELECT ${sql.literal(columns)} FROM invoices_documents
+    WHERE ${where} ORDER BY issued_at, rowid`);
+  return yield* Effect.forEach(rows, listed);
 });
 
-const Somebody = Schema.Struct({ id: Schema.String, name: Schema.String });
+const readSomebody = rowsOf(Schema.Struct({ id: Schema.String, name: Schema.String }));
 
 // Removed issuers must remain available as filters for historical documents.
 const readWhoIssued = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Somebody,
-    execute: () => sql`SELECT issuer_id AS id, (SELECT issuer_name FROM invoices_documents d
+  return yield* readSomebody(sql`SELECT issuer_id AS id, (SELECT issuer_name FROM invoices_documents d
         WHERE d.issuer_id = s.issuer_id ORDER BY kind DESC, prefix DESC, count DESC LIMIT 1) AS name
       FROM (SELECT DISTINCT issuer_id FROM invoices_series) s
-      WHERE name IS NOT NULL ORDER BY name`,
-  });
-  return yield* read();
+      WHERE name IS NOT NULL ORDER BY name`);
 });
 
 const readPageOf = Effect.fnUntraced(function* (asked: Omit<Asked, "limit"> & { limit: number }) {

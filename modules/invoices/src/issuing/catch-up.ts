@@ -1,9 +1,8 @@
 import { job } from "@repo/module/contract";
-import { Database, Jobs, letOthersIn, transaction } from "@repo/module/runtime";
+import { Database, Jobs, letOthersIn, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { invoices } from "../contract/index.ts";
 import { readBack } from "../keeping/read-back.ts";
@@ -16,18 +15,15 @@ export const issueLaterJob = job("invoices.issue_later", invoices.operations.iss
 export const issueLater = (asked: typeof issueLaterJob.payloadSchema.Type) =>
   Effect.asVoid(transaction(issue(asked)));
 
-const Owed = Schema.Struct({ number: Schema.Int, asked: AskedText });
+const readOwed = rowsOf(Schema.Struct({ number: Schema.Int, asked: AskedText }));
 
 /** Issues the oldest that waits. Gives `false` once there is nothing to do, or nobody to issue it. */
 const issueNext = Effect.gen(function* () {
   if (yield* isHeld) return false;
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Owed,
-    execute: () => sql`SELECT number, asked FROM invoices_owed ORDER BY number LIMIT 1`,
-  });
-  const [owed] = yield* read();
+  const [owed] = yield* readOwed(
+    sql`SELECT number, asked FROM invoices_owed ORDER BY number LIMIT 1`,
+  );
   if (!owed) return false;
   const { number, asked } = owed;
   const work = Effect.gen(function* () {
