@@ -25,6 +25,7 @@ import { useRef, useState } from "react";
 
 import { api, ask, type Answer, type Question } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
+import { useCursors } from "../../lists/use-cursors.ts";
 import { nameOfPerson } from "../../people/data.ts";
 import { atFields } from "../../saving/refused.ts";
 import { marketsQuery, type Market } from "../../settings/delivery/data.ts";
@@ -328,7 +329,7 @@ function Buyer({ form }: { form: ReturnType<typeof useForm<Values>> }) {
   const text = useWords(words);
   const { fields } = useWords(orderWords);
   const can = useCan();
-  const cursors = useRef(new Map<number, string | null>());
+  const readPage = useCursors();
   const people = useRef(new Map<string, Answer<"accounts.list">["items"][number]>());
   return (
     <>
@@ -337,17 +338,11 @@ function Buyer({ form }: { form: ReturnType<typeof useForm<Values>> }) {
           label={text.buyer}
           placeholder={text.guest}
           {...form.field("accountId")}
-          search={async (search, { signal, page }) => {
-            const result = await api.call(
-              "accounts.list",
-              {
-                search: search.trim() || null,
-                cursor: cursors.current.get(page) ?? null,
-                where: { hasAccount: true },
-              },
-              { signal },
+          search={async (typed, options) => {
+            const search = typed.trim() || null;
+            const result = await readPage(options, (cursor) =>
+              api.call("accounts.list", { search, cursor, where: { hasAccount: true } }, options),
             );
-            if (!signal.aborted) cursors.current.set(page + 1, result.nextCursor);
             const items = result.items
               .filter((one) => one.email && !one.blockedAt)
               .map((one) => {

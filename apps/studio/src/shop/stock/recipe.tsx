@@ -9,7 +9,7 @@ import { api, ask, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import type { Stock } from "../data.ts";
-import { searchItems, useItems, type Item } from "./items.ts";
+import { useItems, useItemSearch, type Item } from "./items.ts";
 import { words } from "./words.ts";
 
 interface RecipeProps {
@@ -57,6 +57,7 @@ function RecipeForm({
   /** Names each new item, so that adding it again after a lost answer makes no second one. */
   const [made] = useState(() => new Map<string, string>());
   const nameOf = (id: string) => itemOf(id)?.name ?? text.unnamed;
+  const search = useItemSearch();
   const form = useForm<{ parts: readonly Part[] }>({
     saved: {
       parts: recipe.components.map(({ item, units }) => ({ item, units, name: nameOf(item) })),
@@ -143,17 +144,7 @@ function RecipeForm({
         value={null}
         onChange={(found) => found && add(found)}
         error={form.field("parts").error}
-        search={async (typed, options) => {
-          const { items, hasMore } = await searchItems(typed, options);
-          return {
-            hasMore,
-            items: items.map(({ id, name, sku }) => ({
-              value: id,
-              label: name ?? text.unnamed,
-              ...(sku !== null && { hint: sku }),
-            })),
-          };
-        }}
+        search={search}
         onCreate={async (typed) => {
           const name = typed.trim();
           const once = made.get(name) ?? crypto.randomUUID();

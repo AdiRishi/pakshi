@@ -23,7 +23,14 @@ import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useMayOpen } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
-import { levelAt, searchItems, useItems, useLocations, type Item, type Location } from "./items.ts";
+import {
+  levelAt,
+  useItems,
+  useItemSearch,
+  useLocations,
+  type Item,
+  type Location,
+} from "./items.ts";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/inventory/transfers/new");
@@ -94,6 +101,9 @@ function TransferForm({ back, chosen, locations, from }: TransferFormProps) {
   /** Names this transfer, so that saving it again after a lost answer sends the pieces once. */
   const [id] = useState(() => crypto.randomUUID());
   const [picked, setPicked] = useState<ReadonlyMap<string, Item>>(new Map());
+  const search = useItemSearch((items) =>
+    setPicked((now) => new Map([...now, ...items.map((item) => [item.id, item] as const)])),
+  );
   const start = locations.find((one) => one.id === from) ?? locations[0];
   const open = () =>
     navigate({
@@ -223,20 +233,7 @@ function TransferForm({ back, chosen, locations, from }: TransferFormProps) {
                 change([...lines, { item: found.value, units: null }]);
             }}
             error={form.field("lines").error}
-            search={async (typed, options) => {
-              const { items, hasMore } = await searchItems(typed, options);
-              setPicked(
-                (now) => new Map([...now, ...items.map((item) => [item.id, item] as const)]),
-              );
-              return {
-                hasMore,
-                items: items.map((item) => ({
-                  value: item.id,
-                  label: item.name ?? text.unnamed,
-                  ...(item.sku !== null && { hint: item.sku }),
-                })),
-              };
-            }}
+            search={search}
           />
           <TextField label={text.note} hint={text.transferNote} {...form.field("note")} />
         </div>

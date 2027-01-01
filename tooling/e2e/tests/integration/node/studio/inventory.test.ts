@@ -399,3 +399,21 @@ it("receives both sizes once when the second stock adjustment loses its reply", 
   await expect(units("M")).toHaveValue("");
   expect(await stock()).toMatchObject(received);
 });
+
+it("finds the 24th item that fits a search for a set", async () => {
+  const names = Array.from({ length: 12 }, (_, at) => `Mug ${String.fromCodePoint(65 + at)}`);
+  for (const name of names) await addJumper(name, 5);
+  const { small: kit } = await addJumper("Tea set", 0);
+  await settle();
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/inventory/${kit}`, page.url()).href);
+  await page.getByRole("button", { name: "What it uses" }).click();
+  const recipe = page.getByRole("dialog", { name: "What it uses" });
+  await recipe.getByRole("combobox", { name: "Add an item" }).fill("Mug");
+  const options = page.getByRole("option", { name: /^Mug ., / });
+  await expect(options).toHaveCount(20);
+  await options.last().scrollIntoViewIfNeeded();
+  await expect(options).toHaveCount(24);
+  const found = await options.evaluateAll((all) => all.map((one) => one.textContent));
+  expect(new Set(found).size).toBe(24);
+});
