@@ -4,7 +4,6 @@ import {
   describeLeftBehind,
   describePlan,
   findWarnings,
-  OwnTool,
   packBuild,
   planDeployment,
 } from "@repo/deploy";
@@ -20,7 +19,7 @@ import { describeDeployed, describeSteps } from "../describe-deployment.ts";
 import type { Answer } from "../output.ts";
 import { readRuntime } from "../runtime.ts";
 import { isSpreading } from "../spreading.ts";
-import { withSiteOrProject } from "../with-site.ts";
+import { withDeployableSite } from "../with-site.ts";
 
 export const deploy = ({
   dryRun,
@@ -33,15 +32,8 @@ export const deploy = ({
   readonly reviewed: string | null;
   readonly confirm: string | null;
 }) =>
-  withSiteOrProject(
-    Effect.fnUntraced(function* ({
-      name,
-      visitors = null,
-      services = {},
-      visitsWorker = null,
-      ownTool,
-    }) {
-      if (ownTool) return yield* new OwnTool({ site: name });
+  withDeployableSite(
+    Effect.fnUntraced(function* ({ name, visitors = null, services = {}, visitsWorker = null }) {
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: !prebuilt && reviewed === null });
       const { build: id } = yield* encodeBuild(packBuild(build).manifest);

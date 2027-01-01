@@ -10,7 +10,7 @@ import { findBuild } from "../build.ts";
 import { describeLive } from "../cloud/deploy.ts";
 import { matchesRevision, waitUntilDone } from "../cloud/wait.ts";
 import { confirmWith } from "../confirm.ts";
-import { withSiteOrProject } from "../with-site.ts";
+import { withDeployableSite, withSiteOrProject } from "../with-site.ts";
 
 export class SecretRefused extends Schema.TaggedError<
   SecretRefused,
@@ -50,7 +50,7 @@ export const setSecret = Effect.fnUntraced(function* ({ name }: Named) {
     text: `Saved ${name} for ${readerIn(reader)}.`,
     data: { name, reader },
   });
-  return yield* withSiteOrProject(
+  return yield* withDeployableSite(
     Effect.fnUntraced(function* (site) {
       const { definition } = yield* findBuild;
       const value = yield* readValue(name);

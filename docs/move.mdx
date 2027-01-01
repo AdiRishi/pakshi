@@ -32,7 +32,7 @@ Install with the project's lockfile in `tea-copy`. Check `pakshi.json` and run `
 **Restore launches the copy online.** Arrange access restrictions in advance if the copy must stay private. A backup omits code and secret values. Obtain the corresponding source, lockfile, modules and secret settings separately. Use a second project folder. Change only its destination settings in `pakshi.json`.
 
 - **Pakshi Cloud** requires a new, empty project and an owner's full login. For example, use `{ "origin": "https://pakshi.acme-sites.com", "cloud": "tea-new" }`. Replace direct Worker bindings with services the site can reach. Get [Runtime module approval](./host.mdx) if needed.
-- **Standalone** requires the owner's Cloudflare deployment access, a new site name and the [account and visitor region](./deploy.mdx).
+- **Standalone** requires the owner's Cloudflare deployment access, a new site name and the [account and visitor region](./deploy.mdx). Pakshi deploys the restored copy itself. It refuses to restore while `pakshi.json` has `ownTool: true`.
 
 Keep access to the source in the same workspace. For a hosted source, use an owner's full login. For a standalone source, keep access to the original Cloudflare account. The CLI can use one hosted login at a time. It can't restore directly across two hosted installations when it must recheck the source.
 
