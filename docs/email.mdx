@@ -176,11 +176,21 @@ For a room change, [define an audience for the class](./records.mdx#email-the-st
 3. Choose an **Audience**, fill in its fields and choose **Preview audience**. Check the unique recipient count, duplicates, missing and invalid addresses, and exclusions. The preview shows counts only. It sends nothing.
 4. Choose **Send to audience** and confirm the subject, audience and count. Pakshi checks the saved revision and selects recipients again. If someone changed the draft or the recipients, review again even if the count stayed the same.
 
-**Accepted for sending** means Pakshi recorded the send. Messages can take time to appear in **Delivery history**. Check there for delivery problems.
+**Accepted for sending** means Pakshi recorded the send. Choose **View this send** to see how many recipients are waiting and how many the email service has accepted or refused. The totals include every page. An **Unclear** result means the service may have accepted the message. Check with the recipient before sending again.
 
 If Studio loses the response, stay in the same tab and choose **Retry this send**. Pakshi returns the original receipt if it already accepted the send. A fresh preview and confirmation can send another copy. If your session, access or site changed and the receipt is unavailable, check **Delivery history** before starting again.
 
+## Follow up on a send
+
+In **Emails**, open **Delivery history** to review the last 31 days. **Needs a look** finds refusals, failures and unclear results across the whole period. Open a delivery and choose **View this send** to see only the messages from that send. Use **Refresh** to check for changes.
+
+For a problem linked to a booking or form, choose **Open record** to follow up. Pakshi checks your current access to the record and the field that supplied the address. Without access, you still see the outcome and reason.
+
 ## Keep private copies of ordinary email
+
+In delivery history, open a delivery and choose **View saved copy**. Switch between **Wide**, **Narrow** and **Text** to check the wording of the latest attempt, even after someone edits the template. Links are inactive. The recipient's email app can display the message differently.
+
+Delivery history requires `settings.edit`. To read copies, staff also need `settings.email_copies` and access to the original record when there is one. Only owners have both permissions by default. Grant access carefully. Copies can include personal details and amounts.
 
 Pakshi saves the subject, HTML and plain text it submitted for each eligible delivery attempt. The compressed copy lives in the site's private bucket. It excludes attachments, headers and the contents of remote images. A missing copy does not trigger another send.
 

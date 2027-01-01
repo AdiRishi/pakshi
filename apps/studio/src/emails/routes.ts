@@ -25,10 +25,17 @@ const list = createRoute({
   component: lazyPage(() => import("./list-page.tsx"), "EmailsPage"),
 });
 
+const send = z.object({
+  communication: z.catch(z.optional(z.string().check(z.minLength(1))), undefined),
+});
+
 const history = createRoute({
   getParentRoute: () => root,
   path: "history",
-  validateSearch: readAddress,
+  validateSearch: (search: Parameters<typeof readAddress>[0] & z.input<typeof send>) => ({
+    ...readAddress(search),
+    ...send.parse(search),
+  }),
   component: lazyPage(() => import("./history-page.tsx"), "EmailHistoryPage"),
 });
 
