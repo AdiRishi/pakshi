@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { searchesByMeaning, type SiteDefinition } from "@repo/definition";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -7,23 +7,28 @@ import type { search } from "../contract/index.ts";
 
 /** Which passages a question is about. */
 export interface Among {
+  readonly mode: NonNullable<Asked["mode"]>;
+  readonly remote: readonly string[];
   readonly languages: readonly [string, ...string[]];
   readonly collections: readonly string[];
   /** Leaves these entries out. */
   readonly besides: readonly string[];
 }
 
-export type Asked = Omit<InputOf<typeof search, "find">, "words" | "exact">;
+export type Asked = Omit<InputOf<typeof search, "find">, "words">;
 
 const mostResults = 20;
 const invalid = (message: string, fix: string) => new Refusal({ code: "invalid", message, fix });
 
-const problemWith = ({ search, languages }: SiteDefinition, asked: Asked) => {
+const problemWith = (site: SiteDefinition, asked: Asked) => {
+  const { search, languages } = site;
   if (!search)
     return invalid(
       "This site has no search.",
-      'Name what visitors can search in defineSite, as in search: { articles: ["title", "body"] }.',
+      'Name what visitors can search in defineSite, as in search: { articles: { title: "fullText" } }.',
     );
+  if (asked.mode === undefined && site.format >= 7)
+    return invalid("Choose a search mode.", 'Use mode: "fullText", "semantic" or "hybrid".');
   const { in: collections, limit } = asked;
   if (asked.where && collections?.length !== 1)
     return invalid("Filters need one collection.", "Set in to one collection.");
@@ -46,9 +51,22 @@ export const among = Effect.fnUntraced(function* (asked: Asked) {
   const { definition } = (yield* Call).release;
   const problem = problemWith(definition, asked);
   if (problem) return yield* problem;
+  const mode = asked.mode ?? (asked.exact ? "exact" : "hybrid");
+  const collections = asked.in ?? Object.keys(definition.search ?? {});
+  const remote =
+    mode === "hybrid" || mode === "semantic"
+      ? collections.filter((name) => searchesByMeaning(definition, name))
+      : [];
+  if (mode === "semantic" && !remote.length)
+    return yield* invalid(
+      "No selected collection has a semantic index.",
+      "Choose semantic or both for a public field in search.",
+    );
   const all: Among = {
+    mode,
+    remote,
     languages: asked.languages ?? [definition.languages[0]],
-    collections: asked.in ?? Object.keys(definition.search ?? {}),
+    collections,
     besides: [],
   };
   return all;

@@ -60,7 +60,7 @@ interface Asked {
   readonly visitor?: boolean;
   readonly session?: string;
   readonly where?: Readonly<Record<string, Json>>;
-  readonly exact?: boolean;
+  readonly mode?: "fullText" | "semantic" | "hybrid" | "exact";
   readonly in?: readonly string[];
   readonly limit?: number;
   readonly languages?: readonly [string, ...string[]];
@@ -199,8 +199,6 @@ export async function openSite(
       for (const { job, payload } of searchModule.schedules?.(first) ?? [])
         await site.runJob(job, payload);
     },
-    /** What the clock starts every night to forget old releases. */
-    tidy: () => site.runJob("data.tidy", {}),
     rebuild: () =>
       ask(
         "search.rebuild",
@@ -230,14 +228,23 @@ export async function openSite(
           words,
           languages: asked.languages ?? null,
           ...options(asked),
-          ...(asked.exact && { exact: true }),
+          mode: asked.mode ?? "hybrid",
         },
         caller(asked),
       ),
-    like: (collection: string, id: string, asked: Asked = {}) =>
+    like: (
+      collection: string,
+      id: string,
+      asked: Asked & { mode?: "fullText" | "semantic" | "hybrid" } = {},
+    ) =>
       ask(
         "search.like",
-        { entry: { [collection]: id }, language: null, ...options(asked) },
+        {
+          entry: { [collection]: id },
+          language: null,
+          mode: asked.mode ?? "hybrid",
+          ...options(asked),
+        },
         caller(asked),
       ),
   };

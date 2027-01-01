@@ -205,5 +205,5 @@ export const site = defineSite({
       },
     }),
   },
-  search: { stories: ["title", "standfirst", "body"] },
+  search: { stories: { title: "both", standfirst: "both", body: "both" } },
 });

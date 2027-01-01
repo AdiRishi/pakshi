@@ -19,7 +19,7 @@ const site = defineSite({
   accounts: { join: "anyone" },
   payments: { currencies: { GBP: "stripe" } },
   shop: { deliverTo: ["GB"] },
-  search: { routes: ["title"] },
+  search: { routes: { title: "fullText" } },
   menus: { main: { label: "Main menu", default: [{ path: "/book", label: "Book a walk" }] } },
   data: {
     bookings: records({

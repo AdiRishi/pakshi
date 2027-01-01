@@ -1,4 +1,9 @@
-import { hasStaffScope, refuseFormat, type SiteDefinition } from "@repo/definition";
+import {
+  needsSearchIndex,
+  hasStaffScope,
+  refuseFormat,
+  type SiteDefinition,
+} from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import type { RuntimeBuild } from "./build/runtime-build.ts";
@@ -47,7 +52,7 @@ export const checkLiveRuntime = Effect.fn("checkLiveRuntime")(function* (
   const found = yield* findRuntime(name).pipe(
     Effect.catchTag(["NotDeployed", "SignInNeeded"], () => Effect.succeed(null)),
   );
-  if (!found) return;
+  if (!found) return { hasSearch: needsSearchIndex(definition) };
   const client = yield* openRuntime(found.runtime, found.bucket);
   yield* checkScopeReplacement(build, definition, yield* client.liveStatus, {
     site: found.site.label,
@@ -61,4 +66,6 @@ export const checkLiveRuntime = Effect.fn("checkLiveRuntime")(function* (
   ]);
   if (live && refuseFormat(Number(live[0]), build.accepts) !== null)
     return yield* new LiveReleaseRefused({ site: name });
+  const hadIndex = found.runtime.live.bindings?.some(({ name }) => name === "AI_SEARCH") ?? false;
+  return { hasSearch: needsSearchIndex(definition) || hadIndex };
 });

@@ -35,7 +35,7 @@ const weigh = Effect.fnUntraced(function* (words: readonly string[]) {
 type Filtered = Among & { readonly ids: readonly string[] | null };
 
 const scopeOf = (sql: SqlClient, language: string, { collections, besides, ids }: Filtered) =>
-  sql`p.language = ${language} AND ${isOneOf(sql, "p.collection", collections)}
+  sql`p.indexing <> 'semantic' AND p.language = ${language} AND ${isOneOf(sql, "p.collection", collections)}
     AND NOT (${isOneOf(sql, "p.entry", besides)})
     ${ids ? sql`AND ${isOneOf(sql, "p.entry", ids)}` : sql.literal("")}`;
 

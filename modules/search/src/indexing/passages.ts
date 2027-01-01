@@ -1,3 +1,4 @@
+import type { SearchFields } from "@repo/definition";
 import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -21,6 +22,7 @@ const readPassages = rowsOf(Passage);
 
 export interface NewPassage extends Passage {
   readonly private: number;
+  readonly indexing: SearchFields[string];
 }
 
 export const passageColumns = "p.id, p.collection, p.entry, p.language, p.field, p.at, p.text";
@@ -28,8 +30,9 @@ export const passageColumns = "p.id, p.collection, p.entry, p.language, p.field,
 /** Those that are still there, by their ID. */
 export const findPassages = Effect.fnUntraced(function* (ids: readonly string[]) {
   const { sql } = yield* Database;
-  const rows = yield* readPassages(sql`SELECT ${sql.literal(passageColumns)} FROM passages p
-    WHERE private = 0 AND ${isOneOf(sql, "p.id", ids)}`);
+  const rows =
+    yield* readPassages(sql`SELECT ${sql.literal(passageColumns)} FROM semantic_passages p
+    WHERE ${isOneOf(sql, "p.id", ids)}`);
   return new Map(rows.map((passage) => [passage.id, passage]));
 });
 
@@ -38,23 +41,25 @@ const passagesAtOnce = 500;
 
 const removeSome = Effect.fnUntraced(function* (ids: readonly string[]) {
   const { sql } = yield* Database;
-  const there = sql`FROM passages WHERE ${isOneOf(sql, "id", ids)}`;
+  const there = isOneOf(sql, "id", ids);
   if (yield* SearchIndex)
-    yield* sql`INSERT OR REPLACE INTO search_changes (id) SELECT id ${there} AND private = 0`;
-  yield* sql`DELETE FROM passage_words WHERE rowid IN (SELECT number ${there})`;
-  yield* sql`DELETE ${there}`;
+    yield* sql`INSERT OR REPLACE INTO search_changes (id) SELECT id FROM semantic_passages WHERE ${there}`;
+  yield* sql`DELETE FROM passage_words WHERE rowid IN (SELECT number FROM passages WHERE ${there})`;
+  yield* sql`DELETE FROM passages WHERE ${there}`;
 });
 
 const addSome = Effect.fnUntraced(function* (added: readonly NewPassage[]) {
   const { sql } = yield* Database;
   const all = JSON.stringify(added);
-  const words = added.map(({ id, text, language }) => [id, wordsOf(text, language).join(" ")]);
+  const words = added
+    .filter(({ indexing }) => indexing !== "semantic")
+    .map(({ id, text, language }) => [id, wordsOf(text, language).join(" ")]);
   if (yield* SearchIndex)
     yield* sql`INSERT OR REPLACE INTO search_changes (id) SELECT value ->> 'id' FROM json_each(${all})
-    WHERE value ->> 'private' = 0`;
-  yield* sql`INSERT INTO passages (id, collection, entry, language, field, at, private, text)
+    WHERE value ->> 'indexing' <> 'fullText'`;
+  yield* sql`INSERT INTO passages (id, collection, entry, language, field, at, private, text, indexing)
     SELECT value ->> 'id', value ->> 'collection', value ->> 'entry', value ->> 'language',
-      value ->> 'field', value ->> 'at', value ->> 'private', value ->> 'text'
+      value ->> 'field', value ->> 'at', value ->> 'private', value ->> 'text', value ->> 'indexing'
     FROM json_each(${all})`;
   yield* sql`INSERT INTO passage_words (rowid, words)
     SELECT p.number, new.value ->> 1 FROM json_each(${JSON.stringify(words)}) new

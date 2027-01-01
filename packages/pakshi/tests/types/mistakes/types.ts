@@ -432,7 +432,7 @@ const about = defineSite({
   timeZone: "Europe/London",
   languages: ["en"],
   data: { about: single({ path: "/about", fields: { story: field.richText() } }) },
-  search: { about: ["story"] },
+  search: { about: { story: "both" } },
 });
 is<Same<Awaited<ReturnType<typeof about.search.find>>[number]["entry"]["url"], string>>();
 const koz = defineSite({
@@ -467,12 +467,12 @@ const koz = defineSite({
     suppliers: records({ fields: { url: field.text({ format: "url" }) } }),
     enquiries: form({ fields: { message: field.text() }, notify: "staff" }),
   },
-  search: { talks: ["title", "words"], evenings: ["film"] },
+  search: { talks: { title: "both", words: "fullText" }, evenings: { film: "both" } },
 });
 is<
   Same<Parameters<typeof koz.data.evenings.left>[0], { readonly starts: Date; readonly ends: Date }>
 >();
-for (const found of await koz.search.find("shoes")) {
+for (const found of await koz.search.find("shoes", { mode: "hybrid" })) {
   if (found.collection === "talks") is<Same<typeof found.passage.text, string | null>>();
   else is<Same<typeof found.passage.text, string>>();
 }

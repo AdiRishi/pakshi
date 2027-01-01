@@ -22,6 +22,11 @@ export const migrations: Migrations = [
     `CREATE TABLE search_items (
       id TEXT PRIMARY KEY, item TEXT NOT NULL, observed TEXT) STRICT`,
   ],
+  [
+    `ALTER TABLE passages ADD COLUMN indexing TEXT NOT NULL DEFAULT 'both'
+      CHECK(indexing IN ('fullText', 'semantic', 'both'))`,
+    `CREATE VIEW semantic_passages AS SELECT * FROM passages WHERE private = 0 AND indexing <> 'fullText'`,
+  ],
 ];
 
 export const indexTables = [

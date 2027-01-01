@@ -47,8 +47,7 @@ export const runtime = () =>
         ? siteInApp
         : buildSite({ again: true, project: staged?.directory });
       if (staged) yield* staged.check;
-      yield* checkLiveRuntime(name, code, definition);
-      const hasSearch = definition.search !== undefined;
+      const { hasSearch } = yield* checkLiveRuntime(name, code, definition);
       if (hasSearch) yield* createSearchInstance(names.searchIndex, names.mark);
       const settings = {
         account,

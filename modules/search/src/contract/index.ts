@@ -1,3 +1,4 @@
+import { searchModes } from "@repo/definition";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -41,6 +42,8 @@ export const search = contract("search", {
       says: "Finds entries by their meaning and by their words.",
       input: {
         words: Schema.String,
+        mode: Schema.optionalKey(Schema.Literals([...searchModes, "exact"])),
+        /** Sites built through format 6 sent exact instead of mode. */
         exact: Schema.optionalKey(Schema.Boolean),
         ...where,
         /** `null` on a site with one language. */
@@ -55,6 +58,7 @@ export const search = contract("search", {
       /** One collection with the ID of an entry. */
       input: {
         entry: Schema.Record(Schema.String, Schema.String),
+        mode: Schema.optionalKey(Schema.Literals(searchModes)),
         ...where,
         /** `null` on a site with one language. */
         language: Schema.NullOr(Schema.String),

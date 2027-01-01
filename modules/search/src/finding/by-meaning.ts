@@ -1,5 +1,5 @@
 import { published } from "@repo/data/contract";
-import { ask, log, transaction } from "@repo/module/runtime";
+import { ask, log, Refusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -46,15 +46,23 @@ const enough = Effect.fnUntraced(function* (
 }, transaction);
 
 /** Ask again without the first entries when one long recording fills a page. */
-export const matchMeaning = Effect.fn("search.hybrid")(function* (
+export const matchMeaning = Effect.fn("search.meaning")(function* (
   query: string,
   language: string,
-  { collections, besides }: Among,
+  { remote: collections, besides, mode }: Among,
   asked: Asked,
 ) {
   const index = yield* SearchIndex;
   const matches: MeaningMatch[] = [];
-  if (!index || !query || !collections.length) return matches;
+  const unavailable = new Refusal({
+    code: "condition",
+    message: "Semantic search is unavailable.",
+    fix: "Try again later or search by words with fullText.",
+  });
+  if (!index) {
+    if (mode === "semantic") return yield* unavailable;
+    return matches;
+  }
   const pages = Effect.gen(function* () {
     const deadline = (yield* Clock.currentTimeMillis) + searchTimeout;
     const seen = new Set(besides);
@@ -65,7 +73,7 @@ export const matchMeaning = Effect.fn("search.hybrid")(function* (
             query,
             ai_search_options: {
               retrieval: {
-                retrieval_type: "hybrid",
+                retrieval_type: mode === "semantic" ? "vector" : "hybrid",
                 max_num_results: pageSize,
                 return_on_failure: false,
                 filters: {
@@ -105,7 +113,9 @@ export const matchMeaning = Effect.fn("search.hybrid")(function* (
   yield* pages.pipe(
     Effect.timeout(searchTimeout),
     Effect.catchTag(["TimeoutError", "SearchFailed"], () =>
-      log.warning("AI Search interrupted. Returning available matches."),
+      mode === "semantic"
+        ? Effect.fail(unavailable)
+        : log.warning("AI Search interrupted. Returning available matches."),
     ),
   );
   return matches;

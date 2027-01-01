@@ -54,7 +54,7 @@ const syncBatch = Effect.fnUntraced(function* (instance: SearchBinding) {
   const changes =
     yield* readChanges(sql`SELECT c.number, c.id, i.item, p.collection, p.entry, p.language, p.text
     FROM search_changes c LEFT JOIN search_items i USING (id)
-    LEFT JOIN passages p ON p.id = c.id AND p.private = 0
+    LEFT JOIN semantic_passages p ON p.id = c.id
     ORDER BY c.number LIMIT ${batch}`);
   yield* Effect.forEach(
     changes,
@@ -80,7 +80,7 @@ const syncBatch = Effect.fnUntraced(function* (instance: SearchBinding) {
           yield* sql`DELETE FROM search_changes WHERE number = ${number}`;
           // An older request can finish after the opposite change has already finished.
           yield* sql`INSERT OR IGNORE INTO search_changes (id) SELECT ${id}
-        WHERE EXISTS (SELECT 1 FROM passages WHERE id = ${id} AND private = 0) <> ${item ? 1 : 0}`;
+        WHERE EXISTS (SELECT 1 FROM semantic_passages WHERE id = ${id}) <> ${item ? 1 : 0}`;
         }),
       );
     }),
@@ -136,13 +136,13 @@ export const audit = Effect.fn("search.audit")(function* ({
     SELECT value ->> 'id', value ->> 'item', ${scan} FROM json_each(${json})`;
   yield* sql`INSERT OR IGNORE INTO search_changes (id)
     SELECT value ->> 'id' FROM json_each(${json}) WHERE value ->> 'retry' OR
-    NOT EXISTS (SELECT 1 FROM passages p WHERE p.id = value ->> 'id' AND private = 0)`;
+    NOT EXISTS (SELECT 1 FROM semantic_passages p WHERE p.id = value ->> 'id')`;
   if (result.length === pageSize) {
     yield* (yield* Jobs).send(auditJob, { page: page + 1, scan });
     return false;
   }
   yield* sql`INSERT OR IGNORE INTO search_changes (id)
-    SELECT p.id FROM passages p LEFT JOIN search_items i USING (id)
-    WHERE p.private = 0 AND i.observed IS NOT ${scan}`;
+    SELECT p.id FROM semantic_passages p LEFT JOIN search_items i USING (id)
+    WHERE i.observed IS NOT ${scan}`;
   return true;
 });

@@ -21,7 +21,7 @@ export const site = defineSite({
     bookings: records({ capacity: { max: 12 }, fields: { student: field.text() } }),
   },
   menus: { main: { label: "Navigation", default: [{ page: "home" }] } },
-  search: { stories: ["title"] },
+  search: { stories: { title: "both" } },
   secrets: ["DESK_KEY"],
   webhooks: { desk: { secret: "DESK_KEY" } },
 });

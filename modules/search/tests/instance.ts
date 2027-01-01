@@ -67,7 +67,7 @@ export function instanceInMemory(score: (question: string, text: string) => numb
     async search({ query = "", ai_search_options }) {
       available();
       const retrieval = ai_search_options?.retrieval;
-      if (retrieval?.retrieval_type !== "hybrid") throw new Error("Expected hybrid retrieval");
+      if (!retrieval) throw new Error("Missing retrieval options");
       const filters = retrieval.filters;
       const excluded = filters?.entry;
       const included = filters?.collection;

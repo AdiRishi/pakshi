@@ -949,3 +949,16 @@ it.each(["set", "delete"])(
     expect(await shop.page()).toEqual(online("shop", 1));
   },
 );
+
+it("deploys local word search without AI Search permission", async () => {
+  const shop = openShop();
+  shop.account.refuseSearch();
+  await shop.deploy(
+    buildOf("local", {
+      collections: { articles: { made: "content", fields: { title: { kind: "text" } } } },
+      search: { articles: { title: "fullText" } },
+    }),
+  );
+  expect(shop.account.indexes.size).toBe(0);
+  expect(await shop.page()).toEqual(online("local", 1));
+});

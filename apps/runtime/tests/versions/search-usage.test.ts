@@ -24,13 +24,19 @@ const news = siteOf({
   collections: {
     articles: { made: "content", fields: { title: { kind: "text", translated: true } } },
   },
-  search: { articles: ["title"] },
+  search: { articles: { title: "both" } },
 });
 const report = (since = midnight, until = tomorrow) =>
   run(readUsage("search.remote", [{ scope: "local", producer: "search", since, until }]));
 const visitor = { guest: "reader" };
-const question = { words: "Rain", in: ["articles"], limit: 5, languages: ["en", "fr"] };
-const find = async (input: typeof question & { exact?: boolean } = question, release = 1) =>
+const question = {
+  mode: "hybrid",
+  words: "Rain",
+  in: ["articles"],
+  limit: 5,
+  languages: ["en", "fr"],
+};
+const find = async (input: typeof question = question, release = 1) =>
   (await askAsSite("search.find", input, null, visitor, release)).json();
 
 function bind(
@@ -87,7 +93,7 @@ it("adds starts from both releases in the same millisecond and opens a new UTC d
   bind();
   vi.setSystemTime(tomorrow - 1);
   const { first, second } = await openReleases();
-  expect(await find({ ...question, exact: true }, first)).toEqual({ ok: [] });
+  expect(await find({ ...question, mode: "exact" }, first)).toEqual({ ok: [] });
   expect(await find({ ...question, words: " " }, second)).toEqual({ ok: [] });
   expect(await report()).toMatchObject({ total: null });
   expect(await find(question, first)).toEqual({ ok: [] });
@@ -150,7 +156,7 @@ it("keeps word matches and never repeats a search when usage storage is unavaila
   await publish("Rain");
   await rows("ALTER TABLE pakshi_usage RENAME TO unavailable");
   const match = { ok: [{ entry: { title: "Rain" } }] };
-  expect(await find({ ...english, exact: true })).toMatchObject(match);
+  expect(await find({ ...english, mode: "exact" })).toMatchObject(match);
   expect(await find(english)).toMatchObject(match);
   expect(queries).toEqual(["Rain"]);
   await rows("ALTER TABLE unavailable RENAME TO pakshi_usage");
@@ -168,7 +174,13 @@ it("keeps the restore gap separate from related searches made after the restore"
   expect(await find(english)).toMatchObject({ ok: [{ entry: { title: "Rain" } }] });
   expect(await report(restored)).toMatchObject({ total: null });
   vi.setSystemTime(restored);
-  const related = { entry: { articles: "weather" }, language: "en", in: ["articles"], limit: 1 };
+  const related = {
+    mode: "hybrid",
+    entry: { articles: "weather" },
+    language: "en",
+    in: ["articles"],
+    limit: 1,
+  };
   expect(await (await askAsSite("search.like", related, null, visitor)).json()).toEqual({ ok: [] });
   expect(await report(midnight, restored)).toMatchObject({ total: null, gap: "rewind" });
   expect(await report(restored)).toMatchObject({ total: 1, coverage: "partial" });
@@ -209,11 +221,70 @@ it("sends each hosted page through the host and keeps word matches when it refus
   const { first, second } = await openReleases();
   await publish("Rain");
   const match = { ok: [{ entry: { title: "Rain" } }] };
-  expect(await find({ ...english, exact: true })).toMatchObject(match);
+  expect(await find({ ...english, mode: "exact" })).toMatchObject(match);
   expect(await find(question, first)).toMatchObject(match);
   await restart(site());
   expect(await find(question, second)).toMatchObject(match);
   expect(starts).toEqual(["Rain", "Rain", "Rain", "Rain"]);
   expect(queries).toEqual([]);
   expect(await report()).toMatchObject({ total: null });
+});
+
+it("reports an unavailable semantic search and admits a fresh attempt after recovery", async () => {
+  bind();
+  let online = false;
+  const service = {
+    async search(input: Parameters<SearchBinding["search"]>[0]) {
+      if (!online || input.ai_search_options?.retrieval?.retrieval_type !== "vector") return null;
+      return { search_query: input.query, chunks: [] };
+    },
+  };
+  Object.assign(env, { VERSION: hosted, HOSTED_SEARCH: service });
+  await openSite(news);
+  await publish("Rain");
+  const semantic = { ...english, mode: "semantic" };
+  expect(await find(semantic)).toMatchObject({ refused: { code: "condition" } });
+  online = true;
+  expect(await find(semantic)).toEqual({ ok: [] });
+  expect(await report()).toMatchObject({ total: null });
+});
+
+it("refuses a query that does not choose a mode", async () => {
+  bind();
+  await openSite(news);
+  expect(
+    await askAsSite(
+      "search.find",
+      { words: "Rain", languages: null, in: null, limit: 5 },
+      null,
+      visitor,
+    ).then((response) => response.json()),
+  ).toMatchObject({ refused: { code: "invalid" } });
+  expect(await report()).toMatchObject({ total: null });
+});
+
+it("refuses a release that would send private fields to AI Search", async () => {
+  await openSite(news);
+  const { post } = await openDeployer();
+  const invalid = {
+    ...news,
+    collections: {
+      articles: { made: "content", fields: { title: { kind: "text", private: true } } },
+    },
+  };
+  const prepared = await post("/deploy/prepare", JSON.stringify(invalid));
+  expect(prepared.status).toBe(422);
+  expect(await prepared.text()).toContain("search.articles.title");
+});
+
+it("keeps format 6 queries working while the site upgrades", async () => {
+  bind();
+  await openSite({ ...news, format: 6, search: { articles: ["title"] } });
+  const input = { words: "Rain", languages: null, in: null, limit: 5 };
+  const ask = async (exact?: boolean) =>
+    (await askAsSite("search.find", exact ? { ...input, exact } : input, null, visitor)).json();
+  expect(await ask(true)).toEqual({ ok: [] });
+  expect(await report()).toMatchObject({ total: null });
+  expect(await ask()).toEqual({ ok: [] });
+  expect(await report()).toMatchObject({ total: 1 });
 });

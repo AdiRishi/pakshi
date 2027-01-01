@@ -62,7 +62,7 @@ export const search = action({
   input: { question: field.text({ maxLength: 200 }) },
   refresh: false,
   run: async ({ input }) => {
-    const found = await site.search.find(input.question);
+    const found = await site.search.find(input.question, { mode: "hybrid" });
     return found.map(({ collection, entry, passage }) => ({
       title: entry.title,
       url: passage.at === null ? entry.url : `${entry.url}?t=${Math.floor(passage.at)}`,

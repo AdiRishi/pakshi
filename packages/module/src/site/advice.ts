@@ -41,7 +41,7 @@ export const advice = {
   anybodysAccount:
     "In a page, site.accounts knows only the visitor: current() and save(). Use site.system.accounts for anybody else.",
   search:
-    'Add search: { articles: ["title", "body"] } to defineSite in src/site.ts, with the collections and fields to look in.',
+    'Add search: { articles: { title: "fullText", body: "fullText" } } to defineSite in src/site.ts, with the collections and fields to look in.',
   menus: 'Add menus: { main: { label: "Main menu" } } to defineSite in src/site.ts.',
   createContent:
     "Only staff publish content, in Studio. Your code prepares a draft with site.system.data.<name>.drafts.create({ ... }). For entries that your code owns, make the collection with records().",

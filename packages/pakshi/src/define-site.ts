@@ -7,7 +7,7 @@ import {
 } from "@repo/definition/check";
 import type { TextFile } from "@repo/definition/texts";
 import { invoiceAuthority } from "@repo/definition/wire";
-import { writeMoneyIn } from "@repo/module/site";
+import { type Collections, writeMoneyIn } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
 import { secretsOf } from "./calling/secrets.ts";
@@ -16,7 +16,7 @@ import { modulePages } from "./definition/added-module.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
 import { partsOfCourier } from "./definition/courier.ts";
 import { checkEventNames, partsOf } from "./definition/extension-parts.ts";
-import type { Check, Missing, Whole, Written } from "./definition/mistakes.ts";
+import type { Check, Missing, SearchMap, Whole, Written } from "./definition/mistakes.ts";
 import { ownProviders } from "./definition/payment-provider.ts";
 import type { SiteDefinition } from "./definition/site-definition.ts";
 import { signInPath } from "./features/accounts.ts";
@@ -40,8 +40,9 @@ type BuiltSite = ClientParts<Site<SiteDefinition>> & {
 };
 
 /** Describes the whole site, and returns the client that all your server code uses. Export it from `src/site.ts`. */
-export function defineSite<const S extends Written>(
-  definition: Check<S> & Missing<S>,
+export function defineSite<const S extends Written, const D extends Collections>(
+  definition: Check<S> &
+    Missing<S> & { data?: D; search?: SearchMap<D> & NonNullable<SiteDefinition["search"]> },
 ): Site<Whole<S>>;
 export function defineSite(written: Written): BuiltSite {
   const site = whole(written);

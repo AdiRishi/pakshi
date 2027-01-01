@@ -1,4 +1,4 @@
-import { hasStaffScope } from "@repo/definition";
+import { hasStaffScope, needsSearchIndex } from "@repo/definition";
 import { workflowClass } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
@@ -55,7 +55,7 @@ import { activateLive, switchTo } from "./site/versions/switch.ts";
 const createSearch = Effect.fnUntraced(function* ({ build, found, uploadRuntime }: Plan) {
   const { names, runtime } = found;
   const had = runtime?.live?.bindings?.some(({ name }) => name === "AI_SEARCH") ?? false;
-  if (!build.definition.search && !(uploadRuntime && had)) return null;
+  if (!needsSearchIndex(build.definition) && !(uploadRuntime && had)) return null;
   yield* createSearchInstance(names.searchIndex, names.mark);
   return names.searchIndex;
 });

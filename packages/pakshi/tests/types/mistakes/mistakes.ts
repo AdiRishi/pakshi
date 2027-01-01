@@ -717,26 +717,31 @@ const library = {
 };
 // 129. Searching without the feature
 // @ts-expect-error
-await cookery.search.find("bread");
+await cookery.search.find("bread", { mode: "fullText" });
 // 130. A field that doesn't exist
 // @ts-expect-error
-defineSite({ ...basics, data: library, search: { books: ["titel"] } });
+defineSite({ ...basics, data: library, search: { books: { titel: "both" } } });
 // 131. Showing words that may be private, without checking
-const readers = defineSite({ ...basics, data: library, search: { books: ["title", "notes"] } });
+const readers = defineSite({
+  ...basics,
+  data: library,
+  search: { books: { title: "both", notes: "fullText" } },
+});
+const matches = await readers.search.find("x", { mode: "hybrid" });
 // @ts-expect-error
-look((await readers.search.find("x")).map(({ passage }) => passage.text.length));
+look(matches.map(({ passage }) => passage.text.length));
 // 132. A field without words
 // @ts-expect-error
-defineSite({ ...basics, data: library, search: { books: ["pages"] } });
+defineSite({ ...basics, data: library, search: { books: { pages: "both" } } });
 // 133. Records, which nobody published
 // @ts-expect-error
-defineSite({ ...basics, data: library, search: { loans: ["name"] } });
+defineSite({ ...basics, data: library, search: { loans: { name: "both" } } });
 // 134. A collection that isn't searched
 // @ts-expect-error
-await archive.search.find("silence", { in: ["films"] });
+await archive.search.find("silence", { mode: "hybrid", in: ["films"] });
 // 135. A title on a quote, which has none
 // @ts-expect-error
-look((await archive.search.find("silence")).map(({ entry }) => entry.title));
+look((await archive.search.find("silence", { mode: "semantic" })).map(({ entry }) => entry.title));
 
 // 136 to 144: new in draft 11
 const evening = {
@@ -790,7 +795,7 @@ defineSite({
 field.richText({ blocks: { clip: { url: field.text({ private: true }) } } });
 // 143. More like nothing
 // @ts-expect-error
-await archive.search.like({});
+await archive.search.like({}, { mode: "fullText" });
 const bakery = { ...plain, data: {} } as const;
 // 144. The address of a product without a page
 const baked = await defineSite({ ...bakery, shop: { deliverTo: ["GB"] } }).shop.products.get({
@@ -818,7 +823,7 @@ defineSite({
   ...basics,
   data: { posts: content({ fields: { title: field.text() } }) },
   // @ts-expect-error
-  search: { posts: [] },
+  search: { posts: {} },
 });
 // 148. A question for staff about a collection that isn't there
 school.action("finishedLessons", "move", {
@@ -856,7 +861,7 @@ defineSite({
   ...basics,
   data: { prices: single({ fields: { note: field.text() } }) },
   // @ts-expect-error
-  search: { prices: ["note"] },
+  search: { prices: { note: "both" } },
 });
 // 154. A default that forgets a language
 defineSite({
@@ -1649,3 +1654,16 @@ single({ fields: { name: field.text() }, views: [{ table: ["name"] }] });
 content({ fields: { notes: field.text({ multiline: true }) }, views: [{ table: ["notes"] }] });
 // @ts-expect-error A draft summary only includes files for recordings.
 content({ fields: { pdf: field.file() }, views: [{ table: ["pdf"] }] });
+
+// @ts-expect-error Private notes cannot leave the site.
+defineSite({ ...basics, data: library, search: { books: { notes: "both" } } });
+// @ts-expect-error A search field belongs to a published collection.
+defineSite({ ...basics, data: library, search: { book: { title: "semantic" } } });
+// @ts-expect-error Hybrid combines results at query time.
+defineSite({ ...basics, data: library, search: { books: { title: "hybrid" } } });
+// @ts-expect-error A query must choose a mode.
+await readers.search.find("x");
+// @ts-expect-error Related entries require a mode too.
+await readers.search.like({ books: "a" });
+// @ts-expect-error Exact lookup needs a word or an ID.
+await readers.search.like({ books: "a" }, { mode: "exact" });

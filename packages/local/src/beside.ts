@@ -4,7 +4,7 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import type { SiteDefinition } from "@repo/definition";
+import { needsSearchIndex, type SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
 import { localProofHeader, noAddedModules } from "@repo/definition/hosting";
 import { parseSiteDefinition } from "@repo/definition/schema";
@@ -253,11 +253,12 @@ export async function runBeside(project: Options) {
     development.definition = text;
     if (definition.shop && !toldAboutShop) await beforeSelling(runtime, terminal);
     toldAboutShop = definition.shop !== undefined;
-    if (definition.search && !toldAboutSearch)
+    const semantic = needsSearchIndex(definition);
+    if (semantic && !toldAboutSearch)
       terminal.info(
-        "  ➜  Search looks for words only on this computer. Once deployed, also for meaning.",
+        "  ➜  Semantic search needs a live deployment. Hybrid search uses local words here.",
       );
-    toldAboutSearch = definition.search !== undefined;
+    toldAboutSearch = semantic;
   }
 
   let missingBefore = "";

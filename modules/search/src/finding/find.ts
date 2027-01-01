@@ -12,14 +12,15 @@ import { show } from "./show.ts";
 export const discover = Effect.fn("search.discover")(function* (
   asked: Asked,
   scope: Among,
-  question: string,
-  mode: "related" | "exact" | "hybrid",
+  text: { local: string; meaning: string },
 ) {
-  if (!question) return [];
+  const local = scope.mode === "semantic" ? "" : text.local;
+  const meaning = scope.remote.length ? text.meaning : "";
+  if (!local && !meaning) return [];
+  const related = scope.besides.length > 0;
   const remote = yield* Effect.forEach(
     scope.languages,
-    (language) =>
-      mode === "exact" ? Effect.succeed([]) : matchMeaning(question, language, scope, asked),
+    (language) => (meaning ? matchMeaning(meaning, language, scope, asked) : Effect.succeed([])),
     { concurrency: 3 },
   );
   return yield* transaction(
@@ -28,15 +29,12 @@ export const discover = Effect.fn("search.discover")(function* (
       for (const [index, language] of scope.languages.entries()) {
         const { ids, hybrid } = yield* filterMatches(asked, language, remote[index] ?? []);
         const filtered = { ...scope, ids };
-        const whole = mode === "related" ? [] : yield* exactMatches(question, language, filtered);
+        const whole = related || !local ? [] : yield* exactMatches(local, language, filtered);
         const matches = whole.map((passage) => ({ passage, score: 2 }));
-        if (mode !== "exact") {
-          const words = yield* matchWords(
-            question,
-            language,
-            mode === "related" ? 0.1 : 0.5,
-            filtered,
-          );
+        if (scope.mode !== "exact") {
+          const words = !local
+            ? []
+            : yield* matchWords(local, language, related ? 0.1 : 0.5, filtered);
           matches.push(...rank(hybrid, words));
         }
         results.push(matches);
@@ -49,10 +47,6 @@ export const discover = Effect.fn("search.discover")(function* (
 export const find = Effect.fnUntraced(function* (asked: InputOf<typeof search, "find">) {
   const scope = yield* among(asked);
   const question = asked.words.trim();
-  return yield* discover(
-    asked,
-    scope,
-    asked.exact ? question : question.slice(0, 1000),
-    asked.exact ? "exact" : "hybrid",
-  );
+  const text = scope.mode === "exact" ? question : question.slice(0, 1000);
+  return yield* discover(asked, scope, { local: text, meaning: text });
 });
