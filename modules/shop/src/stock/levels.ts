@@ -9,7 +9,7 @@ import type { stock } from "../contract/stock.ts";
 import { carryOut } from "../orders/carry-out.ts";
 import { heldByOthers } from "../orders/held.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { alreadyApplied } from "./actions.ts";
+import { stockOnce } from "./actions.ts";
 import { moveStock } from "./change.ts";
 import { advanceSales, plannedSales } from "./free.ts";
 import { locationById } from "./locations.ts";
@@ -21,14 +21,17 @@ export const createItem = Effect.fn("stock.createItem")(function* ({
   once,
 }: InputOf<typeof stock, "create_item">) {
   const { sql } = yield* Database;
-  if (yield* alreadyApplied(once, ["create", name])) {
-    const [item] = yield* readId(sql`SELECT id FROM shop_items WHERE created_by=${once}`);
-    return item!;
-  }
-  const id = crypto.randomUUID();
-  yield* sql`INSERT INTO shop_items ${sql.insert({ id, name, created_by: once })}`;
-  yield* sql`INSERT INTO shop_levels (item,location) VALUES (${id},'main')`;
-  return { id };
+  return yield* stockOnce(
+    once,
+    ["create", name],
+    Effect.gen(function* () {
+      const id = crypto.randomUUID();
+      yield* sql`INSERT INTO shop_items ${sql.insert({ id, name, created_by: once })}`;
+      yield* sql`INSERT INTO shop_levels (item,location) VALUES (${id},'main')`;
+      return { id };
+    }),
+    Effect.map(readId(sql`SELECT id FROM shop_items WHERE created_by=${once}`), ([item]) => item!),
+  );
 });
 
 const readItems = rowsOf(
@@ -220,23 +223,29 @@ export const countLevel = Effect.fn("stock.countLevel")(function* ({
   units,
   note,
 }: InputOf<typeof stock, "count_level">) {
-  if (yield* alreadyApplied(once, ["level", item, location, revision, units, note])) return;
-  yield* activeLocation(location);
-  const current = yield* stockItem(item);
-  if (current.free === null)
-    return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
-  const level = current.levels.find((l) => l.location === location);
-  if (!level || level.revision !== revision)
-    return yield* staffRefusal("condition", forStaff.said("stock.changed"));
-  const { sql } = yield* Database;
-  yield* sql`UPDATE shop_items SET revision=revision+1 WHERE id=${item}`;
-  yield* carryOut(
-    yield* moveStock([{ variant: item, units: units - (level.onShelf ?? 0) }], {
-      reason: "counted",
-      location,
-      once,
-      note,
+  return yield* stockOnce(
+    once,
+    ["level", item, location, revision, units, note],
+    Effect.gen(function* () {
+      yield* activeLocation(location);
+      const current = yield* stockItem(item);
+      if (current.free === null)
+        return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
+      const level = current.levels.find((l) => l.location === location);
+      if (!level || level.revision !== revision)
+        return yield* staffRefusal("condition", forStaff.said("stock.changed"));
+      const { sql } = yield* Database;
+      yield* sql`UPDATE shop_items SET revision=revision+1 WHERE id=${item}`;
+      yield* carryOut(
+        yield* moveStock([{ variant: item, units: units - (level.onShelf ?? 0) }], {
+          reason: "counted",
+          location,
+          once,
+          note,
+        }),
+      );
     }),
+    Effect.void,
   );
 });
 
@@ -250,22 +259,28 @@ export const adjustLevel = Effect.fn("stock.adjust")(function* ({
   if (new Set(lines.map(({ item }) => item)).size < lines.length)
     return yield* staffRefusal("invalid", forStaff.said("stock.twice"));
   const pieces = lines.map(({ item, units }) => [item, units]);
-  if (yield* alreadyApplied(once, ["adjust", location, reason, pieces, note])) return;
-  yield* activeLocation(location);
-  for (const { item, units } of lines) {
-    const { free, levels } = yield* stockItem(item);
-    if (free === null) return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
-    // What somebody sold elsewhere is gone, whatever the number said. The rest was there to be seen.
-    const onShelf = levels.find((level) => level.location === location)?.onShelf ?? 0;
-    if ((reason === "damaged" || reason === "lost") && onShelf < units)
-      return yield* staffRefusal("condition", forStaff.said("stock.gone"));
-  }
-  const sign = reason === "received" ? 1 : -1;
-  yield* carryOut(
-    yield* moveStock(
-      lines.map(({ item, units }) => ({ variant: item, units: sign * units })),
-      { reason, location, once, note },
-    ),
+  return yield* stockOnce(
+    once,
+    ["adjust", location, reason, pieces, note],
+    Effect.gen(function* () {
+      yield* activeLocation(location);
+      for (const { item, units } of lines) {
+        const { free, levels } = yield* stockItem(item);
+        if (free === null) return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
+        // What somebody sold elsewhere is gone, whatever the number said. The rest was there to be seen.
+        const onShelf = levels.find((level) => level.location === location)?.onShelf ?? 0;
+        if ((reason === "damaged" || reason === "lost") && onShelf < units)
+          return yield* staffRefusal("condition", forStaff.said("stock.gone"));
+      }
+      const sign = reason === "received" ? 1 : -1;
+      yield* carryOut(
+        yield* moveStock(
+          lines.map(({ item, units }) => ({ variant: item, units: sign * units })),
+          { reason, location, once, note },
+        ),
+      );
+    }),
+    Effect.void,
   );
 });
 

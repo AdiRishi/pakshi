@@ -5,6 +5,7 @@ import {
   Database,
   hash,
   mayDo,
+  recorded,
   rightsBehind,
   rowsOf,
   staffRefusal,
@@ -74,14 +75,28 @@ const readDecision = rowsOf(
   }),
 );
 
-export const previousClaim = Effect.fnUntraced(function* (once: string, request: string) {
+const claimMade = Effect.fnUntraced(function* (once: string) {
   const { sql } = yield* Database;
   const [saved] = yield* readDecision(
     sql`SELECT request,replacement,difference FROM shop_claims WHERE id=${once}`,
   );
-  if (saved && saved.request !== request) return yield* orderChanged;
-  if (saved?.difference && saved.difference < 0) yield* checkPerson("payments.refund");
   return saved;
+});
+
+/** The claim itself proves what staff decided about a parcel or about things that came back. */
+export const claimEvidence = (once: string, request: string) => ({
+  other: forStaff.said("return.doneBefore"),
+  find: Effect.map(
+    claimMade(once),
+    (saved) => saved && (saved.request === request ? ("same" as const) : ("other" as const)),
+  ),
+});
+
+/** The order that an exchange made. Whoever reads it again still needs the right to its refund. */
+export const exchangeMade = Effect.fnUntraced(function* (once: string) {
+  const saved = yield* claimMade(once);
+  if (saved?.difference && saved.difference < 0) yield* checkPerson("payments.refund");
+  return saved?.replacement ?? (yield* orderChanged);
 });
 
 export const claimFields = Effect.fnUntraced(function* (
@@ -128,17 +143,22 @@ export const replace = Effect.fn("orders.replace")(function* ({
 }: InputOf<typeof orders, "replace">) {
   yield* checkPerson(["orders.edit", "orders.fulfil"]);
   const request = yield* hash("replace", JSON.stringify([id, revision, parcel, reason, street]));
-  if (yield* previousClaim(once, request)) return { id: once };
-  const order = yield* claimableOrder(id);
-  if (order.revision !== revision || !order.address) return yield* orderChanged;
-  const original = yield* parcelToReport(id, parcel);
-  if ((reason === "lost") !== (original.state === "lost")) return yield* orderChanged;
-  if ((yield* waitingLabels([id])).has(id))
-    return yield* staffRefusal("condition", forStaff.said("courier.waits"));
-  const address = yield* placeOf({ ...order.address, line1: street }, order.phone);
-  const { sql } = yield* Database;
-  yield* reserveReplacement(order, original);
-  yield* sql`UPDATE shop_orders SET address=${writeAddress(address)} WHERE id=${id}`;
-  yield* sql`INSERT INTO shop_claims ${sql.insert({ ...(yield* claimFields(id, once, request)), parcel_id: original.id, reason })}`;
+  yield* recorded({
+    evidence: claimEvidence(once, request),
+    repeat: Effect.void,
+    perform: Effect.gen(function* () {
+      const order = yield* claimableOrder(id);
+      if (order.revision !== revision || !order.address) return yield* orderChanged;
+      const original = yield* parcelToReport(id, parcel);
+      if ((reason === "lost") !== (original.state === "lost")) return yield* orderChanged;
+      if ((yield* waitingLabels([id])).has(id))
+        return yield* staffRefusal("condition", forStaff.said("courier.waits"));
+      const address = yield* placeOf({ ...order.address, line1: street }, order.phone);
+      const { sql } = yield* Database;
+      yield* reserveReplacement(order, original);
+      yield* sql`UPDATE shop_orders SET address=${writeAddress(address)} WHERE id=${id}`;
+      yield* sql`INSERT INTO shop_claims ${sql.insert({ ...(yield* claimFields(id, once, request)), parcel_id: original.id, reason })}`;
+    }),
+  });
   return { id: once };
-}, transaction);
+});

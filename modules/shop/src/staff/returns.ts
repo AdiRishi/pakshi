@@ -5,8 +5,10 @@ import {
   checkPerson,
   Database,
   Events,
+  type Evidence,
+  recorded,
+  recordedAfter,
   staffRefusal,
-  transaction,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -156,26 +158,29 @@ const recordOf = ({
 });
 
 /**
- * Whether these things came back already, because the answer to the same click got lost. Whoever
- * chose something else since then hears that the first try worked. An inspection leaves out the amount,
- * which its refund writes later.
+ * The return itself proves that these things came back. Whoever chose something else since then hears
+ * that the first try worked. An inspection leaves out the amount, which its refund writes later.
  */
-const isTakenIn = Effect.fnUntraced(function* (
+const returnEvidence = Effect.fnUntraced(function* (
   id: string,
   once: string,
   record: ReturnType<typeof recordOf>,
   amount?: number | null,
 ) {
   const { sql } = yield* Database;
-  const [saved] = yield* readReturns(sql`SELECT * FROM shop_returns WHERE id = ${once}`);
-  if (!saved) return false;
-  if (
-    saved.order_id === id &&
-    (amount === undefined || saved.amount === amount) &&
-    Equal.equals(recordOf({ ...saved, from: saved.origin }), record)
-  )
-    return true;
-  return yield* staffRefusal("condition", forStaff.said("return.doneBefore"));
+  return {
+    other: forStaff.said("return.doneBefore"),
+    find: Effect.map(
+      readReturns(sql`SELECT * FROM shop_returns WHERE id = ${once}`),
+      ([saved]) =>
+        saved &&
+        (saved.order_id === id &&
+        (amount === undefined || saved.amount === amount) &&
+        Equal.equals(recordOf({ ...saved, from: saved.origin }), record)
+          ? "same"
+          : "other"),
+    ),
+  } satisfies Evidence<unknown, unknown>;
 });
 
 /** Staff sort the units of a line in order. This counts the good ones between two positions. */
@@ -385,16 +390,21 @@ const takeIn = Effect.fnUntraced(function* (
 });
 
 const takeBackOnly = Effect.fnUntraced(function* (id: string, once: string, taken: Taken) {
-  if (yield* isTakenIn(id, once, recordOf(taken), null)) return;
-  yield* takeIn(yield* orderForReturn(id), once, taken, null);
-  if (taken.revision !== undefined && typeof taken.from !== "string") {
-    const current = yield* describe(id);
-    if (current && itemsIn(current.lines).every((line) => line.cancelled === line.quantity))
-      return yield* cancelOrder(current, current.order.paid_once, "carrier");
-  }
-  // It costs less now, so what has come at the door can be all of it.
-  yield* followMoney({ order: id });
-}, transaction);
+  yield* recorded({
+    evidence: yield* returnEvidence(id, once, recordOf(taken), null),
+    repeat: Effect.void,
+    perform: Effect.gen(function* () {
+      yield* takeIn(yield* orderForReturn(id), once, taken, null);
+      if (taken.revision !== undefined && typeof taken.from !== "string") {
+        const current = yield* describe(id);
+        if (current && itemsIn(current.lines).every((line) => line.cancelled === line.quantity))
+          return yield* cancelOrder(current, current.order.paid_once, "carrier");
+      }
+      // It costs less now, so what has come at the door can be all of it.
+      yield* followMoney({ order: id });
+    }),
+  });
+});
 
 const refundToo = Effect.fnUntraced(function* (
   id: string,
@@ -410,17 +420,17 @@ const refundToo = Effect.fnUntraced(function* (
       "invalid",
       forStaff.said("return.amount", { currency: order.currency }),
     );
-  if (yield* isTakenIn(id, once, recordOf(taken), minorUnits)) return;
-  const checks = yield* prepareCombined(id);
-  yield* transaction(
-    Effect.gen(function* () {
-      if (yield* isTakenIn(id, once, recordOf(taken), minorUnits)) return;
+  yield* recordedAfter({
+    evidence: yield* returnEvidence(id, once, recordOf(taken), minorUnits),
+    repeat: Effect.void,
+    prepare: prepareCombined(id),
+    perform: Effect.fnUntraced(function* (checks) {
       const current = yield* orderForReturn(id);
       if (current.revision !== order.revision) return yield* orderChanged;
       yield* takeIn(current, once, taken, minorUnits);
       yield* reserveCombined(current, once, minorUnits, checks);
     }),
-  );
+  });
 });
 
 export const takeBack = Effect.fn("orders.takeBack")(function* ({
@@ -469,13 +479,11 @@ export const cancelParcelAndRefund = Effect.fn("orders.cancelParcelAndRefund")(f
   yield* refundToo(id, once, yield* allOf(id, parcel), amount);
 });
 
-export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
-  id,
-  once,
-  ...asked
-}: InputOf<typeof orders, "inspect_return">) {
-  yield* checkPerson("orders.edit");
-  if (yield* isTakenIn(id, once, recordOf(asked))) return { id: once };
+const inspect = Effect.fnUntraced(function* (
+  id: string,
+  once: string,
+  asked: Omit<InputOf<typeof orders, "inspect_return">, "id" | "once">,
+) {
   const { revision, from, parcel, things, request, location } = asked;
   const order = yield* orderForReturn(id);
   if (revision !== order.revision) return yield* orderChanged;
@@ -497,5 +505,18 @@ export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
   }
   const origin = from === "carrier" ? yield* parcelToReport(id, parcel) : from;
   yield* takeBackOnly(id, once, { ...asked, from: origin });
+});
+
+export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
+  id,
+  once,
+  ...asked
+}: InputOf<typeof orders, "inspect_return">) {
+  yield* checkPerson("orders.edit");
+  yield* recorded({
+    evidence: yield* returnEvidence(id, once, recordOf(asked)),
+    repeat: Effect.void,
+    perform: inspect(id, once, asked),
+  });
   return { id: once };
-}, transaction);
+});

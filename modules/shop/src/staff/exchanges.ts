@@ -2,7 +2,7 @@ import { newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { shares } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
-import { Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
+import { Database, hash, recordedAfter, staffRefusal } from "@repo/module/runtime";
 import { checkOrderAmount, holdFor } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -31,7 +31,7 @@ import {
   unexpired,
 } from "../tax/at-checkout.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { claimableOrder, claimFields, previousClaim } from "./claims.ts";
+import { claimableOrder, claimEvidence, claimFields, exchangeMade } from "./claims.ts";
 import {
   canRefund,
   claimReturn,
@@ -300,14 +300,14 @@ export const exchange = Effect.fn("orders.exchange")(function* (
   yield* canDraft;
   const { id, inspection, items, once, seen } = input;
   const request = yield* hash("exchange", JSON.stringify([id, inspection, items, seen]));
-  const previous = yield* previousClaim(once, request);
-  if (previous?.replacement) return { id: previous.replacement };
-  const checked = yield* review(input);
-  if (checked.shown.seen !== seen) return yield* orderChanged;
-  return yield* transaction(
-    Effect.gen(function* () {
-      const saved = yield* previousClaim(once, request);
-      if (saved?.replacement) return { id: saved.replacement };
+  return yield* recordedAfter({
+    evidence: claimEvidence(once, request),
+    repeat: Effect.map(exchangeMade(once), (replacement) => ({ id: replacement })),
+    prepare: Effect.gen(function* () {
+      const checked = yield* review(input);
+      return checked.shown.seen === seen ? checked : yield* orderChanged;
+    }),
+    perform: Effect.fnUntraced(function* (checked) {
       const current = yield* exchangeTerms(input);
       if (
         !Equal.equals(current.terms, checked.terms) ||
@@ -323,5 +323,5 @@ export const exchange = Effect.fn("orders.exchange")(function* (
       });
       return { id: replacement };
     }),
-  );
+  });
 });

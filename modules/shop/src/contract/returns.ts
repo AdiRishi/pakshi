@@ -129,6 +129,7 @@ export const returnOperations = {
     output: saved,
     who: { business: true, staff: { can: "orders.edit" } },
     thing: "order",
+    recorded: "once",
   }),
   review_refund: operation({
     says: "Check what can go back to each original payment and how much tax the credit includes.",
@@ -150,6 +151,7 @@ export const returnOperations = {
     who: refunding,
     thing: "order",
     waits: true,
+    recorded: "once",
   }),
   refunds: operation({
     says: "Refunds approved for this order, with the payment provider's outcome for each part.",

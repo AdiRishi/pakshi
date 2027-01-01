@@ -7,6 +7,7 @@ import {
   mayDo,
   Refusal,
   type ReadThing,
+  recorded,
   rowsOf,
   staffRefusal,
 } from "@repo/module/runtime";
@@ -19,7 +20,7 @@ import { OrderRow } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { idIn } from "../staff/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { alreadyApplied } from "./actions.ts";
+import { stockDecision, stockOnce } from "./actions.ts";
 import { allocation } from "./allocation.ts";
 import { moveStock } from "./change.ts";
 import { today } from "./free.ts";
@@ -64,29 +65,46 @@ export const expectStock = Effect.fn("stock.expect")(function* ({
   const { sql } = yield* Database;
   const item = asked ?? variant;
   if (!item || (asked !== undefined && variant !== undefined)) return yield* chooseItem;
-  const before = yield* delivery(id);
-  if (before) {
-    if (
-      before.item === item &&
-      before.location === location &&
-      before.ordered === units &&
-      before.day === day &&
-      before.sells === sells &&
-      before.note === (note ?? null)
-    )
-      return;
-    return yield* changed;
-  }
-  if (variant !== undefined) {
-    const [own] = yield* sql`SELECT 1 FROM shop_components WHERE variant=${variant}
+  const decision = yield* stockDecision(id, [
+    "expect",
+    item,
+    location,
+    units,
+    day,
+    sells,
+    note ?? null,
+  ]);
+  const isAsBefore = (before: NonNullable<Effect.Success<ReturnType<typeof delivery>>>) =>
+    before.item === item &&
+    before.location === location &&
+    before.ordered === units &&
+    before.day === day &&
+    before.sells === sells &&
+    before.note === (note ?? null);
+  // Deliveries of earlier versions have only their row, which staff can have rescheduled since.
+  const find = Effect.gen(function* () {
+    const found = yield* decision.find;
+    if (found) return found;
+    const before = yield* delivery(id);
+    return before && (isAsBefore(before) ? "same" : "other");
+  });
+  return yield* recorded({
+    evidence: { ...decision, find, other: forStaff.said("stock.deliveryChanged") },
+    repeat: Effect.void,
+    perform: Effect.gen(function* () {
+      if (variant !== undefined) {
+        const [own] = yield* sql`SELECT 1 FROM shop_components WHERE variant=${variant}
       GROUP BY variant HAVING count(*)=1 AND item=variant AND units=1`;
-    if (!own) return yield* chooseItem;
-  }
-  yield* activeLocation(location);
-  const row = yield* stockItem(item);
-  if (row.free === null) return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
-  if (day < (yield* today)) return yield* staffRefusal("invalid", forStaff.said("stock.past"));
-  yield* sql`INSERT INTO shop_expected ${sql.insert({ id, item, location, day, ordered: units, note: note ?? null, sells: Number(sells) })}`;
+        if (!own) return yield* chooseItem;
+      }
+      yield* activeLocation(location);
+      const row = yield* stockItem(item);
+      if (row.free === null)
+        return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
+      if (day < (yield* today)) return yield* staffRefusal("invalid", forStaff.said("stock.past"));
+      yield* sql`INSERT INTO shop_expected ${sql.insert({ id, item, location, day, ordered: units, note: note ?? null, sells: Number(sells) })}`;
+    }),
+  });
 });
 
 export const arrivals = Effect.fn("stock.arrive")(function* ({
@@ -95,13 +113,23 @@ export const arrivals = Effect.fn("stock.arrive")(function* ({
   once,
   partial = false,
 }: InputOf<typeof stock, "arrive">) {
-  const { sql } = yield* Database;
   if (partial && (!once || !units))
     return yield* new Refusal({
       code: "invalid",
       message: "A partial receipt needs a positive quantity and its own key.",
     });
-  if (once && (yield* alreadyApplied(once, ["arrival", id, units, partial]))) return;
+  const arrive = receiveDelivery({ id, units, partial, ...(once && { once }) });
+  if (!once) return yield* arrive;
+  return yield* stockOnce(once, ["arrival", id, units, partial], arrive, Effect.void);
+});
+
+const receiveDelivery = Effect.fnUntraced(function* ({
+  id,
+  units,
+  once,
+  partial,
+}: InputOf<typeof stock, "arrive"> & { readonly partial: boolean }) {
+  const { sql } = yield* Database;
   const row = yield* delivery(id);
   if (!row) return yield* changed;
   if (!once && row.received === units) return;

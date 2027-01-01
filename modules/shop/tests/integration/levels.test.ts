@@ -270,3 +270,58 @@ it("keeps the till and receiving open at main without drawing damaged stock from
     ],
   });
 });
+
+it("receives a delivery again after a restore that forgot it, and only once", async () => {
+  const shop = await openShop();
+  const { id: item } = await shop.staff("stock.create_item", { once: "make", name: "Scarf" });
+  const receive = (once: string, units: number) =>
+    shop.staff("stock.adjust", {
+      once,
+      location: "main",
+      reason: "received",
+      lines: [{ item, units }],
+      note: null,
+    });
+  await receive("kept", 3);
+  const restore = await shop.backUp();
+  await receive("forgotten", 2);
+  await restore();
+  await receive("kept", 3);
+  await receive("forgotten", 2);
+  await receive("forgotten", 2);
+  await expect(receive("kept", 4)).rejects.toMatchObject({ code: "condition", earlier: "saved" });
+  expect(await shop.staff("stock.item", { item })).toMatchObject({ levels: [{ onShelf: 5 }] });
+});
+
+it("knows a delivery that an earlier version of Pakshi wrote down", async () => {
+  const shop = await openShop();
+  const { id: item } = await shop.staff("stock.create_item", { once: "make", name: "Scarf" });
+  const delivery = {
+    once: "before-update",
+    location: "main",
+    reason: "received",
+    lines: [{ item, units: 2 }],
+    note: null,
+  } as const;
+  await shop.staff("stock.adjust", delivery);
+  expect(
+    await shop.rows("SELECT request FROM shop_stock_actions WHERE once = 'before-update'"),
+  ).toEqual([{ request: `["adjust","main","received",[["${item}",2]],null]` }]);
+  // Expected deliveries had no row of this kind before.
+  const expected = {
+    id: "ship",
+    item,
+    location: "main",
+    day: "2027-03-20",
+    units: 4,
+    note: null,
+    sells: false,
+  } as const;
+  await shop.staff("stock.expect", expected);
+  await shop.rows("DELETE FROM shop_stock_actions WHERE once = 'ship'");
+  await shop.staff("stock.expect", expected);
+  await expect(shop.staff("stock.expect", { ...expected, units: 5 })).rejects.toMatchObject({
+    earlier: "saved",
+  });
+  expect(await shop.staff("stock.expected", { item })).toHaveLength(1);
+});
