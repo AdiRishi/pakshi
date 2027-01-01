@@ -364,10 +364,18 @@ it("leaves the invoice as it is when a bank takes the money of a dispute", async
   const site = await openSchool();
   const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
   const [paid] = await site.bank.payments();
-  await site.bank.takeBack(paid?.reference ?? "", "dispute", 1200);
+  const original = await documentsOf(site, payment);
+  expect(original).toMatchObject([
+    { number: "INV-0001", net: 1000, gross: 1200, taxes: [{ name: "VAT", amount: 200 }] },
+  ]);
+  assert.isDefined(paid);
+  await site.bank.takeBack(paid.reference, "dispute", 1200);
   await site.hourly();
-  const about = { source: "payments", sourceId: payment };
-  expect(await site.during(ask(invoices, "about", about))).toHaveLength(1);
+  expect(await site.staff("money.payment", { id: payment })).toMatchObject({
+    retained: money(0),
+    refunds: [{ amount: money(1200) }],
+  });
+  expect(await documentsOf(site, payment)).toEqual(original);
 });
 
 it("tells of money that goes back for something that never had an invoice", async () => {

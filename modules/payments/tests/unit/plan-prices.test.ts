@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import {
   decide,
   type Beginning,
+  type Decision,
   type NewPlan,
   type RunningPlan,
 } from "../../src/rules/taking-over.ts";
@@ -86,7 +87,7 @@ it("waives the remaining 24 pence below the bank minimum", () => {
   expect(begin(year, [old])).toMatchObject({ due: 0, credit: 666 });
 });
 
-it("charges a sale with a new record in full while somebody else's money can't be credited", () => {
+it("charges a sale with a new record in full while the old plan has a debit in flight", () => {
   const old = running("recordings", { opens: silver, onItsWay: true });
   expect(begin(newPlan({ creates: true, opens: silver }), [old])).toMatchObject({
     starts: now,
@@ -137,15 +138,15 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
   const names = ["silver", "gold"] as const;
   const lengths = ["month", "year"] as const;
   const opens = { silver: { videos: ["all"] }, gold: { videos: ["all"], workshops: ["all"] } };
-  let worst = 0;
-  let twice = 0;
 
+  let unbalanced = null;
   for (let series = 0; series < 20_000; series += 1) {
     const zone = { ...moment, now };
     let clock = now;
     let paidIn = 0;
     let used = 0;
     let changes = 0;
+    const history: { at: number; name: string; every: string; decision: Decision }[] = [];
     const member: Member = { have: null, agreed: null };
 
     const begins = (plan: NewPlan, { calendar, starts, until, due, credit }: Beginning) => {
@@ -204,12 +205,19 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
       const { have: old, agreed } = member;
       const seen = old && agreed ? { ...old, ...agreed.plan } : old;
       const decision = decide(plan, seen ? [seen] : [], { ...zone, now: clock });
+      history.push({ at: clock, name, every, decision });
+      if (
+        step === 0 &&
+        (decision.kind !== "begins" || decision.due !== plan.amount || decision.credit !== 0)
+      )
+        throw new Error(`Wrong first price in series ${series}: ${JSON.stringify(history)}`);
       if (decision.kind === "begins") {
         changes += 1;
         if (decision.waits) member.agreed = { plan, begins: decision };
         else {
           const month = old?.paid.every === "month" && every === "year";
-          if (decision.due > 0 && old?.paid.opens && name === "silver" && !month) twice += 1;
+          if (decision.due > 0 && old?.paid.opens && name === "silver" && !month)
+            throw new Error(`Charged twice in series ${series}: ${JSON.stringify(history)}`);
           begins(plan, decision);
         }
       }
@@ -217,8 +225,10 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
     }
     const ahead = member.have ? worthBetween(member.have, clock, member.have.paid.until) : 0;
     // Each change can round a penny down.
-    worst = Math.max(worst, Math.abs(paidIn - used - ahead) - changes);
+    if (!(Math.abs(paidIn - used - ahead) < changes + 1)) {
+      unbalanced = { series, paidIn, used, ahead, changes, history };
+      break;
+    }
   }
-  expect(twice).toBe(0);
-  expect(worst).toBeLessThan(1);
+  expect(unbalanced).toBeNull();
 }, 30_000);

@@ -195,9 +195,9 @@ it("requires the buyer for each MUR 1,500 renewal and leaves refunds to staff", 
   await run(provider.open(next));
   expect(await run(provider.look(next))).toEqual({ state: "open" });
   expect(provider.renewals.kind).toBe("by_link");
-  expect(provider.schedules).toBeUndefined();
-  expect(provider.history).toBeNull();
-  expect(provider.payouts).toBeNull();
+  expect(mips.amountOf(next.id)).toBe("1500");
+  mips.pay(next.id);
+  expect(await run(provider.look(next))).toMatchObject({ state: "paid", amount, method: null });
   const refund = { id: "return", payment: first.reference, amount };
   expect(await fail(provider.refund(refund))).toMatchObject({ _tag: "ProviderRefused" });
   expect(await run(provider.lookRefund(refund))).toBeNull();
@@ -205,12 +205,12 @@ it("requires the buyer for each MUR 1,500 renewal and leaves refunds to staff", 
 
 it("routes duplicate JSON and form notices to the same checkout and ignores foreign orders", async () => {
   const { mips, run } = start();
-  const text = mips.encrypted(orderId);
+  const text = mips.encrypted(orderId, "u+7/Bw==");
   const read = (body: string) => run(provider.readNotice({ headers: new Headers(), body }));
   const json = JSON.stringify({ crypted_callback: text });
   expect(await read(json)).toEqual({ id: checkoutId });
   // Some senders leave the signs of base64 as they are.
-  expect(text).toContain("+");
+  expect(await read("crypted_callback=u%2B7%2FBw%3D%3D")).toEqual({ id: checkoutId });
   expect(await read(`crypted_callback=${text}`)).toEqual({ id: checkoutId });
   const foreign = mips.encrypted("INV-00011");
   expect(await read(JSON.stringify({ crypted_callback: foreign }))).toBeNull();

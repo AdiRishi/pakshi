@@ -111,8 +111,7 @@ export class PretendMips implements PretendCompany {
   readonly amountOf = (checkout: string) => String(this.#of(checkout)[0]?.amount);
 
   /** The encrypted text of a message about this order. */
-  encrypted(id_order: string) {
-    const text = btoa(`>>>${id_order}???`);
+  encrypted(id_order: string, text = btoa(`>>>${id_order}???`)) {
     this.#messages.set(text, { status: "success", id_order, amount: "20.00", currency: "MUR" });
     return text;
   }

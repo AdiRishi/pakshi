@@ -113,14 +113,15 @@ it("doesn't take an amount that the page didn't show", async () => {
   const guest = browserOf(site, null, "guest-1");
   const { url } = await guest.start({ ...place, email });
   const page = await guest.get(url);
-  const seen = [...page.html.matchAll(/name="(at|seen)" value="([^"]*)"/gu)].map(
-    ([, name = "", value = ""]) => [name, value.replaceAll("&quot;", '"')] as const,
-  );
+  expect(page.text).toContain("Pay £10.00");
   await guest.start({ ...place, email, amount: 9000 });
-  const answer = await guest.send(url, seen);
+  const answer = await guest.press(url, page);
   expect(guest.checkoutIn(answer)).toBeNull();
   expect(answer.text).toContain("The numbers have changed");
   expect(answer.text).toContain("Pay £90.00");
+  expect(await site.bank.checkouts()).toEqual([]);
+  await guest.payAt(url, { page: answer });
+  expect(await site.bank.payments()).toMatchObject([{ minorUnits: 9000, currency: "GBP" }]);
 });
 
 it("shows the original refund currency when a buyer pays an older checkout", async () => {
@@ -751,11 +752,19 @@ it("belongs to whoever pays, and only from then on", async () => {
   const site = await openSite();
   const { id, url } = await browserOf(site, null, "guest-1").start({ title: "A gift" });
   // Ben looks at the link and goes away. Asha pays.
-  await browserOf(site, "ben").get(url);
+  const ben = browserOf(site, "ben");
+  await ben.get(url);
+  expect(await ben.payment(id)).toBeNull();
   const asha = browserOf(site, "asha");
+  expect(await asha.payment(id)).toBeNull();
   await asha.payAt(url);
-  expect(await browserOf(site, "ben").payment(id)).toBeNull();
+  expect(await ben.payment(id)).toBeNull();
   expect(await asha.payment(id)).toMatchObject({ accountId: "asha", buyer: { email } });
+});
+
+it("refuses a charge below the provider minimum", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
   await expect(asha.start({ title: "Too small", amount: 20 })).rejects.toMatchObject({
     code: "invalid",
   });

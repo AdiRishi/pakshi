@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { browserOf } from "../people.ts";
-import { day, money, openSite, type TestSite } from "../site.ts";
+import { day, minute, money, openSite, type TestSite } from "../site.ts";
 
 const email = "asha@home.example";
 
@@ -95,21 +95,43 @@ it("doesn't call a renewal money on its way while nobody knows whether the card 
 it("shows what the buyer agreed to, beside the price that applies now", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");
-  const club = await asha.buy({
+  const club = {
     title: "The club",
     every: "month",
     amount: 1200,
     opens: { videos: "all" },
-  });
-  expect(await site.staff("money.payment", { id: club })).toMatchObject({
-    startedAt: site.now(),
+  } as const;
+  const startedAt = site.now();
+  const { id, url } = await asha.start(club);
+  expect(asha.checkoutIn(await asha.agree(url))).not.toBeNull();
+  await site.advance(minute);
+  expect(await asha.start({ ...club, amount: 1500 })).toMatchObject({ id });
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    startedAt,
+    amount: money(1500),
     agreed: {
-      at: site.now(),
+      at: startedAt,
       by: { email },
       title: "The club",
       price: money(1200),
       every: "month",
       most: money(1200),
+    },
+  });
+
+  const acceptedAt = site.now();
+  await asha.payAt(url);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    standing: "paid",
+    startedAt,
+    amount: money(1500),
+    agreed: {
+      at: acceptedAt,
+      by: { email },
+      title: "The club",
+      price: money(1500),
+      every: "month",
+      most: money(1500),
     },
   });
 });

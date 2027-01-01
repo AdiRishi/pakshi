@@ -216,7 +216,7 @@ it("ends both plans when the older one's payment goes back while the new one wai
   expect(refund("gold", {}, facts)).toMatchObject({ back: ["4000 of gold"], ends: ["silver"] });
 });
 
-it("ends nothing while a bank has taken only a part", () => {
+it("takes money from the original payment before using credit transferred to another plan", () => {
   const holders = [
     { payment: "gold", amount: 400 },
     { payment: "silver", amount: 600 },

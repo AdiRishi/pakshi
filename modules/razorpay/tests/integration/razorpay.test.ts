@@ -223,10 +223,10 @@ it("distinguishes a refused token operation from a deleted card", async () => {
   expect(razorpay.attempts).toHaveLength(1);
 });
 
-it("waits through UPI retries and reports the final failure on that same debit", async () => {
+it("reports a pending UPI debit as declined without collecting it again", async () => {
   const { razorpay, run, method } = await member("upi");
   const charge = chargeOf(method);
-  await run(provider.charge(charge));
+  expect(await run(provider.charge(charge))).toEqual({ state: "processing" });
   expect(await run(provider.lookCharge(charge))).toEqual({ state: "processing" });
   Object.assign(razorpay.attempts[1]!, { status: "failed", error_reason: "insufficient_funds" });
   expect(await run(provider.lookCharge(charge))).toMatchObject({
@@ -425,25 +425,42 @@ it("counts a sterling dispute once when Razorpay debits the merchant in rupees",
 
   dispute.status = "lost";
   expect(await taken()).toMatchObject([{ why: "dispute", amount, decided: "lost" }]);
-  razorpay.refunds.push({
-    ...claim,
-    id: "rfnd_unknown",
-    payment_id: paid.reference,
-    status: "processed",
-    notes: [],
-  });
+  const returned = { ...claim, payment_id: paid.reference, status: "processed", notes: [] };
+  const debit = { ...returned, id: "rfnd_123" };
+  razorpay.refunds.push(debit);
+  razorpay.disputes[0] = {
+    ...dispute,
+    lifecycle: [
+      { change: { new: { deduction_source_id: "123", deduction_source_type: "refund" } } },
+    ],
+  };
   expect(await taken()).toMatchObject([{ id: "disp_1", why: "dispute", amount, decided: "lost" }]);
-  razorpay.refunds.unshift({
-    ...claim,
-    id: "rfnd_shop",
-    payment_id: paid.reference,
-    receipt: "return-234",
-    status: "processed",
-    notes: [],
-  });
+  razorpay.refunds.unshift({ ...returned, id: "rfnd_shop", receipt: "return-234" });
   expect(await taken()).toMatchObject([
     { id: "rfnd_shop", why: "refund", amount },
     { id: "disp_1", why: "dispute", amount, decided: "lost" },
+  ]);
+});
+
+it("keeps earlier and receipted refunds when a lost dispute has no deduction ID", async () => {
+  const { razorpay, payment, run } = await member();
+  const movement = {
+    amount: 10000,
+    currency: "INR",
+    payment_id: payment,
+    created_at: now.getTime() / 1000,
+  };
+  razorpay.disputes.push({ ...movement, id: "disp_1", status: "lost" });
+  const returned = { ...movement, status: "processed", notes: [] };
+  razorpay.refunds.push(
+    { ...returned, id: "rfnd_earlier", created_at: movement.created_at - 60 },
+    { ...returned, id: "rfnd_shop", receipt: "return-234" },
+    { ...returned, id: "rfnd_unknown" },
+  );
+  expect(await run(provider.takenBack(payment))).toMatchObject([
+    { id: "rfnd_earlier", why: "refund", amount: rupees(100) },
+    { id: "rfnd_shop", why: "refund", amount: rupees(100) },
+    { id: "disp_1", why: "dispute", amount: rupees(100), decided: "lost" },
   ]);
 });
 

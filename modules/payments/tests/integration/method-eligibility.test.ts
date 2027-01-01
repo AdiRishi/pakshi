@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { MandateMethod } from "../../src/provider/index.ts";
-import { browserOf } from "../people.ts";
+import { browserOf, inputsIn } from "../people.ts";
 import { minute, money, openSite } from "../site.ts";
 import { at, charged, club, linkIn } from "../subscriptions.ts";
 
@@ -88,15 +88,15 @@ it("tells the buyer how much the bank may give each time, and keeps their choice
   const { url } = await asha.start(joining);
   const page = await asha.get(url);
   expect(page.text).toContain("up to ₹600 at a time, for 10 years at most");
-  const chosenIn = (html: string) =>
-    /<input[^>]*value="(card|upi)"[^>]*checked/u.exec(html)?.[1] ?? null;
-  expect(chosenIn(page.html)).toBe("card");
+  const chosen = 'input[type="radio"][name="mandateMethod"][checked]';
+  expect(await inputsIn(page.html, chosen)).toEqual([["mandateMethod", "card"]]);
   await site.advance(2 * 60 * minute);
   // The amounts are too old by now, so the page asks once more.
   const again = await asha.press(url, page, { mandateMethod: "upi" });
   expect(again.text).toContain("The numbers have changed");
-  expect(chosenIn(again.html)).toBe("upi");
-  await asha.payAt(url, { answers: { mandateMethod: "upi" } });
+  expect(await inputsIn(again.html, chosen)).toEqual([["mandateMethod", "upi"]]);
+  expect(again.text).toContain("up to ₹600 at a time, for 10 years at most");
+  await asha.payAt(url, { page: again, answers: { mandateMethod: "upi" } });
   const { items } = await site.staff("money.memberships", {
     search: null,
     show: "running",

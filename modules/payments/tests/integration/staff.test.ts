@@ -110,18 +110,20 @@ it("tells the story of a payment in both languages", async () => {
     return story.map(({ words }) => words);
   };
   expect(await told("en")).toEqual([
-    "Somebody wants to pay for “Deposit”.",
-    "The money arrived.",
-    "£7.00 goes back. Mira asked for it in Studio.",
-    "£7.00 went back.",
+    expect.stringMatching(/pay.*Deposit/u),
+    expect.stringContaining("arrived"),
+    expect.stringMatching(/£7\.00 goes back.*Mira.*Studio/u),
+    expect.stringMatching(/£7\.00 went back/u),
   ]);
-  expect((await told("fr")).slice(0, 2)).toEqual([
-    "Quelqu'un veut payer « Deposit ».",
-    "L'argent est arrivé.",
+  expect(await told("fr")).toEqual([
+    expect.stringMatching(/payer.*Deposit/u),
+    expect.stringContaining("arrivé"),
+    expect.stringMatching(/Remboursement.*7,00\s*£.*Mira.*Studio/u),
+    expect.stringMatching(/7,00\s*£.*remboursés/u),
   ]);
 });
 
-it("finds a payment by a name, a title or an amount, page by page", async () => {
+it("finds payments by buyer name, title, amount or ID and filters bills and refunds", async () => {
   const site = await openSite();
   const { guest, deposit } = await bookStay(site);
   const { id: bill } = await guest.start({
@@ -129,12 +131,13 @@ it("finds a payment by a name, a title or an amount, page by page", async () => 
     once: "sauna",
     amount: 800,
     title: "Sauna",
-    email,
+    buyer: { name: "Asha Patel", email, place: null },
   });
   const find = (search: string, show: "all" | "bills" | "refunded" = "all") =>
     site.staff("money.payments", { ...all, search, show });
   for (const search of ["DEPOSIT", "£50", "50,00 GBP", deposit])
     expect(await find(search)).toMatchObject({ items: [{ id: deposit, standing: "paid" }] });
+  expect(await find("patel")).toMatchObject({ items: [{ id: bill }] });
   expect(await find("", "bills")).toMatchObject({
     items: [{ id: bill, standing: "open", link: expect.stringContaining("/pakshi/pay/") }],
   });

@@ -711,35 +711,39 @@ const alertAbout = async (site: TestSite, payment: string) =>
   (await site.staff("money.alerts", {})).find((alert) => alert.payment === payment)?.about ?? "";
 
 it.each([
-  ["won", "The bank decided for you, and you have £10.00 again.", ["10.00", "-10.00", "10.00"]],
-  ["lost", "The bank decided for the buyer, who keeps £10.00.", ["10.00", "-10.00"]],
-] as const)("closes the books of a dispute that the owner %s", async (decided, words, amounts) => {
-  const site = await openSite();
-  const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
-  const [paid] = await site.bank.payments();
-  await site.bank.takeBack(paid?.reference ?? "", "dispute", 1000);
-  await site.advance(day / 12);
-  expect(await site.staff("money.alerts", {})).toHaveLength(1);
+  ["won", "won", /for you.*£10\.00/u, ["10.00", "-10.00", "10.00"]],
+  ["lost", "done", /for the buyer.*£10\.00/u, ["10.00", "-10.00"]],
+] as const)(
+  "closes the books of a dispute that the owner %s",
+  async (decided, state, words, amounts) => {
+    const site = await openSite();
+    const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
+    const [paid] = await site.bank.payments();
+    await site.bank.takeBack(paid?.reference ?? "", "dispute", 1000);
+    await site.advance(day / 12);
+    expect(await site.staff("money.alerts", {})).toHaveLength(1);
 
-  // Weeks later, and the notice about it never arrives.
-  await site.advance(40 * day);
-  const [dispute] = await site.bank.refunds();
-  await site.bank.decide(dispute?.id ?? "", decided);
-  await site.advance(day / 12);
-  expect(await site.staff("money.alerts", {})).toHaveLength(decided === "won" ? 0 : 1);
-  expect(await site.staff("money.payment", { id })).toMatchObject({
-    refunds: [{ why: expect.stringContaining(words) }],
-    story: [
-      { words: expect.stringContaining("wants to pay") },
-      { words: "The money arrived." },
-      { words: expect.stringContaining("asked their bank") },
-      { words: expect.stringContaining(words) },
-    ],
-  });
-  const file = await site.staff("money.export", { from: 0, until: site.now() + day, by: "sale" });
-  const lines = file.csv.trim().split("\r\n").slice(1);
-  expect(lines.map((line) => line.split(",")[2])).toEqual(amounts);
-});
+    // Weeks later, and the notice about it never arrives.
+    await site.advance(40 * day);
+    const [dispute] = await site.bank.refunds();
+    await site.bank.decide(dispute?.id ?? "", decided);
+    await site.advance(day / 12);
+    expect(await site.staff("money.alerts", {})).toHaveLength(decided === "won" ? 0 : 1);
+    expect(await site.staff("money.payment", { id })).toMatchObject({
+      retained: money(decided === "won" ? 1000 : 0),
+      refunds: [{ state, amount: money(1000), why: expect.stringMatching(words) }],
+      story: [
+        { words: expect.stringContaining("wants to pay") },
+        { words: expect.stringContaining("arrived") },
+        { words: expect.stringContaining("asked their bank") },
+        { words: expect.stringMatching(words) },
+      ],
+    });
+    const file = await site.staff("money.export", { from: 0, until: site.now() + day, by: "sale" });
+    const lines = file.csv.trim().split("\r\n").slice(1);
+    expect(lines.map((line) => line.split(",")[2])).toEqual(amounts);
+  },
+);
 
 it("writes down what staff give back in the provider's dashboard", async () => {
   const site = await openSite();
@@ -1352,9 +1356,11 @@ it.each([
   const pending = await site.staff("money.payment", { id });
   expect(pending.transfers).toEqual([]);
   expect(eventsOf(site)).not.toContain("refund.succeeded");
-  expect(question?.words).toContain(
-    "One is from March 10, 2027 at 9:00 AM, and it was marked as given back before. The website asked for it. The other one is from March 18, 2027 at 9:00 AM. The website asked for it.",
-  );
+  expect(question?.words).toContain("£40.00");
+  expect(question?.words.split("marked as given back")).toEqual([
+    expect.stringContaining("March 10, 2027 at 9:00 AM"),
+    expect.stringMatching(/website.*March 18, 2027 at 9:00 AM.*website/u),
+  ]);
   await site.bank.feel({ refunds: "done" });
   const about = question?.about ?? "";
   await (one.wasMarked
@@ -1380,7 +1386,7 @@ it.each([
   });
 });
 
-it("goes on asking when a second refund at the provider fits another marked one", async () => {
+it("matches two marked refunds after one answer and sends only the remaining refund", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");
   const id = await guest.buy({ title: "A trip", amount: 30_000, email });
@@ -1393,10 +1399,16 @@ it("goes on asking when a second refund at the provider fits another marked one"
   for (const _ of marked) await site.bank.takeBack(paid?.reference ?? "", "refund", 4000);
   await site.advance(day);
   await site.bank.feel({ refunds: "done" });
-  const [question] = await site.staff("money.alerts", {});
-  await site.staff("money.refund_was_marked", { about: question?.about ?? "" });
+  const questions = await site.staff("money.alerts", {});
+  expect(questions).toMatchObject([{ payment: id, asksWhichRefund: true }]);
+  await site.staff("money.refund_was_marked", { about: questions[0]?.about ?? "" });
   await site.advance(day);
-  expect(await wentBack(site)).toEqual([4000, 4000, 4000]);
+  expect(await site.bank.refunds()).toMatchObject([
+    { ours: false, minorUnits: 4000 },
+    { ours: false, minorUnits: 4000 },
+    { ours: true, minorUnits: 4000 },
+  ]);
+  expect(await guest.payment(id)).toMatchObject({ refunded: money(12000) });
   expect(await site.staff("money.alerts", {})).toEqual([]);
   await booksAgree(site);
 });
@@ -2003,8 +2015,9 @@ it("keeps the books right when a bank takes back money that became credit", asyn
   expect(await site.staff("money.alerts", {})).toHaveLength(1);
   await booksAgree(site);
   await refund(site, second);
-  const { amount } = (await asha.payment(second)) ?? {};
-  expect(await wentBack(site)).toEqual([1200, amount?.$money[0]]);
+  // 719 of 743 hours remained at the upgrade. Gold cost 2903p less 1161p of Silver.
+  expect(await asha.payment(second)).toMatchObject({ amount: money(1742) });
+  expect(await wentBack(site)).toEqual([1200, 1742]);
   await booksAgree(site);
 });
 

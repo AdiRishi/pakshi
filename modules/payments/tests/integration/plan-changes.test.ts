@@ -27,14 +27,11 @@ it("charges another first price once, and takes no fee for joining off a bigger 
   await asha.buy(joins);
   await ravi.buy(joins);
   await site.advance(15 * day);
-  // Half of the month is left: 1500 less 600, and none of the 3000 for joining.
+  // 383 of 743 hours remain. Only the £12 subscription earns credit, so 1546p less 618p.
   const upgrade = await ravi.payment(await ravi.buy({ ...gold, first: money(100) }));
-  expect(upgrade?.amount.$money[0]).toBeGreaterThan(850);
-  expect(upgrade?.amount.$money[0]).toBeLessThan(950);
+  expect(upgrade?.amount).toEqual(money(928));
   await site.advanceTo(at("2027-04-14T09:00"));
-  expect(sorted(await charged(site)).filter((minorUnits) => minorUnits > 1000)).toEqual([
-    1200, 3000, 4200, 4200,
-  ]);
+  expect(sorted(await charged(site))).toEqual([928, 1200, 3000, 4200, 4200]);
   await booksAgree(site);
 });
 
@@ -346,7 +343,10 @@ it("starts the next plan at once when the renewal that it waited for fails", asy
   await booksAgree(site);
 });
 
-/** Workshops paid in rupees until 10 April, courses paid in pounds until 25 April, and then both. */
+/**
+ * Workshops run until 10 April. Courses have 360 of 743 hours left then, until 25 April.
+ * The combined plan costs 1453p less 290p for Courses.
+ */
 async function agreeToBoth(site: TestSite) {
   const asha = browserOf(site, "asha");
   const monthly = { every: "month" } as const;
@@ -364,10 +364,7 @@ it("takes the time that is left of a plan off the first charge of one that start
   const site = await openSite();
   const asha = await agreeToBoth(site);
   await site.advanceTo(at("2027-04-11T09:00"));
-  const [, , both = 0] = await charged(site);
-  // The date of the courses stays, so these are 15 of 31 days of £30, less the same of £6.
-  expect(both).toBeGreaterThan(1155);
-  expect(both).toBeLessThan(1170);
+  expect(await charged(site)).toEqual([1000, 600, 1163]);
   expect(await asha.plans()).toMatchObject([
     { title: "Both", paidUntil: { $date: "2027-04-25T08:00:00.000Z" } },
   ]);
@@ -390,9 +387,7 @@ it("keeps older plans open until the next one starts, also if that is paid befor
   expect(await asha.plans()).toMatchObject([
     { title: "Both", paidUntil: { $date: "2027-04-25T08:00:00.000Z" } },
   ]);
-  const [, , both = 0] = await charged(site);
-  expect(both).toBeGreaterThan(1155);
-  expect(both).toBeLessThan(1170);
+  expect(await charged(site)).toEqual([1000, 600, 1163]);
   await booksAgree(site);
 });
 
@@ -472,7 +467,7 @@ it("keeps to the dates on the page when the next month begins before the buyer a
 
 it("gives back a change of plan if the old one was renewed while the buyer paid", async () => {
   const { site, asha } = await askedEarly(silver, 1);
-  const { url } = await asha.start(gold);
+  const { id, url } = await asha.start(gold);
   const checkout = asha.checkoutIn(await asha.agree(url)) ?? "";
   await site.advance(20 * minute);
   // The money for Silver arrives before that for Gold.
@@ -485,7 +480,16 @@ it("gives back a change of plan if the old one was renewed while the buyer paid"
   expect(await asha.plans()).toMatchObject([
     { title: "Silver", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
   ]);
-  await booksAgree(site, (await charged(site)).length - 2);
+  // Gold was quoted with 30 hours left on Silver, 121p less 48p.
+  expect(sorted(await charged(site))).toEqual([73, 1200, 1200]);
+  expect(await site.bank.refunds()).toMatchObject([
+    { payment: `checkout/${checkout}`, minorUnits: 73, currency: "GBP", fails: false },
+  ]);
+  expect(await asha.payment(id)).toMatchObject({ status: "refunded", refunded: money(73) });
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    attempts: [{ receipts: [{ reference: `checkout/${checkout}`, amount: money(73) }] }],
+  });
+  await booksAgree(site, 1);
 });
 
 it("gives back a plan that was paid ahead when another one takes its place before it starts", async () => {

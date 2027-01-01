@@ -1,11 +1,12 @@
 import { accounts } from "@repo/accounts/contract";
+import type { ImportCall } from "@repo/data/contract/importing";
 import type { Json } from "@repo/definition/wire";
 import { Database, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { assert, expect, it } from "vitest";
 
 import { browserOf, business, createRecord, listOf, startAs } from "../people.ts";
-import { day, money, openSite, type TestSite } from "../site.ts";
+import { day, money, openSite } from "../site.ts";
 
 const move = (guest: string, account: string) =>
   tell(accounts, "moved", { guest, account, email: `${account}@home.example` });
@@ -35,22 +36,36 @@ it("sells a stranger nothing for a record of the business", async () => {
     });
 });
 
-// A record imported under a different owner cannot be reassigned by data.write.
-const transferHorse = (site: TestSite, id: string, accountId: string) =>
-  site.during(
-    Effect.flatMap(
-      Database,
-      ({ sql }) => sql`UPDATE records_horses SET account_id = ${accountId} WHERE id = ${id}`,
-    ),
-  );
-
 it("changes nothing about the buyer of a bill that somebody else starts again", async () => {
   const site = await openSite();
-  const horse = await createRecord(site, "horses", { name: "Moor", accountId: "asha" });
+  const horse = crypto.randomUUID();
+  const save = site.ask<ImportCall>();
+  const importHorse = async (account: string) => {
+    const entry = {
+      id: horse,
+      account,
+      languages: [
+        {
+          language: "en-GB",
+          values: { name: "Moor" },
+          seo: { title: null, description: null },
+          oldPaths: [],
+        },
+      ],
+    };
+    expect(
+      await save("import.save", {
+        collection: "horses",
+        run: crypto.randomUUID(),
+        entries: [{ entry, source: JSON.stringify(entry) }],
+      }),
+    ).toEqual([null]);
+  };
+  await importHorse("asha@home.example");
   const shoes = { title: "Shoes", for: { horses: horse }, once: "shoes" } as const;
   const [asha, ben] = [browserOf(site, "asha"), browserOf(site, "ben")];
   const bill = await asha.start(shoes);
-  await transferHorse(site, horse, "ben");
+  await importHorse("ben@home.example");
   expect(await ben.start({ ...shoes, amount: 1500, email: "ben@home.example" })).toEqual(bill);
   expect(await ben.payment(bill.id)).toBeNull();
   expect(await asha.payment(bill.id)).toMatchObject({
@@ -72,11 +87,22 @@ it("gives nothing back for a record that belongs to somebody else by now", async
   const id = await ann.buy({ title: "A horse", creates: { horses: [{ name: "Star" }] } });
   const [horse] = await listOf(site, "horses");
   assert.isDefined(horse);
-  await transferHorse(site, horse.id, "ben");
+  // Imports can only reassign records they created. This one came from the checkout.
+  const transfer = (owner: string) =>
+    site.during(
+      Effect.flatMap(
+        Database,
+        ({ sql }) => sql`UPDATE records_horses SET account_id = ${owner} WHERE id = ${horse.id}`,
+      ),
+    );
+  await transfer("ben");
   await expect(ann.refund(id)).rejects.toMatchObject({ code: "not_found" });
-  expect(await listOf(site, "horses")).toMatchObject([{ id: horse?.id, accountId: "ben" }]);
-  await transferHorse(site, horse.id, "ann");
+  expect(await listOf(site, "horses")).toMatchObject([{ id: horse.id, accountId: "ben" }]);
+  expect(await site.bank.refunds()).toEqual([]);
+  await transfer("ann");
   await ann.refund(id);
+  await site.settleDown();
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1000, fails: false }]);
   expect(await listOf(site, "horses")).toEqual([]);
 });
 

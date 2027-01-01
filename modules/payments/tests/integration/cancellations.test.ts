@@ -1,5 +1,6 @@
 import { deleteEntry, openDraft, publish, saveDraft } from "@repo/data";
-import { expect, it } from "vitest";
+import { dataModule } from "@repo/data/runtime";
+import { assert, expect, it } from "vitest";
 
 import { browserOf, createRecord, listOf } from "../people.ts";
 import { day, definition, openSite } from "../site.ts";
@@ -234,7 +235,14 @@ it("never deletes by its age what somebody pays for, and counts again once they 
   await asha.start({ title: "The rest", amount: 500, for: { stays: billed }, once: "rest" });
   await night("2027-06-12T09:00");
   expect(await names()).toEqual(["Around a meal", "With a bill", "Paid for"]);
-  expect(await site.rows("SELECT count FROM pakshi_kept_longer")).toEqual([{ count: 2 }]);
+  const attention = dataModule.attention;
+  assert.isDefined(attention);
+  expect(await site.during(attention)).toMatchObject([
+    {
+      opens: { collection: "stays" },
+      detail: { key: "data.staff.keptLonger", values: { count: 2 } },
+    },
+  ]);
   const plans = await asha.plans();
   expect(plans).toHaveLength(2);
   expect(eventsOf(site)).not.toContain("subscription.ended");
@@ -243,7 +251,9 @@ it("never deletes by its age what somebody pays for, and counts again once they 
   // Both are over on 10 July, and their three months begin there.
   await night("2027-09-01T09:00");
   expect(await names()).toEqual(["Around a meal", "Paid for"]);
-  expect(await site.rows("SELECT count FROM pakshi_kept_longer")).toEqual([]);
+  expect(await site.during(attention)).toEqual([]);
+  await night("2027-10-09T09:00");
+  expect(await names()).toEqual(["Around a meal", "Paid for"]);
   await night("2027-10-12T09:00");
   expect(await names()).toEqual([]);
 });

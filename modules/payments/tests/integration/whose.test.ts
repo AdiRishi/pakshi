@@ -372,11 +372,14 @@ it("has a card forgotten that came for a plan which was over by then", async () 
   const checkout = anna.checkoutIn(await anna.agree(url)) ?? "";
   // The bank can't close the page, and she pays on it after all.
   await site.bank.feel({ closes: false });
-  await site.rows(`UPDATE payments SET state = 'closed', closed_because = 'cancelled'
-    WHERE id = '${id}'`);
-  await site.bank.pay(checkout);
+  await anna.refund(id);
+  expect(await site.staff("money.payment", { id })).toMatchObject({ standing: "cancelled" });
+  expect(await site.bank.pay(checkout)).toBe(true);
   await anna.get(`${new URL(url).pathname}/back`);
   await site.advance(2 * day);
-  expect(await site.bank.refunds()).toHaveLength(1);
+  expect(await anna.plans()).toEqual([]);
+  expect(await site.bank.refunds()).toMatchObject([
+    { payment: `checkout/${checkout}`, minorUnits: 1000, currency: "GBP", fails: false },
+  ]);
   expect(forgotten).toEqual([`card-of-${checkout}`]);
 });

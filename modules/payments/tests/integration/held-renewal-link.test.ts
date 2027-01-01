@@ -139,7 +139,11 @@ it("takes the request only from the buyer, on a page that everybody else can onl
   expect(await asha.plans()).toMatchObject([{ renewal: "held" }]);
   await ask();
   const { story } = await site.staff("money.membership", { id: plan.id });
-  expect(story.at(-1)?.words).toBe("The buyer asked for a link to pay for the next period.");
+  expect(await asha.plans()).toMatchObject([{ id: plan.id, renewal: "by_link" }]);
+  expect(story.at(-1)).toMatchObject({
+    at: site.now(),
+    words: expect.stringMatching(/buyer.*asked.*link/u),
+  });
 });
 
 it("lets the buyer stop a held plan while the merchant's keys are missing, and asks for nothing", async () => {

@@ -31,10 +31,20 @@ export type SeenPage = Awaited<ReturnType<typeof pageOf>>;
 
 const unescape = (text: string) =>
   text.replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&");
-const hiddenIn = (html: string) =>
-  [...html.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/gu)].map(
-    ([, name = "", value = ""]) => [name, unescape(value)] as const,
-  );
+export async function inputsIn(html: string, selector: string) {
+  const values: [string, string][] = [];
+  await new HTMLRewriter()
+    .on(selector, {
+      element(input) {
+        const name = input.getAttribute("name");
+        if (name && !input.hasAttribute("disabled"))
+          values.push([name, unescape(input.getAttribute("value") ?? "")]);
+      },
+    })
+    .transform(new Response(html))
+    .text();
+  return values;
+}
 
 interface Paying {
   readonly page?: SeenPage;
@@ -93,8 +103,10 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
     startAs(site, sale.for && !("horses" in sale.for) ? null : visitor)(sale);
 
   /** Presses the button of a payment's page as it was when they opened it. */
-  const press = (url: string, { html }: SeenPage, answers: Paying["answers"] = {}) =>
-    send(url, [...hiddenIn(html), ...Object.entries(answers)]);
+  const press = async (url: string, { html }: SeenPage, answers: Paying["answers"] = {}) => {
+    const hidden = await inputsIn(html, 'input[type="hidden"]');
+    return send(url, [...hidden, ...Object.entries(answers)]);
+  };
   const agree = async (url: string, answers?: Paying["answers"]) =>
     press(url, await get(url), answers);
   /** The page of the bank that a page leads to, or `null`. */
