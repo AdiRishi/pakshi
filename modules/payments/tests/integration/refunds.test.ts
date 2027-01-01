@@ -1357,9 +1357,10 @@ it.each([
   expect(pending.transfers).toEqual([]);
   expect(eventsOf(site)).not.toContain("refund.succeeded");
   expect(question?.words).toContain("£40.00");
-  expect(question?.words).toMatch(
-    /March 10, 2027 at 9:00 AM.*marked as given back.*website.*March 18, 2027 at 9:00 AM.*website/u,
-  );
+  expect(question?.words.split("marked as given back")).toEqual([
+    expect.stringContaining("March 10, 2027 at 9:00 AM"),
+    expect.stringMatching(/website.*March 18, 2027 at 9:00 AM.*website/u),
+  ]);
   await site.bank.feel({ refunds: "done" });
   const about = question?.about ?? "";
   await (one.wasMarked
