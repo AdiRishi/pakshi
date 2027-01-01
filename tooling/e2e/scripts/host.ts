@@ -298,7 +298,7 @@ async function pull(name: string) {
 async function check() {
   console.info("Installing", prefix, "in", accountId);
   const installed = await command(
-    host,
+    [...host, "--traffic", "observe"],
     [domain, organization, `${prefix}.example`, administrator, prefix, ""].join("\n"),
   );
   assert.equal(installed.address, website);
