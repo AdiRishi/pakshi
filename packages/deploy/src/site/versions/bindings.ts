@@ -74,6 +74,7 @@ export const runtimeBindings = ({
   /** `null` where the owner pays for the work of the site. */
   readonly JOBS_A_MINUTE: HostBinding | null;
   readonly HOSTED_SEARCH?: HostBinding;
+  readonly HOSTED_REPORTING?: HostBinding;
   readonly BACKUPS: HostBinding | null;
   readonly EMAIL: HostBinding | null;
   readonly SIMULATED?: { readonly type: "plain_text"; readonly text: "preview" };

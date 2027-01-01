@@ -39,6 +39,7 @@ import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
 import { Releases } from "./release-access.ts";
 import { pretendProviders, previewSite } from "./simulation/index.ts";
+import { meteredVisits } from "./visits-usage.ts";
 import { online, wholeErrors } from "./watching.ts";
 
 interface Options {
@@ -48,9 +49,10 @@ interface Options {
   readonly key: Redacted.Redacted;
   /** Starts the jobs that are due now. */
   readonly begin: () => void;
+  readonly waitUntil: (work: Promise<unknown>) => void;
 }
 
-const kernelOf = ({ bound, storage, key, begin }: Options) => {
+const kernelOf = ({ bound, storage, key, begin, waitUntil }: Options) => {
   const mode = modeOf(bound);
   const site = Site.layer({
     ...(added.studioPages && { studioPages: added.studioPages }),
@@ -84,7 +86,9 @@ const kernelOf = ({ bound, storage, key, begin }: Options) => {
     FetchHttpClient.layer,
     Layer.succeed(Bucket, bound.FILES),
     mode === "live" ? printer(bound) : pretendPrinter,
-    mode === "live" ? liveVisits(bound.VISITS_SITE, bound.VISITS) : simulatedVisits,
+    mode === "live"
+      ? liveVisits(bound.VISITS_SITE, meteredVisits(bound, storage, waitUntil))
+      : simulatedVisits,
     Layer.succeed(CodesADay, {
       most: bound.CODES_A_DAY === undefined ? null : Number(bound.CODES_A_DAY),
     }),

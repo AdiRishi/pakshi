@@ -138,6 +138,12 @@ it("gives the preview no live secrets or delivery services and never switches pr
     type: "ai_search",
     instance_name: "try-walks-id-search-1",
   });
+  expect(walks.boundTo("HOSTED_REPORTING")).toMatchObject({
+    type: "service",
+    service: "try-engine",
+    entrypoint: "HostedReporting",
+    props: { projectId: project.id },
+  });
   expect(walks.boundTo("VISITS")).toMatchObject({
     type: "service",
     service: "traffic",
@@ -145,9 +151,11 @@ it("gives the preview no live secrets or delivery services and never switches pr
   });
   const production = account.scripts.get(scriptOf.site("sites", project.name));
   assert.isDefined(production);
-  expect(production.bindings.some(({ name }) => name === "VISITS" || name === "AI_SEARCH")).toBe(
-    false,
-  );
+  expect(
+    production.bindings.some(
+      ({ name }) => name === "VISITS" || name === "HOSTED_REPORTING" || name === "AI_SEARCH",
+    ),
+  ).toBe(false);
   const { build } = await walks.upload(
     buildOf("review", {
       secrets: ["SITE_KEY"],
@@ -185,6 +193,7 @@ it("gives the preview no live secrets or delivery services and never switches pr
     "AI",
     "AI_SEARCH",
     "HOSTED_SEARCH",
+    "HOSTED_REPORTING",
     "BROWSER",
     "VISITS",
     "VISITS_SITE",

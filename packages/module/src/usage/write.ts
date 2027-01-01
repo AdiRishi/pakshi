@@ -100,16 +100,55 @@ export const recordUsage = Effect.fn("recordUsage")(function* (
   return "saved" as const;
 }, transaction);
 
-/** Standalone restores and hosted transfers both split the current UTC day. */
-export function recordSearchStart(
+export type ReportingObservation = { readonly at: number } & (
+  | { readonly kind: "accepted"; readonly bytes: number }
+  | { readonly kind: "query" }
+);
+
+interface Owner {
+  readonly scope: Exclude<UsagePeriod["scope"], "local" | null>;
+  readonly since: number;
+}
+
+export function recordSearchStart(sql: SiteStorage["sql"], at: number, owner?: Owner) {
+  increment(sql, "search.remote", at, 1, owner);
+}
+
+export function recordReporting(
   sql: SiteStorage["sql"],
-  at: number,
-  owner?: {
-    readonly scope: Exclude<UsagePeriod["scope"], "local" | null>;
-    readonly since: number;
-  },
+  observations: readonly ReportingObservation[],
+  owner?: Owner,
 ) {
-  const meter = "search.remote";
+  const days = new Map<number, { at: number; events: number; bytes: number; queries: number }>();
+  for (const observation of observations) {
+    const { at } = observation;
+    const day = midnightOf(at);
+    const totals = days.get(day) ?? { at, events: 0, bytes: 0, queries: 0 };
+    totals.at = Math.max(at, totals.at);
+    if (observation.kind === "query") totals.queries++;
+    else {
+      totals.events++;
+      totals.bytes += observation.bytes;
+    }
+    days.set(day, totals);
+  }
+  for (const { at, events, bytes, queries } of days.values()) {
+    if (events) {
+      increment(sql, "analytics.events", at, events, owner);
+      increment(sql, "analytics.ingested", at, bytes, owner);
+    }
+    if (queries) increment(sql, "analytics.queries", at, queries, owner);
+  }
+}
+
+/** Standalone restores and hosted transfers both split the current UTC day. */
+function increment(
+  sql: SiteStorage["sql"],
+  meter: "search.remote" | "analytics.events" | "analytics.ingested" | "analytics.queries",
+  at: number,
+  quantity: number,
+  owner: Owner | undefined,
+) {
   const { producer } = measurements[meter];
   const since = Math.max(midnightOf(at), owner?.since ?? 0);
   const until = at + 1;
@@ -128,8 +167,8 @@ export function recordSearchStart(
      INSERT INTO pakshi_usage
       (installation, project, organization, ownership, preview, producer, meter, since,
        until, version, observed_at, partial, quantity)
-     SELECT ?, ?, ?, ?, ?, ?, ?, since, until, 1, until, 1, 1 FROM period WHERE since < until
-     ON CONFLICT DO UPDATE SET version = version + 1, quantity = quantity + 1,
+     SELECT ?, ?, ?, ?, ?, ?, ?, since, until, 1, until, 1, ? FROM period WHERE since < until
+     ON CONFLICT DO UPDATE SET version = version + 1, quantity = quantity + excluded.quantity,
        until = max(until, excluded.until), observed_at = max(observed_at, excluded.observed_at),
        partial = 1, failed_at = CASE WHEN failed_at > excluded.observed_at THEN failed_at END`,
     since,
@@ -141,6 +180,7 @@ export function recordSearchStart(
     source.preview,
     producer,
     meter,
+    quantity,
   );
 }
 

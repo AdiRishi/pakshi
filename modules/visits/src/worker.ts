@@ -1,15 +1,21 @@
 import { problemOf, writeLine } from "@repo/module/log";
+import type { ReportingObservation } from "@repo/module/usage";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import { type Basin, basin, type Scope } from "./basin.ts";
 import type { Period, View } from "./contract.ts";
+import { missing, windowOf } from "./report.ts";
 import type { VisitsBinding } from "./runtime.ts";
 
 /** A private service. Only its operator has the pipeline binding and the SQL read credential. */
 export default class Visits extends WorkerEntrypoint<Basin, Scope> implements VisitsBinding {
-  async collect(view: View | null, timeZone: string) {
+  async collect(view: View | null, timeZone: string, occurredAt?: number) {
+    const observations: ReportingObservation[] = [];
     try {
-      await basin(this.env, this.ctx.props, Date.now, fetch).collect(view, timeZone);
+      await basin(this.env, this.ctx.props, Date.now, fetch, (row) =>
+        observations.push(row),
+      ).collect(view, timeZone, occurredAt);
+      return observations;
     } catch (error) {
       writeLine("warn", { what: "Visit delivery failed", request: null, ...problemOf(error) });
       throw new Error("Visit delivery failed.");
@@ -17,11 +23,15 @@ export default class Visits extends WorkerEntrypoint<Basin, Scope> implements Vi
   }
 
   async look(period: Period, timeZone: string) {
+    const observations: ReportingObservation[] = [];
     try {
-      return await basin(this.env, this.ctx.props, Date.now, fetch).look(period, timeZone);
+      const report = await basin(this.env, this.ctx.props, Date.now, fetch, (row) =>
+        observations.push(row),
+      ).look(period, timeZone);
+      return { ...report, observations };
     } catch (error) {
       writeLine("warn", { what: "Visit report failed", request: null, ...problemOf(error) });
-      throw new Error("Visit report failed.");
+      return { ...missing(windowOf(period, timeZone, Date.now()), "unavailable"), observations };
     }
   }
 }

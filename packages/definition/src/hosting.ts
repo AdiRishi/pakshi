@@ -87,3 +87,4 @@ export {
   keptNights,
   keepObjects,
 } from "./hosting/backups.ts";
+export { keepVisitsFrom } from "./hosting/visits.ts";

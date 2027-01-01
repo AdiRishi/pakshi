@@ -1,6 +1,7 @@
 import { minute } from "@repo/definition/time";
 import { job } from "@repo/module/contract";
 import { Call, defineModule, doing, log, nightly } from "@repo/module/runtime";
+import type { ReportingObservation } from "@repo/module/usage";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -16,8 +17,15 @@ import { eventOf, missing, windowOf } from "./report.ts";
 import { simulation } from "./simulation.ts";
 
 export interface VisitsBinding {
-  collect(view: View | null, timeZone: string): Promise<void>;
-  look(period: Period, timeZone: string): Promise<Report>;
+  collect(
+    view: View | null,
+    timeZone: string,
+    occurredAt?: number,
+  ): Promise<void | readonly ReportingObservation[]>;
+  look(
+    period: Period,
+    timeZone: string,
+  ): Promise<Report & { readonly observations?: readonly ReportingObservation[] }>;
 }
 
 export class Traffic extends Context.Service<
@@ -56,7 +64,7 @@ export const liveVisits = (site: string | undefined, binding?: VisitsBinding) =>
       const cache = new Map<Period, Report>();
       return Traffic.of({
         send: Effect.fnUntraced(function* (view, zone, now) {
-          const sent = yield* Effect.tryPromise(() => binding.collect(view, zone)).pipe(
+          const sent = yield* Effect.tryPromise(() => binding.collect(view, zone, now)).pipe(
             Effect.timeout("10 seconds"),
             Effect.result,
           );

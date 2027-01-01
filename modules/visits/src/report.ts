@@ -3,10 +3,6 @@ import * as Data from "effect/Data";
 
 import type { Period, Report, View } from "./contract.ts";
 
-export function keepFrom(today: string) {
-  return firstOfMonth(today, -25);
-}
-
 export function windowOf(period: Period, timeZone: string, now: number) {
   const today = dayOf(now, timeZone);
   const length = { today: 1, week: 7, month: 30, year: 12 }[period];

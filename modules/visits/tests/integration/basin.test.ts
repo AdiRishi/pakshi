@@ -40,9 +40,14 @@ function warehouse({ onTestFinished }: TestContext) {
       },
       { site },
       () => clock.now,
-      async (_url, init) => {
-        if (typeof init.body !== "string") throw new Error("Expected SQL JSON.");
-        const { query }: { query: string } = JSON.parse(init.body);
+      async (url, init) => {
+        const request = new Request(url, init);
+        expect(request.url).toBe(
+          "https://api.sql.cloudflarestorage.com/api/v1/accounts/example/basin-sql/query/traffic",
+        );
+        expect(request.headers.get("authorization")).toBe("Bearer simulation");
+        expect(request.redirect).toBe("manual");
+        const { query }: { query: string } = await request.json();
         const rows = db.prepare(query).all();
         afterRead?.();
         return Response.json({
@@ -107,7 +112,7 @@ it("keeps delayed views and their rankings with the site that received them", as
 it("ranks a late sale after a thousand routes and reconciles Other without hiding unknown countries", async (context) => {
   const { service, publish, populate } = warehouse(context);
   populate(`WITH RECURSIVE pages(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM pages WHERE i < 1001)
-    INSERT INTO "default".visits SELECT 'tea', '2026-10-04', 'Australia/Sydney', 1791072000000,
+    INSERT INTO "default".visits (site, local_day, time_zone, observed_ms, route, page_view, arrival,referrer, referred, country, located) SELECT 'tea', '2026-10-04', 'Australia/Sydney', 1791072000000,
       '/p/' || i, 1, 1, i || '.example', 1, 'AU', 1 FROM pages`);
   const tea = service("tea");
   for (let i = 0; i < 4; i++)
@@ -127,7 +132,7 @@ it("compares two full years across leap day and refreshes a late arrival in the 
   const { clock, service, populate, publish } = warehouse(context);
   populate(`WITH RECURSIVE days(d) AS (
     VALUES('2024-02-29') UNION ALL SELECT date(d, '+1 day') FROM days WHERE d < '2026-03-01'
-    ) INSERT INTO "default".visits SELECT 'tea', d, 'UTC', unixepoch(d)*1000,
+    ) INSERT INTO "default".visits (site, local_day, time_zone, observed_ms, route, page_view, arrival,referrer, referred, country, located) SELECT 'tea', d, 'UTC', unixepoch(d)*1000,
     '', 0, 0, '', 0, '', 0 FROM days`);
   const tea = service("tea");
   clock.now = Date.parse("2024-02-29T23:59:59Z");
@@ -161,6 +166,7 @@ it.each([
           first_zone: zone,
           last_zone: zone,
           latest: 1791072000000,
+          invalid: 0,
           views: 0,
           visits: 0,
           referred: 0,
@@ -225,4 +231,30 @@ it("stops after a second inconsistent read and recovers on the next request", as
     now: { views: 4, visits: 0 },
     pages: [{ name: "/shop", count: 4 }],
   });
+});
+
+it("counts a replay once per site while keeping earlier rows without IDs", async (context) => {
+  const { service, publish, populate } = warehouse(context);
+  const first = service("first");
+  const second = service("second");
+  await first.collect({ page: "/same", arrival }, zone);
+  publish();
+  populate(`INSERT INTO "default".visits SELECT * FROM "default".visits;
+  UPDATE "default".visits SET site = 'second' WHERE rowid = 2;
+  INSERT INTO "default".visits SELECT * FROM "default".visits;
+  INSERT INTO "default".visits
+    (site, local_day, time_zone, observed_ms, route, page_view, arrival, referrer, referred, country, located)
+    VALUES ('first', '2026-10-04', 'Australia/Sydney', 1791072000000, '/same', 1, 0, '', 0, '', 0)`);
+  expect((await first.look("today", zone)).pages).toEqual([{ name: "/same", count: 2 }]);
+  expect((await second.look("today", zone)).now).toEqual({ views: 1, visits: 1 });
+});
+
+it("refuses conflicting deliveries of the same observation", async (context) => {
+  const { service, publish, populate } = warehouse(context);
+  const shop = service("shop");
+  await shop.collect({ page: "/catalog", arrival }, zone);
+  publish();
+  populate(`INSERT INTO "default".visits SELECT * FROM "default".visits;
+ UPDATE "default".visits SET route = '/different' WHERE rowid = 2`);
+  await expect(shop.look("today", zone)).rejects.toBeInstanceOf(Error);
 });

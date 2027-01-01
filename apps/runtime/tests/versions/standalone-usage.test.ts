@@ -27,7 +27,8 @@ const school = siteOf({
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now }));
 afterEach(() => {
   vi.useRealTimers();
-  for (const key of ["VERSION", "SIMULATED", "DEPLOYERS"]) Reflect.deleteProperty(env, key);
+  for (const key of ["VERSION", "SIMULATED", "DEPLOYERS", "VISITS", "VISITS_SITE"])
+    Reflect.deleteProperty(env, key);
 });
 
 it("gives the standalone owner and deployer the same exact report without a search binding", async () => {
@@ -173,4 +174,27 @@ it.each([
   expect(await response.text()).toContain(`npx pakshi ${command}`);
   await rows(`DROP TABLE ${marker}`);
   expect((await report()).status).toBe(200);
+});
+
+it("counts accepted rows and query attempts without pricing the payload as a SQL scan", async () => {
+  Object.assign(env, {
+    VERSION: version,
+    VISITS_SITE: "own-school",
+    VISITS: {
+      collect: async () => [{ at: now, kind: "accepted", bytes: 312 }],
+      look: async () => ({ status: "unavailable", observations: [{ at: now, kind: "query" }] }),
+    },
+  });
+  await openSite(school);
+  const owner = await openAsOwner();
+  await askAsSite("visits.count", { page: "/visits", arrival: null }, null, { guest: "one" });
+  expect(await owner.call("visits.look", { period: "today" })).toMatchObject({
+    status: "unavailable",
+  });
+  const report = await owner.call("staff.usage", { days: 1 });
+  const reading = (id: string) => report.meters.find(({ meter }) => meter === id)?.today;
+  expect(reading("analytics.events")).toMatchObject({ total: 1, coverage: "partial" });
+  expect(reading("analytics.ingested")).toMatchObject({ total: 312, estimate: null });
+  expect(reading("analytics.queries")).toMatchObject({ total: 1, estimate: null });
+  expect(reading("analytics.scanned")).toMatchObject({ total: null, coverage: "unavailable" });
 });
