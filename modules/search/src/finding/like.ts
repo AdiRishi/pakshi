@@ -37,7 +37,7 @@ export const like = Effect.fnUntraced(function* (asked: InputOf<typeof search, "
   if (!named || another)
     return yield* new Refusal({
       code: "invalid",
-      message: "like needs one entry, as in like({ articles: article.id }).",
+      message: 'like needs one entry, as in like({ articles: article.id }, { mode: "fullText" }).',
     });
   const [collection, id] = named;
   const source = sourceText(collection, id, language);

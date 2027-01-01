@@ -21,3 +21,13 @@ it("filters published search results by the selected collection fields", async (
   );
   expect(found).toMatchObject([{ entry: { title: "Evening" }, passage: { field: "about" } }]);
 });
+
+it("keeps local word matches available for related songs without AI Search", async () => {
+  const { id } = await local.publish("songs", { title: "Wren", about: "Garden birds" });
+  await local.publish("songs", { title: "Robin", about: "Garden birds" });
+  const visitor = await local.visitor();
+  const related = await visitor.run(() => site.search.like({ songs: id }, { mode: "fullText" }));
+  expect(related.map(({ entry }) => entry.title)).toEqual(["Robin"]);
+  const exact = await visitor.run(() => site.search.find(id, { mode: "exact" }));
+  expect(exact.map(({ entry }) => entry.title)).toEqual(["Wren"]);
+});
