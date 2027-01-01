@@ -729,14 +729,14 @@ it("names a record without a text by its date, as its reader writes it", async (
   await openSite(desk);
   const olga = await openAsOwner();
   const hour = { collection: "hours", id: "first" };
-  const starts = { $date: "2031-07-01T16:00:00.000Z" };
+  const starts = { $date: "2025-07-01T16:00:00.000Z" };
   await olga.call("records.create", { ...hour, values: { starts, room: 2 } });
   const titleFor = async (language: "en" | "fr") => {
     const studio = createStaffClient({ send: olga.send, language: () => language });
     return (await studio.call("records.open", hour)).record.title;
   };
-  expect(await titleFor("en")).toMatch(/^Tue, Jul 1, 2031, 5:00\sPM$/u);
-  expect(await titleFor("fr")).toBe("mar. 1 juil. 2031, 17:00");
+  expect(await titleFor("en")).toMatch(/^Tue, Jul 1, 2025, 5:00\sPM$/u);
+  expect(await titleFor("fr")).toBe("mar. 1 juil. 2025, 17:00");
 });
 
 it("asks for a code before many people leave Studio in a file, and not for a few", async () => {
