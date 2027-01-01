@@ -1,4 +1,5 @@
 import type { UsageOwner } from "@repo/cloud-projects";
+import { day, minute } from "@repo/definition/time";
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -21,7 +22,7 @@ const register = (who: UsageOwner) => update.updateUsageOwner(who, { kind: "regi
 const service = (projectId = owner.projectId) =>
   exports.HostedSearch({ props: { projectId, index: `try-${projectId}-search-1` } });
 const installation = () => env.USAGE.getByName("installation");
-const report = (who: UsageOwner, until = midnight + 86_400_000) =>
+const report = (who: UsageOwner, until = midnight + day) =>
   installation().searchUsage(who, midnight, until);
 const query = { query: "rain" };
 const search = async (deadline = Date.now() + 2000) => service().search(query, deadline);
@@ -106,7 +107,7 @@ it("refuses late and disputed work, and counts failed starts and real retries ac
   await expect(
     runInDurableObject(installation(), (_, state) => state.abort("Restart")),
   ).rejects.toThrow("Restart");
-  vi.mocked(Date.now).mockReturnValue(midnight + 60001);
+  vi.mocked(Date.now).mockReturnValue(midnight + minute + 1);
   expect(await search()).toBeNull();
   expect(await update.pausedTransfers()).toMatchObject([
     { projectId: owner.projectId, version: move.version },
@@ -131,7 +132,7 @@ it("refuses late and disputed work, and counts failed starts and real retries ac
 it("keeps concurrent starts on the bound index and splits the UTC day", async () => {
   const starts = bind(async () => page);
   await register(owner);
-  const tomorrow = midnight + 86_400_000;
+  const tomorrow = midnight + day;
   vi.mocked(Date.now).mockReturnValue(tomorrow - 1);
   const input = { ...query, projectId: crypto.randomUUID(), index: "another-site", ownership: 12 };
   const request = () => service().search(input, tomorrow + 1000);

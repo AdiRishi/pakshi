@@ -1,6 +1,7 @@
 import { type Engine, openEngine, type OwnRuntime } from "@repo/cloud-projects";
 import type { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { bindingsOver } from "@repo/cloud-projects/testing/bindings";
+import { minute } from "@repo/definition/time";
 import type * as Clock from "effect/Clock";
 
 import { guard } from "../src/door.ts";
@@ -52,8 +53,9 @@ export function standIn({ version, ...settings }: Settings, runtime?: OwnRuntime
         owners.set(projectId, { state: "disputed", owner: current.owner });
     },
     async pausedTransfers() {
+      const before = now() - minute;
       return [...owners].flatMap(([projectId, assignment]) =>
-        assignment.state === "paused" && assignment.move.at <= now() - 60_000
+        assignment.state === "paused" && assignment.move.at <= before
           ? [{ projectId, version: assignment.move.version }]
           : [],
       );

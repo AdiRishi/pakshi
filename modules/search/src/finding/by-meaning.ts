@@ -1,5 +1,6 @@
 import { published } from "@repo/data/contract";
 import { ask, log, transaction } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { findPassages, type Passage } from "../indexing/passages.ts";
@@ -55,7 +56,7 @@ export const matchMeaning = Effect.fn("search.hybrid")(function* (
   const matches: MeaningMatch[] = [];
   if (!index || !query || !collections.length) return matches;
   const pages = Effect.gen(function* () {
-    const deadline = Date.now() + searchTimeout;
+    const deadline = (yield* Clock.currentTimeMillis) + searchTimeout;
     const seen = new Set(besides);
     for (let page = 1; page <= maxPages; page++) {
       const { chunks } = yield* request("search published text", () =>

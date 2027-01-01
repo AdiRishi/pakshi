@@ -13,12 +13,9 @@ export function withSearchUsage<Env extends SearchBindings>(env: Env, sql: SqlSt
   const { VERSION, HOSTED_SEARCH } = env;
   const hosted = VERSION && "search" in VERSION && VERSION.search && HOSTED_SEARCH;
 
-  const search = async (
-    input: Parameters<typeof index.search>[0],
-    deadline = Date.now() + searchTimeout,
-  ) => {
+  const search = async (input: Parameters<typeof index.search>[0], deadline?: number) => {
     if (!standalone) {
-      const result = hosted && (await hosted.search(input, deadline));
+      const result = hosted && (await hosted.search(input, deadline ?? Date.now() + searchTimeout));
       if (!result) throw new Error("The host could not authorize remote search.");
       return result;
     }

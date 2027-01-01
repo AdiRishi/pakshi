@@ -15,6 +15,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@repo/cloud-contract": "workspace:*",
     "@repo/cloud-projects": "workspace:*",
+    "@repo/definition": "workspace:*",
     "@repo/deploy": "workspace:*",
     "@repo/module": "workspace:*",
     "effect": "catalog:"
@@ -23,7 +24,6 @@
     "@cloudflare/vitest-plugin": "catalog:",
     "@effect/platform-node": "catalog:",
     "@pakshi/cli": "workspace:*",
-    "@repo/definition": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",

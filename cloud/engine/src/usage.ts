@@ -1,4 +1,5 @@
 import type { UsageChange, UsageOwner } from "@repo/cloud-projects";
+import { minute } from "@repo/definition/time";
 import { migrate } from "@repo/module/host";
 import { Database } from "@repo/module/runtime";
 import { readUsage, recordSearchStart, usageModule } from "@repo/module/usage";
@@ -85,7 +86,7 @@ export class InstallationUsage extends DurableObject<Bindings> {
   }
 
   pausedTransfers() {
-    const before = Date.now() - 60_000;
+    const before = Date.now() - minute;
     const moves = this.ctx.storage.kv.list<{ projectId: string; version: string; at: number }>({
       prefix: "pending:",
     });
