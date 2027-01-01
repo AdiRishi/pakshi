@@ -40,6 +40,7 @@ This query answers a question on a page. To change the delivery choices at check
 
 - For a shared calculation, export a TypeScript function. Keep the query in the site.
 - For a package with its own records, jobs, or events in site code, use `defineExtension` from `@pakshi/module`. Register it under `extensions` in `defineSite`. Its `setup` receives a client scoped to its own collections. The site calls the returned methods through `site.extensions`.
+- To connect a company that takes payments or sends email, [write a provider](#connect-another-company).
 - For custom SQL migrations or a staff action that runs inside the Runtime, [write a trusted Runtime module](./module-actions.mdx). The installation operator must approve the Runtime code. A standalone owner controls that decision.
 
 ## Give an extension its own staff permission
@@ -83,3 +84,21 @@ Use the local name in `needs` on an action, report, or tile and in `staff.can("b
 A site can install this package with `extensions: { practice: rehearsals({}) }`. A [starting role](./roles.mdx) for reviewers would use `can: ["rehearsals/bookings.read", "rehearsals/bookings.approve"]`. The prefix comes from the permanent extension ID. Renaming `practice` or changing the label preserves the grant. Removing the permission in a release removes it from saved roles, even if a later release brings the permission back.
 
 Each site's owner grants **Approve rehearsals** separately in **Settings**, **Roles**. Installation leaves it unchecked for the default Manager. To check the grant, open a pending booking as a reader before and after granting approval. Only the second visit should offer **Approve rehearsal**.
+
+## Connect another company
+
+A provider lets Pakshi use a company it doesn't support yet. Import the function from `@pakshi/module` and pass the result to the setting in `defineSite`.
+
+| Company             | Function                | Setting in `defineSite`             |
+| ------------------- | ----------------------- | ----------------------------------- |
+| Payments            | `definePaymentProvider` | A currency in `payments.currencies` |
+| Invoicing authority | `defineInvoiceProvider` | `payments.invoiceProvider`          |
+| Email               | `defineEmailProvider`   | `email.provider`                    |
+| Courier             | `defineCourier`         | `shop.couriers`                     |
+| Tax calculation     | `defineTaxProvider`     | `shop.taxProviders`                 |
+
+The provider's code runs in the site Worker and needs no approval from an installation operator. The owner stores its keys with `npx pakshi secret set NAME`. If the provider has an ID, never change it. Saved payments, invoices and bookings refer to it.
+
+The types in `@pakshi/module` say what each answer means. Report a refusal only when the company confirms it. If a reply gets lost, follow the type's rule for an unknown result, so that a retry can't charge or send twice.
+
+For payments, call `testPaymentProvider` from `@pakshi/module/testing` in a Vitest file. It runs the cases that Pakshi's own providers pass against a company you simulate. Then [check the provider with the merchant](./payment-providers.mdx).

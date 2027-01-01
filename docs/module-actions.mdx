@@ -183,6 +183,12 @@ Use the module ID with underscores and a final underscore for every table and in
 
 The first migration creates the table. Version 1.1 adds the index for the queue. Append migrations after release and leave earlier SQL unchanged. Give new columns a default or allow nulls so older code can still insert rows.
 
+### Keep the tickets in backups
+
+Backups include the rows of every table the module creates, except virtual tables such as a full-text index. To leave out a cache too, pass `backup: { without: ["kiln_pickups_cache"] }` to `defineModule`. Such a table is empty after a restore or rewind, so the module must be able to fill it again.
+
+To change a row, use `UPDATE` or `ON CONFLICT ... DO UPDATE`. SQLite replaces a row in `INSERT OR REPLACE` without running delete triggers, and the nightly copy relies on them. A ticket replaced while the copy runs can be missing from that backup.
+
 ## Let the tutor review the handover
 
 Create `src/queue.tsx`. Studio opens the confirmation dialog for the selected reference. The Runtime checks the staff grants. A read-only observer sees the same queue without the button.
@@ -227,6 +233,8 @@ npm pack
 ```
 
 Check that `kiln-pickups-1.1.0.tgz` includes the JavaScript and declarations for all four files. Give the archive and [installation steps](./install-module.mdx) to the site author. They need no checkout of Pakshi.
+
+Install the archive in a site of your own before you hand it over. In that site, use [`startTestSite`](./testing.mdx) to request a kit as two visitors. Check that each sees only their own ticket and that a second request keeps the first reference.
 
 To rehearse an upgrade, build version `1.0.0` first with only the table migration. Install it and issue two tickets. Then build and install `1.1.0` as shown. Verify both references survive before you hand over one kit.
 
