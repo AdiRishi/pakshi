@@ -33,6 +33,13 @@ const site = siteOf({
         link: { kind: "privateLink", path: "/lesson/$token" },
       },
     },
+    notes: {
+      made: "records",
+      owned: true,
+      staff: "hidden",
+      whenAccountDeleted: "delete",
+      fields: { text: { kind: "text" } },
+    },
     enquiries: {
       made: "form",
       fields: {
@@ -100,6 +107,22 @@ it("gives only the person’s own records to someone allowed to download them", 
       operation: "accounts.copy",
     }),
   );
+});
+
+it("includes hidden journal entries in a manager’s personal data download", async () => {
+  const { owner, id, version } = await openDesk();
+  const note = {
+    change: "create",
+    collection: "notes",
+    id: "note",
+    values: { accountId: id, text: "The glaze cracked" },
+  };
+  const saved = await askAsSite("data.write", { changes: [note] }, null);
+  expect(saved.status).toBe(200);
+
+  const manager = await openAsColleague(owner, "Neel", "manager");
+  const { data } = await manager.call("accounts.copy", { id, version });
+  expect(data).toMatchObject({ records: { notes: [{ fields: { text: "The glaze cracked" } }] } });
 });
 
 it("includes notes about a person's anonymous message without naming the staff member", async () => {
