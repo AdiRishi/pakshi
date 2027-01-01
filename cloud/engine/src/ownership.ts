@@ -24,8 +24,10 @@ export function changeOwner(
   change: UsageChange,
   now: number,
 ): Assignment | null {
+  // The platform has deleted this immutable project ID, even if the console lost a transfer.
+  if (change.kind === "retire") return { state: "retired", owner: current?.owner ?? owner };
+  if (current?.state === "retired") return null;
   const matches = !current || same(current.owner, owner);
-  if (current?.state === "retired") return matches && change.kind === "retire" ? current : null;
   if (current?.state === "paused") {
     const { move } = current;
     if (
@@ -53,8 +55,6 @@ export function changeOwner(
       return { state: "active", owner };
     case "finish":
       return current?.state === "active" ? current : null;
-    case "retire":
-      return { state: "retired", owner };
     case "pause":
       if (change.ownership <= owner.ownership || change.organizationId === owner.organizationId)
         return null;

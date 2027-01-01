@@ -145,3 +145,19 @@ it("keeps concurrent starts on the bound index and splits the UTC day", async ()
     sourceVersion: 1,
   });
 });
+
+it("retires a disputed project once and keeps the last start with its original owner", async () => {
+  bind(async () => page);
+  await register(owner);
+  expect(await search()).toEqual(page);
+  const restored = { ...owner, organizationId: crypto.randomUUID() };
+  expect(await update.updateUsageOwner(restored, { kind: "check" })).toBeNull();
+  expect(await search()).toBeNull();
+  const retire = () => update.updateUsageOwner(restored, { kind: "retire" });
+  expect(await retire()).toBe(midnight + 1);
+  expect(await retire()).toBe(midnight + 1);
+  expect(await update.updateUsageOwner(owner, { kind: "check" })).toBeNull();
+  expect(await search()).toBeNull();
+  expect(await report(owner)).toMatchObject({ total: 1, sourceVersion: 1 });
+  expect(await report(restored)).toMatchObject({ total: null });
+});

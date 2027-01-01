@@ -1,9 +1,16 @@
 import { NoProject } from "@repo/cloud-contract";
 import { expect, it, vi } from "vitest";
 
+import { markDifferences } from "../../src/installation/reconcile";
 import { openOrganizationFor } from "../../src/people/people";
 import { addProject } from "../../src/projects/projects";
-import { cancelDeletion, deleteProject, start, takeOffline } from "../../src/projects/wanted";
+import {
+  cancelDeletion,
+  deleteForGood,
+  deleteProject,
+  start,
+  takeOffline,
+} from "../../src/projects/wanted";
 import { site } from "../../src/site";
 import { invite, local, outside } from "../cloud";
 
@@ -77,3 +84,25 @@ it.each(["taken offline", "deleted"] as const)(
     expect(await tree.page()).toBeNull();
   },
 );
+
+it("finishes deleting a site whose restored assignment conflicts with the host", async () => {
+  const shop = await invite("tulip");
+  await shop.deploy("one");
+  const original = await shop.assignment({ ownership: 0 });
+  expect.assert(original);
+  await local.advance("1 minute");
+  await shop.visitor.run(async () => {
+    await site.system.data.projectOwnerships.update(original.id, { since: site.now() });
+    await markDifferences();
+  });
+  await shop.ask((cloud) => cloud.deletion.start({ params: shop.params }));
+  await local.advance("0 minutes");
+  await shop.visitor.run(() =>
+    start(shop.projectId, { dataGoesAt: new Date(site.now().getTime() + 60_000) }),
+  );
+  await local.advance("2 minutes");
+  await shop.visitor.run(deleteForGood);
+  await local.advance("0 minutes");
+  await expect(shop.status()).rejects.toThrow(NoProject);
+  expect((await shop.assignment({ ownership: 0 }))?.until).toBeInstanceOf(Date);
+});
