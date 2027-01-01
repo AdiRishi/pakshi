@@ -1,4 +1,4 @@
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, type Query, type QueryClient } from "@tanstack/react-query";
 
 import { ask, type Answer } from "../api.ts";
 
@@ -93,8 +93,14 @@ const changes = [
   "orders.price_of",
 ];
 
+const affected = ({ queryKey }: Query) => changes.some((one) => one === queryKey[0]);
+
 /** After a change, everything that could show the old state is read again. */
-export const refreshShopAndMoney = (client: QueryClient) =>
-  client.invalidateQueries({
-    predicate: ({ queryKey }) => changes.some((one) => one === queryKey[0]),
+export async function refreshShopAndMoney(client: QueryClient) {
+  // Invalidation reuses a pending first read, which can still return the state before the save.
+  await client.cancelQueries({
+    type: "active",
+    predicate: (query) => query.state.data === undefined && affected(query),
   });
+  await client.invalidateQueries({ predicate: affected });
+}
