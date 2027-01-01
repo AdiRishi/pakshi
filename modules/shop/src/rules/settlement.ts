@@ -1,3 +1,4 @@
+import { type Exact, exact, moneyOf } from "@repo/definition/numbers/server";
 import type { OrderPayment } from "@repo/payments/contract";
 
 import type { LineRow, OrderRow } from "../orders/rows.ts";
@@ -15,6 +16,12 @@ export const holdsOrder = (order: OrderRow, disputed: number) =>
   disputed > 0 &&
   order.status === "placed" &&
   ["unsent", "packed", "part_sent"].includes(order.fulfilment_state);
+
+/** Adds up the receipts of one order. It throws if one of them is in another currency. */
+function inAll(payments: readonly OrderPayment[], of: (payment: OrderPayment) => Exact) {
+  const [first, ...others] = payments.map((payment) => moneyOf(of(payment), payment.currency));
+  return first ? first.plus(...others).amount : exact(0);
+}
 
 /** A free order still has a receipt, even though its amount is zero. */
 export function receiptsOf(payments: readonly OrderPayment[]) {
@@ -34,13 +41,13 @@ export function cashSettlement(
   const receipts = receiptsOf(payments);
   // A late collection has its own invoice outside the remaining order.
   const active = receipts.filter((payment) => !isLate(payment));
-  const net = active.reduce((sum, { amount, refunded }) => sum + amount - refunded, 0);
-  const due = lines.reduce((sum, line) => sum + line.unbilled_value + line.sent_value, 0);
+  const net = inAll(active, ({ amount, refunded }) => exact(amount).minus(refunded));
+  const due = exact(0).plus(...lines.flatMap((line) => [line.unbilled_value, line.sent_value]));
   // Cancelling part of the order can leave a balance smaller than one cash unit.
   return {
     latest: receipts.at(-1),
-    net,
-    covered: toCollect === 0 && net + unit > due ? active.at(-1) : undefined,
+    net: net.units,
+    covered: toCollect === 0 && net.plus(unit).compare(due) > 0 ? active.at(-1) : undefined,
   };
 }
 
@@ -56,9 +63,9 @@ export function onlineSettlement(payments: readonly OrderPayment[], total: numbe
   // A refund that leaves the order in place is a concession. It cannot increase the agreed balance.
   const receipts = payments.filter((p) => p.state === "paid" && !p.isCancelled && !p.isMistaken);
   const latest = receipts.at(-1);
-  const paid = receipts.reduce((sum, p) => sum + p.amount, 0);
-  const disputed = receipts.reduce((sum, p) => sum + p.disputed, 0);
-  const covered = paid >= total ? latest : undefined;
+  const paid = inAll(receipts, ({ amount }) => exact(amount));
+  const disputed = inAll(receipts, (p) => exact(p.disputed)).units;
+  const covered = paid.compare(total) >= 0 ? latest : undefined;
   const processing = payments.find(({ state }) => state === "processing");
   const open = payments.find(({ state }) => state === "open");
 
@@ -70,7 +77,7 @@ export function onlineSettlement(payments: readonly OrderPayment[], total: numbe
       payments.every((p) => p.once === null) &&
       receipts.some((p) => p.refunded === 0 && p.amount === deposit)
     )
-      return { kind: "open_balance", amount: total - deposit };
+      return { kind: "open_balance", amount: exact(total).minus(deposit).units };
 
     const unpaid = order.paid_at === null;
     const unchanged = { kind: "unchanged" } as const;

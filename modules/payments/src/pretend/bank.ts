@@ -1,3 +1,4 @@
+import { sumOf } from "@repo/definition/numbers/server";
 import { day } from "@repo/definition/time";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -171,8 +172,8 @@ export function pretendBank(store: Store) {
         ({ payment, fails, id, decided }) =>
           payment === refund.payment && !fails && decided !== "won" && id !== refund.id,
       )
-      .reduce((sum, { minorUnits }) => sum + minorUnits, 0);
-    if (!paid || back + refund.minorUnits > paid.minorUnits) return false;
+      .map(({ minorUnits }) => minorUnits);
+    if (!paid || sumOf([...back, refund.minorUnits]) > paid.minorUnits) return false;
     const at = yield* Clock.currentTimeMillis;
     yield* store.add("refund", refund.id, refunds.write({ ...refund, at, decided: null }));
     return true;

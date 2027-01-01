@@ -1,4 +1,5 @@
 import { wholeOf } from "@repo/definition/numbers";
+import { exact } from "@repo/definition/numbers/server";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -49,9 +50,9 @@ export function withCash(
   { id, collects, price }: Priced,
 ) {
   if (!isOn || collects || (deliveries !== null && !deliveries.includes(id))) return null;
-  const all = things + price + fee;
-  const odd = all % unit;
-  const total = all - odd;
+  const all = exact(things).plus(price, fee);
+  const total = all.ratio(1, unit, "down").times(unit).units;
+  const odd = all.minus(total).units;
   if (total === 0 || odd > things || (most !== null && total > most)) return null;
   return { fee, odd, total, unit };
 }

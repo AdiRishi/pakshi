@@ -1,4 +1,5 @@
-import { timesFactor } from "@repo/definition/numbers";
+import { plainNumber } from "@repo/definition/numbers";
+import { exact } from "@repo/definition/numbers/server";
 import * as Schema from "effect/Schema";
 
 /** What the price of a delivery goes by: nothing, the grams of an order, or what its things cost. */
@@ -43,12 +44,14 @@ export function weigh(
   things: readonly { readonly grams: number | null; readonly quantity: number }[],
   without: number,
 ) {
-  // In milligrams, because three things of 0.1 grams aren't heavier than 0.3.
-  const sum = things.reduce(
-    (all, { grams, quantity }) =>
-      // What can't be counted is nine million tonnes, which no limit takes.
-      all + (timesFactor(quantity, grams ?? without, "half-up", 3) ?? Number.MAX_SAFE_INTEGER),
-    0,
+  const milligrams = exact(0).plus(
+    ...things.map(({ grams, quantity }) =>
+      exact(plainNumber(grams ?? without))
+        .times(1000)
+        .times(quantity)
+        .rounded("half-up"),
+    ),
   );
-  return sum / 1000;
+  // What can't be counted is nine million tonnes, which no limit takes.
+  return (milligrams.fitting ?? Number.MAX_SAFE_INTEGER) / 1000;
 }

@@ -1,4 +1,5 @@
 import { type FieldDefinition, type FieldKind, type Fields, startOf } from "@repo/definition";
+import { isMinorUnits } from "@repo/definition/numbers";
 import {
   wireDate,
   wireMoney,
@@ -66,11 +67,18 @@ type Encoders = {
 const attach = (file: File, { files }: Place) => ({ $file: files.push(file) - 1 });
 
 const encoders: Encoders = {
-  money: encodeMoney,
-  amount: encodeMoney,
-  price: (amounts) =>
+  money: (amount, { currency }, place) => encodeAmount(amount, [currency], place),
+  amount: (amount, { currencies }, place) => encodeAmount(amount, currencies, place),
+  price: (amounts, { currencies }, place) =>
     Object.fromEntries(
-      Object.entries(amounts).map(([name, amount]) => [name, encodeMoney(amount)]),
+      Object.entries(amounts).map(([name, amount]) => [
+        name,
+        encodeAmount(
+          amount,
+          currencies.filter((one) => one === name),
+          place,
+        ),
+      ]),
     ),
   datetime: (date, _field, place) => encodeDate(date, place.name),
   image: (image, _field, place) =>
@@ -130,15 +138,38 @@ export function encodeMoney({ minorUnits, currency }: Money) {
   return wireMoney(minorUnits, currency);
 }
 
-function encodeDate(date: Date, name: string) {
-  if (!Number.isNaN(date.getTime())) return wireDate(date);
-  const message = "This isn't a date.";
-  throw new RefusalError({
+const refusal = (name: string, message: string, what: "amount" | "date") =>
+  new RefusalError({
     code: "invalid",
     message,
-    fix: `Check the date for ${name} before you save it.`,
+    fix: `Check the ${what} for ${name} before you save it.`,
     problems: [problemWith(name.slice(name.lastIndexOf(".") + 1), message)],
   });
+
+/**
+ * A text that no amount could be read from goes on as it is, and the Runtime says at its field what is
+ * wrong. It also checks the currency. Nobody reads the start of a workflow after this, so that one is
+ * checked here.
+ */
+function encodeAmount(
+  amount: Money | string,
+  currencies: readonly string[],
+  { name, workflow }: Place,
+): Json {
+  const isText = typeof amount === "string";
+  if (isText && !workflow) return amount;
+  const isWrong =
+    isText ||
+    !isMinorUnits(amount.minorUnits) ||
+    (workflow && !currencies.includes(amount.currency));
+  if (!isWrong) return encodeMoney(amount);
+  const where = currencies.length ? ` in ${currencies.join(" or ")}` : "";
+  throw refusal(name, `This isn't an amount${where}.`, "amount");
+}
+
+function encodeDate(date: Date, name: string) {
+  if (!Number.isNaN(date.getTime())) return wireDate(date);
+  throw refusal(name, "This isn't a date.", "date");
 }
 
 function encodeValue(field: FieldDefinition, value: Value, place: Place): Json {

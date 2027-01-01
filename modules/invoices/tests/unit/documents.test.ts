@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { creditPart, documentLine, lessCredit, totalsOf } from "../../src/rules/index.ts";
+import { creditPart, documentLine, lessCredit, totalsOf } from "../../src/rules/documents.ts";
 import { inRegion } from "../../src/rules/regions.ts";
 import { numberOf, prefixOf } from "../../src/rules/series.ts";
 

@@ -1,5 +1,6 @@
 import { countries } from "@repo/addresses/world";
-import { million, ppmOf, proportion } from "@repo/definition/numbers";
+import { million } from "@repo/definition/numbers";
+import { ppmOf, proportion } from "@repo/definition/numbers/server";
 import { readerOf } from "@repo/definition/texts";
 import { isTimeZone } from "@repo/definition/time";
 import type { InputOf } from "@repo/module/contract";

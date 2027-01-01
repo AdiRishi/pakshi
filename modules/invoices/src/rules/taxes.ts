@@ -1,3 +1,5 @@
+import { exact, sumOf } from "@repo/definition/numbers/server";
+
 import type { Document, DocumentLine } from "../contract/document.ts";
 
 /** Tax on a part of a line, as the seller's books have it. */
@@ -14,7 +16,7 @@ export interface TaxEntry {
 export type DocumentTax = Document["taxes"][number];
 
 export const taxTotal = (taxes: readonly { readonly amount: number }[]) =>
-  taxes.reduce((total, tax) => total + tax.amount, 0);
+  sumOf(taxes.map(({ amount }) => amount));
 
 /** What the taxes of one line say on a document. All parts of one rate have the same base. */
 export const documentTaxes = (
@@ -25,38 +27,36 @@ export const documentTaxes = (
     name,
     rate: ppm,
     of,
-    taxable: includesTax ? base - taxTotal(taxes.filter((other) => other.of === of)) : base,
+    taxable: includesTax
+      ? exact(base).minus(...taxes.filter((other) => other.of === of).map((one) => one.amount))
+          .units
+      : base,
     amount,
   }));
 
 /** Adds up taxes of the same name and rate. */
 export function byRate(taxes: readonly DocumentTax[]): readonly DocumentTax[] {
-  const all = new Map<string, DocumentTax>();
-  for (const tax of taxes) {
-    const key = `${tax.name}@${tax.rate}`;
-    const { taxable = 0, amount = 0 } = all.get(key) ?? {};
-    all.set(key, {
-      name: tax.name,
-      rate: tax.rate,
-      taxable: taxable + tax.taxable,
-      amount: amount + tax.amount,
-    });
-  }
-  return [...all.values()];
+  const groups = Map.groupBy(taxes, ({ name, rate }) => `${name}@${rate}`);
+  return [...groups.values()].flatMap((same) =>
+    same.slice(0, 1).map(({ name, rate }) => ({
+      name,
+      rate,
+      taxable: sumOf(same.map(({ taxable }) => taxable)),
+      amount: taxTotal(same),
+    })),
+  );
 }
 
 /** A delivery can share several rates. The components of each rate share one taxable base. */
 export function taxBases({ net, taxes }: DocumentLine) {
   const bases: { rate: number; net: number; taxes: DocumentLine["taxes"] }[] = [];
-  let exempt = net;
   for (const [rate, parts] of Map.groupBy(taxes, (tax) => tax.of)) {
     // A stored line without the whole rate cannot distinguish separate rates from components.
-    if (rate === undefined)
-      return [{ rate: taxes.reduce((sum, tax) => sum + tax.rate, 0), net, taxes }];
+    if (rate === undefined) return [{ rate: sumOf(taxes.map((tax) => tax.rate)), net, taxes }];
     const taxable = parts[0]!.taxable;
     bases.push({ rate, net: taxable, taxes: parts });
-    exempt -= taxable;
   }
+  const exempt = exact(net).minus(...bases.map((base) => base.net)).units;
   if (exempt > 0 || !bases.length) bases.push({ rate: 0, net: exempt, taxes: [] });
   return bases;
 }

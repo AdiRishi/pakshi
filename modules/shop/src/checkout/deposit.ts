@@ -1,4 +1,4 @@
-import { partOf } from "@repo/definition/numbers";
+import { moneyOf } from "@repo/definition/numbers/server";
 import { Call, Database, rowsOf } from "@repo/module/runtime";
 import { Providers } from "@repo/payments";
 import * as Effect from "effect/Effect";
@@ -21,7 +21,8 @@ export const depositFor = Effect.fnUntraced(function* (currency: string) {
   if (!provider) return () => null;
   const minimum = Math.max(1, provider.least(currency));
   return (total: number) => {
-    const amount = partOf(total, rate, 10_000);
-    return amount >= minimum && total - amount >= minimum ? amount : null;
+    const amount = moneyOf(total, currency).part(rate, 10_000);
+    const rest = moneyOf(total, currency).minus(amount);
+    return amount.units >= minimum && rest.units >= minimum ? amount.units : null;
   };
 });

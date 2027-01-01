@@ -1,4 +1,11 @@
-import { decimalsOf, decimalText, isCurrencyCode, unitsIn } from "@repo/definition/numbers";
+import {
+  decimalsOf,
+  decimalText,
+  isCurrencyCode,
+  mustFit,
+  numberIn,
+  unitsIn,
+} from "@repo/definition/numbers";
 import { type Amount, Currency, ProviderUnclear } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -28,7 +35,7 @@ const Orders = Schema.Struct({ orders: Schema.Array(Order) });
 export const orderFor = (reference: string, { minorUnits, currency }: Amount) => ({
   id_order: reference,
   currency,
-  amount: Number(decimalText(minorUnits, decimals)),
+  amount: mustFit(numberIn(decimalText(minorUnits, decimals))),
 });
 
 export const amountIn = ({ amount, currency }: typeof Order.Type): Amount => ({

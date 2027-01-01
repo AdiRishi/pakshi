@@ -1,3 +1,4 @@
+import { math } from "@repo/definition/numbers/site";
 import { Section, useFormat } from "@repo/ui";
 
 import { useWords } from "../i18n/words.ts";
@@ -24,7 +25,10 @@ export function Credits({ invoice }: { invoice: Invoice }) {
             left === gross
               ? text.noCredits
               : left > 0
-                ? text.credited(money(gross - left, currency), money(left, currency))
+                ? text.credited(
+                    money(math.exact(gross).minus(left).units, currency),
+                    money(left, currency),
+                  )
                 : text.creditedAll,
         })}
     >

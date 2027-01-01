@@ -267,6 +267,9 @@ catalogs:
     '@tiptap/starter-kit':
       specifier: 3.35.3
       version: 3.35.3
+    '@types/big.js':
+      specifier: 7.0.0
+      version: 7.0.0
     '@types/node':
       specifier: 26.6.12
       version: 26.6.12
@@ -291,6 +294,9 @@ catalogs:
     better-auth:
       specifier: 1.7.31
       version: 1.7.31
+    big.js:
+      specifier: 7.0.1
+      version: 7.0.1
     blume:
       specifier: 2.3.2
       version: 2.3.2
@@ -2315,6 +2321,9 @@ importers:
 
   packages/definition:
     dependencies:
+      big.js:
+        specifier: 'catalog:'
+        version: 7.0.1
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2322,6 +2331,9 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      '@types/big.js':
+        specifier: 'catalog:'
+        version: 7.0.0
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -6698,6 +6710,9 @@ packages:
   '@types/aria-query@5.0.4':
     resolution: {integrity: sha512-rfT93uj5s0PRL7EzccGMs3brplhcrghnDoV26NqKhCAS1hVo+WdNsPvE/yb6ilfr5hi2MEk6d5EWJTKdxg8jVw==}
 
+  '@types/big.js@7.0.0':
+    resolution: {integrity: sha512-WfAGp7IbJvyB8EmWK4tJD24rJRAL6uVbw3LV/hJntFNam+os9KWKj0PzXo8rRRpjupYK8U0M8FoBB8dBhWF2dg==}
+
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
 
@@ -7388,6 +7403,9 @@ packages:
     peerDependenciesMeta:
       zod:
         optional: true
+
+  big.js@7.0.1:
+    resolution: {integrity: sha512-iFgV784tD8kq4ccF1xtNMZnXeZzVuXWWM+ERFzKQjv+A5G9HC8CY3DuV45vgzFFcW+u2tIvmF95+AzWgs6BjCg==}
 
   bindings@1.5.0:
     resolution: {integrity: sha512-p2q/t/mhvuOj/UeLlV6566GD/guowlr0hHxClI0W9m7MWYkL1F0hLo+0Aexs9HSPCtR1SXQ0TD3MMKrXZajbiQ==}
@@ -13749,6 +13767,8 @@ snapshots:
 
   '@types/aria-query@5.0.4': {}
 
+  '@types/big.js@7.0.0': {}
+
   '@types/chai@5.2.3':
     dependencies:
       '@types/deep-eql': 4.0.2
@@ -14408,6 +14428,8 @@ snapshots:
       set-cookie-parser: 3.2.3
     optionalDependencies:
       zod: 4.6.6
+
+  big.js@7.0.1: {}
 
   bindings@1.5.0:
     dependencies:

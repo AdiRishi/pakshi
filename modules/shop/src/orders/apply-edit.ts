@@ -1,3 +1,4 @@
+import { exact } from "@repo/definition/numbers/server";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -68,6 +69,6 @@ export const applyEdit = Effect.fnUntraced(function* (
   yield* sql`UPDATE shop_orders SET updated_at=${at},tax_terms=${writeTaxTerms(terms)} WHERE id=${id}`;
   yield* carryOut(countParcels(sql, id));
   yield* adjustInvoice({ ...order, tax_terms: terms }, { number, at }, changed, after.map(sold));
-  yield* reviseFunding(id, costOf(snapshot.lines).total - costOf(lines).total);
+  yield* reviseFunding(id, exact(costOf(snapshot.lines).total).minus(costOf(lines).total).units);
   if (order.email) yield* yield* emailBuyer(id, { about: "revised", parcel: null });
 });

@@ -1,5 +1,6 @@
 import { followCountry, type PlaceForm } from "@repo/addresses";
 import { moneyText } from "@repo/definition/numbers";
+import { exact } from "@repo/definition/numbers/server";
 import { type Reader, write } from "@repo/definition/texts";
 import { describeThing, nameOfThing } from "@repo/definition/values";
 import {
@@ -12,6 +13,7 @@ import {
 import { attributes, form, formParts, hidden, html, notice, type Html } from "@repo/pages";
 
 import { buyerStyles } from "../buyer-styles.ts";
+import { amountOf } from "../rules/totals.ts";
 import { expectedOn, forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { fieldsOf, type Mistakes, type Typed } from "./answers.ts";
 import { tellDifference } from "./differences.ts";
@@ -76,7 +78,7 @@ function writeWay(
   });
   const online = common(way);
   const sameTotal = previousTotal === online.total;
-  const balance = deposit === null ? "" : money(way.total - deposit);
+  const balance = deposit === null ? "" : money(exact(way.total).minus(deposit).units);
   const today = money(deposit ?? way.total);
   return {
     way,
@@ -148,7 +150,7 @@ function summary(
                 ${thing.comesOn && html`<span class="help">${expectedOn(thing.comesOn, say)}</span>`}</span
               >
             </dt>
-            <dd>${money(thing.price * thing.quantity)}</dd>
+            <dd>${money(amountOf(thing))}</dd>
           </div>`,
       )}
       ${

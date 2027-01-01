@@ -1,4 +1,4 @@
-import { partOf, shares } from "@repo/definition/numbers";
+import { exact, partOf, shares } from "@repo/definition/numbers/server";
 
 /*
  * What an order costs. All amounts are whole smallest units of one currency, such as pence.
@@ -21,8 +21,13 @@ export interface Thing {
 /** What a code takes off: whole percent, or an amount. */
 export type Discount = { readonly percent: number } | { readonly amount: number };
 
+const costOf = ({ price, quantity }: Thing) => exact(price).times(quantity);
+
+/** What so many of a thing cost together. */
+export const amountOf = (thing: Thing) => costOf(thing).units;
+
 export const priceOfThings = (things: readonly Thing[]) =>
-  things.reduce((sum, { price, quantity }) => sum + price * quantity, 0);
+  exact(0).plus(...things.map(costOf)).units;
 
 /** Never more than there is to take it off. */
 const discountOn = (subtotal: number, discount: Discount | null) => {
@@ -36,13 +41,13 @@ const discountOn = (subtotal: number, discount: Discount | null) => {
 export function totalsOf(things: readonly Thing[], discount: Discount | null) {
   const subtotal = priceOfThings(things);
   const taken = discountOn(subtotal, discount);
-  const prices = things.map(({ price, quantity }) => price * quantity);
+  const prices = things.map(amountOf);
   const off = subtotal > 0 ? shares(taken, prices) : prices;
-  const lines = prices.map((whole, index) => whole - (off[index] ?? 0));
+  const lines = prices.map((whole, index) => exact(whole).minus(off[index] ?? 0).units);
   return {
     subtotal,
     discount: taken,
     lines,
-    total: subtotal - taken,
+    total: exact(subtotal).minus(taken).units,
   };
 }

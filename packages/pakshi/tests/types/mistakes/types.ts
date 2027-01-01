@@ -689,6 +689,11 @@ const sumOf = <C extends "INR" | "GBP">(first: Money<C>, second: Money<C>) =>
   money.add(first, second);
 const total = sumOf(money(1, "GBP"), money(2, "GBP"));
 is<Same<typeof total.currency, "GBP">>();
+// A part of an amount stays in its currency.
+const twelfth = money.ratio(money(1, "GBP"), 1, 12);
+is<Same<typeof twelfth.currency, "GBP">>();
+const reduced = money.times(money(1, "GBP"), "0.9");
+is<Same<typeof reduced.currency, "GBP">>();
 
 // A price that staff fill in for a button has every amount, and goes into a record like that.
 priced.action("courses", "reprice", {

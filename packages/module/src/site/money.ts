@@ -1,10 +1,11 @@
 import {
   decimalsOf,
+  isCanonical,
   isMinorUnits,
   moneyText,
   readAmount,
-  timesComputedFactor,
 } from "@repo/definition/numbers";
+import { math, timesComputed } from "@repo/definition/numbers/site";
 
 import type { Problem } from "./advice.ts";
 import { refuseText } from "./refuse-text.ts";
@@ -69,8 +70,16 @@ interface MoneyFunctions {
     from: Money<C>,
     amount: Other & OneCurrency<Money<C>, Other>,
   ): Money<C>;
-  /** Rounds half up. `money.times(price, 0.9)` takes 10% off. */
+  /** Rounds half up. `money.times(price, "0.9")` takes 10% off. A factor in a text counts exactly as it is written. */
+  times<C extends Currency>(amount: Money<C>, factor: string): Money<C>;
+  /**
+   * For a factor that your code already worked out as a number. JavaScript has rounded one such as
+   * `20 / 120`, so this takes the nearest decimal that it can stand for. Write `money.ratio(price, 20, 120)`
+   * or a text wherever you can.
+   */
   times<C extends Currency>(amount: Money<C>, factor: number): Money<C>;
+  /** Rounds half up, once. `money.ratio(price, 1, 12)` is one of twelve months, and both numbers are whole. */
+  ratio<C extends Currency>(amount: Money<C>, part: number, whole: number): Money<C>;
   /** Nothing, in this currency. */
   zero<const C extends Currency>(currency: C): Money<C>;
 }
@@ -114,33 +123,43 @@ function parse(amount: number | string, currency: Currency) {
   throw new AmountError(`"${amount}" isn't an amount. Write it as in money("25.00", "GBP").`);
 }
 
-function sameCurrency(first: Money, others: readonly Money[]) {
-  const other = others.find(({ currency }) => currency !== first.currency);
-  if (other) throw new TypeError(`${first.currency} and ${other.currency} can't be added up.`);
-  return others;
+const exactly = ({ minorUnits, currency }: Money) => math.moneyOf(minorUnits, currency);
+
+/** What can't be counted is too large, or below zero if `isBelow`. */
+const fromExact = (units: number | undefined, currency: Currency, isBelow = false) =>
+  fromMinor(units ?? (isBelow ? -Infinity : Infinity), currency);
+
+function timesText(amount: Money, factor: string) {
+  if (!isCanonical(factor))
+    throw new RangeError(`"${factor.slice(0, 100)}" isn't a factor. Write it as in "0.9".`);
+  // A small one would be rounded to nothing, and nobody would hear of the mistake.
+  if (factor.startsWith("-")) throw new RangeError("An amount can't be below zero.");
+  return fromExact(exactly(amount).times(factor).rounded("half-up").fitting, amount.currency);
+}
+
+function ratio(amount: Money, part: number, whole: number) {
+  if (!isMinorUnits(part) || !isMinorUnits(whole) || whole === 0)
+    throw new RangeError(
+      "A ratio has two whole numbers, and the second one is above zero. Write it as in money.ratio(price, 1, 12).",
+    );
+  return fromExact(exactly(amount).ratio(part, whole, "half-up").fitting, amount.currency);
 }
 
 const make = /* @__PURE__ */ Object.assign(
   (amount: number | string, currency: Currency) => fromMinor(parse(amount, currency), currency),
   {
     add: (first: Money, ...rest: Money[]) =>
-      fromMinor(
-        sameCurrency(first, rest).reduce(
-          (total, { minorUnits }) => total + minorUnits,
-          first.minorUnits,
-        ),
+      fromExact(
+        math.sumOfMoney(first.currency, [first, ...rest].map(exactly)).fitting,
         first.currency,
       ),
-    subtract(from: Money, amount: Money) {
-      sameCurrency(from, [amount]);
-      return fromMinor(from.minorUnits - amount.minorUnits, from.currency);
-    },
-    times: ({ minorUnits, currency }: Money, factor: number) =>
-      // What can't be counted is as much too large, or below zero, as the factor makes it.
-      fromMinor(
-        timesComputedFactor(minorUnits, factor) ?? (factor < 0 ? -Infinity : Infinity),
-        currency,
-      ),
+    subtract: (from: Money, amount: Money) =>
+      fromExact(exactly(from).minus(exactly(amount)).fitting, from.currency),
+    times: (amount: Money, factor: number | string) =>
+      typeof factor === "string"
+        ? timesText(amount, factor)
+        : fromExact(timesComputed(amount.minorUnits, factor), amount.currency, factor < 0),
+    ratio,
     zero: (currency: Currency) => fromMinor(0, currency),
   },
 );
@@ -149,5 +168,5 @@ const make = /* @__PURE__ */ Object.assign(
  * `money(25, "GBP")` and `money("25.00", "GBP")` are both 25 pounds. It throws if the amount is
  * not a number, is below zero, or has more decimals than the currency.
  */
-// SAFETY: What goes in has the currency that comes out, and `sameCurrency` checks the others.
+// SAFETY: What goes in has the currency that comes out, and no sum has two.
 export const money = make as MoneyFunctions;

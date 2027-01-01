@@ -1,4 +1,5 @@
 import { wholeOf } from "@repo/definition/numbers";
+import { math } from "@repo/definition/numbers/site";
 import { wireMoney } from "@repo/definition/wire";
 import {
   CheckField,
@@ -422,7 +423,7 @@ function Example({ values, currency }: { values: Values; currency: string }) {
         <dt>{text.delivery}</dt>
         <dd>{text.asUsual}</dd>
         <dt className="font-semibold">{text.pays}</dt>
-        <dd className="font-semibold">{money(subtotal - off, currency)}</dd>
+        <dd className="font-semibold">{money(math.exact(subtotal).minus(off).units, currency)}</dd>
       </dl>
       {least > 0 && (
         <p className="text-muted-foreground text-pretty">{text.tooSmall(money(least, currency))}</p>

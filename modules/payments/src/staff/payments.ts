@@ -1,4 +1,5 @@
 import { isCurrencyCode, readAmount } from "@repo/definition/numbers";
+import { exact } from "@repo/definition/numbers/server";
 import { write } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { chooseIn, inOrderOf, pageOfIds } from "@repo/fields";
@@ -154,7 +155,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     besides: paid.map((one) => ({
       id: one.id,
       buyer: { name: one.buyerName, email: one.buyerEmail },
-      amount: wireMoney(one.amount - one.refunded, one.currency),
+      amount: wireMoney(exact(one.amount).minus(one.refunded).units, one.currency),
     })),
     approvals: approvals.map(({ cause, ...one }) => ({
       ...one,

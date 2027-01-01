@@ -1,3 +1,4 @@
+import { exact } from "@repo/definition/numbers/server";
 import { zoned } from "@repo/definition/time";
 import { type Payouts, type Settled, ProviderUnclear } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
@@ -23,7 +24,7 @@ function settledIn(line: Line, payout: string, at: number): Settled {
     payment: kind === "payment" ? id : kind === "back" ? line.payment_id : null,
     refund: kind === "back" ? (line.dispute_id ?? id) : null,
     // The fee is off already.
-    amount: ours(credit - debit + fee, currency),
+    amount: ours(exact(credit).minus(debit).plus(fee).units, currency),
     fee: ours(fee, currency).minorUnits,
     title: kind === "other" ? (description ?? type) : null,
     payout: {

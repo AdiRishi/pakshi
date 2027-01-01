@@ -1,4 +1,5 @@
-import { decimalsOf, timesFactor, wholeOf } from "@repo/definition/numbers";
+import { plainNumber, wholeOf } from "@repo/definition/numbers";
+import { math } from "@repo/definition/numbers/site";
 
 export const rounds = ["exact", "whole", "under"] as const;
 export type Round = (typeof rounds)[number];
@@ -12,12 +13,11 @@ export function converted(
   rate: number,
   { currency, round }: { readonly currency: string; readonly round: Round },
 ) {
-  const [units, from] = price;
-  const exact = timesFactor(units, rate, "up", decimalsOf(currency) - decimalsOf(from));
+  const result = math.moneyOf(...price).convert(currency, plainNumber(rate), "up");
   const unit = wholeOf(currency);
-  if (exact === undefined || round === "exact" || unit === 1 || exact === 0) return exact;
-  const least = round === "whole" ? exact : exact + 1;
-  const whole = least + ((unit - (least % unit)) % unit);
-  if (!Number.isSafeInteger(whole)) return undefined;
-  return round === "whole" ? whole : whole - 1;
+  if (round === "exact" || unit === 1 || result.amount.compare(0) === 0) return result.fitting;
+  const one = math.moneyOf(1, currency);
+  const least = round === "whole" ? result : result.plus(one);
+  const whole = least.ratio(1, unit, "up").times(unit);
+  return (round === "whole" ? whole : whole.minus(one)).fitting;
 }

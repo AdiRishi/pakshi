@@ -2,6 +2,7 @@ import { Access } from "@repo/access";
 import { Accounts } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import { records } from "@repo/data/contract";
+import { sumOf } from "@repo/definition/numbers/server";
 import { ask, Call, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -125,7 +126,7 @@ export const deliver = Effect.fnUntraced(function* (
     ...buyerIn(payment),
     state: "paid",
     amount,
-    credit: deal?.stops.reduce((sum, stop) => sum + stop.credit, 0) ?? 0,
+    credit: sumOf(deal?.stops.map((stop) => stop.credit) ?? []),
     paidAt,
     paidBy: arrived?.attempt.id ?? null,
     failedAt: null,

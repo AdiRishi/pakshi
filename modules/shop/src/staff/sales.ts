@@ -1,4 +1,5 @@
 import { addressLines } from "@repo/addresses/world";
+import { moneyOf } from "@repo/definition/numbers/server";
 import { dayOf } from "@repo/definition/time";
 import { describeThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
@@ -111,7 +112,10 @@ function amounts(row: typeof Totals.Type, currency: string) {
     refunded: money(row.refunded),
     pending: money(row.pending),
     disputed: money(row.disputed),
-    retained: money(row.total - row.refunded - row.disputed),
+    retained: moneyOf(row.total, currency).minus(
+      moneyOf(row.refunded, currency),
+      moneyOf(row.disputed, currency),
+    ).wire,
     invoiced: money(row.invoiced),
     credited: money(row.credited),
     tax: money(row.tax),

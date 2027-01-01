@@ -1,4 +1,5 @@
 import { records } from "@repo/data/contract";
+import { exact } from "@repo/definition/numbers/server";
 import type { WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { ask, Call, hash, isOneOf, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
@@ -61,7 +62,9 @@ export const checkLeft = Effect.fnUntraced(function* (
   return yield* staffRefusal(
     "condition",
     before > now && theirs === currency
-      ? forStaff.said("refund.wentBack", { amount: { minorUnits: before - now, currency } })
+      ? forStaff.said("refund.wentBack", {
+          amount: { minorUnits: exact(before).minus(now).units, currency },
+        })
       : forStaff.said("refund.changed"),
   );
 });

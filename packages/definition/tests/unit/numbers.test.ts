@@ -5,15 +5,11 @@ import {
   editableAmount,
   editableNumber,
   moneyText,
-  proportion,
   readAmount,
   readDecimal,
   sameNumberIn,
-  shares,
   type Source,
   spreadsheetNumbers,
-  timesComputedFactor,
-  timesFactor,
   unitsIn,
 } from "../../src/numbers.ts";
 
@@ -193,52 +189,6 @@ it("writes the last penny of the largest amount", () => {
   expect(moneyText(499_900, "INR", "en-IN")).toBe("₹4,999");
   expect(moneyText(1500, "IQD", "en")).toMatch(/1\.500$/u);
   expect(editableNumber(-1250.5, "de")).toBe("-1250,5");
-});
-
-it.each([
-  [145, 0.7, "half-up", 0, 102],
-  [50_000_001, 0.999_999_99, "half-up", 0, 50_000_000],
-  [1_000_000_000_000_001, 1, "half-up", 0, 1_000_000_000_000_001],
-  [2340, 1.17, "up", 0, 2738],
-  [2000, 1.17, "up", 0, 2340],
-  [1, 20.125, "half-up", 4, 201_250],
-  [1, 1e-7, "up", 2, 1],
-  // Each digit that somebody wrote counts, however small the part is.
-  [1, 1_000_000_000.000_001, "up", 0, 1_000_000_001],
-  [100, 1.000_000_000_000_000_2, "up", 0, 101],
-  [10, 0.999_999_999_999_999_9, "down", 0, 9],
-  [Number.MAX_SAFE_INTEGER, 0.5, "down", 0, 4_503_599_627_370_495],
-  [999, 0.1, "down", 0, 99],
-] as const)(
-  "multiplies %d by %d and rounds %s with %i more places",
-  (units, factor, how, shift, result) => {
-    expect(timesFactor(units, factor, how, shift)).toBe(result);
-  },
-);
-
-it("rounds half up although a computed factor is a little less than what it stands for", () => {
-  // A sixth of 1047 is 174.5, and so are these a twelfth of 10050 and 45 hundredths of 1030.
-  expect(timesComputedFactor(1047, 20 / 120)).toBe(175);
-  expect(timesComputedFactor(10_050, 1 / 12)).toBe(838);
-  expect(timesComputedFactor(1030, 1 - 0.55)).toBe(464);
-  expect(timesComputedFactor(50_000_001, 0.999_999_99)).toBe(50_000_000);
-  expect(timesComputedFactor(1_000_000_000_000_001, 1)).toBe(1_000_000_000_000_001);
-});
-
-it("gives no result that is too large to be counted, and still counts through a large product", () => {
-  const most = Number.MAX_SAFE_INTEGER;
-  expect(timesFactor(most, 1, "up")).toBe(most);
-  expect(timesFactor(most, 1.000_000_1, "half-up")).toBeUndefined();
-  expect(timesFactor(1, 90_071_992_547_409.92, "up", 2)).toBeUndefined();
-  expect(timesFactor(1, Number.NaN, "up")).toBeUndefined();
-  expect(timesFactor(1, Number.POSITIVE_INFINITY, "up")).toBeUndefined();
-  expect(proportion(most, most - 1, most, "down")).toBe(most - 1);
-  expect(() => proportion(most, 3, 2, "down")).toThrow(RangeError);
-});
-
-it("shares 100 pence as it always has, without losing one", () => {
-  expect(shares(100, [1, 1, 1])).toEqual([33, 34, 33]);
-  expect(shares(1, [1, 1, 1])).toEqual([0, 1, 0]);
 });
 
 it("counts a decimal in units only if that is exact", () => {

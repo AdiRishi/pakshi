@@ -1,3 +1,4 @@
+import { sumOf } from "@repo/definition/numbers/server";
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import {
@@ -116,9 +117,7 @@ export const priceThings = Effect.fnUntraced(function* ({
       });
   }
   const minorUnits =
-    coverage || receive
-      ? yield* refundablePieces(id, pieces)
-      : pieces.reduce((sum, piece) => sum + pieceValue(piece), 0);
+    coverage || receive ? yield* refundablePieces(id, pieces) : sumOf(pieces.map(pieceValue));
   return wireMoney(minorUnits, currency);
 });
 

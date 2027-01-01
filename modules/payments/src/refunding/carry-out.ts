@@ -146,7 +146,7 @@ const tellWhatWentBack = Effect.fnUntraced(function* (
 });
 
 const amountOf = (parts: readonly ReturnPart[], source: string) =>
-  parts.reduce((sum, part) => sum + (part.source === source ? part.amount : 0), 0);
+  totalOf(parts.filter((part) => part.source === source));
 
 const writeRefunds = Effect.fnUntraced(function* (
   parts: readonly ReturnPart[],

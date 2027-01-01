@@ -1,4 +1,4 @@
-import { shares } from "@repo/definition/numbers";
+import { exact, shares, sumOf } from "@repo/definition/numbers/server";
 import { newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
@@ -69,7 +69,7 @@ const choices = Effect.fnUntraced(function* ({
   };
   const items = selected.map((line) => {
     const pieces = returned.get(line.id) ?? [];
-    const quantity = pieces.reduce((sum, piece) => sum + piece.units, 0);
+    const quantity = sumOf(pieces.map((piece) => piece.units));
     return { line, quantity };
   });
   return {
@@ -102,7 +102,7 @@ const exchangeTerms = Effect.fnUntraced(function* (input: Selection) {
   if (items.length !== input.items.length) return yield* orderChanged;
   const variants = new Map(input.items.map((item) => [item.line, item.variant]));
   const things = [];
-  let returned = 0;
+  const values = [];
   const changes = [];
   const merchandise = [];
   const funded = yield* surrender(order, pieces);
@@ -120,13 +120,13 @@ const exchangeTerms = Effect.fnUntraced(function* (input: Selection) {
       waiting: available.waiting,
       comesOn: available.comesOn,
     });
-    returned += value;
+    values.push(value);
     // The discount on the original pieces still applies to a change of size.
-    const change = Math.max(-value, (offer.price - line.price) * quantity);
+    const change = Math.max(-value, exact(offer.price).minus(line.price).times(quantity).units);
     changes.push(change);
-    merchandise.push(value + change);
+    merchandise.push(sumOf([value, change]));
   }
-  const difference = changes.reduce((sum, change) => sum + change, 0);
+  const difference = sumOf(changes);
   // Offset increases against decreases before charging or refunding the affected lines.
   const lines = shares(
     Math.max(0, difference),
@@ -136,7 +136,8 @@ const exchangeTerms = Effect.fnUntraced(function* (input: Selection) {
     Math.max(0, -difference),
     changes.map((change) => Math.max(0, -change)),
   );
-  const replacement = returned + difference;
+  const returned = sumOf(values);
+  const replacement = sumOf([returned, difference]);
   const facts = yield* taxFactsOf(things.map((item) => item.variant));
   const tax = yield* taxNow(order.currency);
   const inputs = tax.inputs(
@@ -256,7 +257,7 @@ const createOrder = Effect.fnUntraced(function* (
   const destinations = selection.reason.limits.map(({ line }, index) => ({
     line,
     id: rows[index]!.id,
-    left: selection.merchandise[index]! - selection.lines[index]!,
+    left: exact(selection.merchandise[index]!).minus(selection.lines[index]!).units,
   }));
   const transfers = selection.plan.transfers.map((use) => ({ ...use }));
   // Cover each replacement from its own surrendered line first. A cheaper size can
@@ -277,8 +278,8 @@ const createOrder = Effect.fnUntraced(function* (
           destination: destination.id,
           amount,
         })}`;
-        destination.left -= amount;
-        transfer.amount -= amount;
+        destination.left = exact(destination.left).minus(amount).units;
+        transfer.amount = exact(transfer.amount).minus(amount).units;
         transfer.credit = credit?.left.gross ? credit.left : null;
       }
     }

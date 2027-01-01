@@ -12,10 +12,10 @@ import {
   readAmount,
   readDecimal,
   shortest,
-  timesFactor,
   unitsIn,
   wholeOf,
 } from "@repo/definition/numbers";
+import { math } from "@repo/definition/numbers/site";
 import { useFieldControl } from "@ui-sdk/react/field";
 import { usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { use } from "react";
@@ -185,12 +185,12 @@ export function NumberField({
       return read.state === "valid" ? plainNumber(read.value) : undefined;
     },
     step: (digits, direction, isLarge) => {
-      // Counted in the last decimal, because 0.1 and 0.2 are more than 0.3 in binary.
-      const units = timesFactor(1, Number(digits ?? 0), "half-up", decimals);
-      const next =
-        units === undefined
-          ? undefined
-          : numberIn(decimalText(units + direction * (isLarge ? 10 : 1), decimals));
+      const lasts = math
+        .exact(digits ?? "0")
+        .times(10 ** decimals)
+        .rounded("half-up")
+        .plus(direction * (isLarge ? 10 : 1)).fitting;
+      const next = lasts === undefined ? undefined : numberIn(decimalText(lasts, decimals));
       // A number that can't be counted in its last decimal has no next one.
       return next === undefined ? (digits ?? "0") : plainNumber(Math.min(max, Math.max(min, next)));
     },
@@ -260,7 +260,8 @@ export function MoneyField({ currency, max = Number.MAX_SAFE_INTEGER, ...field }
       return read.state === "valid" ? digitsOf(read.units) : undefined;
     },
     step: (digits, direction, isLarge) => {
-      const next = unitsOf(digits) + direction * (isLarge ? wholeOf(currency) : 1);
+      const by = math.moneyOf(direction * (isLarge ? wholeOf(currency) : 1), currency);
+      const next = math.moneyOf(unitsOf(digits), currency).plus(by).fitting ?? max;
       return digitsOf(Math.min(max, Math.max(0, next)));
     },
     isAtBound: (digits, direction) =>

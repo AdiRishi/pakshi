@@ -2,7 +2,7 @@ import type { Place } from "@repo/addresses";
 import { readAnywhere } from "@repo/addresses/world";
 import { dayOf } from "@repo/definition/time";
 import type { TaxRequest } from "@repo/definition/wire";
-import { taxTotal } from "@repo/invoices/rules";
+import { taxTotal } from "@repo/invoices/amounts";
 import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import type { TaxTerms } from "../contract/taxes.ts";
 import { taxPlaceOf, type TaxPlace } from "../rules/tax-area.ts";
 import { rowFor, taxIn, taxInputs, type TaxedLine } from "../rules/tax.ts";
+import { amountOf } from "../rules/totals.ts";
 import { selectedProviders } from "./providers.ts";
 import { rateFor, readOwnRates } from "./rates.ts";
 import { registrationNow } from "./registration.ts";
@@ -47,7 +48,7 @@ export function goodsForTax(
     taxClass: facts.get(variant)?.kind ?? null,
     code: facts.get(variant)?.hsCode ?? null,
     quantity,
-    amount: price * quantity,
+    amount: amountOf({ price, quantity }),
     value: values[index] ?? 0,
   }));
 }

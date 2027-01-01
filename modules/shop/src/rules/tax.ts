@@ -1,11 +1,14 @@
-import { million, partOf, shares } from "@repo/definition/numbers";
+import * as calculator from "@repo/definition/numbers/server";
+import { regionalNames, type TaxEntry, taxTotal } from "@repo/invoices/amounts";
 import type { AppliedRate, Collects } from "@repo/invoices/contract";
-import { regionalNames, type TaxEntry, taxTotal, type WhyNoTax } from "@repo/invoices/rules";
+import { type WhyNoTax } from "@repo/invoices/rules";
 
 import { areaOf, isLeftOut, placeKey, type TaxPlace, taxPlaceOf } from "./tax-area.ts";
+import { type Rate, type TaxPart, taxRules } from "./tax-rules.ts";
 
-export type Rate = Pick<AppliedRate, "parts" | "cheaper">;
-export type TaxPart = Rate["parts"][number];
+const { exact, fromWire, moneyOf, sumOfMoney } = calculator;
+const { taxInside, partsFor } = taxRules(calculator);
+const isNothing = (weight: calculator.Exact) => weight.compare(0) === 0;
 
 /** One tax registration of the business, with the places where it collects tax. */
 export interface Registration {
@@ -28,40 +31,6 @@ export function rowFor(
     collects.find((one) => one.place === placeKey(place)) ??
     (isLeftOut(place) ? undefined : collects.find((one) => one.place === place.country));
   return rowOf(to) ?? (areaOf(to) === "EU" && areaOf(home) === "EU" ? rowOf(home) : undefined);
-}
-
-const wholeOf = (parts: readonly TaxPart[]) => parts.reduce((sum, { ppm }) => sum + ppm, 0);
-
-/**
- * The tax that an amount includes. Each part is rounded by itself, so two equal parts are always equal,
- * as CGST and SGST must be. What is left after all parts is the price without tax.
- */
-const taxInside = (amount: number, parts: readonly TaxPart[]): readonly TaxEntry[] => {
-  const of = wholeOf(parts);
-  return parts.map(({ name, ppm }) => ({
-    name,
-    ppm,
-    of,
-    base: amount,
-    amount: partOf(amount, ppm, million + of),
-  }));
-};
-
-/** The limit is about the price of a piece without the lower tax, and nothing here is rounded. */
-const partsFor = (
-  { parts, cheaper }: Rate,
-  { value, quantity }: Pick<TaxedLine, "value" | "quantity">,
-): readonly TaxPart[] =>
-  cheaper &&
-  BigInt(value) * BigInt(million) <=
-    BigInt(cheaper.upTo) * BigInt(quantity) * BigInt(million + wholeOf(cheaper.parts))
-    ? cheaper.parts
-    : parts;
-
-/** The tax in the price of one piece, as an order would have it, and whether the lower rate counts. */
-export function taxInPiece(price: number, rate: Rate) {
-  const parts = partsFor(rate, { value: price, quantity: 1 });
-  return { tax: taxTotal(taxInside(price, parts)), isLower: parts === rate.cheaper?.parts };
 }
 
 /** The kind that delivery is, in places that tax it in a way of its own. */
@@ -145,13 +114,13 @@ export function taxIn({
   usual,
   ofDelivery,
 }: ReturnType<typeof taxInputs>) {
-  const calculator = (goodsNet: number | null) => ({ kind: "pakshi" as const, goodsNet });
+  const calculatedWith = (goodsNet: number | null) => ({ kind: "pakshi" as const, goodsNet });
   const without = (
     noTax: WhyNoTax,
     goodsNet: number | null = null,
     rates?: ReadonlyMap<TaxedLine, AppliedRate>,
   ) => ({
-    calculator: calculator(goodsNet),
+    calculator: calculatedWith(goodsNet),
     registration: row,
     lines: lines.map((line): LineTax => ({ taxes: [], noTax, source: rates?.get(line) ?? null })),
   });
@@ -179,13 +148,16 @@ export function taxIn({
   }
   let goodsNet = null;
   if (goodsUpTo !== null) {
-    const [limit, limitCurrency] = goodsUpTo.$money;
-    if (limitCurrency !== currency) return null;
-    goodsNet = goods.reduce(
-      (sum, { line, parts }) => sum + line.value - taxTotal(taxInside(line.value, parts)),
-      0,
+    if (goodsUpTo.$money[1] !== currency) return null;
+    const net = sumOfMoney(
+      currency,
+      goods.map(({ line, parts }) => {
+        const taxes = taxInside(line.value, parts);
+        return moneyOf(line.value, currency).minus(moneyOf(taxTotal(taxes), currency));
+      }),
     );
-    if (goodsNet > limit) {
+    goodsNet = net.units;
+    if (net.compare(fromWire(goodsUpTo)) > 0) {
       const rates = new Map(goods.map(({ line, source }) => [line, source]));
       return without("export", goodsNet, rates);
     }
@@ -193,15 +165,16 @@ export function taxIn({
 
   const groups = [...Map.groupBy(goods, ({ parts }) => sameParts(parts)).values()];
   const weigh = (by: "value" | "amount") =>
-    groups.map((group) => group.reduce((sum, { line }) => sum + line[by], 0));
-  const isFree = weigh("value").every((weight) => weight === 0);
+    groups.map((group) => exact(0).plus(...group.map(({ line }) => line[by])));
+  const isFree = weigh("value").every(isNothing);
   const weights = weigh(isFree ? "amount" : "value");
   if (ofDelivery?.cheaper && ofDelivery.cheaper.currency !== currency) return null;
   const likeTheGoods = (line: TaxedLine): LineTax => {
-    if (weights.every((weight) => weight === 0))
-      return taxWith(line.value, partsOf(usual, line), usual);
-    const parts = shares(line.value, weights);
-    const taxes = groups.flatMap(([one], index) => taxInside(parts[index] ?? 0, one?.parts ?? []));
+    if (weights.every(isNothing)) return taxWith(line.value, partsOf(usual, line), usual);
+    const parts = exact(line.value).shares(weights);
+    const taxes = groups.flatMap(([one], index) =>
+      taxInside(parts[index]?.units ?? 0, one?.parts ?? []),
+    );
     return { source: null, taxes, noTax: taxes.length ? null : "exempt" };
   };
 
@@ -209,7 +182,7 @@ export function taxIn({
     goods.map(({ line, parts, source }) => [line, taxWith(line.value, parts, source)]),
   );
   return {
-    calculator: calculator(goodsNet),
+    calculator: calculatedWith(goodsNet),
     registration: row,
     lines: lines.map(
       (line) =>

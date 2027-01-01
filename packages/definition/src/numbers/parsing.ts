@@ -1,6 +1,6 @@
 import { plainDigits } from "../values/written.ts";
 import { decimalsOf } from "./currency.ts";
-import { numberIn, unitsIn } from "./decimal.ts";
+import { isCanonical, longest, numberIn, unitsIn } from "./decimal.ts";
 
 /**
  * Who wrote a number, which says what its signs mean. Nothing else may: "1,250" has a thousand in it in
@@ -70,9 +70,6 @@ const unreadable = (why: Unreadable, digits?: string): Invalid => ({
   why,
   ...(digits !== undefined && { digits }),
 });
-
-/** More than any number has, so that nobody makes the server count megabytes of digits. */
-const longest = 500;
 
 interface Marks {
   readonly group: string | undefined;
@@ -162,7 +159,7 @@ const digitsOf = (whole: string) => whole.replaceAll(/\D/gu, "").replace(/^0+(?=
 function readCanonical(text: string): Written {
   const digits = text.trim();
   if (!digits) return { state: "empty" };
-  return /^-?\d+(?:\.\d+)?$/u.test(digits) ? { state: "valid", digits } : unreadable("characters");
+  return isCanonical(digits) ? { state: "valid", digits } : unreadable("characters");
 }
 
 const isTooPrecise = (digits: string, decimals: number) =>

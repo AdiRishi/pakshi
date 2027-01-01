@@ -68,6 +68,40 @@ it.each([
   },
 );
 
+it("starts a workflow only with amounts in the currencies of its fields", async () => {
+  const site = makeSite();
+  const { workflows, pending } = workflowQueue();
+  const currencies = ["GBP", "EUR"] as const;
+  const invoice = inHandlers(() =>
+    site.workflow("invoice", {
+      input: {
+        fee: field.money({ currency: "GBP", optional: true }),
+        price: field.price({ currencies, optional: true }),
+      },
+      async run() {},
+    }),
+  );
+  const { visit } = openSite(site, { workflows });
+  const start = (input: { readonly fee?: unknown; readonly price?: unknown }) =>
+    // SAFETY: Code without types can pass anything, and nothing checks the input after this.
+    visit(() => invoice.start(input as never, { id: "cello" }));
+  const pounds = { minorUnits: 1200, currency: "GBP" };
+  const euros = { minorUnits: 1400, currency: "EUR" };
+  await start({ fee: pounds, price: { GBP: pounds, EUR: euros } });
+  expect(pending).toHaveLength(1);
+  for (const fee of [{ ...pounds, minorUnits: -1 }, { ...pounds, minorUnits: 0.25 }, euros, "£12"])
+    await expect(start({ fee })).rejects.toMatchObject({
+      code: "invalid",
+      fields: { fee: "This isn't an amount in GBP." },
+    });
+  for (const wrong of [
+    { price: { GBP: euros } },
+    { price: { USD: { ...pounds, currency: "USD" } } },
+  ])
+    await expect(start(wrong)).rejects.toMatchObject({ code: "invalid" });
+  expect(pending).toHaveLength(1);
+});
+
 it("delivers the supplied address and one copy of each selected parcel insert", async () => {
   const site = makeSite();
   const { workflows, pending } = workflowQueue();

@@ -1,6 +1,7 @@
 import type { Place } from "@repo/addresses";
 import { addressLines } from "@repo/addresses/world";
 import { moneyText } from "@repo/definition/numbers";
+import { exact } from "@repo/definition/numbers/server";
 import type { Reader } from "@repo/definition/texts";
 import { epochMillis } from "@repo/definition/time";
 import { variantLabel } from "@repo/definition/values";
@@ -585,7 +586,8 @@ export const draftLink = defineEmail({
       ({ title, options, quoted_waiting: waiting, quoted_comes_on: comesOn }) =>
         stockNotices({ title, options, waiting, comesOn, late: 0, missing: 0 }, say),
     );
-    if (total > amount) facts.push([say("mail.draftBalance"), format(total - amount)]);
+    if (total > amount)
+      facts.push([say("mail.draftBalance"), format(exact(total).minus(amount).units)]);
     const deadline = new Intl.DateTimeFormat(reader.locale, {
       dateStyle: "long",
       timeStyle: "long",

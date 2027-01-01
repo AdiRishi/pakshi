@@ -1,7 +1,8 @@
-import { million, partOf, ppmOf } from "@repo/definition/numbers";
+import { million } from "@repo/definition/numbers";
+import { exact, partOf, ppmOf, sumOf } from "@repo/definition/numbers/server";
 import { Email } from "@repo/email";
+import { documentLine, type TaxEntry } from "@repo/invoices/amounts";
 import { invoices } from "@repo/invoices/contract";
-import { documentLine, type TaxEntry } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
 import { ask, Database, Jobs, readerFor, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -36,7 +37,7 @@ function taxIn({ name, percent }: Tax, amount: number): TaxEntry {
 
 /** What was sold, at what the buyer paid. What an older plan was still worth is a discount. */
 function lineOf({ title, taxCode, amount, credit }: Payment, tax: Tax) {
-  const price = amount + credit;
+  const price = sumOf([amount, credit]);
   return documentLine(
     {
       source: "all",
@@ -44,7 +45,7 @@ function lineOf({ title, taxCode, amount, credit }: Payment, tax: Tax) {
       detail: "",
       code: taxCode,
       unit: null,
-      unitNet: price - taxIn(tax, price).amount,
+      unitNet: exact(price).minus(taxIn(tax, price).amount).units,
       noTax: null,
       isDiscounted: credit > 0,
     },

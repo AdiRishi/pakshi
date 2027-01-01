@@ -174,3 +174,21 @@ The £96 covers Navigation in full. For a separate £120 Glazing course, suppose
 2. Show the open bill's `url` from `await site.payments.bills(target)`. The bill can disappear while the bank checks the payment. If it reopens, use its link.
 3. Check `await site.payments.list(target)` for the £90 balance as well as the deposit. Wait while the balance is `"processing"`. Only count it as collected when its status is `"paid"`. A retry can lead to `returnTo` in either case.
 4. For a £10 refund that keeps the place, add a separate staff action with `payments.refund` permission. In its `run({ record })`, call `await site.system.payments.refund({ bookings: record.id }, { amount: money(10, "GBP"), keep: true, once: "late-start" })`. Reuse the refund name on retries. **Cancel and refund** would then release the place and return the remaining £110 across both payments.
+
+## Work out a part of an amount
+
+An amount is exact, and JavaScript's numbers aren't. So write a factor in a text, and a fraction as two whole numbers. Both round half up, once.
+
+```ts title="src/shares.ts"
+import { money } from "pakshi";
+
+const fee = money("100.50", "GBP");
+
+export const reduced = money.times(fee, "0.9"); // £90.45, 10% off
+export const month = money.ratio(fee, 1, 12); // £8.38, one of twelve months
+export const rest = money.subtract(fee, money("30.00", "GBP")); // £70.50, after a deposit
+```
+
+`money.times(fee, 0.9)` also works, for a factor that your code already has as a number. JavaScript has rounded one such as `1 / 12` before Pakshi sees it, so `money.times` can only take the nearest decimal that it can stand for. Use `money.ratio(fee, 1, 12)` instead.
+
+All of these throw for a result below zero, for one too large to count, and for two different currencies.

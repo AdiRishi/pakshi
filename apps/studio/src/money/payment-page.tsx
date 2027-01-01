@@ -1,6 +1,6 @@
 import { labelOf } from "@repo/definition";
+import { math } from "@repo/definition/numbers/site";
 import { dayOf, dayText } from "@repo/definition/time";
-import { wireMoney } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
@@ -200,8 +200,14 @@ function Sums({ payment }: { payment: Payment }) {
   const { amount, refunded, confirmed, goingBack, disputed, settled, paidAt } = payment;
   const progress = useWords(progressWords);
   if (paidAt === null || payment.standing === "mistaken") return null;
-  const fees = settled.reduce((sum, { fee }) => sum + fee.$money[0], 0);
-  const [first] = settled;
+  // One payment can arrive in several payouts, and those can be in several currencies.
+  const fees = Array.from(
+    Map.groupBy(
+      settled.map(({ fee }) => math.fromWire(fee)),
+      ({ currency }) => currency,
+    ),
+    ([currency, some]) => math.sumOfMoney(currency, some),
+  ).filter(({ units }) => units > 0);
   return (
     <Figures>
       <Figure label={text.paid} value={money(amount)} />
@@ -209,8 +215,8 @@ function Sums({ payment }: { payment: Payment }) {
       {goingBack.$money[0] > 0 && <Figure label={progress.pending} value={money(goingBack)} />}
       {disputed.$money[0] > 0 && <Figure label={progress.disputed} value={money(disputed)} />}
       {refunded && <Figure label={text.kept} value={money(payment.retained)} />}
-      {first && fees > 0 && (
-        <Figure label={text.fees} value={money(wireMoney(fees, first.fee.$money[1]))} />
+      {fees.length > 0 && (
+        <Figure label={text.fees} value={fees.map((fee) => money(fee.wire)).join(" + ")} />
       )}
     </Figures>
   );

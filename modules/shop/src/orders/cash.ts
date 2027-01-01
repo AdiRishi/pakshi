@@ -1,3 +1,4 @@
+import { type Exact, exact } from "@repo/definition/numbers/server";
 import { ask, Call, Database, readerFor, staffReader, staffRefusal } from "@repo/module/runtime";
 import { orderMoney } from "@repo/payments/contract";
 import * as Context from "effect/Context";
@@ -25,6 +26,15 @@ export const bringsCash = (parcel: ParcelRow) =>
   parcel.cash_payment === null &&
   (parcel.state === "sent" || parcel.state === "refused");
 
+/** What parcels were worth, without what their couriers were to collect. */
+const leftBy = (parcels: readonly ParcelRow[]) =>
+  exact(0).plus(
+    ...parcels.filter(isOut).map(({ value, collect }) => exact(value).minus(collect ?? 0)),
+  );
+
+const inWholeUnits = ({ cash_unit: unit }: Pick<OrderRow, "cash_unit">, amount: Exact) =>
+  amount.ratio(1, unit, amount.compare(0) < 0 ? "up" : "down").times(unit);
+
 /**
  * What the courier asks for a parcel with these pieces, or `null` if the buyer has paid. What isn't a
  * whole unit is left for the next parcel, and the order as a whole always is one.
@@ -36,12 +46,8 @@ export function cashFor(
   units: Units,
 ) {
   if (order.pay_by !== "cash") return null;
-  const value = lines.reduce((sum, line) => sum + drop(poolHere(line), units(line)).gone.value, 0);
-  const left = parcels
-    .filter(isOut)
-    .reduce((sum, parcel) => sum + parcel.value - (parcel.collect ?? 0), 0);
-  const all = value + left;
-  return all - (all % order.cash_unit);
+  const here = lines.map((line) => drop(poolHere(line), units(line)).gone.value);
+  return inWholeUnits(order, exact(0).plus(...here, leftBy(parcels))).units;
 }
 
 /** What goes with the next parcel beside its pieces: the delivery and the fee, unless one has them. */
@@ -63,13 +69,9 @@ export function cashToCollect(
   lines: readonly LineRow[],
   parcels: readonly ParcelRow[],
 ) {
-  const here = lines.reduce((sum, { unbilled_value }) => sum + unbilled_value, 0);
-  const waiting = parcels.filter(bringsCash).reduce((sum, { collect }) => sum + (collect ?? 0), 0);
-  const left = parcels
-    .filter(isOut)
-    .reduce((sum, parcel) => sum + parcel.value - (parcel.collect ?? 0), 0);
-  const all = here + left;
-  return waiting + all - (all % order.cash_unit);
+  const here = lines.map(({ unbilled_value }) => unbilled_value);
+  const waiting = parcels.filter(bringsCash).map(({ collect }) => collect ?? 0);
+  return inWholeUnits(order, exact(0).plus(...here, leftBy(parcels))).plus(...waiting).units;
 }
 
 /** Payments notifies the order before the parcel can store the new receipt ID. */

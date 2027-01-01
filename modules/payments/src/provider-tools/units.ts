@@ -1,4 +1,5 @@
-import { decimalsOf, decimalText, rescaled } from "@repo/definition/numbers";
+import { decimalsOf, decimalText, mustFit, numberIn, wholeOf } from "@repo/definition/numbers";
+import { exact } from "@repo/definition/numbers/server";
 
 import type { Amount } from "../provider/provider.ts";
 
@@ -12,12 +13,14 @@ export function countingIn(decimals: (currency: string) => number) {
     theirs: ({ minorUnits, currency }: Amount) => {
       const more = decimals(currency) - decimalsOf(currency);
       return more < 0
-        ? Number(decimalText(minorUnits, -more))
-        : rescaled(minorUnits, 0, more, "half-up");
+        ? mustFit(numberIn(decimalText(minorUnits, -more)))
+        : exact(minorUnits).times(10 ** more).units;
     },
     /** Rounded, because a provider's dashboard can refund a part that people have no coin for. */
     ours: (units: number, currency: string): Amount => ({
-      minorUnits: rescaled(units, decimals(currency), decimalsOf(currency), "half-up"),
+      minorUnits: exact(units)
+        .times(wholeOf(currency))
+        .ratio(1, 10 ** decimals(currency), "half-up").units,
       currency,
     }),
   };

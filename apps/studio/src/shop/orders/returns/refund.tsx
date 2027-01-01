@@ -1,3 +1,4 @@
+import { math } from "@repo/definition/numbers/site";
 import { wireMoney } from "@repo/definition/wire";
 import {
   Button,
@@ -77,12 +78,13 @@ export function Credit({
 }: Pick<Review, "amount" | "creditAmount"> & { goodwill: boolean }) {
   const money = useMoney();
   const text = useWords(words);
-  const [total, currency] = amount.$money;
   const extra = creditAmount.$money[0];
-  if (extra === total) return null;
+  if (extra === amount.$money[0]) return null;
   return (
     <>
-      <Amount name={text.priorCredit}>{money(wireMoney(total - extra, currency))}</Amount>
+      <Amount name={text.priorCredit}>
+        {money(math.fromWire(amount).minus(math.fromWire(creditAmount)).wire)}
+      </Amount>
       {extra > 0 && (
         <Amount name={goodwill ? text.additional : text.newCredit}>{money(creditAmount)}</Amount>
       )}

@@ -1,15 +1,16 @@
 export { decimalsOf, isCurrencyCode, wholeOf } from "./numbers/currency.ts";
-export { decimalText, numberIn, plainNumber, shortest, unitsIn } from "./numbers/decimal.ts";
-export { million, percentOf, ppmIn, ppmOf } from "./numbers/rates.ts";
 export {
-  isMinorUnits,
-  rescaled,
-  sameNumberIn,
-  timesComputedFactor,
-  timesFactor,
-} from "./numbers/money.ts";
+  decimalText,
+  isCanonical,
+  numberIn,
+  plainNumber,
+  shortest,
+  unitsIn,
+} from "./numbers/decimal.ts";
+export { million, percentOf, ppmIn } from "./numbers/rates.ts";
+export { isMinorUnits, sameNumberIn } from "./numbers/money.ts";
+export type { Calculator } from "./numbers/calculator.ts";
 export { mustFit, type Rounding } from "./numbers/rounding.ts";
-export { partOf, proportion, shares } from "./numbers/allocation.ts";
 export {
   amountReader,
   decimalReader,

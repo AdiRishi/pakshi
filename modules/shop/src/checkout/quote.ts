@@ -1,6 +1,6 @@
 import type { Place } from "@repo/addresses";
-import { shares } from "@repo/definition/numbers";
-import { taxTotal } from "@repo/invoices/rules";
+import { exact, shares, sumOf } from "@repo/definition/numbers/server";
+import { taxTotal } from "@repo/invoices/amounts";
 import { hash } from "@repo/module/runtime";
 import { checkKeys } from "@repo/payments";
 import * as Clock from "effect/Clock";
@@ -96,7 +96,7 @@ const options = Effect.fnUntraced(function* (
   const choices = available.map((way) => {
     const destination = way.collects ? (way.location?.address ?? null) : to;
     const delivery = chargeForTax("delivery", way.price);
-    const total = worth + way.price;
+    const total = sumOf([worth, way.price]);
     const shared = JSON.stringify([
       id,
       terms,
@@ -119,7 +119,10 @@ const options = Effect.fnUntraced(function* (
     if (!cash) return { ...choice, cash: null };
     // Whole-unit rounding discounts the goods before tax. The fee follows the delivery rate.
     const off = shares(cash.odd, lines);
-    const rounded = goods.map((line, i) => ({ ...line, value: line.value - (off[i] ?? 0) }));
+    const rounded = goods.map((line, i) => ({
+      ...line,
+      value: exact(line.value).minus(off[i] ?? 0).units,
+    }));
     const fee = cash.fee ? [chargeForTax("fee", cash.fee)] : [];
     const atDoor = tax.inputs([...rounded, delivery, ...fee], destination);
     return {

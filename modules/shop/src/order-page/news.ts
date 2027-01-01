@@ -1,3 +1,5 @@
+import { fromWire } from "@repo/definition/numbers/server";
+
 import type { OpenedOrder } from "../contract/index.ts";
 import { isStranded } from "../orders/parcels.ts";
 
@@ -20,7 +22,7 @@ export function newsOf(order: Known, toCome: OpenedOrder["toCome"]): OpenedOrder
   const { status, toPay, collect, total, refunded, goingBack } = order;
   const out = order.parcels.filter((parcel) => !isStranded(parcel));
   const isAllThere = out.every(({ state }) => state === "delivered");
-  const back = refunded.$money[0] + goingBack.$money[0];
+  const back = fromWire(refunded).plus(fromWire(goingBack));
   switch (status) {
     case "unpaid":
       return toPay ? "to_pay" : "paying";
@@ -37,7 +39,8 @@ export function newsOf(order: Known, toCome: OpenedOrder["toCome"]): OpenedOrder
     case "placed":
       return order.parcels.length ? "again" : "placed";
     case "paid":
-      if ((back > 0 && back >= total.$money[0]) || !toCome.length) return "nothing";
+      if ((back.units > 0 && back.compare(fromWire(total)) >= 0) || !toCome.length)
+        return "nothing";
       if (order.parcels.length) return "again";
       return collect?.isReady ? "ready" : "thanks";
     default:

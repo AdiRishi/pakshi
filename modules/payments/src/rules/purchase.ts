@@ -110,7 +110,11 @@ export function answersAgain(
   const { state, amount, credit, refunded } = payment;
   if (sale.goods !== null || sale.bill !== null) return state !== "open" && state !== "closed";
   if (state === "paid")
-    return sale.for !== null && sale.every === null && (refunded < amount || amount + credit === 0);
+    return (
+      sale.for !== null &&
+      sale.every === null &&
+      (refunded < amount || (amount === 0 && credit === 0))
+    );
   const isGift = !sale.for && !sale.creates.length && !sale.opens;
   return (state === "waiting" || state === "processing") && !isGift;
 }

@@ -1,4 +1,4 @@
-import { proportion } from "@repo/definition/numbers";
+import { exact, moneyOf, proportion, sumOfMoney } from "@repo/definition/numbers/server";
 
 import { covers, sharesCollection, type Opens } from "./opens.ts";
 import { endOf, isLonger, lengthOf, type Calendar, type Every } from "./periods.ts";
@@ -234,7 +234,10 @@ function firstPeriod(
   starts: number,
   { timeZone, least }: Moment,
 ) {
-  const credit = credited.reduce((sum, old) => sum + unusedOf(old, starts), 0);
+  const credit = sumOfMoney(
+    plan.currency,
+    credited.map((old) => moneyOf(unusedOf(old, starts), old.paid.currency)),
+  ).units;
   const whole: Calendar = { from: starts, periods: 1 };
   const price = (amount: number) => (amount < least ? 0 : amount);
 
@@ -243,12 +246,13 @@ function firstPeriod(
   if (old && credited.length === 1 && old.paid.every === plan.every) {
     const { until, calendar } = old.paid;
     const rest = shareOf(plan.amount, until - starts, lengthOf(calendar, plan.every, timeZone));
-    if (rest >= credit) return { due: price(rest - credit), credit, until, calendar };
+    if (rest >= credit)
+      return { due: price(exact(rest).minus(credit).units), credit, until, calendar };
   } else if (plan.amount >= credit) {
     const until = endOf(whole, plan.every, timeZone);
-    return { due: price(plan.amount - credit), credit, until, calendar: whole };
+    return { due: price(exact(plan.amount).minus(credit).units), credit, until, calendar: whole };
   }
-  const days = lengthOf(whole, plan.every, timeZone) * (credit / plan.amount);
-  const until = starts + Math.floor(days);
+  const time = proportion(lengthOf(whole, plan.every, timeZone), credit, plan.amount, "down");
+  const until = starts + time;
   return { due: 0, credit, until, calendar: { from: until, periods: 0 } };
 }

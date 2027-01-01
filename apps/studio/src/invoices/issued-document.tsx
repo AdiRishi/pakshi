@@ -1,4 +1,5 @@
 import { percentOf } from "@repo/definition/numbers";
+import { math } from "@repo/definition/numbers/site";
 import { buyerNumbers } from "@repo/invoices/rules";
 import { Facts, useFormat } from "@repo/ui";
 import type { ReactNode } from "react";
@@ -23,7 +24,7 @@ export function IssuedDocument({ invoice }: { invoice: Invoice }) {
   const amount = (value: number) => money(value, currency);
   const percent = (rate: number) => `${count(percentOf(rate))}%`;
   const taxOf = ({ taxes, noTax }: Line) =>
-    noTax === null ? percent(taxes.reduce((sum, { rate }) => sum + rate, 0)) : text.noTax[noTax];
+    noTax === null ? percent(math.sumOf(taxes.map(({ rate }) => rate))) : text.noTax[noTax];
   return (
     <section aria-label={text.asIssued} className="ui-panel grid grid-cols-[minmax(0,1fr)] gap-6">
       <header className="flex flex-wrap justify-between gap-x-8 gap-y-4">

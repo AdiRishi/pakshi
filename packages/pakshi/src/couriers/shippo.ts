@@ -1,4 +1,4 @@
-import { decimalsOf, timesFactor, mustFit } from "@repo/definition/numbers";
+import { math } from "@repo/definition/numbers/site";
 import type {
   BookingAnswer,
   CourierAddress,
@@ -30,6 +30,7 @@ interface Shipment {
   }[];
   readonly messages?: readonly Message[];
 }
+type Rate = Shipment["rates"][number];
 interface Transaction {
   readonly object_id: string;
   readonly status:
@@ -64,6 +65,18 @@ async function ask<Answer>(token: string, path: string, body?: Json): Promise<An
   const said = (await response.text()).slice(0, 500);
   if (response.status === 400) throw new ShippoSaidNo(textsIn(said).join(" ") || said);
   throw new Error(`Shippo answered ${response.status}: ${said}`);
+}
+
+/** What a courier asks. A currency with fewer decimals than Shippo writes gets the nearest amount. */
+function offerOf(rate: Rate): CourierOffer {
+  const price = math.readMoney(rate.amount, rate.currency);
+  if (!price) throw new Error("Shippo answered a price that is no number.");
+  return {
+    id: rate.object_id,
+    service: [rate.provider, rate.servicelevel.name].filter(Boolean).join(" "),
+    price: { minorUnits: price.rounded("half-up").units, currency: rate.currency },
+    days: rate.estimated_days,
+  };
 }
 
 /** The sentences in `{ "address_to": [{ "zip": ["This field is required."] }] }`, each with its field. */
@@ -199,17 +212,7 @@ export const shippo = () =>
             return { refused: saidIn(messages) || "No courier of this account takes the parcel." };
           const live = rates.filter((rate) => !rate.test);
           if (!live.length) return testKey;
-          return live.map((rate): CourierOffer => ({
-            id: rate.object_id,
-            service: [rate.provider, rate.servicelevel.name].filter(Boolean).join(" "),
-            price: {
-              minorUnits: mustFit(
-                timesFactor(1, Number(rate.amount), "half-up", decimalsOf(rate.currency)),
-              ),
-              currency: rate.currency,
-            },
-            days: rate.estimated_days,
-          }));
+          return live.map(offerOf);
         }),
       );
     },

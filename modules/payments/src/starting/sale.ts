@@ -1,8 +1,8 @@
 import { readPublished } from "@repo/data";
 import { isPrivate } from "@repo/definition";
+import { fromWire } from "@repo/definition/numbers/server";
 import { WireMoney } from "@repo/definition/schema";
 import { epochMillis } from "@repo/definition/time";
-import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -65,10 +65,9 @@ const amountOf = Effect.fnUntraced(function* (amount: InputOf<typeof payments, "
       message: `There is no available price for this entry of ${collection}.`,
       collection,
     });
-  const [unit, code] = price.$money;
-  const total = unit * quantity;
-  if (!Number.isSafeInteger(total)) return yield* invalid("The total is too large.");
-  return wireMoney(total, code);
+  const total = fromWire(price).times(quantity);
+  if (total.fitting === undefined) return yield* invalid("The total is too large.");
+  return total.wire;
 });
 
 /** Checks what the site wants to sell, and writes it in one form. */

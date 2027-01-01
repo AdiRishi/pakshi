@@ -1,7 +1,8 @@
-import { ppmOf, sameNumberIn, wholeOf } from "@repo/definition/numbers";
+import { sameNumberIn, wholeOf } from "@repo/definition/numbers";
+import { math } from "@repo/definition/numbers/site";
 import { addDays } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
-import { type Rate, taxInPiece } from "@repo/shop/tax";
+import { type Rate, taxRules } from "@repo/shop/tax";
 import {
   Button,
   CheckField,
@@ -43,6 +44,8 @@ import {
 } from "./data.ts";
 import { useRateText } from "./rate-text.ts";
 import { words } from "./words.ts";
+
+const { taxInPiece } = taxRules(math);
 
 function usePlace(id: string) {
   const query = useQuery(taxPlacesQuery);
@@ -340,7 +343,7 @@ function RateForm({ place, kind }: RatesPageProps) {
     // The form refuses these, and no tax is worked out with them.
     if ([percent, secondPercent ?? 0, less ?? 0].some((one) => one < 0 || one > 100)) return [];
     const partsOf = (percents: readonly (number | null)[]) =>
-      percents.map((one) => ({ name: "", ppm: ppmOf(one ?? 0) }));
+      percents.map((one) => ({ name: "", ppm: math.ppmOf(one ?? 0) }));
     const parts = partsOf(secondName === null ? [percent] : [percent, secondPercent]);
     const write = (price: number, rate: Rate, currency: string) =>
       text.example(money(price, currency), money(taxInPiece(price, rate).tax, currency));

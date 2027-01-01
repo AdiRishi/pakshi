@@ -1,8 +1,9 @@
 import type { Place } from "@repo/addresses";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { addressLines } from "@repo/addresses/world";
+import { sumOf } from "@repo/definition/numbers/server";
+import { taxTotal } from "@repo/invoices/amounts";
 import { AppliedRate, BusinessBuyer, WhyNoTax } from "@repo/invoices/contract";
-import { taxTotal } from "@repo/invoices/rules";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -180,7 +181,7 @@ export const namedItems = (lines: readonly LineRow[]): ListedOrder["things"] =>
 /** What the agreed lines cost, including anything that came back since. */
 export function costOf(lines: readonly SaleLine[]) {
   const sum = (of: (line: SaleLine) => number, some: readonly SaleLine[] = lines) =>
-    some.reduce((all, line) => all + of(line), 0);
+    sumOf(some.map(of));
   const items = itemsIn(lines);
   const delivery = lines.find(({ kind }) => kind === "delivery");
   const fee = lines.find(({ kind }) => kind === "fee") ?? null;

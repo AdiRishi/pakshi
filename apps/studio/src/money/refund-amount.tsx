@@ -1,4 +1,5 @@
-import { wireMoney, type WireMoney } from "@repo/definition/wire";
+import { math } from "@repo/definition/numbers/site";
+import type { WireMoney } from "@repo/definition/wire";
 
 import type { Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
@@ -10,10 +11,9 @@ export function useRefundWords() {
   const text = useWords(words);
   const money = useMoney();
   return (amount: WireMoney, most: WireMoney, name: string) => {
-    const [left, currency] = most.$money;
-    const rest = left - amount.$money[0];
-    return rest > 0
-      ? text.some(money(amount), name, money(wireMoney(rest, currency)))
+    const rest = math.fromWire(most).minus(math.fromWire(amount));
+    return rest.units > 0
+      ? text.some(money(amount), name, money(rest.wire))
       : text.goesTo(money(amount), name);
   };
 }

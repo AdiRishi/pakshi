@@ -1,7 +1,13 @@
 import { expect, it } from "vitest";
 
 import { converted, type Round } from "../../../src/settings/markets/converted.ts";
-import { listsBeside, priceAt, type PriceList } from "../../../src/shop/pricing/rules.ts";
+import {
+  listsBeside,
+  percentBelow,
+  priceAt,
+  type PriceList,
+  reducedBy,
+} from "../../../src/shop/pricing/rules.ts";
 
 const [friday, saturday, monday] = [
   Date.UTC(2027, 0, 1),
@@ -70,4 +76,12 @@ it("has no price for a rate that makes one too large, also if only rounding it d
   expect(to(most, 1, "under")).toBeUndefined();
   expect(to(most, 1.000_001, "exact")).toBeUndefined();
   expect(to(most - 191, 1, "whole")).toBe(9_007_199_254_740_800);
+});
+
+it("rounds half a percent up, and takes off as much as the shop does", () => {
+  // 45.5 percent, which a fraction of JavaScript makes a little less.
+  expect(percentBelow(109, 200)).toBe(46);
+  expect(percentBelow(200, 300)).toBe(33);
+  expect(percentBelow(0, 0)).toBe(0);
+  expect(reducedBy(15, 333)).toBe(283);
 });

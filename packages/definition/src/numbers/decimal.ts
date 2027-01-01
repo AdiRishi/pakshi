@@ -2,15 +2,21 @@
  * So many of a smallest unit as plain digits with a point, as in "12.50". Every program reads it
  * back exactly, and `Intl` writes it without going through a fraction that binary can't hold.
  */
-export function decimalText(units: number | bigint, decimals: number): Intl.StringNumericLiteral {
-  const whole = BigInt(units);
-  const sign = whole < 0n ? "-" : "";
-  const digits = String(whole < 0n ? -whole : whole).padStart(decimals + 1, "0");
+export function decimalText(units: number, decimals: number): Intl.StringNumericLiteral {
+  const sign = units < 0 ? "-" : "";
+  const digits = String(Math.abs(units)).padStart(decimals + 1, "0");
   const at = digits.length - decimals;
   const text = sign + digits.slice(0, at) + (decimals > 0 ? `.${digits.slice(at)}` : "");
   // SAFETY: These are digits with at most one point.
   return text as Intl.StringNumericLiteral;
 }
+
+/** More than any number of JavaScript has, so that nobody makes the server count megabytes of digits. */
+export const longest = 500;
+
+/** Whether a text is a number as programs write it: digits with at most one point, and no exponent. */
+export const isCanonical = (text: string) =>
+  text.length <= longest && /^-?\d+(?:\.\d+)?$/u.test(text);
 
 /** The digits of a number without an exponent: 1e-7 is "0.0000001". */
 export function plainNumber(value: number) {

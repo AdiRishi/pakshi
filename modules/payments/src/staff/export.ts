@@ -1,3 +1,4 @@
+import { moneyOf, sumOf } from "@repo/definition/numbers/server";
 import { dayOf } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
@@ -184,7 +185,8 @@ export const exportPayments = Effect.fnUntraced(function* ({
     item
       ? {
           fee: wireMoney(item.fee, item.currency),
-          received: wireMoney(item.amount - item.fee, item.currency),
+          received: moneyOf(item.amount, item.currency).minus(moneyOf(item.fee, item.currency))
+            .wire,
           receivedCurrency: item.currency,
           payout: item.payout,
           paidOut: day(item.paid_out_at),
@@ -251,8 +253,8 @@ export const exportPayments = Effect.fnUntraced(function* ({
     return [...payouts.values()].flatMap((parts) => {
       const [first] = parts;
       if (!first) return [];
-      const amount = parts.reduce((sum, { item }) => sum + item.amount, 0);
-      const fee = parts.reduce((sum, { item }) => sum + item.fee, 0);
+      const amount = sumOf(parts.map(({ item }) => item.amount));
+      const fee = sumOf(parts.map(({ item }) => item.fee));
       const { provider, paid_out_at: at } = first.item;
       return [
         ...parts.map(({ cells }) => cells),

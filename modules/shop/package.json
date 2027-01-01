@@ -17,7 +17,7 @@
     "./products-file": "./dist/rules/products-file.js",
     "./returns": "./dist/rules/returns.js",
     "./runtime": "./dist/runtime.js",
-    "./tax": "./dist/rules/tax.js"
+    "./tax": "./dist/rules/tax-rules.js"
   },
   "scripts": {
     "compile": "node ../../tooling/packaging/src/compile.ts",

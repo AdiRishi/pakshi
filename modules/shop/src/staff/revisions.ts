@@ -1,3 +1,4 @@
+import { exact } from "@repo/definition/numbers/server";
 import type { InputOf } from "@repo/module/contract";
 import { Database, hash, rightsBehind, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -161,7 +162,7 @@ const revisionTerms = Effect.fnUntraced(function* ({ id, revision, line, variant
   const pricing = restore
     ? { item: upgrade.before, tax: null }
     : yield* reprice(order, lines, line, before, offer);
-  const difference = pricing.item.total - total;
+  const difference = exact(pricing.item.total).minus(total).units;
   if (
     !restore &&
     difference &&
@@ -171,7 +172,7 @@ const revisionTerms = Effect.fnUntraced(function* ({ id, revision, line, variant
   const credits = funding.refunded
     ? (yield* refundsFor(id)).flatMap((row) => row.lines).filter((item) => item.source === line)
     : [];
-  const balance = funding.due - funding.credit + difference;
+  const balance = exact(funding.due).minus(funding.credit).plus(difference).units;
   return {
     order,
     replace,
@@ -217,7 +218,7 @@ const quote = Effect.fnUntraced(function* (input: Change) {
     after,
     stock: inputs.stock,
     difference,
-    taxDifference: after.tax - before.tax,
+    taxDifference: exact(after.tax).minus(before.tax).units,
     due: Math.max(0, balance),
     credit: Math.max(0, -balance),
     requiresApproval,

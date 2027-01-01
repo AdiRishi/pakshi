@@ -1,3 +1,4 @@
+import { exact } from "@repo/definition/numbers/server";
 import { rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -116,11 +117,11 @@ export const linkToOurs = Effect.fnUntraced(function* (
   for (const row of sorted) {
     const part = Math.min(row.amount, rest);
     if (part === 0) break;
-    rest -= part;
+    rest = exact(rest).minus(part).units;
     // The bookkeeper may have a file with the one that was marked, so it stays on that day.
     countsAt ??= row.countsAt;
     took.push({ payment: row.paymentId, amount: part, refund: row.id });
-    const left = row.amount - part;
+    const left = exact(row.amount).minus(part).units;
     if (left) {
       yield* refunds.update(row.id, { amount: left });
       yield* sql`UPDATE payments_attention SET alert = json_set(alert, '$.amount.minorUnits', ${left})

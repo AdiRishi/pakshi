@@ -164,4 +164,14 @@ test("says that an empty amount is none, and refuses one that it can't read", as
       code: "invalid",
       fields: { price: expect.any(String) },
     });
+  // No page makes these, and anybody can send them.
+  for (const minorUnits of [-1, 0.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    const price = { minorUnits, currency: "KWD" };
+    // SAFETY: An amount that the types of the action refuse.
+    expect((await visit(() => offer({ price } as never))).result).toMatchObject({
+      ok: false,
+      code: "invalid",
+      fields: { price: "This isn't an amount in KWD." },
+    });
+  }
 });

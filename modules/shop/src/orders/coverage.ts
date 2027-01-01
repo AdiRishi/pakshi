@@ -1,4 +1,4 @@
-import { partOf } from "@repo/definition/numbers";
+import { exact, partOf, sumOf } from "@repo/definition/numbers/server";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -19,19 +19,20 @@ function portionOf(ranges: Ranges, skip: number, value: number) {
   const result: Ranges[number][] = [];
   for (const [start, end] of ranges) {
     if (!value) break;
-    const from = Math.min(end, start + skip);
-    skip -= from - start;
-    const used = Math.min(value, end - from);
-    if (used) result.push([from, from + used]);
-    value -= used;
+    const from = Math.min(end, exact(start).plus(skip).units);
+    skip = exact(skip).plus(start).minus(from).units;
+    const used = Math.min(value, exact(end).minus(from).units);
+    if (used) result.push([from, sumOf([from, used])]);
+    value = exact(value).minus(used).units;
   }
   return result;
 }
 
-const total = (ranges: Ranges) => ranges.reduce((sum, [start, end]) => sum + end - start, 0);
+const total = (ranges: Ranges) =>
+  exact(0).plus(...ranges.map(([start, end]) => exact(end).minus(start))).units;
 
 export const pieceValue = ({ value, coverage }: { value: number; coverage: Coverage }) =>
-  value + total(coverage.carried);
+  sumOf([value, total(coverage.carried)]);
 
 export function portionOfParcel(
   { coverage, units, value }: Pool & { coverage: Coverage },
@@ -42,8 +43,12 @@ export function portionOfParcel(
   const used = units - left.units;
   const start = partOf(carried, used, units);
   return {
-    charge: portionOf(coverage.charge, value - left.value, gone.value),
-    carried: portionOf(coverage.carried, start, partOf(carried, used + gone.units, units) - start),
+    charge: portionOf(coverage.charge, exact(value).minus(left.value).units, gone.value),
+    carried: portionOf(
+      coverage.carried,
+      start,
+      exact(partOf(carried, used + gone.units, units)).minus(start).units,
+    ),
   };
 }
 
@@ -65,7 +70,7 @@ function uncovered(taken: Ranges, amount: number) {
 function carriedLeft(line: LineRow, taken: readonly { coverage: Coverage }[]) {
   return uncovered(
     taken.flatMap((row) => row.coverage.carried),
-    (line.exchange_value ?? line.value) - line.value,
+    exact(line.exchange_value ?? line.value).minus(line.value).units,
   );
 }
 

@@ -1,3 +1,4 @@
+import { moneyOf, proportion, sumOfMoney } from "@repo/definition/numbers/server";
 import { day, dayOf } from "@repo/definition/time";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -322,7 +323,7 @@ export function pretendProvider({
         const midnight = (Math.floor(at / day) + 1) * day;
         if (midnight > now) return [];
         const payout = { id: `PAYOUT ${dayOf(midnight, "UTC")}`, at: new Date(midnight) };
-        const fee = Math.max(0, Math.round(one.amount.minorUnits / 100));
+        const fee = Math.max(0, proportion(one.amount.minorUnits, 1, 100, "half-up"));
         return [{ ...one, fee, title: null, payout }];
       };
       const paid = (id: string, { minorUnits, currency }: Bank.Charge | Bank.Checkout) => ({
@@ -355,11 +356,11 @@ export function pretendProvider({
         failed: [...failed].flatMap(([id, items]) => {
           const [first] = items;
           if (!first) return [];
-          const minorUnits = items.reduce(
-            (sum, { amount, fee }) => sum + amount.minorUnits - fee,
-            0,
+          const { currency } = first.amount;
+          const parts = items.map(({ amount, fee }) =>
+            moneyOf(amount.minorUnits, amount.currency).minus(moneyOf(fee, amount.currency)),
           );
-          const amount = { ...first.amount, minorUnits };
+          const amount = { currency, minorUnits: sumOfMoney(currency, parts).units };
           return {
             id,
             amount,

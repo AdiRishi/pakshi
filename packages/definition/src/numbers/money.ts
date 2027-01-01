@@ -1,57 +1,12 @@
-import type { Json } from "../wire/wire.ts";
-import { decimalsOf } from "./currency.ts";
-import { decimalText, plainNumber, shortest, unitsIn } from "./decimal.ts";
-import { divided, fitting, mustFit, type Rounding } from "./rounding.ts";
+import { type Json, wireMoney } from "../wire/wire.ts";
+import { decimalsOf, wholeOf } from "./currency.ts";
+import { decimalText, shortest, unitsIn } from "./decimal.ts";
+import type { Exact, Operand } from "./exact.ts";
+import type { Rounding } from "./rounding.ts";
 
 /** Whether an amount can have so many of the smallest unit, such as pence. */
 export const isMinorUnits = (value: Json | undefined): value is number =>
   Number.isSafeInteger(value) && Number(value) >= 0;
-
-/** The digits of a number as it is written, and how many of them are decimals: 0.7 is 7 and 1. */
-function digitsIn(value: number) {
-  const [whole = "", part = ""] = plainNumber(value).split(".");
-  return { digits: BigInt(whole + part), places: part.length };
-}
-
-/** Moves the point of whole digits, and rounds what is behind it. */
-const atPoint = (digits: bigint, places: number, rounding: Rounding) =>
-  fitting(
-    places > 0 ? divided(digits, 10n ** BigInt(places), rounding) : digits * 10n ** BigInt(-places),
-  );
-
-/**
- * A count of units times a factor, rounded once. The factor counts exactly as it is written, so 0.7 is
- * seven tenths. `shift` moves the point for units of another size: 2 makes pence of pounds. `undefined`
- * if the result is too large to be counted, or if one of them is no number.
- *
- * It has no library for decimals, because every page of a site loads this file with `money`.
- */
-export function timesFactor(units: number, factor: number, rounding: Rounding, shift = 0) {
-  if (!Number.isFinite(units) || !Number.isFinite(factor)) return undefined;
-  const [one, other] = [digitsIn(units), digitsIn(factor)];
-  return atPoint(one.digits * other.digits, one.places + other.places - shift, rounding);
-}
-
-const lengthOf = (digits: bigint) => String(digits < 0n ? -digits : digits).length;
-
-/** Every decimal with no more digits than this comes back out of binary as it was. */
-const exactDigits = 15;
-
-/**
- * For `money.times` only, where the code of a site works out the factor. One with more than 15 digits
- * comes from a division such as 20 / 120, and is a little off what it stands for. The product then
- * keeps as many digits as are certain, so that a half is still one, and goes up.
- */
-export function timesComputedFactor(units: number, factor: number) {
-  if (!Number.isFinite(units) || !Number.isFinite(factor)) return undefined;
-  const [one, other] = [digitsIn(units), digitsIn(factor)];
-  const product = one.digits * other.digits;
-  const places = one.places + other.places;
-  const uncertain = lengthOf(product) - exactDigits;
-  return lengthOf(other.digits) > exactDigits && uncertain > 0 && uncertain <= places
-    ? atPoint(divided(product, 10n ** BigInt(uncertain), "half-up"), places - uncertain, "half-up")
-    : atPoint(product, places, "half-up");
-}
 
 /**
  * The number that somebody typed, in another currency: 25.00 pounds become 25 yen and not 2,500, which
@@ -62,6 +17,62 @@ export function sameNumberIn(currency: string, units: number, from: string) {
   return unitsIn(digits, decimalsOf(currency)) ?? null;
 }
 
-/** The same number in units of another size: 2500 pence are 25 yen. */
-export const rescaled = (units: number, from: number, to: number, rounding: Rounding) =>
-  from === to ? units : mustFit(timesFactor(units, 1, rounding, to - from));
+/**
+ * An exact amount with its currency, in the smallest unit of it. Two currencies never meet in one sum:
+ * the types refuse it where they know both, and it throws where only the data does. `units` is what a
+ * database gets, and `wire` what a message and a page do.
+ */
+export class Money<Currency extends string, Decimal> {
+  readonly currency: Currency;
+  readonly amount: Exact<Decimal>;
+
+  constructor(currency: Currency, amount: Exact<Decimal>) {
+    this.currency = currency;
+    this.amount = amount;
+  }
+
+  #with(amount: Exact<Decimal>) {
+    return new Money(this.currency, amount);
+  }
+  #read(other: Money<Currency, Decimal>) {
+    if (other.currency !== this.currency)
+      throw new TypeError(`${this.currency} and ${other.currency} can't be added up.`);
+    return other.amount;
+  }
+
+  plus(...others: readonly Money<NoInfer<Currency>, Decimal>[]) {
+    return this.#with(this.amount.plus(...others.map((other) => this.#read(other))));
+  }
+  minus(...others: readonly Money<NoInfer<Currency>, Decimal>[]) {
+    return this.#with(this.amount.minus(...others.map((other) => this.#read(other))));
+  }
+  times(factor: Operand<Decimal>) {
+    return this.#with(this.amount.times(factor));
+  }
+  rounded(rounding: Rounding) {
+    return this.#with(this.amount.rounded(rounding));
+  }
+  ratio(some: Operand<Decimal>, all: Operand<Decimal>, rounding: Rounding) {
+    return this.#with(this.amount.ratio(some, all, rounding));
+  }
+  part(some: Operand<Decimal>, all: Operand<Decimal>) {
+    return this.#with(this.amount.part(some, all));
+  }
+  /** At a rate that says how many of the other currency one of this buys. */
+  convert<const To extends string>(to: To, rate: Operand<Decimal>, rounding: Rounding) {
+    const amount = this.amount.times(rate).times(wholeOf(to));
+    return new Money(to, amount.ratio(1, wholeOf(this.currency), rounding));
+  }
+  compare(other: Money<NoInfer<Currency>, Decimal>) {
+    return this.amount.compare(this.#read(other));
+  }
+  get fitting() {
+    return this.amount.fitting;
+  }
+  get units() {
+    return this.amount.units;
+  }
+  get wire() {
+    return wireMoney(this.units, this.currency);
+  }
+}

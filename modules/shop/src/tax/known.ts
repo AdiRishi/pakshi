@@ -1,6 +1,6 @@
-import { ppmOf } from "@repo/definition/numbers";
+import { ppmOf } from "@repo/definition/numbers/server";
 
-import type { Rate, TaxPart } from "../rules/tax.ts";
+import type { Rate, TaxPart } from "../rules/tax-rules.ts";
 
 /*
  * The rates that Pakshi knows, so that nobody has to look them up. An accountant confirms each of them,

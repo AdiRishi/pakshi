@@ -1,5 +1,5 @@
-import { partOf } from "@repo/definition/numbers";
-import { type TaxEntry } from "@repo/invoices/rules";
+import { exact, partOf } from "@repo/definition/numbers/server";
+import { type TaxEntry } from "@repo/invoices/amounts";
 
 /**
  * Pieces of an order line with their value and the tax in it. A line has two pools: what hasn't left the
@@ -15,11 +15,11 @@ export interface Pool {
 
 const without = (pool: Pool, gone: Pool): Pool => ({
   units: pool.units - gone.units,
-  value: pool.value - gone.value,
+  value: exact(pool.value).minus(gone.value).units,
   taxes: pool.taxes.map((tax, index) => ({
     ...tax,
-    base: tax.base - (gone.taxes[index]?.base ?? 0),
-    amount: tax.amount - (gone.taxes[index]?.amount ?? 0),
+    base: exact(tax.base).minus(gone.taxes[index]?.base ?? 0).units,
+    amount: exact(tax.amount).minus(gone.taxes[index]?.amount ?? 0).units,
   })),
 });
 
@@ -39,11 +39,11 @@ export function drop(pool: Pool, units: number) {
 /** Puts pieces into a pool, with their value and tax. Both are of the same line, so of the same rates. */
 export const add = (pool: Pool, more: Pool): Pool => ({
   units: pool.units + more.units,
-  value: pool.value + more.value,
+  value: exact(pool.value).plus(more.value).units,
   taxes: pool.taxes.map((tax, index) => ({
     ...tax,
-    base: tax.base + (more.taxes[index]?.base ?? 0),
-    amount: tax.amount + (more.taxes[index]?.amount ?? 0),
+    base: exact(tax.base).plus(more.taxes[index]?.base ?? 0).units,
+    amount: exact(tax.amount).plus(more.taxes[index]?.amount ?? 0).units,
   })),
 });
 

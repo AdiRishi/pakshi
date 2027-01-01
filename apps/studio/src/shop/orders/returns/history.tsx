@@ -1,4 +1,5 @@
-import { wireMoney } from "@repo/definition/wire";
+import { math } from "@repo/definition/numbers/site";
+import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { Button, Loaded, Mark, Notice, Section, TextLink, useFormat } from "@repo/ui";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -140,17 +141,23 @@ export function Refunds({
       {(refunds) => {
         if (!refunds.length) return null;
         const [paid, currency] = funding.paid.$money;
-        const pending = funding.goingBack.$money[0];
-        const expected = refunds.reduce((n, one) => n + one.amount.$money[0], 0);
-        const confirmed = refunds
-          .flatMap((one) => one.parts)
-          .reduce((n, one) => n + (one.state === "confirmed" ? one.amount.$money[0] : 0), 0);
+        const sumOf = (amounts: readonly WireMoney[]) =>
+          math.sumOfMoney(currency, amounts.map(math.fromWire));
+        const back = sumOf(refunds.map((one) => one.amount));
+        const expected = back.units;
+        const confirmed = sumOf(
+          refunds
+            .flatMap((one) => one.parts)
+            .filter((one) => one.state === "confirmed")
+            .map((one) => one.amount),
+        ).units;
         const tax = order.tax?.$money?.[0];
-        const backTax = refunds.reduce((n, one) => n + one.tax.$money[0], 0);
+        const backTax = sumOf(refunds.map((one) => one.tax));
         const done = confirmed === expected;
-        const retained = funding.retained.$money[0] - pending;
+        const kept = math.fromWire(funding.retained).minus(math.fromWire(funding.goingBack));
+        const retained = kept.units;
         const disputed = funding.disputed.$money[0];
-        const reconciled = retained + disputed + expected === paid;
+        const reconciled = kept.plus(math.fromWire(funding.disputed), back).units === paid;
         return (
           <Section title={text.history}>
             {refunds.map((one) => (
@@ -207,7 +214,7 @@ export function Refunds({
                 </div>
                 {tax !== undefined && (
                   <Amount name={done ? text.remainingTax : text.expectedTax}>
-                    {money(wireMoney(tax - backTax, currency))}
+                    {money(math.moneyOf(tax, currency).minus(backTax).wire)}
                   </Amount>
                 )}
               </>

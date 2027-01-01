@@ -1,4 +1,5 @@
 import { Access } from "@repo/access";
+import { exact } from "@repo/definition/numbers/server";
 import type { Said } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
 import { staffRefusal } from "@repo/module/runtime";
@@ -60,7 +61,8 @@ export const undoRecord = Effect.fnUntraced(function* (mistake: Mistake) {
   if (back.some(({ state }) => state === "done")) return yield* refuse(said("mistake.wentBack"));
   const own = (yield* holdings.of([payment.id])).get(payment.id) ?? [];
   const left = totalOf(own.filter(({ source }) => source === payment.id));
-  if (left < payment.amount - payment.refunded) return yield* refuse(said("mistake.counted"));
+  if (left < exact(payment.amount).minus(payment.refunded).units)
+    return yield* refuse(said("mistake.counted"));
 
   // Nobody has to give this back any more, because nobody ever had it.
   for (const one of back) {

@@ -1,3 +1,4 @@
+import { exact } from "@repo/definition/numbers/server";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -91,7 +92,7 @@ export const announceRefund = Effect.fnUntraced(function* (
   const source = yield* payments.one(payment);
   if (!source) return yield* Effect.die(new Error(`There is no payment ${payment}.`));
   const progress = (yield* refundsFor([source]))(source);
-  const refunded = source.refunded - progress.disputed;
+  const refunded = exact(source.refunded).minus(progress.disputed).units;
   const news = { _tag: "refunded", ...details, refunded, progress } as const;
   yield* announce(news, [request, payment], { payment });
 });
