@@ -43,6 +43,7 @@ export const restore = ({ folder }: { readonly folder: string }) =>
           missingSecrets,
           erasedFiles,
           missing,
+          workflowsWithoutRuns: workflows,
           sourceProblem: null,
         },
       };
