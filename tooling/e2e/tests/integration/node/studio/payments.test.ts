@@ -18,8 +18,8 @@ import {
 const phone = { width: 390, height: 844 };
 const nora = { name: "Nora Lind", email: "nora@example.com" };
 
-/** The six digits that an authenticator app shows now. */
-function codeFor(key: string) {
+/** The six digits that an authenticator app shows for a half-minute interval. */
+function codeFor(key: string, step = Math.floor(Date.now() / 30_000)) {
   const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   const bits = key
     .replaceAll(/\s/gu, "")
@@ -28,7 +28,7 @@ function codeFor(key: string) {
     .join("");
   const bytes = (bits.match(/.{8}/gu) ?? []).map((byte) => Number.parseInt(byte, 2));
   const time = Buffer.alloc(8);
-  time.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  time.writeBigUInt64BE(BigInt(step));
   const hash = createHmac("sha1", Buffer.from(bytes)).update(time).digest();
   const number = hash.readUInt32BE((hash.at(-1) ?? 0) & 15) & 0x7f_ff_ff_ff;
   return String(number % 1_000_000).padStart(6, "0");
@@ -156,19 +156,26 @@ it("asks a colleague for an authenticator app first, and then goes on with the r
   await page.getByRole("button", { name: "Set it up" }).click();
   await page.getByLabel("Your password now").fill("frogs in the pond");
   await page.getByRole("button", { name: "Next" }).click();
-  const key = await page.getByText(/^(?:[A-Z2-7]{4} ?)+[A-Z2-7]*$/u).textContent();
-  await page.getByLabel("Code").fill(codeFor(key ?? ""));
+  const key = await page.getByText(/^(?:[A-Z2-7]{4} ?)+[A-Z2-7]*$/u).innerText();
+  await page.getByLabel("Code").fill(codeFor(key));
   await page.getByRole("button", { name: "Connect" }).click();
   await page.getByRole("button", { name: "I've kept them" }).click();
   await refundOf(page).getByRole("button", { name: "Refund £20.00" }).click();
   const question = page.getByRole("dialog", { name: "Verify with a new code" });
-  await question.getByLabel("Code").fill("000000");
+  // The verifier accepts either neighbouring interval. Submission can cross into the next one.
+  const step = Math.floor(Date.now() / 30_000);
+  const accepted = [-1, 0, 1, 2].map((offset) => Number(codeFor(key, step + offset)));
+  let wrong = 0;
+  while (accepted.includes(wrong)) wrong++;
+  await question.getByLabel("Code").fill(String(wrong).padStart(6, "0"));
   await question.getByRole("button", { name: "Go on" }).click();
   await expect(question).toContainText("This code isn't right.");
-  await question.getByLabel("Code").fill(codeFor(key ?? ""));
+  expect((await staff.call("money.payment", { id })).refunds).toEqual([]);
+  await question.getByLabel("Code").fill(codeFor(key));
   await question.getByRole("button", { name: "Go on" }).click();
   await expect(refundOf(page)).toBeHidden();
   await expect(page.getByText("£20.00 goes back. Mira asked for it in Studio.")).toBeVisible();
+  expect((await staff.call("money.payment", { id })).refunds).toHaveLength(1);
 });
 
 it("gives money back by hand and ticks it off, on a phone", async () => {
@@ -193,24 +200,16 @@ it("gives money back by hand and ticks it off, on a phone", async () => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
 });
 
-it("goes from a person to their membership and ends it, and copies the link of a bill", async () => {
-  await addPerson({ email: "ada@example.com", name: "Ada Okafor" });
-  const { items } = await staff.call("accounts.list", { search: "ada@", cursor: null });
-  const ada = { name: "Ada Okafor", email: "ada@example.com" };
-  const friend = { title: "Friend of the school", amount: 800, buyer: ada } as const;
-  await sell({
-    ...friend,
-    every: "month",
-    opens: { articles: "all" },
-    account: items[0]?.id ?? "",
-  });
+const ada = { name: "Ada Okafor", email: "ada@example.com" };
+
+async function openVisitBill() {
   const visit = crypto.randomUUID();
   await staff.call("records.create", {
     collection: "visits",
     id: visit,
     values: {
       family: "The Okafors",
-      email: "ada@example.com",
+      email: ada.email,
       children: 1,
       days: [{ id: crypto.randomUUID(), day: "2027-03-01" }],
     },
@@ -224,12 +223,30 @@ it("goes from a person to their membership and ends it, and copies the link of a
   });
 
   const page = await openStudio();
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await openPage(page, "School visits");
   await page.getByRole("link", { name: "The Okafors" }).click();
+  return { page, url };
+}
+
+it("copies the link of a bill from the family's visit", async () => {
+  const { page, url } = await openVisitBill();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Copy the link: Lunch" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+});
 
+it("goes from a bill to the person and ends their membership", async () => {
+  await addPerson(ada);
+  const { items } = await staff.call("accounts.list", { search: "ada@", cursor: null });
+  await sell({
+    title: "Friend of the school",
+    amount: 800,
+    buyer: ada,
+    every: "month",
+    opens: { articles: "all" },
+    account: items[0]?.id ?? "",
+  });
+  const { page } = await openVisitBill();
   await page.getByRole("link", { name: /Lunch/u }).click();
   await page.getByRole("link", { name: "Ada Okafor", exact: true }).click();
   await expect(page.getByText("Paid: £8.00")).toBeVisible();
@@ -238,4 +255,6 @@ it("goes from a person to their membership and ends it, and copies the link of a
   await page.getByRole("button", { name: "End it…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "End it" }).click();
   await expect(page.getByText("Developer stopped it in Studio, so it won't renew.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/^Ends: /u)).toBeVisible();
 });
