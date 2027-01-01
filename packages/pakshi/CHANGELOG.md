@@ -1,5 +1,18 @@
 # pakshi
 
+## 0.1.0-alpha.9
+
+### Patch Changes
+
+- A custom order page now gets the same return outcome as Pakshi's own page and email. When staff close a return after some items arrived, `returnRequests.requests` from `site.shop.orders.get` has the state `"closed"`. Before, it was `"declined"`. Each request also has `deducts`, which says whether the shop takes the agreed return shipping off the refund. It is false when the shop declined the request before anything arrived, and when the order is cancelled. ([#1034](https://github.com/AdiRishi/pakshi/pull/1034))
+
+  If your order page shows its own text for each return state, add one for `"closed"`, and show `deduction` only when `deducts` is true.
+
+- The agent guide and new sites' `AGENTS.md` now plan for the owner's Cloudflare account unless the brief names a Pakshi Cloud console. They tell an agent with a fresh clone to install the packages before running `npx pakshi info --json`, and what to leave for the next agent. ([#1033](https://github.com/AdiRishi/pakshi/pull/1033))
+- The failure guide now explains how to check whether a failed job already did its work before staff retry it. It no longer sends staff to **View details** for a failed job, because only connected apps have that link. It also covers how to finish an interrupted deployment on a standalone site or on Pakshi Cloud. ([#1033](https://github.com/AdiRishi/pakshi/pull/1033))
+- The module guides now explain how to keep a module's tables in nightly backups, how to test a package in a site, and where a site sets a payment, invoice, email, courier or tax provider. Use `ON CONFLICT ... DO UPDATE` instead of `INSERT OR REPLACE` in a module. A replaced row can be missing from the nightly copy. ([#1033](https://github.com/AdiRishi/pakshi/pull/1033))
+- The operator guides now cover upgrading a standalone site, resuming a stopped rewind and replacing a lost Studio owner on Pakshi Cloud. They name the site permissions you need to read failures, roll back, rewind and restore. A standalone site has no command to replace a lost Studio owner, so keep at least two. ([#1033](https://github.com/AdiRishi/pakshi/pull/1033))
+
 ## 0.1.0-alpha.8
 
 ### Patch Changes
