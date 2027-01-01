@@ -24,11 +24,18 @@ const warehouse = {
   },
 } satisfies Location;
 
+/** How the shop writes what staff type below. */
+const saved: Location = {
+  ...warehouse,
+  revision: 2,
+  address: { ...warehouse.address, line2: "Unit 13", postcode: "LS6 1AH" },
+};
+
 /** Types an address as staff do and saves it. The shop stores it, but the reply is lost. */
 async function loseSaveReply() {
   vi.useFakeTimers({ toFake: ["Date"] });
   let stored: Location = warehouse;
-  let isLost = false;
+  let lostKey: string | undefined;
   renderStudio("settings/locations/leeds", ({ call, input }) => {
     switch (call) {
       case "staff.me":
@@ -38,17 +45,25 @@ async function loseSaveReply() {
       case "stock.locations":
         return Response.json({ ok: [stored] });
       case "stock.save_location": {
+        // The shop knows each save by its key before it compares the revision.
+        if (input.once === lostKey && lostKey !== undefined) {
+          if (input.revision === 1) return Response.json({ ok: saved });
+          return Response.json({
+            refused: { code: "condition", message: "Saved before.", earlier: "saved" },
+          });
+        }
         if (input.revision !== stored.revision)
-          return Response.json({ refused: { code: "condition", message: "Changed." } });
-        stored = { ...input, revision: input.revision + 1 };
-        if (isLost) return Response.json({ ok: stored });
-        isLost = true;
+          return Response.json({
+            refused: { code: "condition", message: "Changed.", earlier: "none" },
+          });
+        if (lostKey !== undefined) {
+          const { once: _, ...location } = input;
+          stored = { ...location, revision: input.revision + 1 };
+          return Response.json({ ok: stored });
+        }
+        lostKey = input.once;
         // The shop trims the unit and writes the postcode as the post does.
-        stored = {
-          ...warehouse,
-          revision: 2,
-          address: { ...warehouse.address, line2: "Unit 13", postcode: "LS6 1AH" },
-        };
+        stored = saved;
         throw new TypeError("Failed to fetch");
       }
       default:
@@ -62,7 +77,10 @@ async function loseSaveReply() {
   fireEvent.input(screen.getByDisplayValue("LS1 1AA"), { target: { value: "gb-ls61ah" } });
   save();
   await screen.findByText(/Check your connection/u);
-  return { unit, stored: () => stored };
+  const colleagueSaves = (change: Partial<Location>) => {
+    stored = { ...stored, ...change, revision: stored.revision + 1 };
+  };
+  return { unit, stored: () => stored, colleagueSaves };
 }
 
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -92,4 +110,15 @@ it("keeps a unit typed after the lost reply when staff reconnect", async () => {
   save();
   await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
   expect(stored()).toMatchObject({ revision: 3, address: { name: "Mira", line2: "Unit 14" } });
+});
+
+it("shows what a colleague saved after the lost reply, and overwrites nothing", async () => {
+  const { stored, colleagueSaves } = await loseSaveReply();
+  colleagueSaves({ name: "Leeds mill" });
+  reconnect();
+  await screen.findByDisplayValue("Leeds mill");
+  await screen.findByDisplayValue("LS6 1AH");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+  expect(screen.queryByRole("button", { name: "Use saved value" })).toBeNull();
+  expect(stored()).toMatchObject({ revision: 3, name: "Leeds mill" });
 });

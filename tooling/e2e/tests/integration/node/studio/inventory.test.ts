@@ -1,7 +1,16 @@
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, messagesOn, openPage, openStudio, order, settle, staff } from "./school";
+import {
+  addJumper,
+  loseReply,
+  messagesOn,
+  openPage,
+  openStudio,
+  order,
+  settle,
+  staff,
+} from "./school";
 
 const phone = { width: 390, height: 844 };
 
@@ -296,14 +305,7 @@ it("recognises a saved pickup address after a lost reply and postcode formatting
   const postcode = page.getByRole("textbox", { name: "Postcode" });
   await flat.fill(" Unit 13 ");
   await postcode.fill("gb-la94ab");
-  let lost = false;
-  await page.route("**/staff/call", async (route) => {
-    if (lost || !route.request().postData()?.includes('"stock.save_location"'))
-      return route.fallback();
-    await route.fetch();
-    lost = true;
-    return route.abort();
-  });
+  await loseReply(page, "stock.save_location");
   await save.click();
   await expect(page.getByText(/Check your connection/u)).toBeVisible();
   await save.click();
@@ -315,6 +317,36 @@ it("recognises a saved pickup address after a lost reply and postcode formatting
     ...warehouse,
     revision: 2,
     address: { ...warehouse.address, line2: "Unit 13" },
+  });
+});
+
+it("keeps a colleague's pickup instructions and a later edit when a saved address lost its reply", async () => {
+  await staff.call("stock.save_location", warehouse);
+  const { page, flat, save } = await openWarehouse();
+  await flat.fill("Unit 13");
+  await loseReply(page, "stock.save_location");
+  await save.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+  const stored = async () =>
+    (await staff.call("stock.locations", {})).find(({ id }) => id === warehouse.id);
+  const saved = await stored();
+  if (!saved) throw new Error("Missing warehouse");
+  await staff.call("stock.save_location", { ...saved, instructions: "Ring the bell" });
+
+  const name = page.getByRole("textbox", { name: "Name", exact: true }).first();
+  await name.fill("Kendal depot");
+  await save.click();
+  await expect(page.getByText(/An earlier save of this location worked/u)).toBeVisible();
+  await expect(name).toHaveValue("Kendal depot");
+  await expect(flat).toHaveValue("Unit 13");
+  expect(await stored()).toMatchObject({ revision: 3, name: "Kendal warehouse" });
+  await save.click();
+  await expect(save).toBeHidden();
+  expect(await stored()).toMatchObject({
+    revision: 4,
+    name: "Kendal depot",
+    instructions: "Ring the bell",
+    address: { line2: "Unit 13" },
   });
 });
 
@@ -374,15 +406,7 @@ it("receives both sizes once when the second stock adjustment loses its reply", 
     page.getByRole("textbox", { name: `Came in: Heather pullover, ${size}` });
   await units("S").fill("3");
   await units("M").fill("7");
-  let lost = false;
-  await page.route("**/staff/call", async (route) => {
-    const body = route.request().postData();
-    if (lost || !body?.includes('"stock.adjust"') || !body.includes(medium))
-      return route.fallback();
-    await route.fetch();
-    lost = true;
-    return route.abort();
-  });
+  await loseReply(page, "stock.adjust", { about: medium });
   await page.getByRole("button", { name: "Save 2 numbers" }).click();
   const retry = page.getByRole("button", { name: "Save 1 number" });
   await expect(retry).toBeEnabled();
@@ -398,6 +422,63 @@ it("receives both sizes once when the second stock adjustment loses its reply", 
   await saved(page);
   await expect(units("M")).toHaveValue("");
   expect(await stock()).toMatchObject(received);
+});
+
+it("knows a lost delivery after fifty others, also when Studio can't read the item again", async () => {
+  const { id } = await staff.call("stock.create_item", { name: "Scarf", once: "scarf" });
+  const receive = (once: string, units: number) =>
+    staff.call("stock.adjust", {
+      once,
+      location: "main",
+      reason: "received",
+      lines: [{ item: id, units }],
+      note: null,
+    });
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/inventory/${id}`, page.url()).href);
+  await page.getByRole("button", { name: "Adjust stock" }).click();
+  const dialog = page.getByRole("dialog", { name: "Adjust stock" });
+  await choose(dialog, page, "What happened?", "Some came in");
+  const units = dialog.getByRole("textbox", { name: "Came in" });
+  const save = dialog.getByRole("button", { name: "Save" });
+  await units.fill("2");
+  await loseReply(page, "stock.adjust");
+  await save.click();
+  await expect(dialog).toContainText("Check your connection");
+  for (let n = 0; n < 50; n++) await receive(`other-${n}`, 1);
+
+  await units.fill("9");
+  await page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes('"call":"stock.item"') ? route.abort() : route.fallback(),
+  );
+  await save.click();
+  await expect(dialog).toContainText("Your earlier number was saved after all.");
+  await expect(units).toHaveValue("");
+  const onHand = async () => (await staff.call("stock.item", { item: id })).levels[0]?.onShelf;
+  expect(await onHand()).toBe(52);
+  await page.unrouteAll();
+  await units.fill("3");
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(await onHand()).toBe(55);
+});
+
+it("shows a delivery that was saved when staff close its dialog without an answer", async () => {
+  const { id } = await staff.call("stock.create_item", { name: "Scarf", once: "scarf" });
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/inventory/${id}`, page.url()).href);
+  await page.getByRole("button", { name: "Adjust stock" }).click();
+  const dialog = page.getByRole("dialog", { name: "Adjust stock" });
+  await choose(dialog, page, "What happened?", "Some came in");
+  await dialog.getByRole("textbox", { name: "Came in" }).fill("2");
+  await loseReply(page, "stock.adjust");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toContainText("Check your connection");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Nothing has happened yet")).toBeHidden();
+  await expect(page.getByRole("main")).not.toContainText("Not counted");
 });
 
 it("finds the 24th item that fits a search for a set", async () => {

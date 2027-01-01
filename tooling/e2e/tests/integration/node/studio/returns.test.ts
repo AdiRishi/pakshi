@@ -1,7 +1,17 @@
 import { expect, type Route } from "@playwright/test";
 import { beforeEach, it } from "vitest";
 
-import { addJumper, millStreet, openStudio, order, pay, settle, staff } from "./school";
+import {
+  addJumper,
+  loseReply,
+  messagesOn,
+  millStreet,
+  openStudio,
+  order,
+  pay,
+  settle,
+  staff,
+} from "./school";
 
 beforeEach(async () => {
   await staff.call("invoices.save_issuer", {
@@ -101,12 +111,11 @@ it("records both shirts before staff approve a refund against the deposit and ba
   });
 
   await page.reload();
-  await page.route("**/staff/call", async (route) => {
-    if (!route.request().postData()?.includes('"orders.approve_refund"')) return route.continue();
-    await route.fetch();
-    return route.abort("connectionreset");
-  });
-  await page.getByRole("button", { name: "Refund £60.00" }).press("Enter");
+  await loseReply(page, "orders.approve_refund");
+  const refund = page.getByRole("button", { name: "Refund £60.00" });
+  await refund.press("Enter");
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+  await refund.press("Enter");
   await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Check status: Balance" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Retry|Refund) £/u })).toHaveCount(0);
@@ -374,4 +383,29 @@ it("keeps a colleague's corrected condition when retrying a lost carrier report"
     parcels: [{ state: "back", decided: null, things: [{ unfit: 0 }, { unfit: 0 }] }],
     returns: [],
   });
+});
+
+it("doesn't refund goodwill twice when staff review it again after a lost reply", async () => {
+  const { id, number, shipShirts } = await paidOrder();
+  await shipShirts();
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/orders/${number}/returns?step=goodwill`, page.url()).href);
+  await page.getByRole("radio", { name: /Balance/u }).click();
+  const amount = page.getByRole("textbox", { name: "Refund amount" });
+  await amount.fill("10");
+  await page.getByRole("button", { name: "Review refund" }).click();
+  await loseReply(page, "orders.approve_refund");
+  await page.getByRole("button", { name: "Refund £10.00" }).click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+
+  await page.getByRole("button", { name: "Change refund amount" }).click();
+  await page.getByRole("radio", { name: /Balance/u }).click();
+  await amount.fill("15");
+  await page.getByRole("button", { name: "Review refund" }).click();
+  await page.getByRole("button", { name: "Refund £15.00" }).click();
+  await expect(messagesOn(page).getByText(/Your first try worked/u)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  expect(await staff.call("orders.refunds", { id })).toMatchObject([
+    { amount: { $money: [1000, "GBP"] } },
+  ]);
 });

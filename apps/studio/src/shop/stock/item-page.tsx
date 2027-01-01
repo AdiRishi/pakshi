@@ -23,6 +23,7 @@ import { api, ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { backToList } from "../../lists/way.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
+import { useRecorded } from "../../mutations/use-recorded.ts";
 import { useCan } from "../../shell/me.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
@@ -100,7 +101,7 @@ function ItemOf({ item }: { item: Item }) {
               confirm: text.makeEndless,
             },
             onAction: async () => {
-              await track(own, null, crypto.randomUUID());
+              await api.call("stock.count", countOf(own, null, crypto.randomUUID()));
               await refreshShopAndMoney(client);
             },
           },
@@ -174,23 +175,24 @@ function ItemOf({ item }: { item: Item }) {
   );
 }
 
-const track = (
+const countOf = (
   { product, variant, revision, onShelf: from }: Stock,
   to: number | null,
   once: string,
-) => api.call("stock.count", { once, changes: [{ product, variant, revision, from, to }] });
+) => ({ once, changes: [{ product, variant, revision, from, to }] });
 
 /** For something that never ran out until now. */
 function StartCounting({ own, close }: { own: Stock; close: () => void }) {
   const text = useWords(words);
   const client = useQueryClient();
-  const [once] = useState(() => crypto.randomUUID());
+  const { decision, settled } = useRecorded();
   const form = useForm<{ units: number | null }>({
     saved: { units: null },
     required: ["units"],
     save: async ({ units }) => {
-      await track(own, units, once);
-      await refreshShopAndMoney(client);
+      const outcome = await decision.send("stock.count", (once) => countOf(own, units, once));
+      if (outcome.status !== "unanswered") await refreshShopAndMoney(client);
+      return settled(outcome);
     },
   });
   return (

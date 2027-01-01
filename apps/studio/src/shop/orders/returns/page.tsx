@@ -2,7 +2,7 @@ import { LinkList, Loaded, Notice, Section, type LinkRow } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { CreditCard, PackageX, Truck, Undo2 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { ask } from "../../../api.ts";
 import { useWords } from "../../../i18n/words.ts";
@@ -10,6 +10,7 @@ import { useMoney } from "../../../money/names.ts";
 import { Page } from "../../../shell/page.tsx";
 import type { Order } from "../../data.ts";
 import { useThings } from "../../things.ts";
+import { useOrderDecision } from "../use-order-call.ts";
 import { nameOf } from "../use-queue.ts";
 import { words as orderWords } from "../words.ts";
 import { Exchange, Replacement } from "./exchange.tsx";
@@ -36,7 +37,20 @@ export function ReturnsPage() {
   return <Workflow key={query.data.id} order={query.data} />;
 }
 
-function Workflow({ order }: { order: Order }) {
+function Workflow({ order: now }: { order: Order }) {
+  const { step, inspection, parcel, request } = route.useSearch();
+  const here = [step, inspection, parcel, request].join(" ");
+  /**
+   * The order as it was when staff decided something here that got no answer. Their change may be in the
+   * order by now, and then this step would be gone before they can ask what became of it.
+   */
+  const [held, setHeld] = useState<{ readonly at: string; readonly order: Order }>();
+  const order = held?.at === here ? held.order : now;
+  const hold = (isUnanswered: boolean) => setHeld(isUnanswered ? { at: here, order } : undefined);
+  const inspecting = useOrderDecision(order.id, hold);
+  const refunding = useOrderDecision(order.id, hold);
+  const exchanging = useOrderDecision(order.id, hold);
+  const replacing = useOrderDecision(order.id, hold);
   const text = useWords(words);
   const labels = useWords(orderWords);
   const options = useOptions(order);
@@ -44,7 +58,6 @@ function Workflow({ order }: { order: Order }) {
   const describe = useThings();
   const money = useMoney();
   const entry = options.refund ? text.start : text.goods;
-  const { step, inspection, parcel, request } = route.useSearch();
   const params = { order: nameOf(order) };
   const back = <Link to="/orders/$order" params={params} />;
   const start = <Link to="/orders/$order/returns" params={params} />;
@@ -130,21 +143,30 @@ function Workflow({ order }: { order: Order }) {
           parcel={{ ...sent, things }}
           from="buyer"
           request={request}
+          deciding={inspecting}
         />
       );
     }
     if (step === "goodwill" && options.goodwill.length && funding)
-      return <Goodwill order={order} payments={options.goodwill} funding={funding} />;
+      return (
+        <Goodwill
+          order={order}
+          payments={options.goodwill}
+          funding={funding}
+          deciding={refunding}
+        />
+      );
     if (step === "refund" && saved && options.canRefund(saved.from) && funding)
       return (
         <ReviewRefund
           order={order}
           funding={funding}
           intent={{ kind: "return", inspection: saved.id }}
+          deciding={refunding}
         />
       );
     if (step === "exchange" && saved && options.canExchange(saved.from) && funding)
-      return <Exchange order={order} inspection={saved} funding={funding} />;
+      return <Exchange order={order} inspection={saved} funding={funding} deciding={exchanging} />;
     if (step === "carrier" || step === "buyer" || step === "lost" || step === "replace") {
       const choices = options[step === "replace" ? "carrier" : step];
       if (parcel === undefined && choices.length > 1)
@@ -188,11 +210,18 @@ function Workflow({ order }: { order: Order }) {
               order={order}
               parcel={selected}
               address={order.address}
+              deciding={replacing}
             />
           );
         if (step === "carrier" || step === "buyer")
           return (
-            <Inspect key={`${step}:${selected.id}`} order={order} parcel={selected} from={step} />
+            <Inspect
+              key={`${step}:${selected.id}`}
+              order={order}
+              parcel={selected}
+              from={step}
+              deciding={inspecting}
+            />
           );
       }
     }

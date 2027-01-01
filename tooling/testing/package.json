@@ -14,6 +14,7 @@
     "./modules": "./src/modules.ts",
     "./node": "./src/node.ts",
     "./promise": "./src/promise.ts",
+    "./replies": "./src/replies.ts",
     "./watched-storage": "./src/watched-storage.ts",
     "./workers": "./src/workers.ts"
   },

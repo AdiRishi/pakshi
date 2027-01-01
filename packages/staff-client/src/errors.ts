@@ -16,12 +16,19 @@ export class StaffRefusal extends Error {
   /** What it is about, such as the records that keep a person from being deleted. */
   readonly collection: string | undefined;
 
-  constructor({ code, message, fields = [], problems = [], collection }: WireRefusal) {
+  /**
+   * "saved": an earlier submission of the same decision was saved, and says something else. "none":
+   * nothing of it was. `undefined`: nobody looked, so an earlier try without an answer may be there.
+   */
+  readonly earlier: WireRefusal["earlier"];
+
+  constructor({ code, message, fields = [], problems = [], collection, earlier }: WireRefusal) {
     super(message);
     this.code = code;
     this.fields = fields;
     this.problems = problems;
     this.collection = collection;
+    this.earlier = earlier;
   }
 }
 

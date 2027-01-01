@@ -1,5 +1,4 @@
 import { wireMoney } from "@repo/definition/wire";
-import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
   Loaded,
@@ -9,13 +8,15 @@ import {
   StepForm,
   useForm,
   useFormat,
+  toast,
   type NeedsPerson,
+  type Refused,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
-import { api, ask, type Answer, type Question } from "../../../api.ts";
+import { ask, type Answer, type Question } from "../../../api.ts";
 import { useWords } from "../../../i18n/words.ts";
 import { useMoney } from "../../../money/names.ts";
 import { useWhoGivesBack } from "../../../money/refund-amount.tsx";
@@ -23,7 +24,7 @@ import { SecondStep } from "../../../money/second-step.tsx";
 import { words as moneyWords } from "../../../money/words.ts";
 import { useHasSecondStep } from "../../../shell/me.ts";
 import type { Order } from "../../data.ts";
-import { useOrderCall } from "../use-order-call.ts";
+import type { OrderDecision } from "../use-order-call.ts";
 import { nameOf } from "../use-queue.ts";
 import { lateParcel, left, useReceiptName, type Funding, type Payment } from "./options.ts";
 import { words } from "./words.ts";
@@ -34,15 +35,14 @@ type Intent = Question<"orders.review_refund">["for"];
 interface ApprovalProps {
   submit: string;
   needsPerson: NeedsPerson;
-  save: (once: string) => Promise<void>;
+  save: () => Promise<Refused<object> | void>;
   children: ReactNode;
   reviewAgain: () => void | Promise<void>;
 }
 
 export function Approval({ submit, needsPerson, save, children, reviewAgain }: ApprovalProps) {
   const text = useWords(words);
-  const [once] = useState(() => crypto.randomUUID());
-  const form = useForm({ saved: {}, save: () => save(once) });
+  const form = useForm({ saved: {}, save });
   return (
     <StepForm form={form} submit={submit} needsPerson={needsPerson}>
       {children}
@@ -125,12 +125,17 @@ interface RefundProps {
   order: Order;
   funding: Funding;
 }
+/** The page keeps the decision, or another review after a lost answer could refund a second time. */
+interface DecidingProps extends RefundProps {
+  deciding: OrderDecision;
+}
 
 export function Goodwill({
   order,
   funding,
   payments,
-}: RefundProps & { payments: readonly Payment[] }) {
+  deciding,
+}: DecidingProps & { payments: readonly Payment[] }) {
   const text = useWords(words);
   const labels = useWords(moneyWords);
   const receiptName = useReceiptName(order);
@@ -161,6 +166,7 @@ export function Goodwill({
         order={order}
         funding={funding}
         intent={intent}
+        deciding={deciding}
         edit={() => setIntent(undefined)}
       />
     );
@@ -203,10 +209,11 @@ export function ReviewRefund({
   funding,
   intent,
   edit,
-}: RefundProps & { intent: Intent; edit?: () => void }) {
+  deciding,
+}: DecidingProps & { intent: Intent; edit?: () => void }) {
   const text = useWords(words);
   const money = useMoney();
-  const call = useOrderCall();
+  const { run, settled } = deciding;
   const navigate = useNavigate();
   const ready = useHasSecondStep();
   const request = { id: order.id, for: intent };
@@ -262,14 +269,16 @@ export function ReviewRefund({
                   }}
                   submit={text.confirm(total)}
                   needsPerson={{ kind: "refund", consequence }}
-                  save={async (once) => {
-                    try {
-                      await call("orders.approve_refund", { ...request, seen, once });
-                    } catch (error) {
-                      if (error instanceof StaffRefusal) throw error;
-                      const saved = await api.call("orders.refunds", { id: order.id });
-                      if (!saved.some((one) => one.id === once)) throw error;
-                    }
+                  save={async () => {
+                    const outcome = await run((decision) =>
+                      decision.send("orders.approve_refund", (once) => ({
+                        ...request,
+                        seen,
+                        once,
+                      })),
+                    );
+                    if (outcome.status === "saved_earlier") toast.warning(outcome.refusal.message);
+                    else if (outcome.status !== "saved") return settled(outcome);
                     await navigate({
                       to: "/orders/$order",
                       params: { order: nameOf(order) },

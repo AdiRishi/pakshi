@@ -3,7 +3,6 @@ import type { Json } from "@repo/definition/wire";
 import type { Column, Filter, ListView, SavedView } from "@repo/ui";
 import { lazy, type ComponentType, type ReactNode } from "react";
 
-import { api } from "../../api.ts";
 import type { EditorWords } from "../../content/editor-words.ts";
 import type { ListWords } from "../../content/list-words.ts";
 import type { EditProps } from "../../fields/edit.tsx";
@@ -44,8 +43,6 @@ interface Additions {
   /** What stands on the page beside the draft, and counts as soon as somebody saves it. */
   readonly useNumbers: (id: string, isOnline: boolean, values: Values) => OwnNumbers;
   readonly editorWords?: Readonly<Record<Language, Partial<EditorWords>>>;
-  /** Copies an entry with more than its fields, such as the stock of a product. */
-  readonly copyEntry?: (id: string, copy: string) => Promise<null>;
 }
 
 /** Filters that only the feature knows, and what each of its answers is for the server. */
@@ -99,7 +96,6 @@ const forProducts: Additions = {
   useNumbers: useProductNumbers,
   words: listWords,
   editorWords: pageWords,
-  copyEntry: (product, copy) => api.call("shop.copy_product", { product, copy }),
 };
 
 const forCategories: Additions = {

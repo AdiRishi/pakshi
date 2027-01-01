@@ -104,9 +104,10 @@ export const words = inLanguages({
       count === 1 ? "1 number is saved." : `${count} numbers are saved.`,
     lookAgain: "Look at the marked rows again.",
     restStays: "The other numbers are still here. Save them again.",
-    isOther: (now: string) => `Someone changed this meanwhile. On hand now: ${now}. Count again.`,
-    savedBefore: (now: string) =>
-      `Your earlier number was saved after all. On hand now: ${now}. Check before you add more.`,
+    isOther: (now?: string) =>
+      `Someone changed this meanwhile. ${now === undefined ? "" : `On hand now: ${now}. `}Count again.`,
+    savedBefore: (now?: string) =>
+      `Your earlier number was saved after all. ${now === undefined ? "" : `On hand now: ${now}. `}Check before you add more.`,
     onHandNow: "On hand now",
     promisedThere: "Committed or held",
     after: "After this",
@@ -265,6 +266,8 @@ export const words = inLanguages({
     nothingElseWhy: "The rest is recorded as missing and the transfer is completed.",
     nothingTyped: "Type how many arrived of at least one item.",
     moreThanSent: (count: string) => `Only ${count} are still on the way.`,
+    receivedEarlier:
+      "Your earlier receipt was saved after all. Check what is still on the way before you add more.",
     receivedMeanwhile:
       "Another receipt was saved for this transfer. Check what is still on the way.",
     willBe: (received: string, damaged: string, missing: string) =>
@@ -374,9 +377,10 @@ export const words = inLanguages({
       count === 1 ? "1 nombre est enregistré." : `${count} nombres sont enregistrés.`,
     lookAgain: "Vérifiez les rangées signalées.",
     restStays: "Les autres nombres sont encore là. Enregistrez-les à nouveau.",
-    isOther: (now) => `Quelqu'un l'a modifié entre-temps. En rayon maintenant : ${now}. Recomptez.`,
+    isOther: (now) =>
+      `Quelqu'un l'a modifié entre-temps. ${now === undefined ? "" : `En rayon maintenant : ${now}. `}Recomptez.`,
     savedBefore: (now) =>
-      `Votre nombre précédent a bien été enregistré. En rayon maintenant : ${now}. Vérifiez avant d'en ajouter.`,
+      `Votre nombre précédent a bien été enregistré. ${now === undefined ? "" : `En rayon maintenant : ${now}. `}Vérifiez avant d'en ajouter.`,
     onHandNow: "En rayon maintenant",
     promisedThere: "Promis ou mis de côté",
     after: "Ensuite",
@@ -541,6 +545,8 @@ export const words = inLanguages({
     nothingElseWhy: "Le reste est noté comme manquant et le transfert est terminé.",
     nothingTyped: "Indiquez combien sont arrivés pour au moins un article.",
     moreThanSent: (count) => `Il n'en reste que ${count} en route.`,
+    receivedEarlier:
+      "Votre réception précédente a bien été enregistrée. Vérifiez ce qui est encore en route avant d'en ajouter.",
     receivedMeanwhile:
       "Une autre réception a été enregistrée pour ce transfert. Vérifiez ce qui est encore en route.",
     willBe: (received, damaged, missing) =>

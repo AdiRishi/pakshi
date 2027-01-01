@@ -8,6 +8,7 @@ import {
   toast,
   useForm,
   useUi,
+  type Refused,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -25,7 +26,7 @@ import { type Chosen, chosenOf, Counts } from "./counts.tsx";
 import type { Parcel } from "./parcel-list.tsx";
 import { mayNeedManualRefund } from "./returns/options.ts";
 import { words as returnWords } from "./returns/words.ts";
-import { useOrderCall } from "./use-order-call.ts";
+import { useOrderCall, useOrderDecision } from "./use-order-call.ts";
 import { words } from "./words.ts";
 
 interface ReturnProps {
@@ -56,6 +57,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const returns = useWords(returnWords);
   const hasSecondStep = useHasSecondStep();
   const call = useOrderCall();
+  const { run, settled } = useOrderDecision(order.id);
   const describe = useThings();
   const { texts } = useUi();
   const { id, buyer, status, canLeaveOut } = order;
@@ -107,7 +109,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
     check: (asked) => ({
       counts: thingsIn(asked).length ? undefined : text.nothing,
     }),
-    save: async () => {
+    save: async (): Promise<Refused<Asked> | void> => {
       if (choice !== "keep" && !amount) return { mistakes: { typed: ofPayments.aboveZero } };
       if (amount && !hasSecondStep) {
         setIsConnecting(true);
@@ -117,9 +119,21 @@ export function Return({ order, from, onClose }: ReturnProps) {
         const what = { id, once, parcel: from.number };
         if (amount) await call("orders.cancel_parcel_and_refund", { ...what, amount });
         else await call("orders.cancel_parcel", what);
-      } else if (amount)
-        await call("orders.take_back_and_refund", { id, once, from, things, amount });
-      else await call("orders.take_back", { id, once, from, things });
+      } else {
+        const outcome = await run((decision) =>
+          amount
+            ? decision.send("orders.take_back_and_refund", (key) => ({
+                id,
+                once: key,
+                from,
+                things,
+                amount,
+              }))
+            : decision.send("orders.take_back", (key) => ({ id, once: key, from, things })),
+        );
+        const problem = settled(outcome);
+        if (problem) return problem;
+      }
       toast.success(amount ? text.isRefunded(money(amount), buyer.name) : text.isNoted);
       onClose();
     },

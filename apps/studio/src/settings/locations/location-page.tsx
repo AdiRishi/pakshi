@@ -1,5 +1,4 @@
 import { placeIn } from "@repo/addresses";
-import { StaffRefusal } from "@repo/staff-client";
 import {
   AddressField,
   CheckField,
@@ -15,21 +14,21 @@ import {
   useForm,
   useFormat,
 } from "@repo/ui";
-import { hashKey, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
-import { api, ask, type Question } from "../../api.ts";
+import { ask, type Question } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
+import { useRecorded } from "../../mutations/use-recorded.ts";
 import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { useMarketName } from "../../shop/markets.ts";
 import { useLocations, type Location } from "../../shop/stock/items.ts";
-import { byMarketQuery, placeFormQuery } from "../delivery/data.ts";
-import { isStored, wasSaved } from "./saved.ts";
+import { byMarketQuery } from "../delivery/data.ts";
 import { words } from "./words.ts";
 
 export function NewLocation() {
@@ -71,33 +70,22 @@ interface Values {
   readonly instructions: string;
 }
 
-/** A place that keeps goods or hands them over. Without `location` it is a new one. */
-function LocationForm({ location }: { location?: Location }) {
+/** A place that keeps goods or hands them over. Without `given` it is a new one. */
+function LocationForm({ location: given }: { location?: Location }) {
   const text = useWords(words);
   const client = useQueryClient();
   const navigate = useNavigate();
   const { shop } = useSite();
-  const [id] = useState(() => location?.id ?? crypto.randomUUID());
+  const [id] = useState(() => given?.id ?? crypto.randomUUID());
+  // A new one can be there already, from a try whose answer got lost.
+  const { all } = useLocations();
+  const location = given ?? all.find((one) => one.id === id);
   const country = shop?.deliverTo.length === 1 ? (shop.deliverTo[0] ?? "") : "";
 
-  /** Saves it, also when the answer to an earlier try got lost and the shop already has it. */
-  async function store(wanted: Saving) {
-    try {
-      await api.call("stock.save_location", wanted);
-    } catch (error) {
-      if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
-      if (!(await wasSaved(client, wanted))) throw error;
-    }
-    await refreshShopAndMoney(client);
-  }
+  const { decision, settled } = useRecorded<Values | null>();
 
-  /** The last save without a reply, which the shop may have stored. */
-  const [unanswered, setUnanswered] = useState<{
-    readonly values: Values;
-    readonly wanted: Saving;
-  }>();
-  const sentTo = unanswered?.wanted.address?.country ?? "";
-  const { data: placeForm } = useQuery({ ...placeFormQuery(sentTo), enabled: sentTo !== "" });
+  const store = (wanted: Omit<Saving, "once">, values: Values | null) =>
+    decision.send("stock.save_location", (once) => ({ ...wanted, once }), values);
 
   const form = useForm<Values>({
     saved: {
@@ -110,7 +98,7 @@ function LocationForm({ location }: { location?: Location }) {
     required: ["name"],
     save: async (values) => {
       const { name, hasAddress, address, pickup, instructions } = values;
-      const wanted: Saving = {
+      const wanted = {
         id,
         name: name.trim(),
         // The address field edits the place, never the contact name or phone.
@@ -120,30 +108,37 @@ function LocationForm({ location }: { location?: Location }) {
         active: location?.active ?? true,
         revision: location?.revision ?? 0,
       };
-      try {
-        await store(wanted);
-      } catch (error) {
-        if (!(error instanceof StaffRefusal)) setUnanswered({ values, wanted });
-        throw error;
-      }
+      const outcome = await store(wanted, values);
+      if (outcome.status !== "unanswered") await refreshShopAndMoney(client);
+      if (outcome.status !== "saved_earlier") return settled(outcome);
+      if (outcome.typed) form.accept(outcome.typed);
+      return { problem: outcome.refusal.message };
     },
   });
-  // The shop tidies what somebody typed, so the form alone would take their own save for a colleague's.
-  const isOwnSave =
-    location !== undefined &&
-    unanswered !== undefined &&
-    isStored(unanswered.wanted, location, placeForm) &&
-    hashKey([form.values]) === hashKey([unanswered.values]);
-  useLayoutEffect(() => {
-    if (isOwnSave && form.hasChanges && !form.isSaving) form.discard();
-  }, [isOwnSave, form]);
+  const revision = location?.revision;
+  // A save without an answer may be what the page shows now. The shop writes an address in its own way,
+  // so only its record can tell that from the save of a colleague. Nothing new is saved here, because
+  // the location is past the revision that the save was for.
+  const settleOwnSave = useEffectEvent(async () => {
+    if (!decision.unanswered.length) return;
+    const outcome = await decision.settle();
+    if (outcome?.status !== "saved" && outcome?.status !== "saved_earlier") return;
+    await refreshShopAndMoney(client);
+    if (outcome.typed) form.accept(outcome.typed);
+  });
+  useEffect(() => {
+    settleOwnSave().catch(reportError);
+  }, [revision]);
 
   const { hasAddress, pickup } = form.values;
   const goBack = () => navigate({ to: "/settings/locations", ignoreBlocker: true });
 
   const change = (active: boolean) => async () => {
     if (!location) return;
-    await store({ ...location, active });
+    const outcome = await store({ ...location, active }, null);
+    await refreshShopAndMoney(client);
+    if (outcome.status === "unanswered") throw outcome.error;
+    if (outcome.status !== "saved") throw outcome.refusal;
     toast.success(active ? text.isOpen(location.name) : text.isClosed(location.name));
   };
 
@@ -178,7 +173,7 @@ function LocationForm({ location }: { location?: Location }) {
         done: text.saved,
         isNew: !location,
         onSaved: () => {
-          if (!location) goBack().catch(reportError);
+          if (!given) goBack().catch(reportError);
         },
       }}
     >

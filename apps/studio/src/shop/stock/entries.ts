@@ -1,4 +1,4 @@
-import { StaffRefusal } from "@repo/staff-client";
+import type { Outcome } from "@repo/staff-client";
 
 /** What somebody writes down about several items at once. */
 export const works = ["count", "received", "damaged", "lost", "sold", "warnings"] as const;
@@ -29,12 +29,6 @@ export const filledIn = (work: Shelved, entries: Entries) =>
   );
 export type Filled = ReturnType<typeof filledIn>[number];
 
-interface Shop {
-  readonly send: (entry: Filled) => Promise<void>;
-  /** Whether an earlier try with this key arrived. */
-  readonly wasRecorded: (entry: Filled) => Promise<boolean>;
-}
-
 export interface Saved {
   /** Whatever the shop has. These numbers must not be sent again. */
   readonly done: readonly string[];
@@ -42,7 +36,10 @@ export interface Saved {
   readonly refused: readonly {
     readonly item: string;
     readonly message: string;
+    /** An earlier number for this item was saved after all, and this one wasn't. */
     readonly isRecorded: boolean;
+    /** An earlier number may be saved, and the shop couldn't tell. */
+    readonly isUnsure: boolean;
   }[];
   /** Why it stopped before the end, such as a lost connection. What was left is still there to send. */
   readonly stopped?: Error;
@@ -50,24 +47,31 @@ export interface Saved {
 
 /**
  * Saves one number after the other. One that a colleague has overtaken doesn't stop the others, and
- * after a lost answer the same key goes out again.
+ * after a lost answer the same key goes out again. The shop then says itself what it has saved.
  */
-export async function saveEntries(entries: readonly Filled[], shop: Shop): Promise<Saved> {
+export async function saveEntries(
+  entries: readonly Filled[],
+  send: (entry: Filled) => Promise<Outcome<unknown, void>>,
+): Promise<Saved> {
   const done: string[] = [];
   const refused: Saved["refused"][number][] = [];
   for (const entry of entries) {
-    try {
-      await shop.send(entry);
-      done.push(entry.item);
-    } catch (error) {
-      if (!(error instanceof StaffRefusal) || error.code !== "condition")
-        return { done, refused, stopped: Error.isError(error) ? error : new Error(String(error)) };
-      refused.push({
-        item: entry.item,
-        message: error.message,
-        isRecorded: await shop.wasRecorded(entry).catch(() => false),
-      });
+    const { item } = entry;
+    const outcome = await send(entry);
+    if (outcome.status === "saved") {
+      done.push(item);
+      continue;
     }
+    if (outcome.status === "unanswered") return { done, refused, stopped: outcome.error };
+    const { refusal } = outcome;
+    const isRecorded = outcome.status === "saved_earlier";
+    if (!isRecorded && refusal.code !== "condition") return { done, refused, stopped: refusal };
+    refused.push({
+      item,
+      message: refusal.message,
+      isRecorded,
+      isUnsure: outcome.status === "refused" && outcome.isUnsure,
+    });
   }
   return { done, refused };
 }

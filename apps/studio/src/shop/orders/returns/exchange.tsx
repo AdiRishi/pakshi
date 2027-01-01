@@ -23,7 +23,7 @@ import { SecondStep } from "../../../money/second-step.tsx";
 import type { Order } from "../../data.ts";
 import { useThings } from "../../things.ts";
 import type { Parcel } from "../parcel-list.tsx";
-import { useOrderCall } from "../use-order-call.ts";
+import type { OrderDecision } from "../use-order-call.ts";
 import { nameOf } from "../use-queue.ts";
 import type { Funding, Inspection } from "./options.ts";
 import { Amount, Approval, Split } from "./refund.tsx";
@@ -33,6 +33,7 @@ interface ExchangeProps {
   order: Order;
   inspection: Inspection;
   funding: Funding;
+  deciding: OrderDecision;
 }
 
 export function Exchange(props: ExchangeProps) {
@@ -53,12 +54,13 @@ function Choices({
   inspection,
   funding,
   choices,
+  deciding,
 }: ExchangeProps & { choices: Answer<"orders.exchange_choices"> }) {
   const text = useWords(words);
   const money = useMoney();
   const { texts } = useUi();
   const navigate = useNavigate();
-  const call = useOrderCall();
+  const { run, settled } = deciding;
   const [connect, setConnect] = useState(false);
   const [selected, setSelected] = useState<Selection>();
   const form = useForm<{ items: Record<string, string | null> }>({
@@ -150,12 +152,16 @@ function Choices({
           needsPerson={{ kind: amount < 0 ? "refund" : "send", consequence }}
           reviewAgain={() => setSelected(undefined)}
           submit={text.confirmExchange}
-          save={async (once) => {
-            const replacement = await call("orders.exchange", { ...request, once, seen });
-            toast.success(text.exchanged);
+          save={async () => {
+            const outcome = await run((decision) =>
+              decision.send("orders.exchange", (once) => ({ ...request, once, seen })),
+            );
+            if (outcome.status === "saved_earlier") toast.warning(outcome.refusal.message);
+            else if (outcome.status !== "saved") return settled(outcome);
+            else toast.success(text.exchanged);
             await navigate({
               to: "/orders/$order",
-              params: { order: replacement.id },
+              params: { order: outcome.status === "saved" ? outcome.value.id : nameOf(order) },
               replace: true,
             });
           }}
@@ -171,14 +177,14 @@ interface ReplacementProps {
   order: Order;
   parcel: Parcel;
   address: NonNullable<Order["address"]>;
+  deciding: OrderDecision;
 }
 
-export function Replacement({ order, parcel, address }: ReplacementProps) {
+export function Replacement({ order, parcel, address, deciding }: ReplacementProps) {
   const text = useWords(words);
-  const call = useOrderCall();
+  const { run, settled } = deciding;
   const navigate = useNavigate();
   const describe = useThings();
-  const [once] = useState(() => crypto.randomUUID());
   const [revision] = useState(order.revision);
   const lost = parcel.state === "lost";
   const form = useForm<{ street: string; reason: Question<"orders.replace">["reason"] | null }>({
@@ -186,14 +192,18 @@ export function Replacement({ order, parcel, address }: ReplacementProps) {
     required: ["street", "reason"],
     save: async ({ street, reason }) => {
       if (!reason) return;
-      await call("orders.replace", {
-        id: order.id,
-        parcel: parcel.number,
-        revision,
-        street: street.trim(),
-        reason,
-        once,
-      });
+      const outcome = await run((decision) =>
+        decision.send("orders.replace", (once) => ({
+          id: order.id,
+          parcel: parcel.number,
+          revision,
+          street: street.trim(),
+          reason,
+          once,
+        })),
+      );
+      const problem = settled(outcome);
+      if (problem) return problem;
       toast.success(text.replacedParcel(parcel.number));
       await navigate({ to: "/orders/$order", params: { order: nameOf(order) }, replace: true });
     },

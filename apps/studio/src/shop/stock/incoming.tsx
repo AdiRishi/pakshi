@@ -23,6 +23,7 @@ import { useState } from "react";
 import { api, ask, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
+import { useRecorded } from "../../mutations/use-recorded.ts";
 import { useClock } from "../../shell/site.ts";
 import { followsSales } from "../data.ts";
 import { useLocations, type Item } from "./items.ts";
@@ -109,8 +110,7 @@ function Write({ item, action, close }: { item: Item; action: Action; close: () 
   const client = useQueryClient();
   const locations = useLocations();
   const today = dayOf(useNow(), useClock().timeZone);
-  /** Names what they do until the shop has answered, also when they press the button again. */
-  const [once] = useState(() => crypto.randomUUID());
+  const { decision, settled } = useRecorded();
   const row = action.kind === "add" ? null : action.row;
   const adding = action.kind === "add";
   const arriving = action.kind === "arrive";
@@ -142,13 +142,6 @@ function Write({ item, action, close }: { item: Item; action: Action; close: () 
           : undefined,
     }),
     save: async ({ units, location, day, note, sells, more, tellBuyers }) => {
-      if (action.kind === "arrive" && units !== null)
-        await api.call("stock.arrive", {
-          id: action.row.id,
-          units,
-          once,
-          ...(more && { partial: true }),
-        });
       if (action.kind === "move" && day)
         await api.call("stock.reschedule", {
           id: action.row.id,
@@ -156,17 +149,27 @@ function Write({ item, action, close }: { item: Item; action: Action; close: () 
           from: action.row.day,
           tellBuyers,
         });
-      if (adding && day && units !== null && location !== null)
-        await api.call("stock.expect", {
-          id: once,
-          item: item.id,
-          location,
-          units,
-          day,
-          note: note.trim() || null,
-          sells,
-        });
-      await refreshShopAndMoney(client);
+      const outcome =
+        action.kind === "arrive" && units !== null
+          ? await decision.send("stock.arrive", (once) => ({
+              id: action.row.id,
+              units,
+              once,
+              ...(more && { partial: true }),
+            }))
+          : adding && day && units !== null && location !== null
+            ? await decision.send("stock.expect", (id) => ({
+                id,
+                item: item.id,
+                location,
+                units,
+                day,
+                note: note.trim() || null,
+                sells,
+              }))
+            : undefined;
+      if (outcome?.status !== "unanswered") await refreshShopAndMoney(client);
+      return outcome && settled(outcome);
     },
   });
   return (

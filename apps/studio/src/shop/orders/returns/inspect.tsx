@@ -21,7 +21,7 @@ import type { Order } from "../../data.ts";
 import { useThings } from "../../things.ts";
 import type { Parcel } from "../parcel-list.tsx";
 import { revisionWords } from "../revision-words.ts";
-import { useOrderCall } from "../use-order-call.ts";
+import { useOrderCall, type OrderDecision } from "../use-order-call.ts";
 import { nameOf } from "../use-queue.ts";
 import { words as orderWords } from "../words.ts";
 import { toInspect, useOptions } from "./options.ts";
@@ -36,11 +36,12 @@ interface Props {
   parcel: Parcel;
   request?: string;
   from: Question<"orders.inspect_return">["from"];
+  deciding: OrderDecision;
 }
 
 const recorded = (parcel: Parcel) => parcel.state === "back" && !parcel.isUnseen;
 
-export function Inspect({ order, parcel, from, request }: Props) {
+export function Inspect({ order, parcel, from, request, deciding }: Props) {
   const text = useWords(words);
   const labels = useWords(orderWords);
   const { changed } = useWords(revisionWords);
@@ -51,7 +52,7 @@ export function Inspect({ order, parcel, from, request }: Props) {
   const { replace, canRefund, canExchange } = useOptions(order);
   const carrier = from === "carrier";
   const report = carrier && can("orders.fulfil");
-  const [once] = useState(() => crypto.randomUUID());
+  const { isUnanswered, run, settled } = deciding;
   const client = useQueryClient();
   const revision = useRef(order.revision);
   const [items] = useState(() =>
@@ -103,8 +104,10 @@ export function Inspect({ order, parcel, from, request }: Props) {
           ({ line, quantity, unfit }) =>
             values.counts[line]?.received === quantity && values.counts[line]?.aside === unfit,
         );
-      if (report && order.revision !== revision.current) return { problem: changed };
-      if (report && !matches(parcel)) {
+      // An inspection without an answer may have changed the order, so it goes first as it was.
+      const isRetry = isUnanswered();
+      if (report && !isRetry && order.revision !== revision.current) return { problem: changed };
+      if (report && !isRetry && !matches(parcel)) {
         const unfit = things
           .filter(({ restock }) => !restock)
           .map(({ line, quantity }) => ({ line, quantity }));
@@ -127,16 +130,25 @@ export function Inspect({ order, parcel, from, request }: Props) {
         return;
       }
       if (next !== "report") {
-        const inspection = await call("orders.inspect_return", {
-          id,
-          once,
-          revision: revision.current,
-          parcel: number,
-          ...(request && { request }),
-          ...(!carrier && { location: values.location }),
-          from,
-          things,
-        });
+        const outcome = await run((decision) =>
+          decision.send("orders.inspect_return", (once) => ({
+            id,
+            once,
+            revision: revision.current,
+            parcel: number,
+            ...(request && { request }),
+            ...(!carrier && { location: values.location }),
+            from,
+            things,
+          })),
+        );
+        if (outcome.status === "saved_earlier") {
+          toast.warning(outcome.refusal.message);
+          await navigate({ to: "/orders/$order", params, replace: true });
+          return;
+        }
+        if (outcome.status !== "saved") return settled(outcome);
+        const inspection = outcome.value;
         if (next === "refund" || next === "exchange") {
           await navigate({
             to: "/orders/$order/returns",

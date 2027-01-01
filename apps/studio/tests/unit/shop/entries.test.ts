@@ -1,7 +1,7 @@
-import { StaffCallFailed, StaffRefusal } from "@repo/staff-client";
+import { createStaffClient, decide, type Decision } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
-import { filledIn, saveEntries, typeEntry } from "../../../src/shop/stock/entries.ts";
+import { filledIn, saveEntries, typeEntry, type Filled } from "../../../src/shop/stock/entries.ts";
 
 const box = {
   shirt: typeEntry(undefined, 5, 1),
@@ -9,49 +9,81 @@ const box = {
   hat: typeEntry(undefined, 3, 1),
 };
 
-it("leaves the interrupted and unsent deliveries open after losing a reply", async () => {
-  const result = await saveEntries(filledIn("received", box), {
-    send: async ({ item }) => {
-      if (item === "scarf") throw new StaffCallFailed("Offline");
-    },
-    wasRecorded: async () => false,
-  });
-  expect(result.done).toEqual(["shirt"]);
-  expect(result.stopped).toBeInstanceOf(StaffCallFailed);
+const ok = { ok: null };
+const refused = (earlier?: "saved" | "none") => ({
+  refused: { _tag: "Refusal", code: "condition", message: "No.", ...(earlier && { earlier }) },
 });
 
-it("identifies an already recorded delivery when staff correct its quantity after a lost reply", async () => {
-  const corrected = typeEntry(box.scarf, 9, 2);
-  const entries = filledIn("received", { scarf: corrected });
-  expect(entries).toEqual([{ item: "scarf", once: box.scarf.once, revision: 1, units: 9 }]);
-  const result = await saveEntries(entries, {
-    send: async () => {
-      throw new StaffRefusal({
-        _tag: "Refusal",
-        code: "condition",
-        message: "Different quantity.",
-      });
+/** Saves numbers through the staff client. `reply` stands for the shop, and may throw. */
+function shopThat(reply: (item: string) => object) {
+  const client = createStaffClient({
+    send: async (_path, { body }) => {
+      const item = Object.keys(box).find(
+        (name) => typeof body === "string" && body.includes(`"item":"${name}"`),
+      );
+      return Response.json(reply(item ?? ""));
     },
-    wasRecorded: async ({ once }) => once === box.scarf.once,
   });
-  expect(result.refused).toMatchObject([{ item: "scarf", isRecorded: true }]);
-  expect(result.done).toEqual([]);
+  const decisions = new Map<string, Decision<void>>();
+  return ({ item, units, once: key }: Filled) => {
+    const decision = decisions.get(key) ?? decide(client, key);
+    decisions.set(key, decision);
+    return decision.send("stock.adjust", (once) => ({
+      once,
+      location: "main",
+      reason: "received",
+      lines: [{ item, units }],
+      note: null,
+    }));
+  };
+}
+const offline = (): never => {
+  throw new TypeError("Failed to fetch");
+};
+
+it("leaves the interrupted and unsent deliveries open after losing a reply", async () => {
+  const send = shopThat((item) => (item === "scarf" ? offline() : ok));
+  const result = await saveEntries(filledIn("received", box), send);
+  expect(result.done).toEqual(["shirt"]);
+  expect(result.refused).toEqual([]);
+  expect(result.stopped).toBeInstanceOf(Error);
+});
+
+it("takes a corrected delivery out of the form when the shop says that the first was saved", async () => {
+  let isLost = false;
+  const send = shopThat(() => {
+    if (isLost) return refused("saved");
+    isLost = true;
+    return offline();
+  });
+  await saveEntries(filledIn("received", { scarf: box.scarf }), send);
+  const corrected = filledIn("received", { scarf: typeEntry(box.scarf, 9, 2) });
+  expect(corrected).toEqual([{ item: "scarf", once: box.scarf.once, revision: 1, units: 9 }]);
+  expect(await saveEntries(corrected, send)).toMatchObject({
+    done: [],
+    refused: [{ item: "scarf", isRecorded: true, isUnsure: false }],
+  });
+});
+
+it("doesn't call a number unsaved when an older shop can't tell after a lost reply", async () => {
+  let isLost = false;
+  const send = shopThat(() => {
+    if (isLost) return refused();
+    isLost = true;
+    return offline();
+  });
+  const entries = filledIn("received", { scarf: box.scarf });
+  await saveEntries(entries, send);
+  expect((await saveEntries(entries, send)).refused).toMatchObject([
+    { item: "scarf", isRecorded: false, isUnsure: true },
+  ]);
 });
 
 it("leaves a stale count for review and saves counts for the other items", async () => {
-  const result = await saveEntries(filledIn("count", box), {
-    send: async ({ item }) => {
-      if (item === "shirt")
-        throw new StaffRefusal({
-          _tag: "Refusal",
-          code: "condition",
-          message: "Somebody counted it.",
-        });
-    },
-    wasRecorded: async () => false,
-  });
+  const send = shopThat((item) => (item === "shirt" ? refused("none") : ok));
+  const result = await saveEntries(filledIn("count", box), send);
   expect(result.done).toEqual(["scarf", "hat"]);
-  expect(result.refused).toMatchObject([{ item: "shirt", isRecorded: false }]);
+  expect(result.refused).toMatchObject([{ item: "shirt", isRecorded: false, isUnsure: false }]);
 });
 
 it("records a physical zero but omits blank counts and empty deliveries", () => {

@@ -46,14 +46,17 @@ export function useCounting(
   const save = useMutation({
     mutationFn: async () => {
       for (const batch of batchesOf(counts, inDoubt.current, withPrices ? 1000 : undefined)) {
+        const isRetry = inDoubt.current === batch;
         inDoubt.current = batch;
         try {
           if (withPrices) await withPrices(batch);
           else await api.call("stock.count", batch);
         } catch (error) {
           if (error instanceof StaffRefusal) {
-            inDoubt.current = undefined;
-            if (error.code === "condition") await askAgain(batch);
+            const isStale = error.code === "condition";
+            // Somebody who lost access learns nothing about the try before, so that stays in doubt.
+            if (!isRetry || isStale || error.earlier) inDoubt.current = undefined;
+            if (isStale) await askAgain(batch);
           }
           throw error;
         }

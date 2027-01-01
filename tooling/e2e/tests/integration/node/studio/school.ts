@@ -131,6 +131,22 @@ export async function openStudio(size?: { width: number; height: number }) {
   return page;
 }
 
+/**
+ * Lets the Runtime do the next call of this name, and then ends the connection before Studio hears the
+ * answer. With `before`, the request doesn't even arrive.
+ */
+export async function loseReply(page: Page, call: string, { before = false, about = "" } = {}) {
+  let isLost = false;
+  await page.route("**/staff/call", async (route) => {
+    const body = route.request().postData() ?? "";
+    if (isLost || !body.includes(`"call":"${call}"`) || !body.includes(about))
+      return route.fallback();
+    isLost = true;
+    if (!before) await route.fetch();
+    return route.abort("connectionreset");
+  });
+}
+
 /** What Studio says for a moment in a corner. It is there twice, because screen readers hear a copy. */
 export const messagesOn = (page: Page) => page.getByRole("region", { name: "Messages" });
 
