@@ -158,11 +158,11 @@ export const decideReturn = Effect.fn("orders.decideReturn")(function* ({
   yield* checkPerson("orders.edit");
   const row = (yield* requestsOf(id)).find((item) => item.id === request);
   if (!row) return yield* changed;
-  if (row.state !== "pending") {
-    if ((row.state === "received" ? "approved" : row.state) === decision && row.message === message)
-      return;
+  if ((row.state === "received" ? "approved" : row.state) === decision && row.message === message)
+    return;
+  // A buyer can keep the items after approval, so staff can still close the request.
+  if (row.state !== "pending" && !(row.state === "approved" && decision === "declined"))
     return yield* changed;
-  }
   const { sql } = yield* Database;
   yield* sql`UPDATE shop_return_requests SET state=${decision}, message=${message} WHERE id=${request}`;
   yield* yield* notify(id, request);

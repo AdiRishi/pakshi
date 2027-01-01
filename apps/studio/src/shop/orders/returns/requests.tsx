@@ -146,13 +146,15 @@ function Decision({ order, request }: { order: Order; request: Request }) {
   const approving = decision === "approved";
   return (
     <div className="flex flex-wrap gap-2">
-      <Button
-        label={text.approveRequest}
-        onAction={() => {
-          form.change("message", request.message ?? "");
-          setDecision("approved");
-        }}
-      />
+      {request.state === "pending" && (
+        <Button
+          label={text.approveRequest}
+          onAction={() => {
+            form.change("message", request.message ?? "");
+            setDecision("approved");
+          }}
+        />
+      )}
       <Button
         label={text.declineRequest}
         onAction={() => {
@@ -197,17 +199,18 @@ export function Requests({ order }: { order: Order }) {
             <strong>
               {item.quantity} × {nameOfThing(item)}
             </strong>
-            {request.state !== "declined" && (
+            {(request.state !== "declined" || item.received > 0) && (
               <span>{text.progress(item.received, item.damaged, item.outstanding)}</span>
             )}
           </li>
         ))}
       </ul>
-      {request.state !== "declined" && <p>{text.deduction(money(request.deduction))}</p>}
+      {(request.state !== "declined" || request.things.some((item) => item.received > 0)) && (
+        <p>{text.deduction(money(request.deduction))}</p>
+      )}
       {request.state !== "pending" && request.message && (
         <p className="wrap-anywhere whitespace-pre-line">{request.message}</p>
       )}
-      {request.state === "pending" && <Decision order={order} request={request} />}
       {request.state === "approved" && (
         <Button
           label={text.inspect}
@@ -219,6 +222,9 @@ export function Requests({ order }: { order: Order }) {
             />
           }
         />
+      )}
+      {(request.state === "pending" || request.state === "approved") && (
+        <Decision order={order} request={request} />
       )}
     </Section>
   ));

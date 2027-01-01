@@ -38,7 +38,7 @@ export function returnForms(
             })}
           </ul>
           <p>${row.reason} · ${row.shipping}</p>
-          ${row.state !== "declined" && html`<p>${deductionText(row.deduction)}</p>`}
+          ${(row.state !== "declined" || row.things.some(({ received }) => received > 0)) && html`<p>${deductionText(row.deduction)}</p>`}
           ${row.message && row.state !== "received" && html`<p class="instructions">${row.message}</p>`}
         </section>`,
     )}

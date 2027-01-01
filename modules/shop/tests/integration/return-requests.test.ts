@@ -262,6 +262,51 @@ it("reserves only requested quantities, releases declines, and keeps direct insp
   await expect(request({})).rejects.toMatchObject({ code: "condition" });
 });
 
+it("closes an approved request for the cup that never came back and keeps the one received", async () => {
+  const { shop, buyer, url, id, line, show } = await cups(true);
+  const { id: request } = await shop.staff("orders.request_return", { id, ...choice(line) });
+  await shop.settle();
+  await shop.staff("orders.inspect_return", {
+    id,
+    request,
+    once: "first",
+    revision: (await show()).revision,
+    parcel: 1,
+    from: "buyer",
+    things: [{ line, quantity: 1, restock: true }],
+  });
+  const close = {
+    id,
+    request,
+    decision: "declined",
+    message: "You told us you are keeping the second cup.",
+  } as const;
+  await shop.staff("orders.decide_return", close);
+  await shop.staff("orders.decide_return", close);
+  await expect(
+    shop.staff("orders.decide_return", { ...close, decision: "approved" }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(
+    (await shop.staff("orders.list", { show: "returns", search: null, cursor: null })).items,
+  ).toEqual([]);
+  expect((await show()).returnRequests).toMatchObject({
+    offers: [{ things: [{ line, quantity: 1 }] }],
+    requests: [{ state: "declined", things: [{ received: 1, outstanding: 0 }] }],
+  });
+  expect((await buyer.get(url)).text).toContain(close.message);
+  await shop.settle();
+  expect(shop.emails.filter(({ text }) => text.includes(close.message))).toHaveLength(1);
+  const { amount, shippingDeduction } = await shop.staff(
+    "orders.review_refund",
+    { id, for: { kind: "return", inspection: "first" } },
+    verified,
+  );
+  expect({ amount, shippingDeduction }).toEqual({
+    amount: pounds(2400),
+    shippingDeduction: pounds(400),
+  });
+});
+
 it.each([
   ["2027-03-27T10:00:00Z", "2027-03-28T08:55:00Z", "2027-03-28T09:05:00Z"],
   ["2027-10-30T09:00:00Z", "2027-10-31T09:55:00Z", "2027-10-31T10:05:00Z"],
