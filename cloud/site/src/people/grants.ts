@@ -4,7 +4,7 @@ import type { Account } from "pakshi";
 import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import { changesPerBatch, site } from "../site";
-import { endDoors } from "./doors";
+import { planCleanup } from "./access-cleanups";
 import { listMembers } from "./members";
 import { onlyWhileOwner } from "./ownership";
 import type { Asked } from "./people";
@@ -79,9 +79,9 @@ export async function changeSiteGrant(account: Caller, change: Change) {
   if (member?.organizationId !== organizationId || !member.account?.email) throw hasChanged();
   const actor = { accountId: account.id, email: account.email, deployKey: null };
   const about = `${member.account.email}, ${permission}`;
-  const doors =
+  const cleanup =
     grantId !== null && ["data.export", "data.import", "data.restore"].includes(permission)
-      ? endDoors({ organizationId, projectId, holder: grantId })
+      ? planCleanup({ organizationId, projectId, holder: grantId })
       : null;
   await save(
     null,
@@ -90,7 +90,7 @@ export async function changeSiteGrant(account: Caller, change: Change) {
       data.projects.update(projectId, { organizationId }, { if: { organizationId, ownership } });
       if (grantId !== null) {
         data.siteGrants.delete(grantId, { forever: true });
-        doors?.save(data);
+        cleanup?.save(data);
         noteIn(data, actor, { what: "permission.revoked", project, about });
       } else {
         data.memberships.update(membershipId, { organizationId }, { if: { organizationId } });
@@ -103,7 +103,7 @@ export async function changeSiteGrant(account: Caller, change: Change) {
         grantId !== null ? [{ id: account.id }] : [{ id: account.id }, { id: member.accountId }],
     },
   );
-  await doors?.close();
+  await cleanup?.finish();
 }
 
 /** A transfer has already invalidated this generation. Membership removal can also delete these rows. */

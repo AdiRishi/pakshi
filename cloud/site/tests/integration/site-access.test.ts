@@ -237,6 +237,7 @@ it("closes a revoked door after the request was lost, but not the door of a late
   const revoke = await grant(owner, member.id, "data.export");
   const revoked = await openBackup(member, owner);
   const colleague = await openBackup(owner, owner);
+  const preview = await showBuild(owner, "two");
 
   using service = vi.spyOn(env.ENGINE, "closeDoors");
   service.mockImplementation(() => new Promise(() => {}));
@@ -251,6 +252,7 @@ it("closes a revoked door after the request was lost, but not the door of a late
   expect(await revoked()).toBe(404);
   expect(await colleague()).toBe(200);
   expect(await granted()).toBe(200);
+  expect((await fetch(preview.address)).status).toBe(200);
 });
 
 it("closes a departed member's doors on every site, also where the host failed at first", async () => {
@@ -285,6 +287,7 @@ it("closes a departed member's doors on every site, also where the host failed a
   const colleague = await openBackup(owner, owner);
   const { members } = await visitor.run(() => openOrganization({ id: organization }));
   const id = members.find(({ accountId }) => accountId === member.id)?.id ?? "";
+  const preview = await showBuild(owner, "two");
 
   const recover = intercept(({ url }) =>
     decodeURIComponent(url).includes(`${owner.projectId}/pakshi/deployers/`)
@@ -294,6 +297,7 @@ it("closes a departed member's doors on every site, also where the host failed a
   expect(await visitor.run(() => takeOut({ organization, id }))).toMatchObject({ ok: true });
   expect(await closed()).toBe(404);
   expect(await failed()).toBe(200);
+  expect((await fetch(preview.address)).status).toBe(404);
   recover();
 
   await visitor.run(() => addMember({ organization, email, role: "member" }));

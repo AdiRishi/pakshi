@@ -9,8 +9,8 @@ import {
   warnAboutAudio,
   warnAboutStorage,
 } from "../installation/search-warnings";
+import { finishAccessCleanups } from "../people/access-cleanups";
 import { begin } from "../people/beginning";
-import { finishAccessCleanups } from "../people/doors";
 import { retryAdministratorNotices, sendAdministratorNotices } from "../people/emails";
 import { lookForOwners } from "../people/owners";
 import { lookAtMainDomains } from "../projects/domains";
