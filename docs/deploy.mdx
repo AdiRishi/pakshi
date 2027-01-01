@@ -50,7 +50,7 @@ Each preview has its own build, data, Studio and test inbox, even before the fir
 **Anyone with the site link can open it.** Share it privately and use test data only. The preview runs without production secrets. Pakshi simulates payments and captures email. Check custom integrations separately.
 
 1. Have a member in the organization open **Previews** on the project. Match the build, choose **Studio**, then **Become an owner** on first use. Set a preview password.
-2. For a tea shop, add two teas with prices and stock. Configure [delivery](./checkout.mdx). Buy both in one checkout with simulated payment. Check the receipt in **Test inbox**.
+2. For a tea shop, add two teas with prices and stock. Configure [delivery](./delivery.mdx). Buy both in one checkout with simulated payment. Check the receipt in **Test inbox**.
 3. [Dispatch the teas separately](./orders.mdx) with different tracking numbers. Open the order link from the receipt and verify both numbers. Refund one item and check the amount in Studio.
 4. Send the reviewer the link and build ID. With **Build and preview**, stop here. A member in the organization handles publication in the console.
 
@@ -122,7 +122,7 @@ npx pakshi usage --days 1 --json
 ## Check production settings before launch
 
 - Read the plan or publication dialog before confirming a release. Check domains, bindings and keys even if the build is unchanged. On Pakshi Cloud, saving the last required secret can launch a waiting build. Verify that build first.
-- Use `npx pakshi secret list` to check names and `npx pakshi secret set NAME` to enter a value privately. On Pakshi Cloud, use a member's account or the console. Set the declared secrets and both [Google keys](./accounts.mdx) if required. Without payment keys, the site can go live but that provider can't take payments. A shop with [cash on delivery](./checkout.mdx) can still accept cash orders. [Check the provider](./payments.mdx) before opening sales.
+- Use `npx pakshi secret list` to check names and `npx pakshi secret set NAME` to enter a value privately. On Pakshi Cloud, use a member's account or the console. Set the declared secrets and both [Google keys](./accounts.mdx) if required. Without payment keys, the site can go live but that provider can't take payments. A shop with [cash on delivery](./delivery.mdx#change-the-charge) can still accept cash orders. [Check the provider](./payment-providers.mdx) before opening sales.
 - If saved values would disappear, check with the owner. A rename can look like a removal. Keep the original field until you move the data. After the 30-day rollback window, nightly cleanup permanently deletes obsolete values once no supported release needs them. Edits to lists or rich text can overwrite nested values sooner.
 
 ## Verify the release and give staff access

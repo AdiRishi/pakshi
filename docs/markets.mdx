@@ -16,7 +16,7 @@ The [tea shop](./shop.mdx) starts in the main market. Its first currency in `pay
 
 1. Open **Settings**, **Markets**, then **New market**. Choose a name buyers will recognise, the countries, and the currency. The currency stays fixed once saved. A country can belong to more than one market.
 2. Under **What buyers need**, choose **Set the missing prices**. Check the conversion rate and rounding. Studio uses that rate once. Prices do not follow later exchange rates. Review each size in the market currency. A size needs a regular price there before you can offer a special price. Without prices the shop appears empty.
-3. Check [delivery and tax](./delivery.mdx) by country. Under **Payment methods**, confirm how the shop takes that currency. A new online currency requires a payment route in site code and [provider setup](./payments.mdx).
+3. Check [delivery and tax](./delivery.mdx) by country. Under **Payment methods**, confirm how the shop takes that currency. A new online currency requires a payment route in site code and [provider setup](./payment-providers.mdx).
 4. Test the country choice on the site. If the site has no selector yet, have the developer list `site.shop.markets()` in a query. Pass the chosen market ID to `site.shop.cart.selectMarket(id)` in an action. Reload the catalogue and cart. Switching markets changes prices and clears the discount code.
 5. Confirm the currency and total at checkout. To stop new orders there, choose **Close to buyers**. Open carts return to the main market. Existing orders retain their prices.
 

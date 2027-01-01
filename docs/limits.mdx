@@ -15,7 +15,7 @@ description: "Settle access, payment and hosting decisions before you build."
 
 Use a [Studio action](./studio.mdx) when a change must trigger other work. Ordinary record edits and deletions don't emit a general change event. A [scheduled job](./events-and-jobs.mdx) can check for outstanding work.
 
-Use [email](./email.mdx) for sign-in, confirmations and receipts. For newsletters, connect a mailing list service. For SMS or WhatsApp, call a messaging service through an [outgoing webhook](./webhooks-out.mdx).
+Use [email](./email.mdx) for sign-in, confirmations and receipts. Staff can also [send a one-off notice](./email.mdx#send-a-one-off-notice) to an audience you define. For newsletters, connect a mailing list service. For SMS or WhatsApp, call a messaging service through an [outgoing webhook](./webhooks-out.mdx).
 
 [Visits](./visits.mdx#follow-a-referral) counts activity. Retention tracks consenting histories. A shared browser can represent several people.
 
@@ -24,7 +24,7 @@ Use [email](./email.mdx) for sign-in, confirmations and receipts. For newsletter
 - **Taking money.** [Collect a fee](./payments.mdx) without a shop. Local simulation needs no keys. [Check each provider](./payment-providers.mdx) with the merchant before launch. Razorpay and mIPS still need verification with merchant accounts.
 - **Prices.** Set [prices in each market](./markets.mdx) in its own currency. Ask the merchant for those prices instead of inferring an exchange rate. A [discount code](./cart.mdx) can give a one-time discount. Quantity and combination discounts don't apply automatically. Offer a code or schedule a price list. A gift card with a remaining balance needs a stored-value service.
 - **Stock and delivery.** Staff can manage [stock by location](./products.mdx) and enter [orders](./staff-orders.mdx) in Studio. Agree on [delivery and tax rules](./delivery.mdx) before taking orders. Test a real destination and pickup location. Ask the merchant to confirm coverage, invoice details and any filing obligations.
-- **Returns.** The buyer's order page shows the order. To collect return or exchange requests, add a [form](./forms.mdx). Staff handle [the return and any refund](./returns.mdx) in Studio.
+- **Returns.** Set `shop.returns` to let buyers [request a return](./returns.mdx#offer-returns-on-the-private-order-page) on their private order page. Agree on the return window, shipping costs and final-sale items with the owner. Staff inspect the goods and decide on [the refund or exchange](./returns.mdx) in Studio.
 
 ## Where will the site run?
 
