@@ -94,6 +94,11 @@ export async function serveFakeCloud() {
   });
   return {
     account,
+    bookings(project: string) {
+      const database = account.databases.get(scriptOf.runtime(project));
+      if (!database) throw new Error("Missing project database");
+      return database.sql.prepare("SELECT person, night FROM bookings ORDER BY person").all();
+    },
     address: server.address,
     domains: outside,
     /** For `standIn` of `cloud/engine`. The version of the Runtime is there from the start. */

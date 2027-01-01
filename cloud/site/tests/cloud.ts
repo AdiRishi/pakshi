@@ -54,7 +54,7 @@ import type { Cloud } from "./fake-cloud";
 const Answer = z.object({ page: z.string() });
 type Page = "mail" | "one" | "two" | "broken" | "shop" | "weather";
 
-const account = new URL(crypto.randomUUID(), inject("accounts"));
+export const account = new URL(crypto.randomUUID(), inject("accounts"));
 const response = await fetch(account, { method: "POST" });
 export const cloud: Cloud = await response.json();
 afterAll(async () => {

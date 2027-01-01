@@ -2,11 +2,35 @@ import { NoProject, Refused } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { openPerson } from "../../src/people/list";
-import { before, intercept, type Invited, invite, join, local, outside } from "../cloud";
+import { account, before, intercept, type Invited, invite, join, local, outside } from "../cloud";
 
 const backup = crypto.randomUUID();
 const earlier = new Date("2026-12-01T09:00Z");
 const rewindTo = (to: Date) => ({ id: crypto.randomUUID(), to });
+
+const shopBackup = async () => (await fetch(new URL("/backup", account))).text();
+
+async function transfer({ ask, params }: Invited, interrupt = false) {
+  const door = await ask((cloud) => cloud.data.openRestoreDoor({ params }));
+  const response = await fetch(account, {
+    method: "PUT",
+    body: JSON.stringify({ ...door, interrupt }),
+  });
+  expect(response.status).toBe(interrupt ? 503 : 204);
+}
+
+async function bookings({ params }: Invited) {
+  const response = await fetch(new URL(`?project=${params.project}`, account));
+  return response.json();
+}
+
+const original = [
+  { person: "p00001", night: 1 },
+  { person: "p00002", night: 1 },
+  { person: "p00003", night: 1 },
+  { person: "p00004", night: 1 },
+  { person: "p00005", night: 1 },
+];
 
 /** Writes into a project's database as `pakshi restore` does, with the key that it gets for that. */
 async function fill({ ask, params }: Invited, ...statements: readonly string[]) {
@@ -47,7 +71,7 @@ it("keeps import and sign-in links separate from backup and recovery", async () 
   for (const call of otherTasks) await expect(call).rejects.toThrow(NoProject);
 });
 
-it("keeps a project offline until all data of a backup is there", async () => {
+it("pauses restore access and waits for source confirmation before launch", async () => {
   const xenia = await invite("xenia");
   const { params, ask } = xenia;
   const source = xenia.saved(await xenia.upload("one"));
@@ -86,6 +110,7 @@ it("keeps a project offline until all data of a backup is there", async () => {
 
 it("never puts a site online with half of a backup", async () => {
   const willa = await invite("willa");
+  const backup = await shopBackup();
   const { params, ask } = willa;
   const source = willa.saved(await willa.upload("one"));
   const start = async (backup: string) => {
@@ -93,12 +118,9 @@ it("never puts a site online with half of a backup", async () => {
     await local.advance("0 minutes");
   };
   await start(backup);
-  await fill(
-    willa,
-    "CREATE TABLE guests (id TEXT)",
-    "CREATE TABLE pakshi_restoring (id TEXT NOT NULL, step INTEGER NOT NULL)",
-    `INSERT INTO pakshi_restoring VALUES ('${backup}', 1)`,
-  );
+  await transfer(willa, true);
+  expect(await bookings(willa)).toEqual(original);
+  expect(await willa.page()).toBeNull();
   // A newer backup is refused, because some of the first one is there.
   await start(crypto.randomUUID());
   expect(await willa.status()).toMatchObject({
@@ -113,28 +135,24 @@ it("never puts a site online with half of a backup", async () => {
   });
 
   await start(backup);
-  await fill(willa, "DROP TABLE pakshi_restoring");
+  await transfer(willa);
   await ask((cloud) => cloud.data.finishRestore({ params, payload: { ...source, backup } }));
   await local.advance("0 minutes");
   expect(await willa.page()).toBe("one");
+  expect(await bookings(willa)).toEqual(original);
 });
 
 it("keeps a filled project private if the restore stopped before authorizing launch", async () => {
   const owner = await invite("teashop");
+  const backup = await shopBackup();
   const { params, ask } = owner;
   const source = owner.saved(await owner.upload("one"));
   const start = () =>
     ask((cloud) => cloud.data.startRestore({ params, payload: { ...source, backup } }));
   await start();
   await local.advance("0 minutes");
-  await fill(
-    owner,
-    "CREATE TABLE guests (id TEXT)",
-    "INSERT INTO guests VALUES ('ines')",
-    "CREATE TABLE pakshi_restores (id TEXT PRIMARY KEY, taken_at INTEGER, restored_at INTEGER)",
-    `INSERT INTO pakshi_restores VALUES ('${backup}', 1, 2)`,
-    "CREATE TABLE pakshi_restored (id TEXT NOT NULL)",
-  );
+  await transfer(owner);
+  expect(await bookings(owner)).toEqual(original);
 
   const finish = () =>
     ask((cloud) => cloud.data.finishRestore({ params, payload: { ...source, backup } }));
@@ -153,6 +171,7 @@ it("keeps a filled project private if the restore stopped before authorizing lau
   await finish();
   await local.advance("0 minutes");
   expect(await owner.page()).toBe("one");
+  expect(await bookings(owner)).toEqual(original);
 });
 
 it("does not let an earlier finish request launch another restore or build", async () => {
@@ -223,14 +242,19 @@ it("takes the records back, and again to those from before", async () => {
   await expect(rewind(new Date("2100-01-01"))).rejects.toThrow("isn't in the past");
   await outside({ history: earlier });
 
+  const later = [{ person: "a1", night: 3 }, ...original, { person: "z1", night: 2 }];
+  expect(await bookings(sven)).toEqual(later);
   await rewind(earlier);
   await local.advance("0 minutes");
+  expect(await bookings(sven)).toEqual(original);
   const { rewind: done, live } = await sven.status();
   expect(done).toMatchObject({ to: earlier, undo: expect.any(Date), problem: null });
   expect(live?.release).toBe(1);
-  await rewind(done?.undo ?? earlier);
+  expect.assert(done?.undo);
+  await rewind(done.undo);
   await local.advance("0 minutes");
-  expect((await sven.status()).rewind).toMatchObject({ to: done?.undo, problem: null });
+  expect((await sven.status()).rewind).toMatchObject({ to: done.undo, problem: null });
+  expect(await bookings(sven)).toEqual(later);
 });
 
 it("takes the records back once when two people want it at the same time", async () => {

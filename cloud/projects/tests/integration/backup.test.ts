@@ -3,21 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { backUp, backupCalls, databaseCalls, fillSite, openBackup } from "@repo/deploy";
 import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { expect, it, onTestFinished } from "vitest";
 
-import { quickClock } from "../clock.ts";
 import { scriptOf } from "../fake-cloud.ts";
-import { openOwnSite } from "../own-site.ts";
+import { onComputer, openOwnSite } from "../own-site.ts";
 import { buildOf, foundBy, openWalks, siteOf } from "../project.ts";
 import { interruptions, stopAt } from "../stopping.ts";
 
@@ -34,23 +29,6 @@ function readBackup(folder: string) {
   onTestFinished(() => database.close());
   return database;
 }
-
-/** What the `pakshi` command does on the computer of whoever makes or restores a backup. */
-const onComputer = <A, E>(
-  work: Effect.Effect<
-    A,
-    E,
-    Layer.Success<typeof NodeServices.layer | typeof FetchHttpClient.layer>
-  >,
-  fetch: typeof globalThis.fetch,
-) =>
-  Effect.runPromise(
-    work.pipe(
-      Effect.provide([NodeServices.layer, FetchHttpClient.layer]),
-      Effect.provideService(FetchHttpClient.Fetch, fetch),
-      Effect.provideService(Clock.Clock, quickClock()),
-    ),
-  );
 
 /** Asks the platform, as a call of the Cloud site does. */
 const found = <Found>(work: () => Promise<Parameters<typeof foundBy<Found>>[0]>) =>
