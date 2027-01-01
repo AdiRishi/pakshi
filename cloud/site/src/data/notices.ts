@@ -33,17 +33,17 @@ export function noticesFor({
       text: `They go back to ${say(to)} once the site is online again.`,
       command: null,
     });
-  // After a day, only the page about the data has it.
-  const isRecent = (done: Date) => done.getTime() >= site.now().getTime() - day;
   if (!doneAt || isOffline) return notices;
-  if (problem !== null && isRecent(doneAt))
+  // After a day, only the page about the data has it.
+  const since = site.now().getTime() - day;
+  if (problem !== null && doneAt.getTime() >= since)
     notices.push({
       title: "The records are as they were before",
       text: `They should have gone back to ${say(to)}. ${problem}`,
       command: null,
     });
   const back = undo ? { to, doneAt, undo } : earlier;
-  if (back && isRecent(back.doneAt))
+  if (back && back.doneAt.getTime() >= since)
     notices.push({
       title: "The records were taken back",
       text: `Since ${say(back.doneAt)}, they are as they were on ${say(back.to)}. This command returns to those from before.`,

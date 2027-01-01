@@ -115,10 +115,11 @@ export async function setAdministrator(by: By, accountId: string, isOne: boolean
   await save(by, (data) => {
     if (known) data.administrators.delete(known.id, { forever: true });
     else {
-      data.administrators.create({ accountId, since: site.now() });
+      const since = site.now();
+      data.administrators.create({ accountId, since });
       // An organization can have invited somebody who has never signed in. Then the console still waits.
       if (!account.hasArrived)
-        data.admissions.upsert({ accountId }, { at: site.now(), by: by.actor.email });
+        data.admissions.upsert({ accountId }, { at: since, by: by.actor.email });
     }
     const what = known ? "administrator.ended" : "administrator.made";
     noteIn(data, by.actor, { what, about: account.email });
