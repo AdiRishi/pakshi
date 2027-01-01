@@ -72,7 +72,6 @@ const door = {
   findFailures: [Project, Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_000 }))],
   findRequest: [Project, Schema.String],
   setLimits: [Limits],
-  checkTraffic: [],
   readTraffic: [Schema.Array(Name).check(Schema.isMaxLength(usagePageSize))],
   changeTraffic: [Name, TrafficEdit, Callback],
   updateUsageOwner: [UsageOwner, UsageChange],

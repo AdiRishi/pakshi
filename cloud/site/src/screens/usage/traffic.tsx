@@ -42,7 +42,7 @@ const words = inLanguages({
     pilot: "Refuse bursts",
     observe: "Observe bursts",
     paused: "Pause ordinary visits",
-    missing: "Traffic readings unavailable.",
+    unverified: "Edge traffic limits are unverified.",
     verify:
       "Couldn't verify the Edge bindings. Check the host installation before changing limits.",
     delayed: (seconds: number) =>
@@ -85,7 +85,7 @@ const words = inLanguages({
     pilot: "Refuser les pics",
     observe: "Observer les pics",
     paused: "Suspendre les visites ordinaires",
-    missing: "Relevés de trafic indisponibles.",
+    unverified: "Les limites de trafic d’Edge ne sont pas vérifiées.",
     verify:
       "Impossible de vérifier les liaisons Edge. Vérifiez l’installation avant de modifier les limites.",
     delayed: (seconds) =>
@@ -158,14 +158,22 @@ export function SiteTraffic({
   return (
     <Section
       title={text.title}
-      description={text.thresholds(burstLimits.LIVE_BURST, burstLimits.PREVIEW_BURST)}
+      description={
+        traffic?.mode
+          ? text.thresholds(burstLimits.LIVE_BURST, burstLimits.PREVIEW_BURST)
+          : text.unverified
+      }
     >
       {selection}
-      {traffic ? (
+      {traffic && (
         <>
-          <Impact mode={traffic.mode} />
-          {traffic.expires && <p>{labels.until(dayOf(traffic.expires, "UTC"))}</p>}
-          {traffic.pending && <Notice tone="waiting">{text.pending}</Notice>}
+          {traffic.mode && (
+            <>
+              <Impact mode={traffic.mode} />
+              {traffic.expires && <p>{labels.until(dayOf(traffic.expires, "UTC"))}</p>}
+              {traffic.pending && <Notice tone="waiting">{text.pending}</Notice>}
+            </>
+          )}
           {(["live", "previews"] as const).map((scope) => {
             const sample = traffic[scope];
             return (
@@ -179,8 +187,6 @@ export function SiteTraffic({
           })}
           <p className="text-muted-foreground">{text.sampling}</p>
         </>
-      ) : (
-        <p>{text.missing}</p>
       )}
       {children}
     </Section>
@@ -205,7 +211,7 @@ export function InstallationTraffic({ page }: { page: Installation }) {
   };
   return (
     <SiteTraffic
-      traffic={traffic?.mode ? { ...traffic, mode: traffic.mode } : null}
+      traffic={traffic ?? null}
       selection={
         <>
           {!deployment && <Notice tone="waiting">{text.verify}</Notice>}

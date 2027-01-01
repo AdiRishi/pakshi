@@ -15,13 +15,13 @@ const allowed = async () => true;
 
 it("uses the deployed rate bindings and accepts only one change of the reviewed policy", async () => {
   const { cloud } = await openWalks();
-  expect(await cloud.checkTraffic()).toEqual({ status: "done", deployment: "observe" });
   const answers = await Promise.all([
     cloud.changeTraffic("walks", review, allowed),
     cloud.changeTraffic("walks", { ...review, choice: "paused" }, allowed),
   ]);
   expect(answers.map(({ status }) => status).sort()).toEqual(["done", "refused"]);
-  const { sites } = foundBy(await cloud.readTraffic(["walks", "birds"]));
+  const { deployment, sites } = foundBy(await cloud.readTraffic(["walks", "birds"]));
+  expect(deployment).toBe("observe");
   expect(sites).toMatchObject([
     {
       name: "walks",
@@ -33,7 +33,7 @@ it("uses the deployed rate bindings and accepts only one change of the reviewed 
   ]);
 });
 
-it("keeps the deployment default when a required binding is missing", async () => {
+it("leaves traffic unverified when a required binding is missing", async () => {
   const { cloudWith, account } = await openWalks();
   const unavailable = cloudWith(async (input, init) => {
     const request = new Request(input, init);
@@ -49,7 +49,16 @@ it("keeps the deployment default when a required binding is missing", async () =
     status: "refused",
   });
   expect(foundBy(await unavailable.readTraffic(["walks"])).sites[0]).toMatchObject({
-    mode: "observe",
+    mode: null,
     policy: null,
   });
+});
+
+it("does not report a pilot until Edge matches the Engine after an upgrade", async () => {
+  const walks = await openWalks();
+  walks.useTraffic("pilot");
+  const read = async () => foundBy(await walks.cloud.readTraffic(["walks"]));
+  expect(await read()).toMatchObject({ deployment: null, sites: [{ mode: null }] });
+  walks.useTraffic("observe");
+  expect(await read()).toMatchObject({ deployment: "observe", sites: [{ mode: "observe" }] });
 });

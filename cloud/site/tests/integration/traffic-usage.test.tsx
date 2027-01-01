@@ -1,8 +1,7 @@
-import { env } from "cloudflare:workers";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { openInstallationUsage, openSiteUsage, setTraffic } from "../../src/pages/usage";
-import { invite, openInstallation } from "../cloud";
+import { intercept, invite, openInstallation } from "../cloud";
 import { draw } from "../draw";
 
 it("limits traffic changes to an administrator and shows site members only the effect", async () => {
@@ -59,9 +58,25 @@ it("limits traffic changes to an administrator and shows site members only the e
 
 it("keeps the rest of Usage readable when Edge settings cannot be confirmed", async () => {
   const { visitor } = await openInstallation();
-  using service = vi.spyOn(env.ENGINE, "checkTraffic");
-  service.mockRejectedValue(new Error("Unavailable"));
+  const shop = await invite("vases");
+  await shop.deploy("one");
+  const restore = intercept(({ url }) =>
+    url.endsWith("/workers/scripts/try-edge/settings")
+      ? Response.json(
+          { success: false, errors: [{ code: 10000, message: "Denied" }] },
+          { status: 403 },
+        )
+      : undefined,
+  );
+  const read = () => draw(shop.visitor, "/sites/vases-site/usage");
+  const site = await read();
+  expect(site.text).toContain("Edge traffic limits are unverified");
+  expect(site.text).not.toContain("ms CPU");
+  expect(site.text).toContain("No readings");
   const page = await draw(visitor, "/installation/usage");
   expect(page.text).toContain("Check the host installation before changing limits");
   expect(page.text).not.toContain("Change traffic limits");
+  expect(page.text).not.toContain("ms CPU");
+  restore();
+  expect((await read()).text).toContain("Observe bursts");
 });

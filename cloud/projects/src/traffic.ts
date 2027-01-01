@@ -46,8 +46,9 @@ const Burst = Schema.Struct({
   refused: Schema.Boolean,
 });
 
-export const checkTraffic = Effect.gen(function* () {
+const checkTraffic = Effect.gen(function* () {
   const { edge, directory, traffic } = yield* Platform;
+  if (!traffic) return null;
   const { id } = yield* Account;
   const { bindings } = yield* call({
     doing: "check the Edge traffic limits",
@@ -59,14 +60,14 @@ export const checkTraffic = Effect.gen(function* () {
     new Map(bindings.map((binding) => [binding.name, binding])),
     directory,
   );
-  return { deployment: installed === traffic ? installed : null };
+  return installed === traffic ? installed : null;
 });
 
 const inherited = { choice: "inherit", expires: null } as const;
 
 /** The installation bucket stays outside both site and console restores. Names are never reused. */
 export const readTraffic = Effect.fnUntraced(function* (names: readonly string[]) {
-  const { traffic } = yield* Platform;
+  const deployment = yield* checkTraffic.pipe(Effect.orElseSucceed(() => null));
   const now = yield* Clock.currentTimeMillis;
   const sites = yield* Effect.forEach(
     names,
@@ -79,14 +80,14 @@ export const readTraffic = Effect.fnUntraced(function* (names: readonly string[]
         live,
         previews,
         policy,
-        mode: traffic ? effectiveTraffic(traffic, policy, now) : null,
+        mode: deployment ? effectiveTraffic(deployment, policy, now) : null,
         pending: policy !== null && policy.at + trafficCacheSeconds * 1000 > now,
         expires: policy?.expires && policy.expires > now ? policy.expires : null,
       };
     }),
     { concurrency: 6 },
   );
-  return { sites };
+  return { deployment, sites };
 });
 
 export const changeTraffic = Effect.fnUntraced(function* (
@@ -94,7 +95,7 @@ export const changeTraffic = Effect.fnUntraced(function* (
   edit: typeof TrafficEdit.Type,
   authorize: () => Promise<boolean>,
 ) {
-  const { deployment } = yield* checkTraffic;
+  const deployment = yield* checkTraffic;
   if (!deployment)
     return yield* new ProjectRefused({
       reason: "Update the host and verify its Edge rate limiting bindings.",

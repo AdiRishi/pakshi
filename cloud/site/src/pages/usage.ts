@@ -67,7 +67,11 @@ async function trafficFor(names: readonly string[]) {
   const result = await openPlatform()
     .readTraffic(names)
     .catch(() => null);
-  return new Map(result?.status === "done" ? result.sites.map((site) => [site.name, site]) : []);
+  const reading = result?.status === "done" ? result : null;
+  return {
+    deployment: reading?.deployment ?? null,
+    sites: new Map(reading?.sites.map((site) => [site.name, site])),
+  };
 }
 
 export const openSiteUsage = query({
@@ -83,22 +87,20 @@ export const openSiteUsage = query({
       if (!report) return null;
       const build =
         project.liveBuildId && (await site.system.data.builds.get({ id: project.liveBuildId }));
-      const traffic = limits.get(project.name);
+      const traffic = limits.sites.get(project.name);
       const since = report.since;
       return {
         ...report,
         turnstile: build ? (build.turnstile?.map(({ operation }) => operation) ?? []) : [],
-        traffic:
-          traffic && traffic.mode
-            ? {
-                mode: traffic.mode,
-                expires: traffic.expires,
-                pending: traffic.pending,
-                live: traffic.live && traffic.live.at >= since ? traffic.live : null,
-                previews:
-                  traffic.previews && traffic.previews.at >= since ? traffic.previews : null,
-              }
-            : null,
+        traffic: traffic
+          ? {
+              mode: traffic.mode,
+              expires: traffic.expires,
+              pending: traffic.pending,
+              live: traffic.live && traffic.live.at >= since ? traffic.live : null,
+              previews: traffic.previews && traffic.previews.at >= since ? traffic.previews : null,
+            }
+          : null,
       };
     }),
 });
@@ -127,18 +129,15 @@ export const openInstallationUsage = query({
       limit: usagePageSize,
       ...(cursor !== null && { cursor }),
     });
-    const [reports, limits, installed, billing] = await Promise.all([
+    const [reports, { deployment, sites }, billing] = await Promise.all([
       reportsFor(items, days),
       trafficFor(items.map(({ name }) => name)),
-      openPlatform()
-        .checkTraffic()
-        .catch(() => null),
       cursor === null
         ? billingFor(actor.email, days).catch(() => "unavailable" as const)
         : Promise.resolve(null),
     ]);
     const editors = new Set(
-      [...limits.values()].flatMap(({ policy }) => (policy ? [policy.accountId] : [])),
+      [...sites.values()].flatMap(({ policy }) => (policy ? [policy.accountId] : [])),
     );
     const names = new Map(
       await Promise.all(
@@ -150,11 +149,11 @@ export const openInstallationUsage = query({
     );
     const current = await orNotFound(openAsAdministrator(account));
     return {
-      deployment: installed?.status === "done" ? installed.deployment : null,
+      deployment,
       grant: current.right.id,
       billing: current.actor.email === actor.email ? billing : null,
       items: items.map(({ id, name, organization, ownership }) => {
-        const traffic = limits.get(name) ?? null;
+        const traffic = sites.get(name) ?? null;
         return {
           ownership,
           traffic,
