@@ -1,6 +1,15 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { cp, glob, mkdir, mkdtempDisposable, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  glob,
+  mkdir,
+  mkdtempDisposable,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -15,8 +24,14 @@ await using sdk = await installPacked(resolve("node_modules/pakshi"), []);
 const { installed } = sdk;
 const docs = join(installed, "docs");
 const guides = new Set((await readdir(docs)).filter((file) => file.endsWith(".md")));
-for (const file of await readdir("../../docs"))
-  if (file.endsWith(".mdx")) guides.add(parse(file).name + ".md");
+const index = await readFile(join(installed, "llms.txt"), "utf8");
+for (const file of await readdir("../../docs")) {
+  if (!file.endsWith(".mdx")) continue;
+  const guide = parse(file).name + ".md";
+  guides.add(guide);
+  if (file !== "index.mdx" && file !== "what-to-use.mdx" && !index.includes(`](./docs/${guide}`))
+    throw new Error(`Link ${file} from docs/what-to-use.mdx. Installed agents find guides there.`);
+}
 const pages = [...guides].map((file) => join(docs, file));
 pages.push("../create-pakshi/template/AGENTS.md", join(installed, "llms.txt"));
 
