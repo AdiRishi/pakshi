@@ -106,6 +106,30 @@ it("keeps one copy when a reader submits the same title with extra spaces", asyn
 
 Run `npm run check`, then `npm run dev`. Open `/` as a guest, enter **Dune**, and press **Save**. Use the code in the development terminal to sign in. Check that one title appears. Save it again. The page should explain the refusal and still show one copy.
 
+## Protect comments and reviews
+
+Set `turnstile: true` on an exported action that accepts public submissions. For a guest comment, omit `signedIn`. For reviews, require sign-in as well. This example assumes a [moderated collection](./suggestions.mdx) called `reviews`.
+
+```ts
+export const postReview = action({
+  signedIn: true,
+  turnstile: true,
+  input: {
+    product: field.text(),
+    body: field.text({ maxLength: 2000 }),
+  },
+  async run({ input }) {
+    await site.data.reviews.create(input);
+  },
+});
+```
+
+`<ActionForm>` asks for a fresh check after sign-in. With `useAction(postReview)`, import `Turnstile` from `pakshi/react` and put `<Turnstile action={postReview} />` beside the button. Display `refused.message` and keep the draft until the action succeeds.
+
+The server checks the registered action and the current hostname before it calls `run`. Direct calls without a proof fail too. Share an ordinary function with background jobs. Leave webhooks and payment callbacks on their own authentication.
+
+Keep purchase checks, moderation and business limits. Two near-simultaneous requests can both pass verification. For one review per purchase, enforce a unique purchase key in the collection.
+
 ## Continue after sign-in
 
 With JavaScript, `<ActionForm>` can resume once in the same tab within 15 minutes of submission. Use stable `values` such as a class ID to distinguish forms that call the same action. If a session expires and a different account signs in, the visitor must review the form and submit it again.

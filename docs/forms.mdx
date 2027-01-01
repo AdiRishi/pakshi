@@ -14,6 +14,7 @@ import { defineSite, field, form, single } from "pakshi";
 
 export const site = defineSite({
   name: "Harbour Radio",
+  turnstile: true,
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "desk@harbour.example" },
@@ -61,6 +62,14 @@ function Contact() {
 ```
 
 Visitors can submit any visitor field, even if you omit it from the page. Set `visitor: "hidden"` on staff fields such as `answered`. Give each a default or set `optional: true`. Keep `site.system.data.enquiries` in trusted server code.
+
+## Choose which forms require JavaScript
+
+The starter sets `turnstile: true` in `defineSite`. Pakshi verifies public forms and email code requests when the visitor submits. Cloudflare can ask the visitor to check a box. A rejected or unavailable check leaves the form open. Use **Send** again for a fresh check. If the connection broke after you submitted, check whether the message arrived before sending it again.
+
+Existing sites keep their settings on upgrade. To protect one form, set `turnstile: true` inside its `form` declaration. To support visitors without JavaScript, set `turnstile: false` on that form. Pakshi keeps the hidden field, the two-second wait and network limits on that path. Blocking a script never disables verification on a protected path.
+
+Include another way to reach staff if the site has one. Check the [deployment plan](./deploy.mdx#enable-turnstile) before launch. Local development simulates verification. It doesn't load Cloudflare's widget.
 
 ## Check the inbox
 
