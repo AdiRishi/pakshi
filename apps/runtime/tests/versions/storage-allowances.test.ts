@@ -12,7 +12,8 @@ const accepts = { image: false, types: null, maxMb: null };
 const start = { name: "song.mp3", type: "audio/mpeg", bytes: 4, modified: 1, accepts };
 const song = new File(["song"], start.name, { type: start.type });
 
-async function hosted() {
+async function hosted(capacity = 4) {
+  let revision = 0;
   const pending = new Map<string, number>();
   const stored = new Map<string, number>();
   let available = true;
@@ -22,27 +23,32 @@ async function hosted() {
       if (!available) throw new Error("Host offline");
       if (!ready) return "inventory";
       if (pending.has(id)) return "conflict";
-      if (pending.size || stored.size || bytes > 4) return "full";
+      const held = [...pending.values(), ...stored.values()].reduce((sum, value) => sum + value, 0);
+      if (held + bytes > capacity) return "full";
+      revision++;
       pending.set(id, bytes);
       return "reserved";
     },
     async retain(id, bytes) {
+      revision++;
       pending.delete(id);
       stored.set(id, bytes);
     },
     async release(ids) {
+      revision++;
       for (const id of ids) {
         pending.delete(id);
         stored.delete(id);
       }
     },
     async revision() {
-      return 0;
+      return revision;
     },
-    async reconcile({ files, through }) {
+    async reconcile({ files, through, revision: expected }) {
+      if (expected !== revision) return null;
       for (const { id, bytes } of files) stored.set(id, bytes);
       ready = through === null;
-      return 0;
+      return revision;
     },
     async observe() {},
   };
@@ -52,6 +58,7 @@ async function hosted() {
   return {
     pending,
     stored,
+    meter,
     staff,
     disconnect: () => {
       available = false;
@@ -97,14 +104,38 @@ it("releases an aborted upload for another file and keeps reads open during a ho
   expect(await (await staff.get(file.url)).text()).toBe("song");
 });
 
-it("reserves new originals at the restore destination and leaves independent documents writable", async () => {
-  const { stored } = await hosted();
+async function restoreWriter() {
   const deployer = await openDeployer();
   const hash = new Uint8Array(
     await crypto.subtle.digest("SHA-256", await song.arrayBuffer()),
   ).toHex();
-  const write = (key: string) =>
-    deployer.put("/deploy/file?key=" + key + "&sha256=" + hash, "song");
+  return (key: string) => deployer.put("/deploy/file?key=" + key + "&sha256=" + hash, "song");
+}
+
+it.each([
+  [8, 200, 4],
+  [4, 422, undefined],
+] as const)(
+  "checks the remaining space after a competing restore reserves 4 of %i bytes",
+  async (capacity, status, retained) => {
+    const { stored, pending, meter } = await hosted(capacity);
+    const reconcile = meter.reconcile.bind(meter);
+    meter.reconcile = async (page) => {
+      await reconcile(page);
+      await meter.reserve("first", 4);
+      return reconcile(page);
+    };
+    const write = await restoreWriter();
+    expect((await write("files/late")).status).toBe(status);
+    expect([...pending]).toEqual([["first", 4]]);
+    expect(stored.get("late")).toBe(retained);
+    expect((await env.FILES.head("files/late"))?.size).toBe(retained);
+  },
+);
+
+it("reserves new originals at the restore destination and leaves independent documents writable", async () => {
+  const { stored } = await hosted();
+  const write = await restoreWriter();
   const first = await write("files/first");
   expect(first.status).toBe(200);
   expect((await write("files/first")).status).toBe(200);

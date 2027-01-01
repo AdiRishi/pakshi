@@ -29,7 +29,7 @@ async function originals(bucket: R2Bucket, host?: HostedStorage) {
     if (host && revision !== undefined) {
       const through = cursor ? (page.objects.at(-1)?.key.slice(prefix.length) ?? after) : null;
       const next = await host.reconcile({ revision, after, through, files });
-      if (next === null) throw new Error("The uploads changed during inventory.");
+      if (next === null) return null;
       revision = next;
       after = through ?? "";
     }
@@ -56,6 +56,7 @@ export function fileAccounting(bound: Bound): FileAccounting | undefined {
       if (!host) return "unavailable";
       const decision = await host.reserve(id, bytes);
       if (decision !== "inventory") return decision;
+      // A competing writer can finish inventory and invalidate our page before we reserve.
       await originals(bucket, host);
       return host.reserve(id, bytes);
     },
@@ -72,7 +73,9 @@ export async function measureStorage(bound: Bound, { sql }: SiteStorage, at: num
   const { FILES: bucket, HOSTED_STORAGE: host } = bound;
   if (!host && !isStandalone(bound)) return;
   try {
-    const { stored, variants } = await originals(bucket, host);
+    const totals = await originals(bucket, host);
+    if (!totals) return;
+    const { stored, variants } = totals;
     const backups = await backupBytes(bucket);
     const database = sql.databaseSize;
     if (host) await host.observe({ variants, backups, database });
