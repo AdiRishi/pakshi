@@ -4,8 +4,8 @@ import { assert, expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
 import { businessCheckout, employer } from "../business.ts";
-import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
-import { day, openShop, type Shop } from "../site.ts";
+import { addDeliveries, addProduct, browserOf, startedOrder } from "../buyer.ts";
+import { day, openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -113,32 +113,48 @@ it("keeps an order without its buyer once they are erased, and not while it is o
   await asha.add(ids["S"] ?? "", 1, "For Asha's daughter");
   const id = await asha.buy(post);
   const before = await shop.staff("orders.get", { order: id });
-  // They begin another one on their phone, without signing in, and their card is declined.
+  const find = async (search: string) =>
+    (await shop.staff("orders.list", { show: "all", search, cursor: null })).items;
+  expect(await find("verma")).toMatchObject([{ id }]);
   const phone = browserOf(shop, "phone");
   await phone.add(ids["S"] ?? "", 1, "Engrave for Asha");
   await phone.goToPay(post);
-  expect(await shop.rows("SELECT id FROM shop_orders")).toHaveLength(2);
+  await startedOrder(shop);
   await expect(shop.erase("asha")).rejects.toMatchObject({ code: "in_use" });
 
   await shop.staff("orders.send", { id, tracking: null });
   await shop.settle();
   await shop.erase("asha");
   expect((await phone.cart()).lines).toEqual([]);
-  const after = await shop.staff("orders.get", { order: before.number ?? "" });
-  expect(after).toMatchObject({ id, total: before.total, address: null, phone: null });
+  assert.isNotNull(before.number);
+  expect(await find("verma")).toEqual([]);
+  expect(await find("asha@home.example")).toEqual([]);
+  expect(await find(before.number)).toMatchObject([{ id }]);
+  const after = await shop.staff("orders.get", { order: before.number });
+  expect(after).toMatchObject({
+    id,
+    total: pounds(1395),
+    paid: pounds(1395),
+    address: null,
+    phone: null,
+    personId: null,
+  });
   expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
     seller: { place: { line1: "12 Weaver Lane", city: "Kendal" } },
   });
   const left = await shop.rows("SELECT * FROM shop_orders");
   const lines = await shop.rows("SELECT * FROM shop_order_lines");
   const terms = await shop.rows("SELECT term FROM shop_order_terms");
-  expect(JSON.stringify([after, left, lines, terms])).not.toMatch(/asha|verma|leeds|mill/iu);
-  expect(terms).toEqual([{ term: before.number }]);
+  const parcels = await shop.rows("SELECT * FROM shop_parcels");
+  expect(JSON.stringify([after, left, lines, terms, parcels])).not.toMatch(
+    /asha|verma|leeds|mill/iu,
+  );
 
   // The bank could still take money for the one that they didn't pay.
   await shop.advance(2 * day);
   await shop.during(tidy());
-  expect(await shop.rows("SELECT state FROM payments")).toEqual([{ state: "paid" }]);
+  const payments = await shop.staff("money.payments", { show: "all", search: null, cursor: null });
+  expect(payments.items).toMatchObject([{ id: before.payment, standing: "paid" }]);
 });
 
 it("redacts a restored order awaiting dispatch and tells staff which one to check", async () => {
