@@ -1,5 +1,5 @@
 import { readerOf } from "@repo/definition/texts";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { type Place, placeIn, readPlace, regionsAt, tidyPostcode } from "../../src/index.ts";
 import { addressLines, countries, placeForm, readAnywhere } from "../../src/world.ts";
@@ -280,20 +280,20 @@ describe("address corrections", () => {
       {
         line1: expect.stringMatching(/\S/u),
         region: expect.stringMatching(/\S/u),
-        postcode: expect.stringContaining("95014"),
       },
     ],
-    ["IN", { city: "Pune", postcode: "4000" }, { postcode: expect.stringContaining("110034") }],
-    [
-      "MU",
-      { city: "Port Mathurin", postcode: "R310" },
-      { postcode: expect.stringContaining("11213") },
-    ],
+    ["IN", { city: "Pune", postcode: "4000" }, {}],
+    ["MU", { city: "Port Mathurin", postcode: "R310" }, {}],
   ] as const)(
     "keeps the %s input and flags only fields the buyer must correct",
     (country, fields, mistakes) => {
       const typed = place(country, fields);
-      expect(readPlace(formOf(country), typed)).toEqual({ place: typed, mistakes });
+      const form = formOf(country);
+      assert.isNotNull(form.postcode);
+      expect(readPlace(form, typed)).toEqual({
+        place: typed,
+        mistakes: { ...mistakes, postcode: expect.stringContaining(form.postcode.example) },
+      });
     },
   );
 
