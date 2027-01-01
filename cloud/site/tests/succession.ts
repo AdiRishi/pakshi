@@ -43,20 +43,36 @@ export async function recovery(name: string) {
     reason: "All current owners left the company.",
     verified: true,
   };
+  let active: string | null = null;
   let accepted = false;
   let finished = false;
   let frozen = false;
   let invitation: string | null = null;
+  function objectInStudio() {
+    frozen = true;
+    invitation = null;
+  }
   const privateUrl = "https://studio.example/studio/succession#controlled";
   // The hosted Worker is a separate service. Its staff integration tests exercise acceptance.
   intercept(async (request) => {
     if (!request.url.endsWith(endpoint)) return;
     const {
-      request: { decision },
+      request: { decision, id },
     } = Schema.decodeUnknownSync(Schema.Struct({ request: Succession }))(await request.json());
-    if (decision.kind === "cancel") return Response.json({ state: "absent" });
-    if (decision.kind === "object") frozen = true;
+    if (decision.kind === "request" && !active) active = id;
+    if (id !== active) {
+      if (decision.kind === "read" || decision.kind === "cancel" || decision.kind === "object")
+        return Response.json({ state: "absent" });
+      return Response.json({ refused: "This request has changed." }, { status: 422 });
+    }
+    if (decision.kind === "object") objectInStudio();
     if (frozen) return Response.json({ state: "frozen" });
+    if (decision.kind === "cancel") {
+      active = null;
+      accepted = false;
+      invitation = null;
+      return Response.json({ state: "absent" });
+    }
     if (decision.kind === "invite") {
       invitation = crypto.randomUUID();
       accepted = false;
@@ -113,7 +129,10 @@ export async function recovery(name: string) {
     view,
     start,
     privateUrl,
+    studioInvitation: () => invitation,
+    objectInStudio,
     accept: () => {
+      expect.assert(invitation);
       accepted = true;
     },
     url,
@@ -121,8 +140,8 @@ export async function recovery(name: string) {
 }
 
 export async function acceptedClaim(name: string) {
-  const { operator, project, owner, input, change, confirm, view, start, privateUrl, accept, url } =
-    await recovery(name);
+  const fixture = await recovery(name);
+  const { operator, owner, input, change, confirm, view, start, privateUrl, accept, url } = fixture;
   expect(await change(operator, input)).toMatchObject({ ok: false });
   const { claim, review, deadline } = await start();
   const notices = async () =>
@@ -161,7 +180,7 @@ export async function acceptedClaim(name: string) {
   expect((await draw(owner, url)).text).toContain("The successor accepted");
   const ready = await codeFor(owner, finish);
 
-  return { operator, owner, project, change, review, ready, view, finish, notices, claim };
+  return { ...fixture, review, ready, finish, notices, claim };
 }
 
 export function checkSuccession(host: "public" | "private") {

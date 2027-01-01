@@ -244,6 +244,7 @@ export const site = defineSite({
             "opening",
             "waiting",
             "reviewed",
+            "freezing",
             "frozen",
             "finishing",
             "completed",

@@ -2,8 +2,10 @@ import type { Succession } from "@repo/definition/deployment-api";
 import type { DeployerPurpose } from "@repo/definition/hosting";
 import { orderHeaders } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
-import { readBuild } from "./builds/store.ts";
+import { jsonObject } from "./account/bucket.ts";
+import { folderOf, readBuild } from "./builds/store.ts";
 import { lookAt } from "./deploy/look.ts";
 import { closeDoors, keyFor, openRuntime } from "./deploy/runtime-client.ts";
 import { checkLease, holding } from "./lease.ts";
@@ -54,6 +56,21 @@ export const advanceOwnership = (
     }),
   );
 
+// A console restore can lose both the active case number and an objection still on its way to Studio.
+const studioCase = (project: Project, ownership: number) =>
+  jsonObject(
+    `${folderOf(project)}succession/${ownership}`,
+    Schema.Struct({
+      id: Schema.String,
+      state: Schema.Literals(["open", "freezing", "frozen"]),
+    }),
+  );
+
+const disputed = () =>
+  new ProjectRefused({
+    reason: "An objection froze Studio recovery. Contact the installation administrator.",
+  });
+
 export const succession = (
   project: Project,
   request: typeof Succession.Type,
@@ -65,10 +82,46 @@ export const succession = (
       const { runtime, site } = yield* openLive(project);
       if (!site) return yield* notDeployed();
       const studio = yield* studioAddress(project);
-      if (request.decision.kind === "request")
-        yield* runtime.advanceOwnership({ studio, ownership: request.ownership });
+      const { id, ownership, decision } = request;
+      const record = studioCase(project, ownership);
+      const previous = yield* record.read;
+      if (decision.kind === "request") yield* runtime.advanceOwnership({ studio, ownership });
       yield* confirmAccess(project, authorize);
-      return { result: yield* runtime.succession(studio, request) };
+      if (previous && previous.state !== "open") {
+        if (previous.state === "freezing") {
+          yield* runtime.succession(studio, {
+            id: previous.id,
+            ownership,
+            decision: { kind: "object" },
+          });
+          yield* record.write({ id: previous.id, state: "frozen" });
+        }
+        if (decision.kind === "request") return yield* disputed();
+        return { result: { state: "frozen" } } as const;
+      }
+      if (decision.kind === "request") {
+        // A fresh reservation requires an empty console record. Studio can still veto cancellation.
+        if (previous && previous.id !== id) {
+          const old = yield* runtime.succession(studio, {
+            id: previous.id,
+            ownership,
+            decision: { kind: "cancel" },
+          });
+          if (old.state === "frozen") {
+            yield* record.write({ id: previous.id, state: "frozen" });
+            return yield* disputed();
+          }
+        }
+        yield* record.write({ id, state: "open" });
+      } else if (previous && previous.id !== id) {
+        return { result: { state: "absent" } } as const;
+      } else if (decision.kind === "object") {
+        yield* record.write({ id, state: "freezing" });
+      }
+      const result = yield* runtime.succession(studio, request);
+      if (result.state === "frozen" || decision.kind === "object")
+        yield* record.write({ id, state: "frozen" });
+      return { result };
     }),
   );
 

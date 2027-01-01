@@ -202,3 +202,14 @@ it("does not promote an accepted staff member after their sign-in ends", async (
   expect(await maya.browser.get("staff.me")).toMatchObject({ role: { id: "manager" } });
   expect(await site.owner.get("staff.me")).toMatchObject({ role: { id: "owner" } });
 });
+
+it("honors a retried hosting objection even if enrollment was in progress", async () => {
+  const site = await openStudio();
+  const { token, decide, finish } = await request(site);
+  const { confirm, address } = await enroll(site.openBrowser(), token);
+  expect(await decide({ kind: "object" })).toEqual({ state: "frozen" });
+  expect(await decide({ kind: "object" })).toEqual({ state: "frozen" });
+  expect(await confirm(await codeFrom(address))).toEqual(refused("not_found"));
+  expect(await finish()).toEqual({ state: "frozen" });
+  expect(await site.owner.get("staff.me")).toMatchObject({ email: old });
+});

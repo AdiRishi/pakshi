@@ -69,8 +69,8 @@ async function send(
   ).result;
 }
 
-async function read(project: Project, claim: Claim) {
-  return send(project, claim.id, { kind: "read" }, async () => {
+async function inspect(project: Project, claim: Claim, kind: "read" | "object" = "read") {
+  return send(project, claim.id, { kind }, async () => {
     const current = await site.system.data.projects.get({ id: project.id });
     return (
       current?.studioClaim === claim.id &&
@@ -85,7 +85,7 @@ export async function viewRecovery(account: Account, target: Target) {
   const { id: projectId, name, ownership } = project;
   const base = { projectId, name, ownership, operator: target.operator };
   if (!claim) return { ...base, claim: null };
-  const result = await read(project, claim);
+  const result = await inspect(project, claim);
   await checkCaller(project);
   const invitation = result.state === "pending" ? result.invitation : null;
   const changed =
@@ -108,7 +108,7 @@ export async function viewRecovery(account: Account, target: Target) {
       state:
         result.state === "completed"
           ? "completed"
-          : result.state === "frozen"
+          : result.state === "frozen" || claim.state === "freezing" || claim.state === "frozen"
             ? "frozen"
             : changed
               ? "changed"
@@ -356,12 +356,13 @@ export async function decide(account: Account, action: Decision, code: string | 
   )
     throw hasChanged();
   if (claim.state === "finishing") {
-    const result = await read(project, claim);
+    const result = await inspect(project, claim);
     if (result.state === "completed") {
       await complete(claim, result);
       return { sent: false };
     }
   }
+  if (claim.state === "freezing" || claim.state === "frozen") throw hasChanged();
   if (choice === "object") {
     const result = await send(
       project,
@@ -371,19 +372,19 @@ export async function decide(account: Account, action: Decision, code: string | 
         save({ actor, right }, (data) => {
           data.projects.update(id, { studioClaim: claim.id }, { if: { version } });
           data.studioClaims.update(claim, {
-            state: "frozen",
+            state: "freezing",
             outcome: actor.email,
+            pending: null,
             needsNotice: false,
           });
           noteIn(data, actor, { what: "studio.recovery", project, about: `objection ${claim.id}` });
         }),
       ),
     );
-    if (result.state !== "frozen") throw hasChanged();
+    await confirmFreeze(claim, result);
     return { sent: false };
   }
-  if (claim.state === "frozen" || (!operator && claim.requester !== actor.accountId))
-    throw hasChanged();
+  if (!operator && claim.requester !== actor.accountId) throw hasChanged();
   if (choice === "cancel") {
     const proof = await verify(project, action, claim.version, restore, code);
     if (!proof) return { sent: true };
@@ -423,7 +424,7 @@ export async function decide(account: Account, action: Decision, code: string | 
     (await isKeptOut(claim.email))
   )
     throw refuse("Check the claim and wait at least 24 hours after the notices.");
-  const current = await read(project, claim);
+  const current = await inspect(project, claim);
   if (current.state !== "pending" || (current.invitation?.id ?? null) !== action.invitation)
     throw hasChanged();
   if (approving) {
@@ -520,11 +521,18 @@ export async function decide(account: Account, action: Decision, code: string | 
   return { sent: false };
 }
 
-/** Reconcile only what Studio already did. Never replay an approval in a job. */
+async function confirmFreeze(claim: Claim, result: Result) {
+  if (result.state !== "frozen" && result.state !== "absent") throw hasChanged();
+  await site.system.data.studioClaims
+    .update(claim.id, { state: "frozen" }, { if: { state: "freezing" } })
+    .catch(ignore("condition"));
+}
+
+/** Retry objections and read receipts. Never replay an approval in a job. */
 export async function reconcileClaims() {
   const { studioClaims, projects } = site.system.data;
   for await (const claim of studioClaims.all({
-    where: { state: { in: ["opening", "finishing"] } },
+    where: { state: { in: ["opening", "finishing", "freezing"] } },
   })) {
     const project = await projects.get({ id: claim.projectId });
     if (
@@ -535,17 +543,24 @@ export async function reconcileClaims() {
       project.takenOffline
     )
       continue;
-    const result = await read(project, claim).catch((error) => {
+    const result = await inspect(
+      project,
+      claim,
+      claim.state === "freezing" ? "object" : "read",
+    ).catch((error) => {
       if (error instanceof Refused || error instanceof NotNow) return null;
       throw error;
     });
     if (!result) continue;
-    if (result.state === "completed") await complete(claim, result);
-    else if (claim.state === "finishing") {
-      // A read under the project lease has ruled out a committed grant. Only a new decision can finish.
+    if (claim.state === "freezing") await confirmFreeze(claim, result);
+    else if (result.state === "completed") await complete(claim, result);
+    else if (result.state === "frozen") {
       await studioClaims
-        .update(claim, { state: result.state === "frozen" ? "frozen" : "reviewed" })
+        .update(claim, { state: "frozen", needsNotice: false, pending: null })
         .catch(ignore("condition"));
+    } else if (claim.state === "finishing") {
+      // A read under the project lease has ruled out a committed grant. Only a new decision can finish.
+      await studioClaims.update(claim, { state: "reviewed" }).catch(ignore("condition"));
     } else if (result.state === "pending" && claim.state === "opening" && !claim.contacts)
       await beginNotices(claim, result.contacts);
   }

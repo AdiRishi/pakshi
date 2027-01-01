@@ -158,7 +158,8 @@ export const succession = Effect.fn("succession")(function* ({ id, ownership, de
     found = yield* currentClaim;
   }
   if (!found || found.id !== id) {
-    if (decision.kind === "read" || decision.kind === "cancel") return { state: "absent" } as const;
+    if (decision.kind === "read" || decision.kind === "cancel" || decision.kind === "object")
+      return { state: "absent" } as const;
     return yield* stale();
   }
   if (decision.kind === "object") yield* freeze(id, "host");
