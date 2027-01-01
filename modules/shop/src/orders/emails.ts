@@ -15,14 +15,14 @@ import { missingOf, type Shortage } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { dueAtDoor } from "./cash.ts";
-import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
+import { hasLeft, linesIn, type ParcelRow, parcelsOfOrder } from "./parcels.ts";
 import {
   costOf,
   findOrders,
   hereOf,
   itemsIn,
   type LineRow,
-  linesOf,
+  linesOfOrder,
   namedItems,
   recipientOf,
   type OrderRow,
@@ -73,16 +73,12 @@ const newsOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly Lin
   } satisfies OrderNews;
 });
 
-const linesOfOrder = Effect.fnUntraced(function* ({ id }: OrderRow) {
-  return (yield* linesOf([id])).get(id) ?? [];
-});
-
 export const orderNews = Effect.fnUntraced(function* (order: OrderRow) {
-  return yield* newsOf(order, yield* linesOfOrder(order));
+  return yield* newsOf(order, yield* linesOfOrder(order.id));
 });
 
 export const sentNews = Effect.fnUntraced(function* (order: OrderRow, parcel: ParcelRow) {
-  const lines = yield* linesOfOrder(order);
+  const lines = yield* linesOfOrder(order.id);
   return {
     ...(yield* newsOf(order, lines)),
     parcel: parcel.number,
@@ -105,7 +101,7 @@ export const placeOf = (order: OrderRow, delivery: string) =>
   [delivery, order.delivery_help].filter(Boolean).join("\n");
 
 export const readyNews = Effect.fnUntraced(function* (order: OrderRow) {
-  const lines = yield* linesOfOrder(order);
+  const lines = yield* linesOfOrder(order.id);
   const { title } = costOf(lines).delivery;
   return { ...(yield* newsOf(order, lines)), place: placeOf(order, title) };
 });
@@ -196,8 +192,8 @@ interface PlacedNews extends OrderNews {
 const amountOf = (minorUnits: number, { currency }: OrderRow) => ({ minorUnits, currency });
 
 export const placedNews = Effect.fnUntraced(function* (order: OrderRow) {
-  const lines = yield* linesOfOrder(order);
-  const parcels = (yield* parcelsOf([order.id])).get(order.id) ?? [];
+  const lines = yield* linesOfOrder(order.id);
+  const parcels = yield* parcelsOfOrder(order.id);
   return {
     ...(yield* newsOf(order, lines)),
     address: order.address,
@@ -275,7 +271,7 @@ export const orderSent = defineEmail({
     (sql) => sql`released_at IS NOT NULL AND collects = 0`,
     // The last parcel, or else what it would say of all that waits.
     Effect.fnUntraced(function* (order) {
-      const last = (yield* parcelsOf([order.id])).get(order.id)?.findLast(hasLeft);
+      const last = (yield* parcelsOfOrder(order.id)).findLast(hasLeft);
       if (last) return yield* sentNews(order, last);
       const news = yield* orderNews(order);
       return {
@@ -339,7 +335,7 @@ export const orderUnpaid = defineEmail({
 });
 
 export const revisedNews = Effect.fnUntraced(function* (order: OrderRow) {
-  const lines = yield* linesOfOrder(order);
+  const lines = yield* linesOfOrder(order.id);
   return {
     ...(yield* newsOf(order, lines)),
     total: amountOf(costOf(lines).total, order),
@@ -489,7 +485,7 @@ interface StockNews extends Pick<OrderNews, "number" | "name" | "url"> {
 
 export const expectedNews = Effect.fnUntraced(function* (order: OrderRow, variant: string) {
   const missing = yield* missingOf([order.id]);
-  const lines = (yield* linesOfOrder(order)).flatMap((line) => {
+  const lines = (yield* linesOfOrder(order.id)).flatMap((line) => {
     const stock = missing(line);
     return line.variant === variant && (stock.waiting || stock.missing)
       ? [{ title: line.title, options: line.options, ...stock }]

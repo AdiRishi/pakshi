@@ -28,7 +28,7 @@ import {
 import { parcelById } from "./parcels.ts";
 import { latestProposal } from "./proposals.ts";
 import { requestsOf } from "./requests.ts";
-import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
+import { costOf, itemsIn, linesOfOrder, orderById } from "./rows.ts";
 
 /** What happened, and the parcel that it happened to, if it is about one. */
 const About = Schema.Union([
@@ -130,7 +130,7 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
       if (what.payment !== order.payment_id) return;
       const payment = yield* draftStatus(order);
       if (!payment.url) return;
-      const lines = (yield* linesOf([id])).get(id) ?? [];
+      const lines = yield* linesOfOrder(id);
       return yield* tell(
         draftLink,
         {

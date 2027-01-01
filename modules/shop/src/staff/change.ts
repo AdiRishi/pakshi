@@ -29,7 +29,7 @@ import { reaches } from "../rules/zones.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
 import { prepareCancellation, reserveCancellation } from "./refunds.ts";
-import { onlyIf, placedOrder, saveOnce } from "./refuse.ts";
+import { orderChanged, onlyIf, placedOrder, saveOnce } from "./refuse.ts";
 
 /** The address as the post writes it, or a sentence for each part that can't be right. */
 export const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string | null) {
@@ -115,8 +115,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
 }: InputOf<typeof orders, "change_buyer">) {
   const { sql, payments } = yield* Books;
   const order = yield* placedOrder(id);
-  if (order.revision !== revision)
-    return yield* staffRefusal("condition", forStaff.said("order.changed"));
+  if (order.revision !== revision) return yield* orderChanged;
   const name = typed.trim();
   if (!isEmailAddress(email))
     return yield* staffRefusal("invalid", forStaff.said("order.email"), { fields: ["email"] });
@@ -207,8 +206,7 @@ export const cancelOrder = Effect.fn("orders.cancel")(function* ({
     Effect.gen(function* () {
       const found = yield* describe(id);
       if (!found || found.order.status !== "placed") return;
-      if (found.order.revision !== order.revision)
-        return yield* staffRefusal("condition", forStaff.said("order.changed"));
+      if (found.order.revision !== order.revision) return yield* orderChanged;
       if (order.pay_by === "cash") yield* refuseWhileOut(found.parcels);
       yield* reserveCancellation(found, prepared);
       // No outstanding payment, as on an uncollected cash order.

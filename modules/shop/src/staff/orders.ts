@@ -12,7 +12,13 @@ import type { orders as contract, OrderShown } from "../contract/orders.ts";
 import { findBookings, waitingLabels } from "../couriers/rows.ts";
 import { bringsCash, cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
 import { showFunding } from "../orders/funding.ts";
-import { isStranded, type ParcelRow, linesIn, parcelsOf } from "../orders/parcels.ts";
+import {
+  isStranded,
+  type ParcelRow,
+  linesIn,
+  parcelsOf,
+  parcelsOfOrder,
+} from "../orders/parcels.ts";
 import { unitsOf } from "../orders/pieces.ts";
 import { requestsOf, returnsFor, expected, receivedByParcel } from "../orders/requests.ts";
 import {
@@ -31,6 +37,7 @@ import {
   type LineRow,
   type OrderRow,
   linesOf,
+  linesOfOrder,
   type ReleasedOrder,
   presentAddress,
   recipientOf,
@@ -58,7 +65,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const { sql } = yield* Database;
   const order = yield* orderNamed(name);
   const { id } = order;
-  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const lines = yield* linesOfOrder(id);
   const payments = yield* ask(orderMoney, "of", { order: id });
   const missing = yield* missingOf([id]);
   const labels = yield* waitingLabels([id]);
@@ -67,7 +74,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const { isBack, problems } = yield* refundsOf(
     payments.filter((p) => p.state === "paid" && !p.isMistaken).map((p) => p.id),
   );
-  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  const parcels = yield* parcelsOfOrder(id);
   const returns = yield* readReturns(
     sql`SELECT * FROM shop_returns
       WHERE order_id = ${id} ORDER BY at`,

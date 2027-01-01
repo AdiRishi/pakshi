@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import type { ParcelItems } from "../contract/orders.ts";
 import { add, drop } from "../rules/books.ts";
+import { orderChanged } from "../staff/refuse.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { ridesAlong } from "./cash.ts";
@@ -44,8 +45,7 @@ export const checkChosen = Effect.fnUntraced(function* (
     if (!line) return yield* staffRefusal("invalid", forStaff.said("order.noLine", { id }), wrong);
     const here = hereOf(line);
     // Another packer may have taken some units since staff chose the quantity.
-    if (some.some(({ of = here }) => of !== here))
-      return yield* staffRefusal("condition", forStaff.said("order.changed"));
+    if (some.some(({ of = here }) => of !== here)) return yield* orderChanged;
     const units = unitsOf(some, id);
     if (units > here) {
       const says = forStaff.said("order.tooMany", { most: String(here), thing: nameOfThing(line) });

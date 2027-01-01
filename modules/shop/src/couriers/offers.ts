@@ -6,9 +6,9 @@ import * as Effect from "effect/Effect";
 
 import { Connection, type couriers } from "../contract/couriers.ts";
 import { checkChosen, packableFor } from "../orders/pieces.ts";
-import { itemsIn, linesOf, recipientOf } from "../orders/rows.ts";
+import { itemsIn, linesOfOrder, recipientOf } from "../orders/rows.ts";
 import { orderAccess } from "../staff/lines.ts";
-import { releasedOrder } from "../staff/refuse.ts";
+import { orderChanged, releasedOrder } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Offered } from "./answers.ts";
 import { askCourier } from "./ask.ts";
@@ -31,10 +31,10 @@ export const orderToBook = Effect.fnUntraced(function* (
   const order = yield* releasedOrder(id);
   if (order.paid_at === null) return yield* refused(forStaff.said("order.unpaid"));
   if (order.collects) return yield* refused(forStaff.said("order.isCollected"));
-  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const lines = yield* linesOfOrder(id);
   const packable = yield* packableFor(id);
   if (order.status !== "placed" || !itemsIn(lines).some((line) => packable(line) > 0))
-    return yield* refused(forStaff.said("order.changed"));
+    return yield* orderChanged;
   if (items) yield* checkChosen(items, lines, packable);
   if ((yield* waitingLabels([id])).has(id)) return yield* refused(forStaff.said("courier.waits"));
   return order;

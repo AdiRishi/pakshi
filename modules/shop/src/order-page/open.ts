@@ -17,13 +17,13 @@ import { allocationsFor, outstandingCredit } from "../orders/allocations.ts";
 import { bringsCash } from "../orders/cash.ts";
 import { placeOf } from "../orders/emails.ts";
 import { funding } from "../orders/funding.ts";
-import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
+import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOfOrder } from "../orders/parcels.ts";
 import { presentOrder } from "../orders/present.ts";
 import { latestProposal } from "../orders/proposals.ts";
 import { creditsOn } from "../orders/refunds.ts";
 import { requestsOf, returnsFor, receivedByParcel } from "../orders/requests.ts";
 import { buyerReturns } from "../orders/returned.ts";
-import { costOf, findOrders, linesOf, type OrderRow } from "../orders/rows.ts";
+import { costOf, findOrders, linesOfOrder, type OrderRow } from "../orders/rows.ts";
 import { paymentPurpose } from "../rules/settlement.ts";
 import { shopOfSite } from "../site.ts";
 import { recordRequest } from "../staff/requests.ts";
@@ -123,8 +123,8 @@ const documentsOf = Effect.fnUntraced(function* ({ id, currency }: OrderRow) {
 
 /** Everything that the page of an order says to whoever is there. */
 export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
-  const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
-  const all = (yield* parcelsOf([order.id])).get(order.id) ?? [];
+  const lines = yield* linesOfOrder(order.id);
+  const all = yield* parcelsOfOrder(order.id);
   const presented = yield* presentOrder(order, lines, all);
   const { buyer, address, parcels, due } = presented;
   const shown = Struct.pick(presented, sharedOrderFields);
@@ -215,7 +215,7 @@ export const buyerRequest = Effect.fn("shop.orders.requestReturn")(function* ({
   const order = yield* orderOfLink(link);
   const missing = new Refusal({ code: "not_found", message: "This order link is unavailable." });
   if (!order || order.person_id === null) return yield* missing;
-  const parcels = (yield* parcelsOf([order.id])).get(order.id) ?? [];
+  const parcels = yield* parcelsOfOrder(order.id);
   const now = yield* Clock.currentTimeMillis;
   if (isLongOver(order, parcels, now) && !(yield* isOwner(order))) return yield* missing;
   return yield* recordRequest(order, parcels, "buyer", input, now);

@@ -11,7 +11,7 @@ import { cashSettings } from "../checkout/cash.ts";
 import type { orders } from "../contract/orders.ts";
 import { listDeliveries, weightsOf } from "../delivery/rows.ts";
 import { parcelTerms } from "../delivery/ways.ts";
-import { placedOrder } from "../staff/refuse.ts";
+import { orderChanged, placedOrder } from "../staff/refuse.ts";
 import { alternatives, outstanding } from "../staff/revisions.ts";
 import { Part, reviewStock, stockDelta } from "../stock/revision.ts";
 import { agreedCalculator, quoteTax, taxFactsOf } from "../tax/at-checkout.ts";
@@ -20,10 +20,9 @@ import { ridesAlong } from "./cash.ts";
 import { fundingOf } from "./funding.ts";
 import { cannotReprice, revisionTax } from "./reprice.ts";
 import { changesOf, EditedSale } from "./revisions.ts";
-import { costOf, hereOf, itemsIn, linesOf, type OrderRow, type SaleLine } from "./rows.ts";
+import { costOf, hereOf, itemsIn, linesOfOrder, type OrderRow, type SaleLine } from "./rows.ts";
 
 export type Edit = InputOf<typeof orders, "review_edit">;
-export const editChanged = staffRefusal("condition", forStaff.said("order.changed"));
 export const Snapshot = Schema.fromJsonString(
   Schema.Struct({
     ...EditedSale.fields,
@@ -35,7 +34,7 @@ export const Snapshot = Schema.fromJsonString(
 );
 
 export const editContext = Effect.fnUntraced(function* (order: OrderRow) {
-  const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
+  const lines = yield* linesOfOrder(order.id);
   const editable = yield* outstanding(order, lines);
   if (
     !editable.length ||
@@ -60,7 +59,7 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
   additions,
 }: Edit) {
   const order = yield* placedOrder(id);
-  if (order.revision !== revision || !order.tax_terms) return yield* editChanged;
+  if (order.revision !== revision || !order.tax_terms) return yield* orderChanged;
   const { lines, editable, paid, credit } = yield* editContext(order);
   const changed = new Set(changes.map((change) => change.line));
   if (

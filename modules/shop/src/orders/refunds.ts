@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { add, drop, type Pool } from "../rules/books.ts";
+import { orderChanged } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { outstandingCredit } from "./allocations.ts";
 import { pieceValue, undeliveredCoverage } from "./coverage.ts";
@@ -18,7 +19,7 @@ import {
   usesFor,
 } from "./refund-sources.ts";
 import { type ReturnedPiece } from "./returned.ts";
-import { findOrders, linesOf, type LineRow, type OrderRow } from "./rows.ts";
+import { findOrders, linesOfOrder, type LineRow, type OrderRow } from "./rows.ts";
 
 const readParts = rowsOf(
   Schema.Struct({
@@ -255,7 +256,7 @@ export const refundPlan = Effect.fnUntraced(function* (
   exchange?: Effect.Success<ReturnType<typeof surrender>>,
 ) {
   const { id, currency } = order;
-  const current = (yield* linesOf([id])).get(id) ?? [];
+  const current = yield* linesOfOrder(id);
   const previous = yield* refundsFor(id);
   const { available, allocated, receipts, take, takePiece, recovered } =
     reason.kind === "exchange"
@@ -267,7 +268,7 @@ export const refundPlan = Effect.fnUntraced(function* (
     !(order.status === "placed" && order.paid_once) &&
     !late.has(reason.payment)
   )
-    return yield* staffRefusal("condition", forStaff.said("order.changed"));
+    return yield* orderChanged;
   const close =
     reason.kind === "return" && order.status === "cancelled" && order.pay_by === "online";
   const sale = yield* saleOf(order, order.updated_at);
@@ -341,7 +342,7 @@ export const refundPlan = Effect.fnUntraced(function* (
     reason.kind === "exchange" ? reason.limits : null,
   );
   if (reason.kind === "exchange" && parts.reduce((sum, part) => sum + part.amount, 0) !== requested)
-    return yield* staffRefusal("condition", forStaff.said("order.changed"));
+    return yield* orderChanged;
   const credits = parts.flatMap((part) =>
     part.uses.flatMap(({ line, source, amount, inherited }) =>
       inherited !== null || line === null || source === null ? [] : [{ line, source, amount }],

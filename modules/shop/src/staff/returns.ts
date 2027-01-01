@@ -18,7 +18,7 @@ import { type orders, type OrderShown, ReturnedThings } from "../contract/orders
 import { refuseWhileOut } from "../orders/cash.ts";
 import { chargeOnly, coverageLeft, pieceValue, writeCoverage } from "../orders/coverage.ts";
 import { issueOrderCredit, soldPart } from "../orders/invoice.ts";
-import { countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
+import { countParcels, type ParcelRow, parcelsOfOrder } from "../orders/parcels.ts";
 import { describe, followMoney } from "../orders/paying.ts";
 import { samePieces, unitsOf } from "../orders/pieces.ts";
 import { refundablePieces } from "../orders/refund-sources.ts";
@@ -35,7 +35,7 @@ import {
   isReleased,
   itemsIn,
   type LineRow,
-  linesOf,
+  linesOfOrder,
   type OrderRow,
   poolHere,
   poolOut,
@@ -51,7 +51,7 @@ import { giveBack } from "../stock/change.ts";
 import { activeLocation } from "../stock/levels.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { prepareCombined, reserveCombined } from "./refunds.ts";
-import { placedOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { orderChanged, placedOrder, refuseWith, saveOnce } from "./refuse.ts";
 import { checkUndecided, reportParcel, parcelToReport } from "./report.ts";
 
 type Things = InputOf<typeof orders, "take_back">["things"];
@@ -87,7 +87,7 @@ export const priceThings = Effect.fnUntraced(function* ({
   const order = yield* orderForReturn(id);
   const { currency } = order;
   if (from === "shelf" && !canRefundUnsent(order)) return wireMoney(0, currency);
-  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const lines = yield* linesOfOrder(id);
   const byId = new Map(lines.map((line) => [line.id, line]));
   const pieces = [];
   const coverage = from === "shelf" ? yield* coverageLeft(id, true) : null;
@@ -183,7 +183,7 @@ const takeIn = Effect.fnUntraced(function* (
           ),
       ))
   )
-    return yield* staffRefusal("condition", forStaff.said("order.changed"));
+    return yield* orderChanged;
   const parcel = typeof from === "string" ? null : from;
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
@@ -193,13 +193,13 @@ const takeIn = Effect.fnUntraced(function* (
   if (status === "cancelled" && from === "shelf")
     return yield* staffRefusal("condition", forStaff.said("return.stockBack"));
   if (parcel) yield* checkUndecided(parcel);
-  const parcels = pays === "cash" ? ((yield* parcelsOf([id])).get(id) ?? []) : [];
+  const parcels = pays === "cash" ? yield* parcelsOfOrder(id) : [];
   if (isReturned(taken)) yield* refuseWhileOut(parcels);
   const remaining =
     parcel && pays === "cash"
       ? yield* deliveredInstead(order, parcels, parcel, "cancelled")
       : undefined;
-  const all = (yield* linesOf([id])).get(id) ?? [];
+  const all = yield* linesOfOrder(id);
   const late =
     isReturned(taken) && recoveredParcels(all, parcels).some((p) => p.number === taken.parcel);
   const lines = new Map(all.map((line) => [line.id, line]));
@@ -401,8 +401,7 @@ const refundToo = Effect.fnUntraced(function* (
     Effect.gen(function* () {
       if (yield* isTakenIn(id, once, taken, minorUnits)) return;
       const current = yield* orderForReturn(id);
-      if (current.revision !== order.revision)
-        return yield* staffRefusal("condition", forStaff.said("order.changed"));
+      if (current.revision !== order.revision) return yield* orderChanged;
       yield* takeIn(current, once, taken, minorUnits);
       yield* reserveCombined(current, once, minorUnits, checks);
     }),
@@ -482,8 +481,7 @@ export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
     return yield* staffRefusal("condition", forStaff.said("return.doneBefore"));
   }
   const order = yield* orderForReturn(id);
-  if (revision !== order.revision)
-    return yield* staffRefusal("condition", forStaff.said("order.changed"));
+  if (revision !== order.revision) return yield* orderChanged;
   if (from === "carrier") {
     if (request || location) return yield* staffRefusal("invalid", forStaff.said("order.changed"));
     const original = yield* parcelToReport(id, parcel);
@@ -492,13 +490,13 @@ export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
       original.decided !== null ||
       !samePieces(original.things, things)
     )
-      return yield* staffRefusal("condition", forStaff.said("order.changed"));
+      return yield* orderChanged;
     const unfit = things
       .filter((one) => !one.restock)
       .map(({ line, quantity }) => ({ line, quantity }));
     if (original.looked_at === null) yield* reportParcel({ id, parcel, state: "back", unfit });
     else if (original.things.some((one) => one.unfit !== unitsOf(unfit, one.line)))
-      return yield* staffRefusal("condition", forStaff.said("order.changed"));
+      return yield* orderChanged;
   }
   const taken = {
     ...(request && { request }),

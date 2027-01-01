@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 
 import { Connection, type couriers } from "../contract/couriers.ts";
 import { weightsOf } from "../delivery/rows.ts";
-import { costOf, linesOf, orderById, toSendOf } from "../orders/rows.ts";
+import { costOf, linesOfOrder, orderById, toSendOf } from "../orders/rows.ts";
 import { orderAccess } from "../staff/lines.ts";
 import { idIn } from "../staff/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -128,7 +128,7 @@ export const showBookings = Effect.fnUntraced(function* ({ order: id }: Input<"o
     sql`b.id = (SELECT id FROM shop_bookings WHERE state = 'booked' ORDER BY at DESC LIMIT 1)`,
   );
   const order = yield* orderById(id);
-  const all = (yield* linesOf([id])).get(id) ?? [];
+  const all = yield* linesOfOrder(id);
   const lines = order ? toSendOf(order, all) : [];
   const weightOf = yield* weightsOf(lines.flatMap(({ variant }) => variant ?? []));
   const [lastService] = yield* readBookedServices(sql`SELECT service FROM shop_bookings

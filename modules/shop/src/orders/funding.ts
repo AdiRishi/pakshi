@@ -22,8 +22,8 @@ import {
   type Allocations,
 } from "./allocations.ts";
 import { dueAtDoor } from "./cash.ts";
-import { parcelsOf } from "./parcels.ts";
-import { type LineRow, costOf, linesOf, type OrderRow } from "./rows.ts";
+import { parcelsOfOrder } from "./parcels.ts";
+import { type LineRow, costOf, linesOfOrder, type OrderRow } from "./rows.ts";
 import { payOrder } from "./steps.ts";
 
 const unresolved = new Refusal({
@@ -68,7 +68,7 @@ export const openFunding = Effect.fnUntraced(function* (
   quoteChanged = false,
 ) {
   const { sql } = yield* Database;
-  const { total } = costOf((yield* linesOf([order.id])).get(order.id) ?? []);
+  const { total } = costOf(yield* linesOfOrder(order.id));
   const amount = deposit ?? total;
   if (deposit === null) yield* checkOrderAmount(order.currency, amount);
   else yield* checkDeposit(order.currency, total, deposit);
@@ -119,7 +119,7 @@ export function funding(order: OrderRow, total: number, payments: readonly Order
 
 export const fundingOf = Effect.fnUntraced(function* (id: string) {
   const order = yield* placedOrder(id);
-  const { total } = costOf((yield* linesOf([id])).get(id) ?? []);
+  const { total } = costOf(yield* linesOfOrder(id));
   const payments = yield* ask(orderMoney, "of", { order: id });
   return {
     ...funding(order, total, payments),
@@ -149,7 +149,7 @@ export const prepareRevisionFunding = Effect.fnUntraced(function* (id: string) {
 export const reviseFunding = Effect.fnUntraced(function* (id: string, difference: number) {
   const order = yield* placedOrder(id);
   if (order.pay_by === "cash") return;
-  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const lines = yield* linesOfOrder(id);
   const { total } = costOf(lines);
   const payments = yield* ask(orderMoney, "of", { order: id });
   const { paid, held, checking } = funding(order, total, payments);
@@ -169,7 +169,7 @@ export const reviseFunding = Effect.fnUntraced(function* (id: string, difference
   // Closing a balance notifies the shop and can settle the revised order in this transaction.
   const current = yield* placedOrder(id);
   if (current.paid_at !== null) return;
-  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  const parcels = yield* parcelsOfOrder(id);
   yield* payOrder(
     { order: current, lines, parcels },
     { paidAt: current.updated_at, amount: total },
@@ -243,8 +243,8 @@ export const orderFunding = Effect.fn("orders.funding")(function* ({
 }) {
   yield* checkPerson("payments.read");
   const order = yield* placedOrder(id);
-  const lines = (yield* linesOf([id])).get(id) ?? [];
-  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  const lines = yield* linesOfOrder(id);
+  const parcels = yield* parcelsOfOrder(id);
   const payments = yield* ask(orderMoney, "of", { order: id });
   return yield* showFunding(order, lines, dueAtDoor(order, lines, parcels), payments);
 });

@@ -14,7 +14,7 @@ import {
   moves,
   moveValues,
   type ParcelRow,
-  parcelsOf,
+  parcelsOfOrder,
 } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
 import {
@@ -26,18 +26,18 @@ import {
   replacementStock,
 } from "../orders/replacements.ts";
 import { lateUnits } from "../orders/returned.ts";
-import { itemsIn, type LineRow, linesOf, type OrderRow, statusOf } from "../orders/rows.ts";
+import { itemsIn, type LineRow, linesOfOrder, type OrderRow, statusOf } from "../orders/rows.ts";
 import { add, drop } from "../rules/books.ts";
 import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { placedOrder, saveOnce } from "./refuse.ts";
+import { orderChanged, placedOrder, saveOnce } from "./refuse.ts";
 import { reverseShipmentReturns } from "./requests.ts";
 
 const refused = (why: Said) => staffRefusal("condition", why);
 
 /** The parcel with this number, or the only one that can be meant. */
 export const parcelToReport = Effect.fnUntraced(function* (order: string, number: number | null) {
-  const all = ((yield* parcelsOf([order])).get(order) ?? []).filter(hasLeft);
+  const all = (yield* parcelsOfOrder(order)).filter(hasLeft);
   const [parcel, other] = all.filter((one) =>
     number === null ? one.decided === null : one.number === number,
   );
@@ -106,7 +106,7 @@ const arriveLate = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { id } = order;
   const resend = parcel.decided === "again" && order.status === "placed";
-  const units = resend ? lateUnits(lines, (yield* parcelsOf([id])).get(id) ?? [], parcel) : [];
+  const units = resend ? lateUnits(lines, yield* parcelsOfOrder(id), parcel) : [];
   const covered = coversOriginal(units);
   const restored = units.some((item) => item.recovered > 0);
   const promote =
@@ -175,7 +175,7 @@ export const reportParcel = Effect.fn("orders.report")(function* (said: Report) 
     FROM shop_parcel_reports r JOIN shop_parcels p ON p.id = r.parcel_id WHERE r.event = ${event}`;
   if (before) {
     if (before["same"]) return;
-    return yield* refused(forStaff.said("order.changed"));
+    return yield* orderChanged;
   }
   const parcel = yield* parcelToReport(id, number);
   const now = yield* Clock.currentTimeMillis;
@@ -196,7 +196,7 @@ export const reportParcel = Effect.fn("orders.report")(function* (said: Report) 
   if (parcel.decided === "cancelled" && (given || state === "lost")) {
     const [inspected] = yield* sql`SELECT 1 FROM shop_returns WHERE order_id=${id}
       AND parcel=${parcel.number} AND origin='carrier' AND revision IS NOT NULL`;
-    if (inspected) return yield* refused(forStaff.said("order.changed"));
+    if (inspected) return yield* orderChanged;
   }
   // A repeat scan sets the cutoff for older reports without changing the delivery staff reviewed.
   if (
@@ -209,7 +209,7 @@ export const reportParcel = Effect.fn("orders.report")(function* (said: Report) 
   }
   const isDecided = parcel.decided !== null;
   const strands = isStranded(said);
-  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const lines = yield* linesOfOrder(id);
   const unfit = JSON.stringify(counts);
   // Its things are promised again by then, or their money went back.
   if (isDecided && !strands) return yield* arriveLate(parcel, order, lines, at, event);
@@ -268,8 +268,7 @@ export const reportParcel = Effect.fn("orders.report")(function* (said: Report) 
           state,
         })),
   ]);
-  if ((partial || undo) && !endsNow)
-    yield* fillReservations((yield* parcelsOf([id])).get(id) ?? [], parcel);
+  if ((partial || undo) && !endsNow) yield* fillReservations(yield* parcelsOfOrder(id), parcel);
   // The courier has the money of what is delivered, and of nothing else.
   if (state === "delivered") yield* takeCash(order, parcel, at, event, mixed ? "mixed" : null);
   else yield* cashNeverCame(order, parcel, at);
@@ -280,9 +279,8 @@ export const markDelivered = Effect.fn("orders.markDelivered")(function* ({
   revision,
 }: InputOf<typeof orders, "mark_delivered">) {
   const order = yield* placedOrder(id);
-  if (order.revision !== revision || statusOf(order) !== "sent")
-    return yield* refused(forStaff.said("order.changed"));
-  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  if (order.revision !== revision || statusOf(order) !== "sent") return yield* orderChanged;
+  const parcels = yield* parcelsOfOrder(id);
   if (parcels.some(({ state }) => state === "refused"))
     return yield* refused(forStaff.said("parcel.refused"));
   for (const parcel of parcels)
@@ -305,8 +303,7 @@ export const markArrivalSeen = Effect.fn("orders.arrivalSeen")(function* ({
  * decided, and somebody must have looked into one that is back.
  */
 export const checkUndecided = Effect.fnUntraced(function* (parcel: ParcelRow) {
-  if (!isStranded(parcel) || parcel.decided !== null)
-    return yield* refused(forStaff.said("order.changed"));
+  if (!isStranded(parcel) || parcel.decided !== null) return yield* orderChanged;
   if (parcel.state === "back" && parcel.looked_at === null)
     return yield* refused(forStaff.said("parcel.look"));
 });
@@ -317,9 +314,9 @@ export const reserveReplacement = Effect.fnUntraced(function* (order: OrderRow, 
   yield* checkUndecided(parcel);
   const remaining =
     order.pay_by === "cash"
-      ? yield* deliveredInstead(order, (yield* parcelsOf([id])).get(id) ?? [], parcel, "again")
+      ? yield* deliveredInstead(order, yield* parcelsOfOrder(id), parcel, "again")
       : undefined;
-  const lines = itemsIn((yield* linesOf([id])).get(id) ?? []);
+  const lines = itemsIn(yield* linesOfOrder(id));
   yield* saveOnce([
     ...(remaining
       ? []

@@ -4,10 +4,11 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { writeOptions } from "../catalogue/options.ts";
+import { orderChanged } from "../staff/refuse.ts";
 import { reviewStock, stockDelta, swapStock } from "../stock/revision.ts";
 import { carryOut } from "./carry-out.ts";
 import { ridesAlong } from "./cash.ts";
-import { editChanged, editContext, Snapshot } from "./edit-quote.ts";
+import { editContext, Snapshot } from "./edit-quote.ts";
 import { reviseFunding } from "./funding.ts";
 import { adjustInvoice, sold } from "./invoice.ts";
 import { countParcels } from "./parcels.ts";
@@ -27,18 +28,18 @@ export const applyEdit = Effect.fnUntraced(function* (
   const [row] = yield* snapshots(
     sql`SELECT snapshot,revision FROM shop_order_edits WHERE order_id=${id} AND id=${proposal}`,
   );
-  if (!row || row.revision !== order.revision || !order.tax_terms) return yield* editChanged;
+  if (!row || row.revision !== order.revision || !order.tax_terms) return yield* orderChanged;
   const { snapshot } = row;
   const { lines, editable, paid, credit } = yield* editContext(order);
-  if (paid !== snapshot.paid || credit !== snapshot.credit) return yield* editChanged;
+  if (paid !== snapshot.paid || credit !== snapshot.credit) return yield* orderChanged;
   const { number, changed, calculator } = snapshot;
   const before = lines.filter((line) => changed.includes(line.id));
   if (before.some((line) => !editable.includes(line) && !ridesAlong(line)))
-    return yield* editChanged;
+    return yield* orderChanged;
   const after = snapshot.lines.filter((line) => changed.includes(line.id));
   const delta = stockDelta(lines, snapshot.lines);
   const { reserve } = yield* reviewStock(id, delta);
-  if (!Equal.equals(reserve, snapshot.reserve)) return yield* editChanged;
+  if (!Equal.equals(reserve, snapshot.reserve)) return yield* orderChanged;
   yield* sql`INSERT INTO shop_order_revisions(order_id,number,change) VALUES (${id},${number},${writeRevision(snapshot)})`;
   // Old tender allocations still reference removed lines.
   for (const line of before)

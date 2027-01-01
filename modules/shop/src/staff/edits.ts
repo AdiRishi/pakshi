@@ -10,13 +10,7 @@ import type { ShopInput } from "../contract/index.ts";
 import type { orders } from "../contract/orders.ts";
 import { orderOfLink } from "../order-page/open.ts";
 import { applyEdit } from "../orders/apply-edit.ts";
-import {
-  editChanged,
-  inputsForEdit,
-  quoteEdit,
-  Snapshot,
-  type Edit,
-} from "../orders/edit-quote.ts";
+import { inputsForEdit, quoteEdit, Snapshot, type Edit } from "../orders/edit-quote.ts";
 import { prepareRevisionFunding } from "../orders/funding.ts";
 import { forBuyer, proposals, writeEditTerms } from "../orders/proposals.ts";
 import { orderById, type OrderRow } from "../orders/rows.ts";
@@ -24,7 +18,7 @@ import { emailBuyer } from "../orders/tell-buyer.ts";
 import { shopOfSite } from "../site.ts";
 import { unexpired } from "../tax/at-checkout.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { canDraft, placedOrder } from "./refuse.ts";
+import { orderChanged, canDraft, placedOrder } from "./refuse.ts";
 
 export const reviewEdit = Effect.fn("orders.reviewEdit")(function* (edit: Edit) {
   yield* canDraft;
@@ -46,7 +40,7 @@ const decide = Effect.fnUntraced(function* (
     yield* sql`UPDATE shop_order_edits SET status=${decision},decided_at=${at},decided_by=${by},buyer=${Number(buyer)}
     WHERE id=${proposal} AND order_id=${order.id} AND status='pending' AND until>${at}
       AND revision=${order.revision} RETURNING id`;
-  if (!saved) return yield* editChanged;
+  if (!saved) return yield* orderChanged;
   if (decision === "accepted") yield* applyEdit(order, proposal, at);
   return (yield* proposals(order.id, at, true))[0]!;
 });
@@ -61,10 +55,10 @@ const save = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { inputs, terms, snapshot } = quote;
   const current = yield* inputsForEdit(input);
-  if (!Equal.equals(inputs, current)) return yield* editChanged;
+  if (!Equal.equals(inputs, current)) return yield* orderChanged;
   const at = yield* Clock.currentTimeMillis;
   const { calculator } = snapshot;
-  if (!unexpired(calculator, at)) return yield* editChanged;
+  if (!unexpired(calculator, at)) return yield* orderChanged;
   const until = Math.min(
     at + (action.kind === "send" ? action.minutes : 0) * minute,
     calculator.kind === "provider" && calculator.expiresAt !== null
@@ -106,7 +100,7 @@ const save = Effect.fnUntraced(function* (
 export const submitEdit = Effect.fn("orders.submitEdit")(function* (input: Submit) {
   yield* canDraft;
   const quote = yield* quoteEdit(input);
-  if (input.reviewed !== quote.snapshot.reviewed) return yield* editChanged;
+  if (input.reviewed !== quote.snapshot.reviewed) return yield* orderChanged;
   if (input.action.kind === "confirm" && quote.terms.difference && quote.inputs.payBy === "online")
     yield* prepareRevisionFunding(input.id);
   return yield* transaction(save(input, quote));
@@ -119,17 +113,17 @@ const respond = Effect.fnUntraced(function* (
   buyer: boolean,
 ) {
   const order = yield* lookup;
-  if (!order || !order.person_id) return yield* editChanged;
+  if (!order || !order.person_id) return yield* orderChanged;
   const [pending] = yield* proposals(order.id, yield* Clock.currentTimeMillis, true);
   if (!pending || pending.proposal !== proposal || pending.status !== "pending")
-    return yield* editChanged;
+    return yield* orderChanged;
   if (decision === "accepted" && pending.difference && order.pay_by === "online")
     yield* prepareRevisionFunding(order.id);
   return yield* transaction(
     Effect.gen(function* () {
       const latest = yield* lookup;
       if (!latest || latest.id !== order.id || latest.revision !== order.revision)
-        return yield* editChanged;
+        return yield* orderChanged;
       return yield* decide(latest, proposal, decision, buyer);
     }),
   );

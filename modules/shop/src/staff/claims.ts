@@ -21,11 +21,10 @@ import { waitingLabels } from "../couriers/rows.ts";
 import { writeAddress } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { placeOf } from "./change.ts";
-import { placedOrder } from "./refuse.ts";
+import { orderChanged, placedOrder } from "./refuse.ts";
 import { parcelToReport, reserveReplacement } from "./report.ts";
 import { orderForReturn } from "./returns.ts";
 
-const changed = staffRefusal("condition", forStaff.said("order.changed"));
 const fields = {
   id: Schema.String,
   order: Schema.String,
@@ -80,7 +79,7 @@ export const previousClaim = Effect.fnUntraced(function* (once: string, request:
   const [saved] = yield* readDecision(
     sql`SELECT request,replacement,difference FROM shop_claims WHERE id=${once}`,
   );
-  if (saved && saved.request !== request) return yield* changed;
+  if (saved && saved.request !== request) return yield* orderChanged;
   if (saved?.difference && saved.difference < 0) yield* checkPerson("payments.refund");
   return saved;
 });
@@ -101,7 +100,7 @@ export const claimFields = Effect.fnUntraced(function* (
 
 export const claimableOrder = Effect.fnUntraced(function* (id: string) {
   const order = yield* orderForReturn(id);
-  if (order.status !== "placed") return yield* changed;
+  if (order.status !== "placed") return yield* orderChanged;
   if (yield* orderOnHold({ goods: id })) {
     const staff = yield* rightsBehind;
     const reason =
@@ -131,9 +130,9 @@ export const replace = Effect.fn("orders.replace")(function* ({
   const request = yield* hash("replace", JSON.stringify([id, revision, parcel, reason, street]));
   if (yield* previousClaim(once, request)) return { id: once };
   const order = yield* claimableOrder(id);
-  if (order.revision !== revision || !order.address) return yield* changed;
+  if (order.revision !== revision || !order.address) return yield* orderChanged;
   const original = yield* parcelToReport(id, parcel);
-  if ((reason === "lost") !== (original.state === "lost")) return yield* changed;
+  if ((reason === "lost") !== (original.state === "lost")) return yield* orderChanged;
   if ((yield* waitingLabels([id])).has(id))
     return yield* staffRefusal("condition", forStaff.said("courier.waits"));
   const address = yield* placeOf({ ...order.address, line1: street }, order.phone);

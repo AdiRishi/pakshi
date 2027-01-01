@@ -17,8 +17,8 @@ import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
 import { funding, openBalance } from "./funding.ts";
 import { endHolds, holdLonger } from "./holds.ts";
 import { creditOrderBalance, issuingOrderCredit } from "./invoice.ts";
-import { parcelsOf } from "./parcels.ts";
-import { costOf, itemsIn, linesOf, orderById, recipientOf } from "./rows.ts";
+import { parcelsOfOrder } from "./parcels.ts";
+import { costOf, itemsIn, linesOfOrder, orderById, recipientOf } from "./rows.ts";
 import { awaitMoney, cancelOrder, type Described, payOrder, placeOrder } from "./steps.ts";
 import { stockNotices } from "./stock-notice.ts";
 
@@ -31,8 +31,8 @@ export const describe = Effect.fnUntraced(function* (id: string) {
   if (!order) return null;
   return {
     order,
-    lines: (yield* linesOf([id])).get(id) ?? [],
-    parcels: (yield* parcelsOf([id])).get(id) ?? [],
+    lines: yield* linesOfOrder(id),
+    parcels: yield* parcelsOfOrder(id),
   } satisfies Described;
 });
 
@@ -170,7 +170,7 @@ export const reservation = Effect.fnUntraced(function* ({
     order.payment_id !== payment
   )
     return null;
-  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const lines = yield* linesOfOrder(id);
   const expected = itemsIn(lines).flatMap(({ quoted_waiting: quantity, quoted_comes_on: day }) =>
     day && quantity > 0 ? [{ day, quantity }] : [],
   );
@@ -186,7 +186,7 @@ export const instalments = Effect.fnUntraced(function* ({
   const payments = yield* ask(orderMoney, "of", { order: id });
   const link = payments.find(({ id }) => id === payment);
   if (!link || link.isCancelled || link.isMistaken || link.state === "closed") return null;
-  const { total } = costOf((yield* linesOf([id])).get(id) ?? []);
+  const { total } = costOf(yield* linesOfOrder(id));
   const { paid, due, checking } = funding(order, total, payments);
   return { total, deposit: order.deposit, paid, due, checking, declined: link.declined };
 });

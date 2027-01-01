@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import type { couriers } from "../contract/couriers.ts";
 import { samePieces } from "../orders/pieces.ts";
+import { orderChanged } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Booked, Known } from "./answers.ts";
 import { askCourier } from "./ask.ts";
@@ -74,7 +75,7 @@ export const bookParcel = Effect.fn("couriers.book")(function* ({
       if (!row) return yield* staffRefusal("not_found", forStaff.said("courier.askAgain"));
       if (row.state !== "offered") {
         if (row.offer !== offer || !row.items || !samePieces(row.items, items))
-          return yield* refused(forStaff.said("order.changed"));
+          return yield* orderChanged;
         return null;
       }
       if (row.courier !== quote?.courier) return yield* refused(forStaff.said("courier.askAgain"));

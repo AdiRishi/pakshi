@@ -21,10 +21,10 @@ import {
   undeliveredTransfers,
 } from "../orders/refunds.ts";
 import { piecesOf, readReturns } from "../orders/returned.ts";
-import { linesOf, type OrderRow } from "../orders/rows.ts";
+import { linesOfOrder, type OrderRow } from "../orders/rows.ts";
 import type { Described } from "../orders/steps.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { placedOrder } from "./refuse.ts";
+import { orderChanged, placedOrder } from "./refuse.ts";
 
 type Review = InputOf<typeof orders, "review_refund">;
 type Approval = Effect.Success<ReturnType<typeof approveOrderRefund>>;
@@ -34,7 +34,6 @@ type Prepared = Pick<
   "seen" | "left" | "byHandAt" | "wasByHand"
 >;
 export const canRefund = checkPerson(["payments.read", "payments.refund"]);
-const changed = staffRefusal("condition", forStaff.said("order.changed"));
 const repeated = staffRefusal("condition", forStaff.said("return.doneBefore"));
 
 export const inspectionOf = Effect.fnUntraced(function* (id: string, inspection: string) {
@@ -44,7 +43,7 @@ export const inspectionOf = Effect.fnUntraced(function* (id: string, inspection:
     AND revision IS NOT NULL`);
   if (row?.resolution === "cancelled")
     return yield* staffRefusal("condition", forStaff.said("return.unpaid"));
-  if (!row || row.resolution !== null) return yield* changed;
+  if (!row || row.resolution !== null) return yield* orderChanged;
   return { ...row, pieces: yield* piecesOf(inspection) };
 });
 
@@ -54,7 +53,7 @@ export const claimReturn = Effect.fnUntraced(function* (
   resolution: "refund" | "exchange",
 ) {
   const row = yield* inspectionOf(id, inspection);
-  if (resolution === "exchange" && row.origin !== "buyer") return yield* changed;
+  if (resolution === "exchange" && row.origin !== "buyer") return yield* orderChanged;
   const { sql } = yield* Database;
   yield* sql`UPDATE shop_returns SET resolution=${resolution} WHERE id=${inspection}`;
   return row;
@@ -66,7 +65,7 @@ const prepare = Effect.fnUntraced(function* (
   const checked = new Map<string, Prepared>();
   for (const { payment, amount } of payments) {
     const bank = yield* prepareRefund({ payment, left: null });
-    if (amount !== undefined && bank.left.$money[0] < amount) return yield* changed;
+    if (amount !== undefined && bank.left.$money[0] < amount) return yield* orderChanged;
     checked.set(payment, bank);
   }
   return checked;
@@ -109,7 +108,7 @@ const reviewOrder = Effect.fnUntraced(function* ({ id, for: target }: Review) {
   const order = yield* placedOrder(id);
   if (target.kind === "goodwill") {
     const [amount, currency] = target.amount.$money;
-    if (currency !== order.currency) return yield* changed;
+    if (currency !== order.currency) return yield* orderChanged;
     const reason = { kind: "goodwill", payment: target.payment, amount } as const;
     return yield* reviewPlan(order, reason, yield* refundPlan(order, reason));
   }
@@ -169,7 +168,7 @@ const reserve = Effect.fnUntraced(function* (
   const parts = [];
   for (const { payment, amount, uses } of plan.parts) {
     const bank = checks.get(payment);
-    if (!bank) return yield* changed;
+    if (!bank) return yield* orderChanged;
     const request = yield* approval
       .reserve({
         target: { payment },
@@ -179,7 +178,7 @@ const reserve = Effect.fnUntraced(function* (
         seen: bank.seen,
       })
       .pipe(Effect.provideService(issuingOrderCredit, true));
-    if (!request) return yield* changed;
+    if (!request) return yield* orderChanged;
     parts.push({ request, uses });
   }
   yield* sql`INSERT INTO shop_refunds ${sql.insert({
@@ -233,7 +232,7 @@ const reserveChecked = Effect.fnUntraced(function* (
   yield* canRefund;
   const order = yield* placedOrder(id);
   const plan = yield* refundPlan(order, checked.reason);
-  if (!Equal.equals(plan, checked.plan)) return yield* changed;
+  if (!Equal.equals(plan, checked.plan)) return yield* orderChanged;
   const inspection = checked.reason.kind === "goodwill" ? null : checked.reason.inspection;
   yield* reserve(order, { once, intent, inspection }, plan, checked.checks);
 });
@@ -249,7 +248,7 @@ export const approveRefund = Effect.fn("orders.approveRefund")(function* (
   yield* transaction(
     Effect.gen(function* () {
       if (yield* already(id, once, intent)) return;
-      if (checked.seen !== seen) return yield* changed;
+      if (checked.seen !== seen) return yield* orderChanged;
       if (input.for.kind === "return") yield* claimReturn(id, input.for.inspection, "refund");
       yield* reserveChecked(id, once, intent, checked);
     }),
@@ -269,7 +268,7 @@ export const reserveExchangeRefund = Effect.fnUntraced(function* (
     checked.reason.inspection !== inspection ||
     checked.reason.amount !== amount
   )
-    return yield* changed;
+    return yield* orderChanged;
   if (yield* already(id, once, checked.seen)) return yield* repeated;
   yield* reserveChecked(id, once, checked.seen, checked);
 });
@@ -277,7 +276,7 @@ export const reserveExchangeRefund = Effect.fnUntraced(function* (
 export const prepareCancellation = Effect.fnUntraced(function* (order: OrderRow) {
   const payments = yield* ask(orderMoney, "of", { order: order.id });
   const targets = payments.filter((p) => p.state !== "closed" && !p.isMistaken && !p.isCancelled);
-  const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
+  const lines = yield* linesOfOrder(order.id);
   const plan = yield* undeliveredTransfers(order, lines);
   const paid = targets.filter((p) => p.state === "paid").map((p) => ({ payment: p.id }));
   const checks = yield* prepare([...paid, ...(plan?.parts ?? [])]);
@@ -293,7 +292,7 @@ export const reserveCancellation = Effect.fnUntraced(function* (
   { targets, plan, checks }: Effect.Success<ReturnType<typeof prepareCancellation>>,
 ) {
   const fresh = yield* undeliveredTransfers(order, lines);
-  if (!Equal.equals(fresh, plan)) return yield* changed;
+  if (!Equal.equals(fresh, plan)) return yield* orderChanged;
   const { sql } = yield* Database;
   const approval = yield* approveOrderRefund();
   yield* sql`UPDATE shop_orders SET cancellation_approval = ${approval.id} WHERE id = ${order.id}`;
@@ -377,12 +376,12 @@ const partOfOrder = Effect.fnUntraced(function* ({
 }: InputOf<typeof orders, "check_refund">) {
   yield* canRefund;
   const actions = yield* refundActions(refund);
-  if (!actions) return yield* changed;
+  if (!actions) return yield* orderChanged;
   const { sql } = yield* Database;
   const [found] = yield* sql`SELECT 1 FROM shop_refund_parts p JOIN shop_refunds r ON r.id=p.refund
     JOIN shop_funding_uses u ON u.request=p.request JOIN shop_order_allocations a ON a.id=u.allocation
     WHERE p.request=${actions.request} AND r.order_id=${id} AND a.payment=${actions.payment} LIMIT 1`;
-  if (!found) return yield* changed;
+  if (!found) return yield* orderChanged;
   return actions;
 });
 
@@ -397,6 +396,6 @@ export const retryPart = Effect.fn("orders.retryRefund")(function* (
   input: InputOf<typeof orders, "retry_refund">,
 ) {
   const { retry } = yield* partOfOrder(input);
-  if (!retry) return yield* changed;
+  if (!retry) return yield* orderChanged;
   yield* retry;
 }, transaction);
