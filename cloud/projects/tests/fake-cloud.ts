@@ -344,6 +344,30 @@ export function fakeCloud() {
   async function api(request: Request, url: URL) {
     if (requestsLeft === 0) return refuse(429, 971, "Please wait and consider throttling.");
     const path = url.pathname.replace(`/client/v4/accounts/${accountId}/`, "");
+    if (path === "workers/scripts/try-edge/settings")
+      return answer({
+        bindings: [
+          { name: "TRAFFIC", type: "plain_text", text: "observe" },
+          {
+            name: "LIVE_BURST",
+            type: "ratelimit",
+            namespace_id: "930576245",
+            simple: { limit: 600, period: 60 },
+          },
+          {
+            name: "PREVIEW_BURST",
+            type: "ratelimit",
+            namespace_id: "930576246",
+            simple: { limit: 120, period: 60 },
+          },
+          {
+            name: "BURST_REPORTS",
+            type: "ratelimit",
+            namespace_id: "930576247",
+            simple: { limit: 1, period: 60 },
+          },
+        ],
+      });
     const namespaced = /^workers\/dispatch\/namespaces\/([^/]+)\/scripts\/?(.*)$/u.exec(path);
     if (namespaced) {
       const [, namespace = "", rest = ""] = namespaced;

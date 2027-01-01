@@ -59,6 +59,7 @@ import {
   setSecret,
 } from "./secrets.ts";
 import { askGit, type ChangedFile, checkSource, findChanges, openSource } from "./source.ts";
+import { changeTraffic, checkTraffic, readTraffic } from "./traffic.ts";
 import type { UsageControl } from "./usage.ts";
 
 export {
@@ -79,6 +80,7 @@ export {
   usageArguments,
   usagePageSize,
 } from "./usage.ts";
+export { TrafficEdit } from "./traffic.ts";
 export { queryBilling, type BillingReport } from "./billing.ts";
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export { Wanted, type Wish } from "./deploy/step.ts";
@@ -263,6 +265,9 @@ const callsWith = (runtime: OwnRuntime) => ({
   findRequest: (project: Project, request: string) => outcomeOf(findRequest(project, request)),
   /** For all projects at once. What this doesn't name has no number of its own any more. */
   setLimits: (limits: Limits) => outcomeOf(Effect.as(tellLimits(limits), {})),
+  checkTraffic: () => outcomeOf(checkTraffic),
+  readTraffic: (names: readonly string[]) => outcomeOf(readTraffic(names)),
+  changeTraffic: (...args: Parameters<typeof changeTraffic>) => outcomeOf(changeTraffic(...args)),
   /** See `backup.ts`. */
   planBackup: (project: Project) => outcomeOf(planBackup(project)),
   exportDatabase: (project: Project, bookmark: string) =>
