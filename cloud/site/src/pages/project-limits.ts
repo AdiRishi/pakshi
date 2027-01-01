@@ -42,14 +42,31 @@ export const openProjectCapacity = query({
         own?.settings ?? null,
         now,
       );
+      // Site capacity follows the project. Only the operator sees previous owners' attempt counts.
+      const visible = (key: "previewHour" | "deployMinute" | "deployHour") => {
+        const reading = limits[key];
+        return reading.until !== null && project[key]?.ownership !== project.ownership
+          ? { ...reading, used: null }
+          : reading;
+      };
+      const shared = capacity(total, defaults?.previews ?? null);
+      const previewsLeft = Math.min(
+        limits.sitePreviews.remaining ?? 0,
+        limits.previewHour.remaining ?? 0,
+        shared.remaining ?? Infinity,
+      );
       return {
-        ...limits,
+        sitePreviews: limits.sitePreviews,
+        deployMinute: visible("deployMinute"),
+        deployHour: visible("deployHour"),
+        previewHour: visible("previewHour"),
+        previewsLeft,
         checked: now,
         expires: exception?.expires ?? null,
         organization: defaults?.organization ?? null,
         organizationFull: capacity(organization, defaults?.organization ?? null).remaining === 0,
         sitesFull: capacity(sites, defaults?.sites ?? null).remaining === 0,
-        previewsFull: capacity(total, defaults?.previews ?? null).remaining === 0,
+        previewsFull: shared.remaining === 0,
       };
     }),
 });

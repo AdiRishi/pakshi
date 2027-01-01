@@ -66,6 +66,8 @@ it("does not charge a start to the site that loses the last preview slot", async
     cloud.project.endPreview({ params: { ...winner.params, preview: first.id } }),
   );
   await expect(showBuild(winner, "two")).rejects.toThrow("hour");
+  expect((await usage(winner)).previewsLeft).toBe(0);
+  expect((await usage(loser)).previewsLeft).toBe(1);
   expect((await showBuild(loser, "two")).address).toBeTruthy();
   await change({ kind: "private" });
 });
@@ -168,7 +170,10 @@ it("checks the receiving organization on acceptance, preserves site spend and re
   const name = from.params.project;
   await grant(to, to.accountId, "site.read", name);
   const inherited = await usage(to, name);
-  expect(inherited).toMatchObject({ deployHour: { remaining: 0 }, organizationFull: true });
+  expect(inherited).toMatchObject({
+    deployHour: { remaining: 0, used: null },
+    organizationFull: true,
+  });
   expect(JSON.stringify(inherited)).not.toContain(from.organizationId);
   await expect(usage(from)).rejects.toMatchObject({ isNotFound: true });
   await change({ kind: "private" });
@@ -292,4 +297,36 @@ it("shows the member a localized pause and remedy without the operator's reason 
   expect(page.text).not.toContain("Modifier les limites");
   expect(page.text).not.toContain("salt-site");
   expect((await draw(admin, "/installation/usage")).text).toContain("Change limits");
+});
+
+it("keeps an existing preview usable after a pause and admits the next start without a redeploy", async () => {
+  const shop = await invite("craft");
+  const first = await showBuild(shop, "one");
+  await change({ kind: "exception", projectId: shop.projectId, sitePreviews: 0 });
+  await expect(showBuild(shop, "two")).rejects.toThrow("preview limit");
+  expect((await shop.status()).previews).toMatchObject([{ id: first.id, until: first.until }]);
+  expect((await fetch(first.address)).status).toBe(200);
+  await change({ kind: "inherit", projectId: shop.projectId });
+  expect((await showBuild(shop, "two")).id).not.toBe(first.id);
+  expect(await usage(shop)).toMatchObject({ sitePreviews: { used: 2 }, previewHour: { used: 2 } });
+});
+
+it("lets a quiet site deploy while another exhausts its private or trial budget", async () => {
+  const busy = await invite("press");
+  const quiet = await invite("maps");
+  const [first, second] = await Promise.all([busy.upload("one"), quiet.upload("two")]);
+  for (const kind of ["private", "trial"] as const) {
+    await change({ kind });
+    const attempts = await Promise.allSettled(Array.from({ length: 5 }, () => busy.want(first)));
+    expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(
+      kind === "private" ? 3 : 1,
+    );
+    await quiet.want(second);
+    await local.advance("1 minute");
+    expect(await quiet.page()).toBe("two");
+    expect(await busy.page()).toBe("one");
+  }
+  expect((await usage(busy)).deployHour).toMatchObject({ used: 4, remaining: 2 });
+  expect((await usage(quiet)).deployHour).toMatchObject({ used: 2, remaining: 4 });
+  await change({ kind: "private" });
 });

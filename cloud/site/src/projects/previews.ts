@@ -8,7 +8,7 @@ import { asLongAsAllowed, noted } from "../deeds/note";
 import { handOut, saveForCaller, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { changesPerBatch, site } from "../site";
-import { admitStart, inventoryChanged } from "./admission";
+import { admitStart, checkPreview, inventoryChanged } from "./admission";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { isOffline } from "./record";
 
@@ -31,7 +31,7 @@ export const putPreview = (asked: Asked, taken: BuildTaken) =>
   noted(asked, { what: "preview.made" }, () => makePreview(asked, taken));
 
 async function makePreview(asked: Asked, taken: BuildTaken) {
-  await openToChange(asked);
+  await checkPreview(await openToChange(asked));
   const { id: buildId, hash: build } = await findBuild(asked, taken);
   const engine = openPlatform();
   const runtime = await engine.previewRuntime();

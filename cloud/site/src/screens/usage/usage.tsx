@@ -4,7 +4,7 @@ import { getRouteApi, isNotFound, isRedirect, Link, useRouter } from "@tanstack/
 import { useState } from "react";
 
 import { readProjectLimits } from "../../pages/project-limits";
-import { openInstallationUsage, type openSiteUsage } from "../../pages/usage";
+import { openInstallationUsage } from "../../pages/usage";
 import { useWords } from "../../words";
 import { useSiteLink } from "../frame/frame";
 import { Page } from "../frame/page";

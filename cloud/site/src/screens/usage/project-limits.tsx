@@ -1,4 +1,4 @@
-import { dayOf, momentText } from "@repo/definition/time";
+import { dayOf } from "@repo/definition/time";
 import {
   Button,
   DateField,
@@ -32,6 +32,7 @@ import { words } from "./words";
 
 type Current = Awaited<ReturnType<typeof readProjectLimits>>;
 type Site = Current["sites"][number];
+type MemberCapacity = Awaited<ReturnType<typeof openProjectCapacity>>;
 type Proposal = Extract<Awaited<ReturnType<typeof reviewProjectLimits>>, { ok: true }>["value"];
 type Target = { kind: "defaults" | "undo" } | { kind: "exception" | "inherit"; site: Site };
 type Panel = { current: Current; refresh: () => Promise<void> };
@@ -47,18 +48,27 @@ function useCapacity() {
   const usage = useWords(words);
   const { number } = useFormat();
   const { language } = useUi();
-  const time = (at: number) => momentText(at, { locale: language, timeZone: "UTC" }) + " UTC";
+  const stamp = new Intl.DateTimeFormat(language, {
+    dateStyle: "medium",
+    timeStyle: "medium",
+    timeZone: "UTC",
+  });
+  const time = (at: number) => stamp.format(at) + " UTC";
   const limit = (n: number | null) => (n === null ? labels.observe : number(n));
-  const count = ({ used, limit: max, until, warning }: Current["installation"]) => (
+  const count = ({ used, limit: max, until, warning, remaining }: MemberCapacity["deployHour"]) => (
     <span className="tabular-nums">
-      {max === null ? number(used) + " · " + labels.observe : text.used(number(used), number(max))}
+      {used === null
+        ? text.left(limit(remaining), limit(max))
+        : max === null
+          ? number(used) + " · " + labels.observe
+          : text.used(number(used), number(max))}
       {warning && <strong className="text-warning block">{usage[warning]}</strong>}
       {until !== null && (
         <span className="text-muted-foreground block">{text.reset(time(until))}</span>
       )}
     </span>
   );
-  const rows = (site: Pick<Site, (typeof individual)[number]>) =>
+  const rows = (site: Pick<MemberCapacity, (typeof individual)[number]>) =>
     individual.map((key) => [text[key], count(site[key])] as const);
   const profile = (value: Current["defaults"]) =>
     value === null
@@ -85,11 +95,7 @@ function useCapacity() {
   return { text, labels, usage, time, limit, count, rows, profile, describe };
 }
 
-export function SiteCapacity({
-  capacity,
-}: {
-  capacity: Awaited<ReturnType<typeof openProjectCapacity>>;
-}) {
+export function SiteCapacity({ capacity }: { capacity: MemberCapacity }) {
   const { text, labels, usage, time, limit, rows } = useCapacity();
   const { sitesFull, organizationFull, previewsFull, expires, sitePreviews } = capacity;
   return (
@@ -98,6 +104,7 @@ export function SiteCapacity({
         items={[
           [text.organization, limit(capacity.organization)],
           ...rows(capacity),
+          [text.previewsLeft, limit(capacity.previewsLeft)],
           [labels.own, expires !== null && labels.until(dayOf(expires, "UTC"))],
         ]}
       />
@@ -280,7 +287,9 @@ function Edit({ current, target, close, refresh }: Panel & { target: Target; clo
             [labels.proposed, labels.revision(proposal.revision + 1)],
             [
               site?.name ?? labels.installation,
-              after === null && !site ? text.existing : describe(after),
+              after === null && !site
+                ? describe({ ...current.profiles.private, profile: "private", expires: null })
+                : describe(after),
             ],
             ...(site ? individual.map((key) => [text[key], limit(site[key].limit)] as const) : []),
             [labels.reason, reason],

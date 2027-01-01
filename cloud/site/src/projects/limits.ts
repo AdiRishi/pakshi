@@ -75,6 +75,6 @@ export const projectRecords = {
 
 const window = field.group({
   optional: true,
-  fields: { used: field.number(), until: field.number() },
+  fields: { used: field.number(), until: field.number(), ownership: field.number() },
 });
 export const projectWindows = { previewHour: window, deployMinute: window, deployHour: window };

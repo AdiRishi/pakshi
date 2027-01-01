@@ -125,11 +125,6 @@ export function admitSite<A>(id: string, moving: boolean, commit: (guard: Guard)
   return admit((policy) => checkSites(policy, id, moving), commit);
 }
 
-const next = (window: ReturnType<typeof capacity>, now: number, length: number) => ({
-  used: window.used + 1,
-  until: window.until ?? now + length,
-});
-
 function checkBudget(
   what: string,
   hourly: ReturnType<typeof capacity>,
@@ -147,60 +142,80 @@ function checkBudget(
   });
 }
 
+async function checkStart(project: Project, policy: Policy | null, preview: boolean) {
+  const { previews, projectLimits } = site.system.data;
+  const { id } = project;
+  const all = policy?.settings?.previews;
+  const [own, count, total] = await Promise.all([
+    projectLimits.get({ target: id }),
+    preview ? previews.count({ where: { projectId: id } }) : 0,
+    preview && all != null ? previews.count() : 0,
+  ]);
+  const now = site.now().getTime();
+  const limits = projectCapacity(
+    project,
+    count,
+    policy?.settings ?? null,
+    own?.settings ?? null,
+    now,
+  );
+  if (preview) {
+    if (all != null && total >= all)
+      throw new Refused({
+        reason:
+          "The installation has reached its preview limit. Wait for cleanup or ask the installation administrator for more space.",
+      });
+    if (limits.sitePreviews.remaining === 0)
+      throw new Refused({
+        reason:
+          "This site has reached its preview limit. End a preview or ask the installation administrator for more space.",
+      });
+    checkBudget("Preview starts", limits.previewHour);
+  } else checkBudget("Deploy attempts", limits.deployHour, limits.deployMinute);
+  return { limits, now };
+}
+
+/** Keep the existing request throttle ahead of Engine's build and lease checks. */
+export async function checkPreview(project: Project) {
+  await checkStart(project, await readPolicy(), true);
+  await limitTo(privateLimits.previewHour, "preview", project.id);
+}
+
 export async function admitStart(asked: Asked, start: "deploy" | Guard) {
   const { id } = asked;
   const preview = start !== "deploy";
   let checked = false;
   await admit(
     async (policy) => {
-      const { projects, previews, projectLimits } = site.system.data;
-      const [project, own, count] = await Promise.all([
-        projects.get({ id }),
-        projectLimits.get({ target: id }),
-        preview ? previews.count({ where: { projectId: id } }) : 0,
-      ]);
+      const project = await site.system.data.projects.get({ id });
       if (!project || project.ownership !== asked.ownership) throw hasChanged();
-      const all = policy?.settings?.previews;
-      if (preview && all != null && (await previews.count()) >= all)
-        throw new Refused({
-          reason:
-            "The installation has reached its preview limit. Wait for cleanup or ask the installation administrator for more space.",
-        });
-      const now = site.now().getTime();
-      const limits = projectCapacity(
-        project,
-        count,
-        policy?.settings ?? null,
-        own?.settings ?? null,
-        now,
-      );
-      const { previewHour, deployMinute, deployHour } = limits;
-      if (preview) {
-        if (limits.sitePreviews.remaining === 0)
-          throw new Refused({
-            reason:
-              "This site has reached its preview limit. End a preview or ask the installation administrator for more space.",
-          });
-        checkBudget("Preview starts", previewHour);
-      } else checkBudget("Deploy attempts", deployHour, deployMinute);
+      const { limits, now } = await checkStart(project, policy, preview);
 
       // The old first-use windows can still be open for sites present at upgrade.
       const installed = policy?.createdAt.getTime() ?? now;
-      if (!checked && project.createdAt.getTime() < installed && now < installed + hour) {
-        if (preview) await limitTo(privateLimits.previewHour, "preview", id);
-        else {
-          if (now < installed + minute)
-            await limitTo(privateLimits.deployMinute, "deploy", id, "minute");
-          await limitTo(privateLimits.deployHour, "deploy", id);
-        }
+      if (
+        !preview &&
+        !checked &&
+        project.createdAt.getTime() < installed &&
+        now < installed + hour
+      ) {
+        if (now < installed + minute)
+          await limitTo(privateLimits.deployMinute, "deploy", id, "minute");
+        await limitTo(privateLimits.deployHour, "deploy", id);
         checked = true;
       }
+      const next = (key: "previewHour" | "deployHour" | "deployMinute") => {
+        const { used, until } = limits[key];
+        return {
+          used: used + 1,
+          until: until ?? now + (key === "deployMinute" ? minute : hour),
+          ownership:
+            until === null ? asked.ownership : (project[key]?.ownership ?? asked.ownership),
+        };
+      };
       const windows = preview
-        ? { previewHour: next(previewHour, now, hour) }
-        : {
-            deployMinute: next(deployMinute, now, minute),
-            deployHour: next(deployHour, now, hour),
-          };
+        ? { previewHour: next("previewHour") }
+        : { deployMinute: next("deployMinute"), deployHour: next("deployHour") };
       return (data) => {
         data.projects.update(id, windows, { if: { takenOffline: false, dataGoesAt: null } });
         if (preview) start(data);

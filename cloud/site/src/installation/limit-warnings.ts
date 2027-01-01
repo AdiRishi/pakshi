@@ -75,6 +75,7 @@ async function canReceive(
   const owned = new Set((await ownedOrganizations(account.id)).map(({ id }) => id));
   return snapshot.current(owned, batch);
 }
+
 async function sendDigest(
   to: string,
   operator: boolean,
