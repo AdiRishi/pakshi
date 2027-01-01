@@ -2,7 +2,6 @@ import { permissionsIn, withWhatComes } from "@repo/definition";
 import { write } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, staffReader, staffRefusal } from "@repo/module/runtime";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { team } from "../contract/index.ts";
@@ -12,8 +11,9 @@ import {
   accessChanged,
   countPeople,
   describePermission,
-  permissionsOfRole,
   readRoles,
+  roleHolders,
+  rolePermissions,
 } from "./roles.ts";
 
 export const listRoles = Effect.gen(function* () {
@@ -23,16 +23,14 @@ export const listRoles = Effect.gen(function* () {
   const all = yield* readRoles;
   return {
     studio: definition.studio ?? {},
-    roles: yield* Effect.forEach([...all.values()], ({ id, label, help, lost = [] }) =>
-      Effect.map(permissionsOfRole(all, id), (can) => ({
-        id,
-        label: write(label, reader),
-        help: help && write(help, reader),
-        can,
-        lost: lost.map((one) => write(describePermission(definition, one), reader)),
-        people: counts.get(id)?.people ?? 0,
-      })),
-    ),
+    roles: [...all.values()].map(({ id, label, help, lost = [] }) => ({
+      id,
+      label: write(label, reader),
+      help: help && write(help, reader),
+      can: rolePermissions(definition, all, id),
+      lost: lost.map((one) => write(describePermission(definition, one), reader)),
+      people: counts.get(id)?.people ?? 0,
+    })),
     permissions: [...permissionsIn(definition)].map(([name, comesWith]) => ({
       name,
       label: write(describePermission(definition, name), reader),
@@ -72,10 +70,7 @@ export const deleteRole = Effect.fnUntraced(function* ({
 }: InputOf<typeof team, "delete_role">) {
   if (id === ownerRole) return yield* ownerStays();
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
-  const [used] = yield* sql`SELECT 1 FROM staff_users WHERE role = ${id}
-    UNION ALL SELECT 1 FROM staff_assignments WHERE role = ${id}
-    UNION ALL SELECT 1 FROM staff_invitations WHERE role = ${id} AND expires_at > ${now} LIMIT 1`;
+  const [used] = yield* sql`SELECT 1 FROM (${yield* roleHolders}) WHERE role = ${id} LIMIT 1`;
   if (used) return yield* staffRefusal("in_use", forStaff.said("role.inUse"));
   // The row stays, because the site may bring a role with this ID each time.
   yield* sql`INSERT INTO staff_roles (id, label, can) VALUES (${id}, '', NULL)

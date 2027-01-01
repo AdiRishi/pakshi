@@ -18,6 +18,8 @@ export const tidy = Effect.gen(function* () {
     sql`DELETE FROM accounts_sessions WHERE expires_at <= ${timeText(now)}`,
     sql`DELETE FROM accounts_codes WHERE expires_at <= ${timeText(now)}`,
     sql`DELETE FROM accounts_places WHERE last_at <= ${now - placeLasts}`,
+    // A site could grant an account during sign-in without clearing its abandonment timer.
+    sql`UPDATE accounts SET unfinished_since = NULL WHERE unfinished_since IS NOT NULL AND may_sign_in = 1`,
     sql`DELETE FROM accounts WHERE unfinished_since <= ${now - day}`,
   ]);
 });

@@ -52,9 +52,7 @@ export function foldedPerson({ id, user_id, name, email, phone, language, fields
   });
 }
 
-/** The columns of `PersonRow`. */
-export const personColumns =
-  "id, user_id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, updated_at, version, joined_at, invited_at, is_exception, blocked_at, unfinished_since";
+export const personColumns = Object.keys(PersonRow.fields).join(", ");
 
 /** Pakshi's own sign-in pages require an email address. */
 const AccountRow = Schema.Struct({ ...PersonRow.fields, email: Schema.String });

@@ -106,16 +106,20 @@ const readCounts = rowsOf(
   Schema.Struct({ role: Schema.String, people: Schema.Int, invitations: Schema.Int }),
 );
 
+/** Count a colleague once per role, even across several assignments and their site role. */
+export const roleHolders = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  return sql`SELECT role, id, 0 AS invited FROM staff_users
+    UNION SELECT role, staff_id, 0 FROM staff_assignments
+    UNION ALL SELECT role, id, 1 FROM staff_invitations WHERE expires_at > ${now}`;
+});
+
 /** Includes colleagues and outstanding invitations, even for roles the site no longer defines. */
 export const countPeople = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
   const counts = yield* readCounts(sql`SELECT role, count(*) AS people, sum(invited) AS invitations
-    FROM (
-      SELECT role, id, 0 AS invited FROM staff_users
-      UNION SELECT role, staff_id, 0 FROM staff_assignments
-      UNION ALL SELECT role, id, 1 FROM staff_invitations WHERE expires_at > ${now}
-    ) GROUP BY role`);
+    FROM (${yield* roleHolders}) GROUP BY role`);
   return new Map(counts.map(({ role, people, invitations }) => [role, { people, invitations }]));
 });
 

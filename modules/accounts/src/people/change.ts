@@ -82,7 +82,12 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
     Effect.gen(function* () {
       const before = yield* findPerson(id);
       if (!before) return yield* noAccount(id);
-      const next = yield* changedTo(before, { ...before, ...(yield* change(before)) });
+      const next = yield* changedTo(before, {
+        ...before,
+        ...(yield* change(before)),
+        // A saved profile must survive cleanup even if its first sign-in never finishes.
+        unfinished_since: null,
+      });
       const { email, name, phone, language, fields, may_sign_in, blocked_at } = next;
       const isNew = may_sign_in && !before.may_sign_in;
       if (next.user_id === null) yield* checkFindable(next);
@@ -107,7 +112,7 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
           : []),
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
           language = ${language}, fields = ${yield* encodeFields(fields)}, folded = ${foldedPerson(next)},
-          may_sign_in = ${Number(may_sign_in)}, blocked_at = ${blocked_at},
+          may_sign_in = ${Number(may_sign_in)}, blocked_at = ${blocked_at}, unfinished_since = ${next.unfinished_since},
           is_exception = ${Number(next.is_exception || (isTheirsNow && (yield* needsInvitation(email))))},
           updated_at = ${next.updated_at}, version = ${next.version} WHERE id = ${id}`,
         ...(yield* useFiles(id, fields)),
@@ -183,7 +188,7 @@ const correctEmail = Effect.fnUntraced(function* (before: PersonRow, email: stri
 type About = ReturnType<typeof splitAbout>["about"];
 /** What nobody has written down yet. */
 const missingIn = (before: PersonRow, { name, phone, language }: About): About => ({
-  ...(before.name === null && name !== undefined && { name }),
+  ...(!before.name && name !== undefined && { name }),
   ...(before.phone === null && phone !== undefined && { phone }),
   ...(before.language === null && language !== undefined && { language }),
 });

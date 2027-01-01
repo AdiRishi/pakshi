@@ -21,8 +21,7 @@ type Source =
   | {
       readonly accountId: string;
       readonly kind: "gift";
-      /** Who gives: "site", or "staff". */
-      readonly id: string;
+      readonly id: "site" | "staff";
     };
 
 const closing = ({ until, closesAt, closesAs = "expired" }: Period) => ({
@@ -36,16 +35,15 @@ export const withNews = Effect.fnUntraced(function* (accountId: string, change: 
   return [change, yield* compareLater(accountId)];
 });
 
-/** Saves grants. `again` says what a repeated one does. */
+/** A gift can be renewed. Replaying a payment must never reopen an ended grant. */
 export const insertGrants = Effect.fnUntraced(function* (
   { accountId, kind, id }: Source,
   items: readonly Item[],
   period: Period,
-  again: "nothing" | "replace",
+  now: number,
 ) {
   const { sql } = yield* Database;
   const accounts = yield* Accounts;
-  const now = yield* Clock.currentTimeMillis;
   const { until, closesAt, because } = closing(period);
   return sql`INSERT INTO access_grants
       (account_id, collection, entry, kind, source, since, until, closes_at, closes_because)
@@ -53,7 +51,7 @@ export const insertGrants = Effect.fnUntraced(function* (
       ${until}, ${closesAt}, ${because}
     FROM json_each(${JSON.stringify(items)}) WHERE EXISTS (${accounts.exists(accountId)})
     ON CONFLICT ${
-      again === "nothing"
+      kind !== "gift"
         ? sql`DO NOTHING`
         : sql`DO UPDATE SET until = excluded.until, closes_at = excluded.closes_at,
             closes_because = excluded.closes_because, ended = 0,
@@ -109,7 +107,7 @@ export const accessServiceLayer = Layer.effect(
     return Access.of({
       give: Effect.fnUntraced(function* (reason, opens, period) {
         const items = yield* itemsOf(opens);
-        const change = yield* insertGrants(reason, items, period, "nothing");
+        const change = yield* insertGrants(reason, items, period, yield* Clock.currentTimeMillis);
         return yield* withNews(reason.accountId, change);
       }, Effect.provideContext(services)),
       change: Effect.fnUntraced(function* (reason, period) {
@@ -121,10 +119,14 @@ export const accessServiceLayer = Layer.effect(
         );
       }, Effect.provideContext(services)),
       end: Effect.fnUntraced(function* (reason, because) {
+        const now = yield* Clock.currentTimeMillis;
+        const open = openAt(sql, now);
         return yield* withNews(
           reason.accountId,
-          sql`UPDATE access_grants SET closes_at = ${yield* Clock.currentTimeMillis},
-            closes_because = ${because}, ended = 1 WHERE ${of(reason)}`,
+          sql`UPDATE access_grants SET ended = 1,
+            closes_at = CASE WHEN ${open} THEN ${now} ELSE closes_at END,
+            closes_because = CASE WHEN ${open} THEN ${because} ELSE closes_because END
+            WHERE ${of(reason)}`,
         );
       }, Effect.provideContext(services)),
       forGood: (accountId) =>

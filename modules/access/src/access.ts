@@ -1,13 +1,21 @@
 import type { Call, Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import type { Opens } from "./contract/index.ts";
 
 /** Why access ended, as the site's handler of `access.ended` hears it. */
-export type Ending = "refunded" | "not_renewed" | "payment_failed" | "removed" | "expired";
+export const Ending = Schema.Literals([
+  "refunded",
+  "not_renewed",
+  "payment_failed",
+  "removed",
+  "expired",
+]);
+export type Ending = typeof Ending.Type;
 
 /** What somebody paid for. An account can have several reasons to open the same thing. */
 export interface Reason {

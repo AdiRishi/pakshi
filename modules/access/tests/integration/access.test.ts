@@ -46,6 +46,18 @@ it("reopens a refunded course for a new payment but ignores a replay of the old 
   expect(await site.settle()).toEqual([`started ${asha} courses/yoga`]);
 });
 
+it("reports expiry when a refund arrives before the expiry notice runs", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha);
+  const payment = { accountId, kind: "payment", id: "p1" } as const;
+  await site.change(({ give }) => give(payment, { courses: "yoga" }, { until: inDays(1) }));
+  await site.settle();
+
+  site.setTime(inDays(2));
+  await site.change(({ end }) => end(payment, "refunded"));
+  expect(await site.settle()).toEqual([`ended ${asha} courses/yoga expired`]);
+});
+
 it("keeps a membership open through grace and closes it once at the renewed deadline", async () => {
   const site = await openSite();
   const accountId = await site.addAccount(asha);
@@ -108,6 +120,26 @@ it("removes all course gifts without revoking a purchase", async () => {
   expect(await site.has(accountId, "courses", "chess")).toBe(false);
   expect(await site.has(accountId, "courses", "yoga")).toBe(true);
   expect(await site.settle()).toEqual([`ended ${asha} courses/chess removed`]);
+});
+
+it("keeps the expiry reason when a later withdrawal ends all remaining gifts", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha);
+  await site.ask("access.give", {
+    accountId,
+    opens: { courses: "yoga" },
+    until: { $date: inDays(1).toISOString() },
+  });
+  await site.ask("access.give", { accountId, opens: { courses: "chess" }, until: null });
+  await site.settle();
+
+  site.setTime(inDays(2));
+  expect(await site.has(accountId, "courses", "yoga")).toBe(false);
+  await site.ask("access.end", { accountId, opens: { courses: "all" } });
+  expect(await site.settle()).toEqual([
+    `ended ${asha} courses/chess removed`,
+    `ended ${asha} courses/yoga expired`,
+  ]);
 });
 
 it("reports one removal when the last family gift ends after a refund", async () => {
