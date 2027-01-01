@@ -12,6 +12,7 @@ import { useWhileHere } from "../lists/use-while-here.ts";
 import { useMe } from "../shell/me.ts";
 import { Page } from "../shell/page.tsx";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { useDraftDelivery } from "./draft-audience.tsx";
 import { DraftBlocks, newBlock, type Block } from "./draft-blocks.tsx";
 import { DraftPreview, draftProblem } from "./draft-preview.tsx";
 import { EmailLayout, type Side } from "./layout.tsx";
@@ -72,15 +73,18 @@ function Editor({ initial }: { initial: Saved }) {
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(() => writing(initial.document));
   const { language, subject, blocks } = draft;
-  const [busy, setBusy] = useState(false);
+  const [writingDraft, setWritingDraft] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [uncertain, setUncertain] = useState<"checkDrafts" | "checkDiscard" | "checkHistory">();
   const [problem, setProblem] = useState<StaffRefusal>();
   const { expected } = saved;
+  const delivery = useDraftDelivery(expected?.revision);
+  const busy = writingDraft || delivery.waiting;
   const document = { language, subject, parts: blocks.map(({ part }) => part) };
   const dirty = hashKey([document]) !== hashKey([saved.document]);
   const missing = document.parts.some((part) => "picture" in part && part.picture === null);
   const maySave = !isLooking && !busy && !missing;
+  const maySend = !isLooking && !busy && !dirty && !conflict;
 
   function change(values: Partial<Writing>) {
     setProblem(undefined);
@@ -88,7 +92,7 @@ function Editor({ initial }: { initial: Saved }) {
   }
 
   async function write(warning: NonNullable<typeof uncertain>, send: () => Promise<void>) {
-    setBusy(true);
+    setWritingDraft(true);
     setProblem(undefined);
     try {
       await send();
@@ -98,7 +102,7 @@ function Editor({ initial }: { initial: Saved }) {
       else if (error.code === "condition") setConflict(true);
       else setProblem(error);
     } finally {
-      setBusy(false);
+      setWritingDraft(false);
     }
   }
 
@@ -127,7 +131,7 @@ function Editor({ initial }: { initial: Saved }) {
     });
 
   async function reload(id: string) {
-    setBusy(true);
+    setWritingDraft(true);
     try {
       const next = opened(await api.call("email.open_draft", { id }));
       setSaved(next);
@@ -136,7 +140,7 @@ function Editor({ initial }: { initial: Saved }) {
       setProblem(undefined);
       setUncertain(undefined);
     } finally {
-      setBusy(false);
+      setWritingDraft(false);
     }
   }
 
@@ -176,7 +180,12 @@ function Editor({ initial }: { initial: Saved }) {
           : []
       }
     >
-      <LeaveGuard warns={dirty} isUnsaved={() => dirty} />
+      <LeaveGuard
+        warns={dirty || delivery.waiting}
+        isUnsaved={() => dirty || delivery.waiting}
+        warning={delivery.leave}
+      />
+      {delivery.notice}
       {uncertain && (
         <Notice
           tone="waiting"
@@ -226,13 +235,10 @@ function Editor({ initial }: { initial: Saved }) {
           <DraftPreview
             document={document}
             unavailable={missing}
-            revision={expected?.revision}
+            saved={expected}
+            audience={maySend ? delivery.actions : undefined}
             unsaved={!expected || dirty}
-            onTest={
-              expected && !dirty && !busy && !conflict && !isLooking
-                ? (message) => test(expected, message)
-                : undefined
-            }
+            onTest={expected && maySend ? (message) => test(expected, message) : undefined}
           />
         }
       >

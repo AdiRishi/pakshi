@@ -21,6 +21,8 @@ type Operation =
   | "email.drafts"
   | "email.open_draft"
   | "email.preview_draft"
+  | "email.preview_audience"
+  | "email.send_draft"
   | "email.test_draft"
   | "email.discard_draft";
 type StudioOperation =
@@ -34,6 +36,10 @@ const ok = (value: Answer<StudioOperation> | null) => Response.json({ ok: value 
 const refused = (code: string, message: string) => Response.json({ refused: { code, message } });
 const changed = () => refused("condition", "This draft changed.");
 const rendered = { subject: "Saturday rehearsal", html: "<p>Hall B</p>", text: "Meet in Hall B." };
+const audiences = [
+  { name: "choir", label: "Choir", input: { room: { kind: "text", label: "Room" } } },
+  { name: "guests", label: "Guests", input: {} },
+] satisfies Answer<"studio.open">["audiences"];
 const editor = { ...member, permissions: ["settings.edit"] } satisfies Answer<"staff.me">;
 
 function open(
@@ -47,7 +53,7 @@ function open(
       case "staff.me":
         return ok(staff);
       case "studio.open":
-        return ok(site);
+        return ok({ ...site, audiences });
       case "email.logo":
         return ok(null);
       case "email.list":
@@ -107,6 +113,7 @@ it("previews unsaved words but tests only a successfully previewed saved revisio
   });
   await screen.findByDisplayValue("Saturday rehearsal");
   expect(disabled("Send a test")).toBe(true);
+  expect(screen.queryByRole("combobox", { name: "Audience" })).toBeNull();
   preview.resolve(ok(rendered));
   await screen.findByText("Saturday rehearsal");
   expect(disabled("Send a test")).toBe(false);
@@ -115,6 +122,7 @@ it("previews unsaved words but tests only a successfully previewed saved revisio
   expect(screen.queryByText("Saturday rehearsal")).toBeNull();
   await screen.findByText("Sunday rehearsal");
   expect(disabled("Send a test")).toBe(true);
+  expect(screen.queryByRole("combobox", { name: "Audience" })).toBeNull();
   fireEvent.click(button("Save draft"));
   await waitFor(() => expect(disabled("Send a test")).toBe(false));
   fireEvent.click(button("Send a test"));
@@ -221,6 +229,7 @@ it("allows reading a shared notice in role preview without saving, discarding or
   await screen.findByText("Saturday rehearsal");
   expect(disabled("Send a test")).toBe(true);
   expect(screen.queryByRole("button", { name: "Discard draft" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Audience" })).toBeNull();
   enter("Subject", "Edited");
   expect(disabled("Save draft")).toBe(true);
 });
@@ -261,3 +270,130 @@ it("explains why a preview cannot be sent without a site sender", async () => {
   expect(screen.getByText(/needs a sender address/u)).toBeTruthy();
   expect(disabled("Send a test")).toBe(true);
 });
+
+const counts = { eligible: 2, duplicate: 3, invalid: 1, missing: 4, excluded: 5 };
+const review = { counts, comparison: "reviewed" };
+const request = { id: "notice", revision: "first", audience: "choir", input: { room: "Hall B" } };
+async function choose(name: string) {
+  fireEvent.click(await screen.findByRole("combobox", { name: "Audience" }));
+  fireEvent.click(await screen.findByRole("option", { name }));
+}
+async function previewChoir() {
+  await choose("Choir");
+  enter("Room", "Hall B");
+  fireEvent.click(button("Preview audience"));
+  await screen.findByText("2 eligible recipients");
+}
+async function confirm(label = "Send to audience") {
+  fireEvent.click(button(label));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: label }));
+}
+
+it("reviews exclusions and sends only after staff confirm the saved message and audience", async () => {
+  let sent: Question<"email.send_draft"> | undefined;
+  open("emails/drafts/notice", ({ call, input }) => {
+    if (call === "email.open_draft") return ok(notice);
+    if (call === "email.preview_draft") return ok(rendered);
+    if (call === "email.preview_audience" && input.input["room"] === "Hall B") return ok(review);
+    if (call === "email.send_draft") {
+      sent = input;
+      return ok({ communication: "one" });
+    }
+    return Response.error();
+  });
+  await previewChoir();
+  for (const reason of ["Duplicates", "Missing addresses", "Invalid addresses", "Excluded"])
+    expect(screen.getByText(reason)).toBeTruthy();
+  expect(screen.queryByText("reviewed")).toBeNull();
+  fireEvent.click(button("Send to audience"));
+  const dialog = within(await screen.findByRole("alertdialog"));
+  expect(dialog.getByText(/Saturday rehearsal.*Choir/u)).toBeTruthy();
+  expect(sent).toBeUndefined();
+  fireEvent.click(dialog.getByRole("button", { name: "Send to audience" }));
+  await screen.findByText("Accepted for sending");
+  expect(sent).toEqual({ ...request, comparison: "reviewed" });
+  expect(screen.queryByRole("button", { name: "Send to audience" })).toBeNull();
+  expect(disabled("Send a test")).toBe(false);
+});
+
+it("invalidates a review when the input, audience or saved message changes", async () => {
+  open("emails/drafts/notice", ({ call, input }) => {
+    if (call === "email.open_draft") return ok(notice);
+    if (call === "email.preview_draft") return ok(rendered);
+    if (call === "email.preview_audience")
+      return ok(
+        input.audience === "guests"
+          ? { comparison: "empty", counts: { ...counts, eligible: 0 } }
+          : review,
+      );
+    return Response.error();
+  });
+  await previewChoir();
+  enter("Room", "Hall C");
+  expect(screen.queryByRole("button", { name: "Send to audience" })).toBeNull();
+  fireEvent.click(button("Preview audience"));
+  await screen.findByText("2 eligible recipients");
+  await choose("Guests");
+  expect(screen.queryByText("2 eligible recipients")).toBeNull();
+  fireEvent.click(button("Preview audience"));
+  await screen.findByText("No eligible recipients");
+  expect(screen.queryByRole("button", { name: "Send to audience" })).toBeNull();
+  await previewChoir();
+  enter("Subject", "Sunday rehearsal");
+  expect(screen.queryByRole("button", { name: "Send to audience" })).toBeNull();
+  enter("Subject", "Saturday rehearsal");
+  await screen.findByRole("combobox", { name: "Audience" });
+  expect(screen.queryByRole("button", { name: "Send to audience" })).toBeNull();
+});
+
+it("requires a fresh review after a recipient change and clears the old warning", async () => {
+  open("emails/drafts/notice", ({ call }) => {
+    if (call === "email.open_draft") return ok(notice);
+    if (call === "email.preview_draft") return ok(rendered);
+    if (call === "email.preview_audience") return ok(review);
+    if (call === "email.send_draft") return refused("condition", "Recipients changed.");
+    return Response.error();
+  });
+  await previewChoir();
+  await confirm();
+  await screen.findByText("Recipients changed.");
+  expect(screen.queryByRole("button", { name: "Send to audience" })).toBeNull();
+  await previewChoir();
+  expect(screen.queryByText("Recipients changed.")).toBeNull();
+});
+
+it.each(["accepted", "unavailable"])(
+  "retries only the reviewed send after a lost response with receipt %s",
+  async (receipt) => {
+    const sent: Question<"email.send_draft">[] = [];
+    open("emails/drafts/notice", ({ call, input }) => {
+      if (call === "email.open_draft") return ok(notice);
+      if (call === "email.preview_draft") return ok(rendered);
+      if (call === "email.preview_audience")
+        return ok({ counts, comparison: sent.length ? "another" : "reviewed" });
+      if (call === "email.send_draft") {
+        sent.push(input);
+        if (sent.length === 1) return Response.error();
+        return receipt === "accepted"
+          ? ok({ communication: "one" })
+          : refused("condition", "Review again.");
+      }
+      return Response.error();
+    });
+    await previewChoir();
+    await confirm();
+    await screen.findByText("Send unconfirmed");
+    fireEvent.click(screen.getByRole("radio", { name: "Text" }));
+    expect(screen.queryByRole("button", { name: "Preview audience" })).toBeNull();
+    await confirm("Retry this send");
+    await screen.findByText(
+      receipt === "accepted" ? "Accepted for sending" : "Receipt unavailable",
+    );
+    expect(sent).toEqual([
+      { ...request, comparison: "reviewed" },
+      { ...request, comparison: "reviewed" },
+    ]);
+    expect(screen.queryByRole("combobox", { name: "Audience" })).toBeNull();
+  },
+);

@@ -8,7 +8,7 @@ import { useSite } from "../shell/site.ts";
 import type { RecordForm } from "./use-record-form.ts";
 
 interface RecordFieldsProps {
-  /** The collection that has these fields. The input of a button has the one that it belongs to. */
+  /** The collection or audience that defines these fields. */
   collection: string;
   area?: Editing["area"];
   language?: string;

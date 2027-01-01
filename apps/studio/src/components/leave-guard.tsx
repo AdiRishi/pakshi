@@ -11,10 +11,11 @@ interface LeaveGuardProps {
   isUnsaved: () => boolean | Promise<boolean>;
   /** For closing the window, where nothing can be saved first. */
   warns: boolean;
+  warning?: { title: string; description: string } | undefined;
 }
 
 /** Asks before somebody leaves something behind: what isn't saved, or a file on its way. */
-export function LeaveGuard({ isUnsaved, warns }: LeaveGuardProps) {
+export function LeaveGuard({ isUnsaved, warns, warning }: LeaveGuardProps) {
   const text = useWords(words);
   const isSending = useIsUploading();
   const { status, proceed, reset } = useBlocker({
@@ -27,8 +28,8 @@ export function LeaveGuard({ isUnsaved, warns }: LeaveGuardProps) {
       open={status === "blocked"}
       modal="alert"
       onClose={() => reset?.()}
-      title={isSending ? text.fileLeaveTitle : text.leaveTitle}
-      description={isSending ? text.fileLeaveHelp : text.leaveHelp}
+      title={isSending ? text.fileLeaveTitle : (warning?.title ?? text.leaveTitle)}
+      description={isSending ? text.fileLeaveHelp : (warning?.description ?? text.leaveHelp)}
     >
       <DialogActions>
         <Button onClick={() => proceed?.()}>{text.leave}</Button>

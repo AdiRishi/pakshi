@@ -167,6 +167,19 @@ Run `npm run dev`. In Studio, staff with `settings.edit` can open **Settings**, 
 
 Before [launch](./deploy.mdx), use a verified sender domain. Check **Delivery history** for failures. **Accepted** means the service took the message. It cannot confirm arrival in the reader's inbox.
 
+## Send a one-off notice
+
+For a room change, [define an audience for the class](./records.mdx#email-the-students-in-one-class). Staff need `settings.edit`, the audience permission and access to the records they use. Role preview cannot select recipients or send mail.
+
+1. In **Emails**, choose **Compose**. Write the message and choose **Save draft**. Anyone with access to Emails can reopen it under **Drafts**. On a phone, switch to **Preview**.
+2. Check the message and choose **Send a test** for a copy addressed to yourself. In local development all messages go to the test inbox.
+3. Choose an **Audience**, fill in its fields and choose **Preview audience**. Check the unique recipient count, duplicates, missing and invalid addresses, and exclusions. The preview shows counts only. It sends nothing.
+4. Choose **Send to audience** and confirm the subject, audience and count. Pakshi checks the saved revision and selects recipients again. If someone changed the draft or the recipients, review again even if the count stayed the same.
+
+**Accepted for sending** means Pakshi recorded the send. Messages can take time to appear in **Delivery history**. Check there for delivery problems.
+
+If Studio loses the response, stay in the same tab and choose **Retry this send**. Pakshi returns the original receipt if it already accepted the send. A fresh preview and confirmation can send another copy. If your session, access or site changed and the receipt is unavailable, check **Delivery history** before starting again.
+
 ## Keep private copies of ordinary email
 
 Pakshi saves the subject, HTML and plain text it submitted for each eligible delivery attempt. The compressed copy lives in the site's private bucket. It excludes attachments, headers and the contents of remote images. A missing copy does not trigger another send.

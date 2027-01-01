@@ -234,6 +234,28 @@ Follow [Take attendance in Studio](./studio.mdx). Keep this site's accounts and 
 
 Publish a class for later today and book it. Mark the student present as a tutor. Reload the student's page and check for **Marked present**. Verify that the tutor cannot open the journal.
 
+## Email the students in one class
+
+If a class changes rooms, the office can [send a one-off notice](./email.mdx#send-a-one-off-notice). Add this handler to let staff select the class by title. They need `settings.edit`, `classes.read` and `bookings.read`.
+
+```ts title="src/handlers/class-notices.ts"
+import { field } from "pakshi";
+import { site } from "../site";
+
+site.audience("students", {
+  label: "Students in a class",
+  needs: "bookings.read",
+  input: { classId: field.reference({ to: "classes", label: "Class" }) },
+  collection: "bookings",
+  where: ({ input }) => ({ classId: input.classId }),
+  to: "accountId",
+});
+```
+
+`to` names the owner of each booking here. You can also name an account field or a non-private email field visible to staff. Pakshi resolves account addresses and counts each eligible address once. It skips missing destinations.
+
+For a selection across several sources, replace `collection`, `where` and `to` together with `recipients({ input, staff, data })`. Return an array, a promise or an async iterable of `{ accountId }` or `{ email }` destinations. A custom selector can return up to 10,000 destinations before deduplication. Use `for await` with `data.bookings.all({ where })` for staff-scoped reads. Keep external lookups read-only and enforce access there too. Pakshi can run the selector more than once. Never send mail inside it.
+
 ## Adapt the booking rules
 
 - For more than one class a day, remove the capacity rule on `classes`. Keep the rule on `bookings`. Group the register by `classId` so tutors can distinguish classes.

@@ -9,9 +9,9 @@ export type Problem = StaffRefusal["problems"][number];
 
 /** What a field has to know about the place where somebody fills it in. */
 export interface Editing {
-  /** The collection that has these fields. An action's input has the one it belongs to. */
+  /** The collection or audience that defines these fields. */
   readonly collection: string;
-  readonly area: "content" | "records" | "accounts";
+  readonly area: "content" | "records" | "accounts" | "audience";
   /** The language that somebody writes in, or the first one of the site. */
   readonly language: string;
   readonly titles: Titles;
