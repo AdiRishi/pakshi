@@ -1206,7 +1206,10 @@ it("keeps a list with its number for the whole team", async () => {
   await openPage(colleague, "School visits");
   const list = colleague.getByRole("radio", { name: "From the harbour" });
   await expect(list).toHaveAccessibleName(/^From the harbour\s*2$/u);
+  const weekend = colleague.getByRole("link", { name: "Weekend tour" });
+  await expect(weekend).toBeVisible();
   await list.click();
+  await expect(weekend).toHaveCount(0);
   await expect(colleague.getByRole("link", { name: /^Harbour school/u })).toHaveCount(2);
 });
 
