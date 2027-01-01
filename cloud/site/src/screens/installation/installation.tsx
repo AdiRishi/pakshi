@@ -41,6 +41,7 @@ import { words as siteWords } from "../site/words";
 import { words as sitesWords } from "../sites/words";
 import { orRefuseForm, orSay } from "../use-do";
 import { missedIn, Outcomes, type Version } from "./outcomes";
+import { SearchAllowances } from "./search-allowances";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/installation");
@@ -95,6 +96,7 @@ export function Installation() {
       <FirstSteps />
       <Versions />
       <Sending />
+      <SearchAllowances />
       <Compare />
     </Page>
   );
