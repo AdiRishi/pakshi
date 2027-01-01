@@ -1,3 +1,4 @@
+import { isPrivate } from "../fields/fields.ts";
 import type { SiteDefinition } from "./site.ts";
 
 type Selection = NonNullable<SiteDefinition["search"]>[string];
@@ -17,7 +18,7 @@ export function searchFields(site: Site, collection: string): SearchFields {
   return Object.fromEntries(
     selection.map((name) => {
       const field = site.collections[collection]?.fields[name];
-      return [name, field && "private" in field && field.private ? "fullText" : "both"] as const;
+      return [name, field && isPrivate(field) ? "fullText" : "both"] as const;
     }),
   );
 }

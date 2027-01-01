@@ -1,3 +1,4 @@
+import { isPrivate } from "../fields/fields.ts";
 import { searchableKinds, searchFields, searchIndexes } from "../site/search.ts";
 import type { SiteDefinition } from "../site/site.ts";
 
@@ -21,7 +22,7 @@ export function checkSearch(site: Pick<SiteDefinition, "search" | "collections" 
       const path = `search.${name}.${key}`;
       if (!field || !searchableKinds.some((kind) => kind === field.kind))
         problems.push(`${path} needs a field with words.`);
-      else if ("private" in field && field.private && choice !== "fullText")
+      else if (isPrivate(field) && choice !== "fullText")
         problems.push(`${path} is private. Use fullText or leave it out of search.`);
       else if (!searchIndexes.includes(choice))
         problems.push(`Choose fullText, semantic or both for ${path}.`);

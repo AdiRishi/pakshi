@@ -11,6 +11,7 @@ export type { LeftBehind, UnusedValues } from "./site/left-behind.ts";
 export {
   isEmailDestination,
   isOptional,
+  isPrivate,
   nameInSql,
   referenceKey,
   replyAddress,

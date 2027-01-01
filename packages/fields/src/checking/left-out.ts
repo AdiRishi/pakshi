@@ -1,4 +1,4 @@
-import { type FieldDefinition, type Fields, isOptional } from "@repo/definition";
+import { type FieldDefinition, type Fields, isOptional, isPrivate } from "@repo/definition";
 
 import { itemsIn, matchingItem, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
@@ -42,7 +42,7 @@ export function privateLeftOut(
       const place = field.kind === "group" ? "" : `.${index + 1}`;
       const path = `${prefix}${name}${place}.`;
       const missing = Object.entries(item.fields).flatMap(([part, one]) => {
-        if (!("private" in one && one.private) || keyOf(part, one) in item.values) return [];
+        if (!isPrivate(one) || keyOf(part, one) in item.values) return [];
         if (old && !isLost(part, one, old)) return [];
         return [{ path: path + part, canBeEmpty: isOptional(one) }];
       });
