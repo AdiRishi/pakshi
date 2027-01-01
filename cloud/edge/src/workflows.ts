@@ -1,3 +1,4 @@
+import { hour } from "@repo/definition/time";
 import type { Json } from "@repo/definition/wire";
 import {
   RpcTarget,
@@ -11,7 +12,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 import type { Bindings, SiteWorker } from "./bindings.ts";
 import { directory, isPreviewName, offlineAnswer, type ProjectProps } from "./names.ts";
 import { previewIsOpen, siteOf } from "./project-workers.ts";
-import { ended, usageOf } from "./usage.ts";
+import { ended, runIdOf, usageOf } from "./usage.ts";
 
 interface WorkflowProps extends ProjectProps {
   /** A project's previews share one allowance, separate from production. */
@@ -23,9 +24,6 @@ export interface ProjectRun extends WorkflowProps {
   readonly id: string;
   readonly payload: Json;
 }
-
-/** Preview names use 35 characters. The separator and the SDK's 64 hex digits fill the 100 allowed. */
-const idOf = (project: string, id: string) => `${project}_${id}`;
 
 const allowance = ({ project, previewOf }: WorkflowProps) =>
   previewOf ? `previews:${previewOf}` : project;
@@ -73,7 +71,7 @@ export class Workflows extends WorkerEntrypoint<Bindings, WorkflowProps> {
 
   async get(id: string) {
     const { project } = this.ctx.props;
-    const instance = idOf(project, id);
+    const instance = runIdOf(project, id);
     const run = await this.env.WORKFLOWS.get(instance);
     const usage = usageOf(this.env, allowance(this.ctx.props));
     return new Run(
@@ -135,7 +133,7 @@ export async function runForProject(
     const now = Date.now();
     // A new project counts as online a moment after its site is there. A run can have 10,000 steps, and a
     // site can be offline for months.
-    const isNew = now - timestamp.getTime() < 60 * 60_000;
+    const isNew = now - timestamp.getTime() < hour;
     // Cloudflare runs this from the top after each sleep. A new name keeps it from counting an
     // earlier sleep again.
     await step.sleep(`pakshi: offline at ${now}`, isNew ? "1 minute" : "1 hour");
