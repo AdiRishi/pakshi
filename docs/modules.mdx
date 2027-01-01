@@ -78,6 +78,8 @@ export const rehearsals = defineExtension({
 });
 ```
 
-Inside the extension, use the same local name in `needs` and `staff.can("bookings.approve")`. An array in `needs` requires every permission. The top-level `needs` on `defineExtension` lists required site features such as `"payments"`.
+Use the local name in `needs` on an action, report, or tile and in `staff.can("bookings.approve")`. An array in `needs` requires every permission. The top-level `needs` on `defineExtension` lists required site features such as `"payments"`.
 
 A site can install this package with `extensions: { practice: rehearsals({}) }`. A [starting role](./roles.mdx) for reviewers would use `can: ["rehearsals/bookings.read", "rehearsals/bookings.approve"]`. The prefix comes from the permanent extension ID. Renaming `practice` or changing the label preserves the grant. Removing the permission in a release removes it from saved roles, even if a later release brings the permission back.
+
+Each site's owner grants **Approve rehearsals** separately in **Settings**, **Roles**. Installation leaves it unchecked for the default Manager. To check the grant, open a pending booking as a reader before and after granting approval. Only the second visit should offer **Approve rehearsal**.

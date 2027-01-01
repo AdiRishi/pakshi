@@ -24,14 +24,15 @@ To add a required field, start collecting it while it is optional, fill existing
 
 ## Prepare an existing site for staff restrictions
 
-This release cannot activate a definition with `staffScope`. Keep the current definition until you have a Runtime that enforces staff restrictions.
+Use matching versions of `pakshi`, `@pakshi/cli`, and any `@pakshi/module` dependency. Standalone deployments use the Runtime bundled with the CLI. On Pakshi Cloud, ask the operator to check Runtime support. A new site can start with [`staffScope`](./records.mdx#choose-a-reference-for-staff-access) and no assignments. A blank preview has its own team and assignments.
 
-On an existing site, roll out the change in two releases.
+1. Before adding the first restriction to an existing site, deploy its current definition with a Runtime that enforces `staffScope`. Run `npx pakshi status` and wait for that release to go live with no unfinished deployment.
+2. [Fill the reference](#change-required-fields-across-releases) on every existing record. Check that each branch still exists. Deploy the definition with `staffScope`. If deployment stops for review, give the release number in the message to a Studio owner.
+3. In the **live** Studio, the owner opens **Settings**, then **Team**, and chooses **Review a release**. Enter the number and choose **Show the changes**. Check which records move or lack a branch. Compare each person's access before and after the change. Adding a collection that uses existing assignments can open it to those staff. Removing a restriction can restore collection-wide access.
+4. Resolve missing references before approval. If the proposed access is correct, choose **Approve this access** and enter the authenticator code. Hosting permissions alone cannot approve access. Approval leaves the current release online.
+5. Retry the deployment with the same build. Pakshi rechecks access at activation. A retry can have a new release number. If the team, permissions, assignments, or reviewed branch memberships changed, review again when prompted. After activation, [assign staff](./roles.mdx#assign-a-role-per-branch) and check access as a colleague.
 
-1. Deploy the current definition without adding `staffScope`, using a Runtime that enforces it. Run `npx pakshi status` and wait until the release is live with no unfinished deployment.
-2. Deploy the definition with `staffScope`. The first release gives the Studio owner a way to review the change and lets earlier writes finish. Deployment approval does not grant staff access.
-
-A new site with a capable Runtime can start with `staffScope` and no assignments. If a site already has restrictions, keep them in place while repairing or upgrading the Runtime.
+Keep existing restrictions in place during Runtime repairs. [Rollbacks](./faults.mdx#roll-back-compatible-code) also check staff access.
 
 ## Review a build on Pakshi Cloud
 
