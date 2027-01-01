@@ -9,6 +9,11 @@ const batch = 500;
 const readKeys = rowsOf(Schema.Struct({ key: Schema.String }));
 const readScan = rowsOf(Schema.Struct({ cursor: Schema.NullOr(Schema.String) }));
 
+/** For a delivery `d`. Staff can retry a failure for 30 days, but never one with a lost reply. */
+export const canStillRun = (sql: Database["Service"]["sql"]) =>
+  sql`(EXISTS (SELECT 1 FROM pakshi_jobs WHERE id = d.job)
+    OR EXISTS (SELECT 1 FROM pakshi_jobs_failed WHERE id = d.job AND can_run_again = 1))`;
+
 /** A timed-out put can finish after deletion. A rewind can lose the deletion record itself. */
 const findOrphans = Effect.gen(function* () {
   const bucket = yield* Bucket;
@@ -36,8 +41,8 @@ export const cleanCopies = Effect.fnUntraced(function* (now: number) {
   const recipients = sql`DELETE FROM email_recipients WHERE delivery IN (
     SELECT r.delivery FROM email_recipients r WHERE NOT EXISTS (
       SELECT 1 FROM email_copies c WHERE c.delivery = r.delivery)
-      AND NOT EXISTS (SELECT 1 FROM email_deliveries d JOIN pakshi_jobs j ON j.id = d.job
-        WHERE d.id = r.delivery) LIMIT ${batch}) RETURNING delivery`;
+      AND NOT EXISTS (SELECT 1 FROM email_deliveries d
+        WHERE d.id = r.delivery AND ${canStillRun(sql)}) LIMIT ${batch}) RETURNING delivery`;
   const sources = sql`DELETE FROM email_sources WHERE delivery IN (
     SELECT s.delivery FROM email_sources s WHERE NOT EXISTS (
       SELECT 1 FROM email_deliveries d WHERE d.id = s.delivery)

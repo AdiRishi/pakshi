@@ -236,6 +236,94 @@ it("keeps distinct attempts and expires each copy at its own deadline on a quiet
   ]);
 });
 
+/** A day after the email failed, its only copy has expired and the nightly cleanup has run. */
+async function failedYesterday(
+  error: Error = Object.assign(new Error("No."), { code: "E_RECIPIENT_SUPPRESSED" }),
+) {
+  const clock = { now: Date.UTC(2027, 0, 4) };
+  const bucket = isolatedBucket(env.FILES);
+  let fails = true;
+  const site = await openSite({
+    clock,
+    bucket,
+    binding: {
+      send: async () => {
+        if (fails) throw error;
+      },
+    },
+  });
+  await site.retainFor(1);
+  await site.send({ to, text: "Your seat is 4." });
+  await site.deliverAll();
+  const [delivery] = await site.asStaff("email.history", {}, asEditor);
+  const [problem] = await site.problems();
+  assert.isDefined(delivery);
+  assert.isDefined(problem?.failedJobs);
+  const { ids } = problem.failedJobs;
+  const copies = async () => (await bucket.list({ prefix: "email/" })).objects.length;
+  expect(await copies()).toBe(1);
+  clock.now += day;
+  await site.runJob("email.tidy", {});
+  expect(await copies()).toBe(0);
+  return {
+    clock,
+    site,
+    copies,
+    retry: async () => {
+      fails = false;
+      clock.now += day;
+      await site.runAgain(ids);
+      await site.deliverAll();
+      expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+        { state: "accepted", attempts: 2 },
+      ]);
+    },
+    dismiss: () => site.dismiss(ids),
+    copy: () => site.asStaff("email.copy", { delivery: delivery.id }, asEditor),
+    recipients: () => site.rows("SELECT * FROM email_recipients"),
+  };
+}
+
+it("shows the copy of a late retry after the failed attempt's copy has expired", async () => {
+  const { clock, site, retry, copy, copies, recipients } = await failedYesterday();
+  await retry();
+  expect(await copy()).toMatchObject({
+    state: "available",
+    expiresAt: clock.now + day,
+    message: { text: expect.stringContaining("Your seat is 4.") },
+  });
+  clock.now += day;
+  await site.runJob("email.tidy", {});
+  expect(await copies()).toBe(0);
+  expect(await recipients()).toEqual([]);
+});
+
+it("keeps no copy of a late retry to an address that was erased after the failure", async () => {
+  const { site, retry, copy, copies, recipients } = await failedYesterday();
+  await site.during(
+    Effect.gen(function* () {
+      const { batch, sql } = yield* Database;
+      yield* batch((yield* Email).forgetRecipients(sql`SELECT ${to}`));
+    }),
+  );
+  await retry();
+  expect(await copy()).toEqual({ state: "unavailable" });
+  expect(await copies()).toBe(0);
+  expect(await recipients()).toEqual([]);
+});
+
+it("forgets the address behind an expired copy once staff dismiss the failure", async () => {
+  const { site, dismiss, recipients } = await failedYesterday();
+  await dismiss();
+  await site.runJob("email.tidy", {});
+  expect(await recipients()).toEqual([]);
+});
+
+it("forgets the address behind an expired copy when nobody can retry a lost reply", async () => {
+  const { recipients } = await failedYesterday(new Error("Lost reply"));
+  expect(await recipients()).toEqual([]);
+});
+
 it("can keep a copy beyond history and forget it when the site opts out", async () => {
   const clock = { now: Date.UTC(2027, 0, 4) };
   const bucket = isolatedBucket(env.FILES);
