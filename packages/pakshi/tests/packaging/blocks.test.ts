@@ -40,12 +40,15 @@ async function sizeOf(files: readonly string[]) {
   return gzipSync(code).length / 1024;
 }
 
+/** The checkout asks for a company in any country. */
+const mostKilobytes = new Map([["checkout", 7]]);
+
 it.each(Object.entries(blocks))(
-  "brings every file that %s needs, in at most 5 KB",
+  "brings every file that %s needs, within its size limit",
   async (name, { files }) => {
     expect(files).toContain(`${name}.css`);
     const css = await readFile(join(shipped, `${name}.css`), "utf8");
     expect(parse(css).nodes.length).toBeGreaterThan(0);
-    expect(await sizeOf(files)).toBeLessThan(5);
+    expect(await sizeOf(files)).toBeLessThan(mostKilobytes.get(name) ?? 5);
   },
 );

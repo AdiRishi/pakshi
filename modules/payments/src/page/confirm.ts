@@ -60,14 +60,14 @@ export type Confirmed =
 
 /** The buyer says yes to what the page shows. It works everything out again before anybody pays. */
 export const confirm = Effect.fnUntraced(function* (
-  { id, currency, terms }: Payment,
+  { id, currency, terms, billing }: Payment,
   answer: Confirmation,
 ) {
   const name = yield* providerNameFor(currency);
   return yield* Effect.gen(function* () {
     yield* compareAfterRestore(name);
     for (let isAgain = false; ; isAgain = true) {
-      const next = yield* transaction(agree(id, answer)).pipe(
+      const next = yield* transaction(agree(id, billing, answer)).pipe(
         Effect.catchTag("Refusal", () => Effect.succeed({ next: "gone" } as const)),
       );
       if (!("attempt" in next)) return next;
@@ -95,6 +95,7 @@ export const confirm = Effect.fnUntraced(function* (
 
 const agree = Effect.fnUntraced(function* (
   id: string,
+  billing: Payment["billing"],
   { at, seen, payer, beside, mandateMethod: selected }: Confirmation,
 ) {
   const now = yield* Clock.currentTimeMillis;
@@ -103,11 +104,12 @@ const agree = Effect.fnUntraced(function* (
   if (found.state !== "open" || (yield* uncountedOf([id])).has(id))
     return { next: "wait" } as const;
   if (yield* orderOnHold(found)) return { next: "held" } as const;
-  if (!Equal.equals(found.billing, payer.billing)) return { next: "look_again" } as const;
+  if (!Equal.equals(found.billing, billing)) return { next: "look_again" } as const;
   const payment = asPaidBy(found, payer);
   if (at > now || at < now - offerHolds || isNoLongerKept(found, now))
     return { next: "look_again" } as const;
-  const shown = yield* offerFor(payment, at, payer);
+  // The offer covers the saved invoice details. Only this attempt has the payer's new company.
+  const shown = yield* offerFor({ ...payment, billing }, at, payer);
   if (shown.kind === "done") return { next: "wait" } as const;
   if (shown.kind !== "offer" || textOf(shown.offer) !== seen || needsOwner(shown.offer))
     return { next: "look_again" } as const;

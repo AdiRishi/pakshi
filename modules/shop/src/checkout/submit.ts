@@ -20,14 +20,14 @@ const problem = Effect.fnUntraced(function* (paymentId: string | null, trouble: 
 /** `seen` identifies the delivery quote shown to the buyer. */
 export const submitCheckout = Effect.fnUntraced(function* (
   order: OrderRow,
-  { quote, typed, place, outsideMarket }: Look,
+  { quote, typed, place, billTo, outsideMarket }: Look,
   seen: string,
   acceptedChanges = false,
 ) {
   const reader = yield* readerFor(order.language);
   const { said } = forVisitors;
   if (outsideMarket) return { trouble: said("changed") };
-  const checked = check(typed, quote, place, forVisitors.in(reader));
+  const checked = check(typed, quote, place, billTo, reader);
   if ("mistakes" in checked)
     return Object.keys(checked.mistakes).length ? checked : { trouble: sayNone(quote, reader) };
   const { delivery, payBy } = checked.answers;

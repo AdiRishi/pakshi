@@ -36,7 +36,6 @@ import { costOf, itemsIn, orderById, writePreviousQuote } from "../orders/rows.t
 import { checkOpen, marketById } from "../prices/markets.ts";
 import { findVariants } from "../prices/variants.ts";
 import { nameOfCode } from "../rules/codes.ts";
-import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { canDraft } from "./refuse.ts";
 
@@ -216,7 +215,7 @@ const priceDraft = Effect.fnUntraced(function* (input: Input) {
       message: yield* explainCode(quote.code.problem, quote.currency, reader),
       fields: ["code"],
     });
-  const checked = check(typed, quote, form, forVisitors.in(reader));
+  const checked = check(typed, quote, form, null, reader);
   if ("mistakes" in checked) {
     const fields = Object.keys(checked.mistakes);
     if (!fields.length) return yield* staffRefusal("condition", sayNone(quote, reader));

@@ -253,7 +253,7 @@ export const invoices = contract("invoices", {
     needs_place: operation({
       says: "What a seller has to know of its buyer before they pay, for the tax or for the invoice.",
       input: {},
-      /** `null` if it can sell to anybody. */
+      /** `null` until staff have named the main issuer. */
       output: Schema.NullOr(
         Schema.Struct({
           /** Where the issuer is. */

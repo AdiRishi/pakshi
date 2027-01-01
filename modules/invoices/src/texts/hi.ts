@@ -3,6 +3,19 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const hi = translation<typeof en>()({
+  showFields: "इस देश के लिए फ़ील्ड दिखाएँ",
+  invoice: "चालान",
+  forCompany: "यह ख़रीद एक कंपनी के लिए है",
+  forCompanyHelp: "चालान पर कंपनी का नाम, पता और रजिस्ट्रेशन नंबर होंगे।",
+  showCompany: "कंपनी की जानकारी भरें",
+  company: "कंपनी की जानकारी",
+  companyName: "क़ानूनी नाम",
+  billingCountry: "बिलिंग पते का देश",
+  ofBilling: "{field} (बिलिंग पता)",
+  numberExample: "जैसे {example}।",
+  numberWrong: "यह {name} सही नहीं है। हर अक्षर और अंक जाँचें।",
+  numberElsewhere: "यह {name} बिलिंग पते से अलग राज्य का है।",
+  checkCompany: "कंपनी की जानकारी जाँचें, फिर बटन एक बार और दबाएँ।",
   allGross: "कुल",
   allNet: "टैक्स से पहले कुल",
   cantPrint: "PDF अभी नहीं बन सकता। आप यह पेज प्रिंट कर सकते हैं या वहीं से PDF के रूप में सेव कर सकते हैं।",

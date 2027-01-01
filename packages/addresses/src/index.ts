@@ -10,3 +10,4 @@ export {
   regionsAt,
   tidyPostcode,
 } from "./form.ts";
+export { type CountryFields, followCountry } from "./follow-country.ts";

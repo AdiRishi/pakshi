@@ -75,6 +75,18 @@ For online payment pass the chosen delivery's `seen` to `site.shop.checkout.plac
 
 On a `condition` refusal, reopen with the submitted `seen` as `previousSeen`. Display `changes` and `codeProblem`. When `requiresAcceptance` is true, ask the buyer to agree before submitting `acceptedChanges`. The provider collects card details.
 
+## Bill a company
+
+The copied form has an **I'm buying for a company** checkbox. It asks for the legal name, billing address and registrations. Personal buyers leave it unticked and get no extra required fields. [Save the seller](./delivery.mdx) in Studio first. Until then, the shop issues no invoices and the copied form hides the **Invoice** section.
+
+A company can be in a country you don't deliver to. Pass its country to `site.shop.checkout.open` as `billingCountry`. Without a seller, `billing` is `null`. Otherwise it defaults to the saved billing country or the delivery country and lists the address fields, the name of the tax number and any other registrations for that country. When the billing country changes, keep the street and city but clear the region, postcode and registrations. Leave the delivery country as it is.
+
+Send the company as `billing` to `site.shop.checkout.place`. For a personal purchase send `billing: null`. If you leave `billing` out, a company saved earlier in that checkout stays on the order. `typed.billing` holds the saved company when the buyer comes back from payment.
+
+`recipient` names whoever receives the parcel. It leaves the buyer's contact details and the invoice unchanged.
+
+If you translate the copy, change `words` and `language` in `checkout.tsx` and `legalName` in `checkout-actions.ts`.
+
 ## Show the order
 
 The buyer gets a private link by email. Anyone with its `?order=` value can read the order on another device. Keep the link out of logs and shared caches. The copied query passes that value to `site.shop.orders.get({ link })`. An order number or ID won't work. For a missing link pass `null` to the block. Use `news` for the heading and `parcels` for tracking.
@@ -86,3 +98,5 @@ The link can hide the name, address, and tracking 30 days after the final dispat
 ## Test the copied pages
 
 Start in the cart. Choose post, switch to collection, and check that the delivery charge disappears. Pay in the simulator. Open the emailed order link in a second browser. Expect the same paid amount. Remove the query string and check that no order details appear.
+
+Check out again for a company in another country and enter a different recipient. Open the invoice in Studio. Expect the company and its billing address there, and the recipient on the order's delivery address.

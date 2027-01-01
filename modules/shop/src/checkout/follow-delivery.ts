@@ -39,11 +39,6 @@ function follow() {
   };
   form.addEventListener("submit", (event) => {
     if (event.submitter?.getAttribute("name") === "looks") return;
-    if (form.hasAttribute("aria-busy")) {
-      event.preventDefault();
-      document.querySelector<HTMLButtonElement>('[name="looks"]')?.focus();
-      return;
-    }
     const consent = accept();
     if (consent && !consent.checked) {
       event.preventDefault();

@@ -44,11 +44,12 @@ export const fr = translation<typeof en>()({
   phone: "Numéro de téléphone",
   phoneHelp: "En cas de problème avec la livraison.",
   country: "Pays",
-  showFields: "Afficher les champs pour ce pays",
   delivery: "Comment doit-elle vous parvenir ?",
   free: "gratuit",
   address: "Adresse",
   addressOnly: "Seulement si nous la livrons.",
+  recipient: "Nom du destinataire",
+  recipientHelp: "Si une autre personne reçoit la commande.",
   none: "Nous ne livrons pas pour le moment dans ce pays : {country}. Choisissez un autre pays, ou écrivez-nous.",
   includedTax: "Taxe comprise",
   missingPostage:

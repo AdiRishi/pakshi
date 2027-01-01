@@ -37,6 +37,7 @@ const hiddenIn = (html: string) =>
   );
 
 interface Paying {
+  readonly page?: SeenPage;
   readonly answers?: { readonly [name: string]: string };
   /** The bank takes days, and can say no in the end. */
   readonly days?: number;
@@ -100,8 +101,8 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
   const checkoutIn = ({ html }: SeenPage) =>
     /\/pakshi\/pretend\/([0-9a-f-]{36})/u.exec(html)?.[1] ?? null;
 
-  const payAt = async (url: string, { answers, ...how }: Paying = {}) => {
-    const next = await agree(url, answers);
+  const payAt = async (url: string, { page, answers, ...how }: Paying = {}) => {
+    const next = page ? await press(url, page, answers) : await agree(url, answers);
     const checkout = checkoutIn(next);
     if (checkout === null) {
       if (next.location?.endsWith("/back")) return get(next.location);

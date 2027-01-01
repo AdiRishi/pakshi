@@ -313,7 +313,7 @@ export type CheckoutChoice = CheckoutTyped & {
 
 /** What a checkout shows for what the buyer has chosen so far. */
 export interface OpenedCheckout {
-  /** Fields for the chosen billing country. The tax number is optional. */
+  /** Company fields for the requested, saved or delivery country. Null when the shop issues no invoices. */
   readonly billing: CheckoutData["billing"];
   /** What can be bought now. Empty if everything is sold out or gone. */
   readonly lines: readonly {

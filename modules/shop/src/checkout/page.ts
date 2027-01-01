@@ -1,4 +1,5 @@
 import { type Said, write } from "@repo/definition/texts";
+import { billingReview } from "@repo/invoices/checkout";
 import { readerFor } from "@repo/module/runtime";
 import { goOn, html, leave, show, textIn, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
@@ -102,8 +103,10 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
   if ("response" in opened) return opened.response;
   const { visit, draft } = opened;
   const seen = yield* look(visit, draft, form);
-  if (form.get("looks") === "yes" || !seen.quote.things.length)
+  if (form.has("looks") || !seen.quote.things.length)
     return yield* showForm(visit, draft.order, seen);
+  const trouble = billingReview(form, seen.billTo);
+  if (trouble) return yield* showForm(visit, draft.order, seen, { trouble });
   const submitted = yield* submitCheckout(
     draft.order,
     seen,

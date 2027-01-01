@@ -26,17 +26,17 @@ export interface Missing {
   readonly name: boolean;
 }
 
-/** What the law wants to know of this buyer and nobody has said yet, or `null`. */
-export const missingOf = Effect.fnUntraced(function* ({
+/** The information still needed for the supply or a personal invoice, and who can choose a company. */
+export const invoiceQuestions = Effect.fnUntraced(function* ({
   tax,
   price,
   buyerName,
   buyerPlace,
   billing,
-}: Pick<Payment, "tax" | "price" | "buyerName" | "buyerPlace" | "billing">) {
-  if (!tax || price === 0) return null;
-  const asked = yield* ask(invoices, "needs_place", {});
-  if (!asked) return null;
+  subscriptionId,
+}: Payment) {
+  const asked = tax && price > 0 ? yield* ask(invoices, "needs_place", {}) : null;
+  if (!asked) return { missing: null, companyCountry: null };
   const { country } = asked;
   const isElsewhere = buyerPlace !== null && buyerPlace.country !== country;
   const missing: Missing = {
@@ -45,7 +45,10 @@ export const missingOf = Effect.fnUntraced(function* ({
     address: asked.address && !billing && !buyerPlace?.line1,
     name: asked.address && !billing && !buyerName,
   };
-  return missing.region || missing.address || missing.name ? missing : null;
+  return {
+    missing: missing.region || missing.address || missing.name ? missing : null,
+    companyCountry: billing || subscriptionId !== null ? null : country,
+  };
 });
 
 /** What the buyer wrote and chose, as the form sends it. */

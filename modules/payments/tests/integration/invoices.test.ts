@@ -750,7 +750,7 @@ it("corrects an invoice that has the tax of another state, without moving any mo
   expect(site.failures).toEqual([]);
 });
 
-it("asks a buyer of a French business for their name and address, which they can keep", async () => {
+async function openFrenchSchool() {
   const site = await openSite({ definition: vat });
   await saveIssuer(site, {
     ...school,
@@ -763,6 +763,34 @@ it("asks a buyer of a French business for their name and address, which they can
     timeZone: "Europe/Paris",
     keepsFor: 11,
   });
+  return site;
+}
+
+it("accepts a company address instead of asking a guest for a second, personal address", async () => {
+  const site = await openFrenchSchool();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ email: "elodie@maison.example" });
+  const form = await guest.agree(url, { forCompany: "true", looks: "billing" });
+  const company = {
+    forCompany: "true",
+    companyName: "Studio des Lilas",
+    billingCountry: "FR",
+    billingLine1: "3 rue des Lilas",
+    billingCity: "Nantes",
+    billingPostcode: "44000",
+  };
+  const missing = await guest.press(url, form, company);
+  expect(missing.html).toContain('id="wrong-billingNumber1"');
+  await guest.payAt(url, { page: missing, answers: { ...company, billingNumber1: "123 456 824" } });
+  expect(await documentsOf(site, id)).toMatchObject([
+    {
+      buyer: { name: "Studio des Lilas", otherNumbers: [{ name: "SIREN", number: "123 456 824" }] },
+    },
+  ]);
+});
+
+it("asks a buyer of a French business for their name and address, which they can keep", async () => {
+  const site = await openFrenchSchool();
   const guest = browserOf(site, null, "guest-1");
   const sale = { title: "A course", amount: 1200, email: "elodie@maison.example" };
   const { id, url } = await guest.start(sale);

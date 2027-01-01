@@ -1,16 +1,42 @@
-import { autoComplete, isNumber, type PlaceForm, type PlacePart } from "@repo/addresses";
+import { followCountry, type PlaceForm } from "@repo/addresses";
 import { type Reader, write } from "@repo/definition/texts";
 import { describeThing, moneyText, nameOfThing } from "@repo/definition/values";
+import {
+  billingSection,
+  companyFields,
+  companyLabels,
+  placeInputs,
+  showCountryFields,
+} from "@repo/invoices/checkout";
 import { attributes, form, formParts, hidden, html, notice, type Html } from "@repo/pages";
 
 import { buyerStyles } from "../buyer-styles.ts";
 import { expectedOn, forVisitors, type SayToBuyers } from "../texts/index.ts";
-import { type Field, fieldsOf, type Mistakes, type Typed } from "./answers.ts";
+import { fieldsOf, type Mistakes, type Typed } from "./answers.ts";
 import { tellDifference } from "./differences.ts";
-import { followCountry, ofCountry, showFields } from "./follow-country.ts";
 import { followDelivery } from "./follow-delivery.ts";
 import { nameOfCountry, sayNone, whyNone } from "./no-delivery.ts";
 import { deliveryOf, payByOf, type Quote } from "./quote.ts";
+
+/** The parts of the page that another country can change, by their ID. */
+const ofCountry = {
+  sums: "country-sums",
+  changes: "country-changes",
+  payment: "country-payment",
+  seen: "country-seen",
+  phone: "country-phone",
+  place: "country-place",
+} as const;
+const showFields = "show-fields";
+
+const delivery = {
+  country: "country",
+  button: showFields,
+  looks: "yes",
+  parts: Object.values(ofCountry),
+  region: "region",
+  postcode: "postcode",
+};
 
 export interface Shown {
   readonly path: string;
@@ -21,6 +47,8 @@ export interface Shown {
   readonly language: Reader;
   /** What an address needs in the country that is chosen. */
   readonly place: PlaceForm;
+  /** The same for the billing address, if they buy for a company. */
+  readonly billTo: PlaceForm | null;
   readonly typed: Typed;
   readonly mistakes: Mistakes;
   /** What is wrong with the code in the cart. */
@@ -203,26 +231,7 @@ export function checkoutForm(shown: Shown) {
   const choices = quote.deliveries.map((way) => writeWay(way, say, money, shown));
   const selected = choices.find(({ way }) => way === chosen);
   const terms = payBy === "cash" ? selected?.cash : selected?.online;
-  const { input, select } = parts;
-  const ofPlace = (part: PlacePart) => {
-    const about = {
-      name: part,
-      label: place.labels[part],
-      value: typed[part],
-      error: mistakes[part],
-      optional: !place.needs.includes(part),
-      attributes: {
-        autocomplete: autoComplete[part],
-        inputmode: part === "postcode" && place.postcode && isNumber(place.postcode) && "numeric",
-      },
-    };
-    return part === "region" && place.regions.length
-      ? select({
-          ...about,
-          options: place.regions.map(({ code, name }) => ({ value: code, label: name })),
-        })
-      : input(about);
-  };
+  const { input } = parts;
   const chooseCountry = html`<div class="field">
     <label for="field-country">${say("country")}</label>
     <select id="field-country" name="country" autocomplete="country">
@@ -234,15 +243,16 @@ export function checkoutForm(shown: Shown) {
       )}
     </select>
     <p id="${showFields}">
-      <button class="second" name="looks" value="yes">${say("showFields")}</button>
+      <button class="second" name="looks" value="yes">${write(showCountryFields, language)}</button>
     </p>
   </div>`;
   /** In the order of the page. */
-  const labels: readonly (readonly [Field, string])[] = [
+  const labels: readonly (readonly [keyof Mistakes, string])[] = [
     ["email", say("email")],
     ["name", say("name")],
     ["phone", say("phone")],
     ...place.rows.flat().map((part) => [part, place.labels[part]] as const),
+    ...companyLabels(shown),
   ];
   const wrong = labels.flatMap(([name, label]) => {
     const error = mistakes[name];
@@ -272,7 +282,7 @@ export function checkoutForm(shown: Shown) {
   return {
     title: say("title"),
     styles: buyerStyles,
-    script: `${followDelivery}${countries.length > 1 ? followCountry : ""}`,
+    script: `${followDelivery}${followCountry(delivery, companyFields)}`,
     body: html`<p class="lead">${say("lead")} <a href="${back}" target="_top">${say("back")}</a></p>
       ${parts.mistakes(wrong)}
       <div id="${ofCountry.changes}">${changes || (trouble && notice(trouble, true))}</div>
@@ -333,12 +343,25 @@ export function checkoutForm(shown: Shown) {
                   html`<div${attributes({ id: !lookup && "shipping-address" })}>
                 <h3>${say("address")}</h3>
                 ${collects && html`<p class="help">${say("addressOnly")}</p>`}
-                ${place.rows.map((parts) => html`<div class="fields">${parts.map(ofPlace)}</div>`)}
+                ${input({
+                  name: "recipient",
+                  label: say("recipient"),
+                  help: say("recipientHelp"),
+                  value: typed.recipient,
+                  optional: true,
+                  attributes: { autocomplete: "shipping name" },
+                })}
+                ${placeInputs(place, language, {
+                  nameOf: (part) => part,
+                  valueOf: (part) => typed[part],
+                  mistakeOf: (part) => mistakes[part],
+                })}
               </div>`
                 }
                 ${lookup && html`<button${attributes({ class: terms && "second", name: "looks", value: "yes" })}>${say("showDeliveries")}</button>`}
               </div>
             </section>
+            ${quote.issuer !== null && billingSection(shown)}
             <div id="${ofCountry.payment}">
               ${
                 chosen &&

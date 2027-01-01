@@ -71,8 +71,8 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
   });
   const quote = yield* displayQuote(current);
   const { things, code, currency, country } = quote;
-  const billTo = billingCountry ?? typed.billing?.place.country;
-  const form = billTo && placeForm(billTo, reader);
+  const billTo = billingCountry ?? typed.billing?.place.country ?? country;
+  const form = quote.issuer === null ? null : placeForm(billTo, reader);
   const rules = form && rulesOf(form.country);
   const noDelivery = whyNone(quote);
   const selected = deliveryOf(quote, typed.delivery);

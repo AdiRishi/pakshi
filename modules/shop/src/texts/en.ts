@@ -39,11 +39,12 @@ export const en = {
   phone: "Phone number",
   phoneHelp: "In case there is a problem with the delivery.",
   country: "Country",
-  showFields: "Show the fields for this country",
   delivery: "How should it reach you?",
   free: "free",
   address: "Address",
   addressOnly: "Only if we deliver it.",
+  recipient: "Recipient's name",
+  recipientHelp: "If somebody else receives the order.",
   none: "We don't deliver to {country} at the moment. Choose another country, or write to us.",
   includedTax: "Included tax",
   missingPostage:

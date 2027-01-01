@@ -1,0 +1,23 @@
+export const seller = {
+  legalName: "Moor & Loom Ltd",
+  legalForm: "",
+  place: {
+    line1: "12 Weaver Lane",
+    line2: "",
+    city: "Kendal",
+    region: "",
+    postcode: "LA9 4AB",
+    country: "GB",
+  },
+  taxNumberName: "VAT",
+  taxNumber: "GB123456789",
+  otherNumbers: [],
+  footer: "",
+  timeZone: "Europe/London",
+  yearStarts: 4,
+  invoiceFormat: "INV-",
+  creditFormat: "CN-",
+  width: 4,
+  keepsFor: 6,
+  isMain: true,
+};
