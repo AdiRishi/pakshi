@@ -165,5 +165,5 @@ jobs:
           version=$(jq -r .version packages/pakshi/package.json)
           if gh release view "pakshi@$version" > /dev/null; then exit 0; fi
           node tooling/packaging/src/release-notes.ts > "$RUNNER_TEMP/notes.md"
-          gh release create "pakshi@$version" --verify-tag --prerelease \
+          gh release create "pakshi@$version" --verify-tag --latest \
             --title "Pakshi $version" --notes-file "$RUNNER_TEMP/notes.md"
