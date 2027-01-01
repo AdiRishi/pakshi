@@ -120,7 +120,7 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
            * Use this to release a place even when the bank still owes the buyer money.
            */
           "refund.approved": {
-            /** Shared by all parts of the decision. Null for a refund made outside Pakshi. */
+            /** Shared by all parts of the decision. Null for money refunded outside a Pakshi approval. */
             readonly approval: string | null;
             /** This payment's share. `payment.refunded` is the total through this refund, excluding disputes. */
             readonly amount: PaymentOf<S>["amount"];
@@ -129,16 +129,17 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
             /** The records as they were. Reads don't find them any more. */
             readonly removed: RecordLists<S["data"]>;
           };
-          /** The provider confirmed one transfer. The buyer's bank can take longer to credit it. */
+          /** The provider confirmed money returned for this approval. The buyer's bank can take longer to credit it. */
           "refund.succeeded": {
             /** The original decision, shared across payments and retries. */
             readonly approval: string;
-            /** The provider operation. A replacement after a bank return has a new reference. */
+            /** The provider operation. One dashboard refund can cover several approvals. */
             readonly reference: string;
             /** The sale on the original receipt, even when its credit paid for another plan. */
             readonly payment: PaymentOf<S>;
-            /** The amount the provider confirmed for this transfer alone. */
+            /** The amount of this transfer applied to this approval. */
             readonly amount: PaymentOf<S>["amount"];
+            /** The provider's refund timestamp. Stripe reports creation time, which can precede confirmation. */
             readonly at: Date;
           };
           /** Each successful renewal also sends "payment.paid" with the same payment ID. */

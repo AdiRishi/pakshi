@@ -132,6 +132,7 @@ it("waits for a consistent provider report before sending the rest of a refund",
   await site.advance(day);
   expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 300 }, { minorUnits: 900 }]);
   expect((await site.staff("money.payment", { id })).transfers).toMatchObject([
+    { amount: money(300) },
     { amount: money(900) },
   ]);
   expect(await buyer.payment(id)).toMatchObject({ status: "refunded", refunded: money(1200) });

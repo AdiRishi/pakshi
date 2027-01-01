@@ -22,6 +22,7 @@ import { holdRestored, lastRefundRetry, refundOutcome, sumOf } from "../refundin
 import { checkLeft, leftOf, startRefund, stateOf } from "../refunding/refund.ts";
 import { checkRefund } from "../refunding/send.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
+import { confirmDashboard } from "../refunding/transfers.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { totalOf } from "../rules/money.ts";
 import { planReturn } from "../rules/returns.ts";
@@ -273,6 +274,7 @@ const resolveTransfer = Effect.fnUntraced(function* (
     yield* refunds.update(transfer.id, {
       took: [{ payment: original.paymentId, amount, refund: original.id }],
     });
+    yield* confirmDashboard(source, transfer.name);
     return;
   }
 

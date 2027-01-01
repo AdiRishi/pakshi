@@ -582,6 +582,7 @@ it("sends a refund after all if the owner wins the dispute that stood for it", a
   const [dispute] = await site.bank.refunds();
   const before = await site.staff("money.payment", { id });
   expect(before.transfers).toEqual([]);
+  expect(eventsOf(site)).not.toContain("refund.succeeded");
   await site.bank.decide(dispute?.id ?? "", "won");
   await site.advance(day / 12);
   // The booking is cancelled, and the buyer has nothing back.
@@ -802,6 +803,18 @@ it.each([
   const [paid] = await site.bank.payments();
   await site.bank.takeBack(paid?.reference ?? "", "refund", amount);
   await site.advance(4 * day);
+  const [sent] = await site.bank.refunds();
+  assert(sent);
+  await notify(site, { id: sent.id });
+  await site.settleDown();
+  const { approvals, transfers } = await site.staff("money.payment", { id });
+  const [decision] = approvals;
+  assert(decision);
+  const transfer = { approval: decision.id, reference: sent.id, amount: money(amount) };
+  expect(site.events.filter(({ name }) => name === "refund.succeeded")).toMatchObject([
+    { event: { ...transfer, payment: { id }, at: { $date: new Date(sent.at).toISOString() } } },
+  ]);
+  expect(transfers).toMatchObject([{ ...transfer, at: sent.at }]);
   expect(await wentBack(site)).toEqual([amount]);
   expect(await guest.payment(id)).toMatchObject({ refunded: money(amount) });
   expect(await reported(site)).toEqual({
@@ -812,6 +825,28 @@ it.each([
   await booksAgree(site);
 });
 
+it("reports each approved share of one dashboard transfer and leaves the rest pending", async () => {
+  const { site, id } = await refusedRefund(7200);
+  await refund(site, id, { amount: 1200, once: "second" });
+  const [paid] = await site.bank.payments();
+  assert(paid);
+  await site.bank.takeBack(paid.reference, "refund", 3000);
+  await site.advance(day);
+  const [sent] = await site.bank.refunds();
+  assert(sent);
+  const { approvals, confirmed, goingBack, transfers } = await site.staff("money.payment", { id });
+  const [first, second] = approvals;
+  assert(first && second);
+  expect([confirmed, goingBack]).toEqual([money(3000), money(600)]);
+  const shares = [
+    { approval: first.id, reference: sent.id, amount: money(2400) },
+    { approval: second.id, reference: sent.id, amount: money(600) },
+  ];
+  const successes = site.events.filter(({ name }) => name === "refund.succeeded");
+  expect(successes.map(({ event }) => event)).toMatchObject(shares);
+  expect(transfers).toMatchObject(shares);
+});
+
 it("counts a refund once if staff mark it before the provider lists it", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");
@@ -820,6 +855,8 @@ it("counts a refund once if staff mark it before the provider lists it", async (
   await refund(site, id, { amount: 2000, keep: true, once: "sorry" });
   const [alert] = await site.staff("money.alerts", {});
   await site.staff("money.refund_is_done", { refund: alert?.refund ?? "" });
+  await site.settleDown();
+  expect(eventsOf(site)).not.toContain("refund.succeeded");
   await site.bank.feel({ refunds: "done" });
   const [paid] = await site.bank.payments();
   await site.bank.takeBack(paid?.reference ?? "", "refund", 2000);
@@ -832,6 +869,14 @@ it("counts a refund once if staff mark it before the provider lists it", async (
   await site.bank.takeBack(paid?.reference ?? "", "refund", 2000);
   await site.advance(day / 12);
   expect(await guest.payment(id)).toMatchObject({ refunded: money(4000) });
+  const [sent] = await site.bank.refunds();
+  assert(sent);
+  const { approvals, transfers } = await site.staff("money.payment", { id });
+  const linked = { approval: approvals[0]?.id, reference: sent.id, amount: money(2000) };
+  expect(transfers).toMatchObject([linked]);
+  expect(site.events.filter(({ name }) => name === "refund.succeeded")).toMatchObject([
+    { event: linked },
+  ]);
   expect(await site.staff("money.alerts", {})).toHaveLength(1);
   await booksAgree(site);
 });
@@ -950,6 +995,8 @@ it("counts one dashboard return when staff verify it covers the restored refund"
   });
   expect(await buyer.payment(id)).toMatchObject({ status: "paid", refunded: money(2400) });
   expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
+  expect(pending.transfers).toEqual([]);
+  expect(eventsOf(site)).not.toContain("refund.succeeded");
   const [question] = pending.alerts;
   assert(question?.refundMatch);
   const { about } = question;
@@ -966,6 +1013,15 @@ it("counts one dashboard return when staff verify it covers the restored refund"
   ).rejects.toMatchObject({ code: "condition" });
   await site.bank.feel({ refunds: "done" });
   await site.advance(2 * day);
+  expect(site.events.filter(({ name }) => name === "refund.succeeded")).toMatchObject([
+    {
+      event: {
+        approval: pending.approvals[0]?.id,
+        reference: question.refundMatch.taken,
+        amount: money(2400),
+      },
+    },
+  ]);
   expect(await site.staff("money.payment", { id })).toMatchObject({
     left: money(2400),
     isBack: true,
@@ -1293,6 +1349,9 @@ it.each([
   const [question, ...others] = await site.staff("money.alerts", {});
   expect(others).toEqual([]);
   expect(question).toMatchObject({ payment: id, refund: null, asksWhichRefund: true });
+  const pending = await site.staff("money.payment", { id });
+  expect(pending.transfers).toEqual([]);
+  expect(eventsOf(site)).not.toContain("refund.succeeded");
   expect(question?.words).toContain(
     "One is from March 10, 2027 at 9:00 AM, and it was marked as given back before. The website asked for it. The other one is from March 18, 2027 at 9:00 AM. The website asked for it.",
   );
@@ -1303,6 +1362,14 @@ it.each([
     : site.staff("money.solved", { about }));
   await site.advance(10 * day);
 
+  const [dashboard] = await site.bank.refunds();
+  assert(dashboard);
+  const chosen = pending.approvals[one.wasMarked ? 0 : 1];
+  assert(chosen);
+  const confirmations = site.events.filter(
+    ({ name, event }) => name === "refund.succeeded" && event["reference"] === dashboard.id,
+  );
+  expect(confirmations).toMatchObject([{ event: { approval: chosen.id, amount: money(4000) } }]);
   // If it was the other one, the marked one went back by bank transfer.
   expect(await wentBack(site)).toEqual(one.wasMarked ? [4000, 4000] : [4000]);
   expect(await guest.payment(id)).toMatchObject({ refunded: money(8000) });

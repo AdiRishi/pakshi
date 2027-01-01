@@ -12,6 +12,7 @@ import { tellOrder } from "../settling/order-changed.ts";
 import { pausePlans, takenAlert, takenIsDecided } from "./decide.ts";
 import { isUnsent, linkToOurs, noLongerInDoubt, refundAlert, type Sent } from "./link.ts";
 import { laterRetry, record, sumOf, writeAnswer } from "./outcome.ts";
+import { confirmDashboard } from "./transfers.ts";
 import { putBack, reserveReturn, takeOut } from "./what-is-gone.ts";
 
 /**
@@ -281,6 +282,8 @@ const writeOnce = Effect.fnUntraced(function* (asked: Asked, taken: TakenBack) {
     took,
   });
   yield* refunds.insert({ ...refund, name, countsAt: countsAt ?? createdAt });
+  if (cause._tag === "dashboard" && took.some((part) => part.refund !== null))
+    yield* confirmDashboard(payment.id, name);
   if (total > 0)
     yield* announceRefund(id, payment.id, {
       amount: total,
