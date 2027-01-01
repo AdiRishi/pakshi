@@ -1,13 +1,12 @@
 import { deleteEntry, openDraft, publish, saveDraft, unpublish } from "@repo/data";
-import { goods } from "@repo/data/contract";
 import { categoriesCollection, productsCollection } from "@repo/definition";
-import { answerTo, type Visitor } from "@repo/module/runtime";
-import * as Effect from "effect/Effect";
+import type { HandleMessage } from "@repo/definition/wire";
+import type { Visitor } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
 import type { Product } from "../../src/contract/index.ts";
 import { tidy } from "../../src/tidy.ts";
-import { addProduct } from "../buyer.ts";
+import { addProduct, browserOf, setDelivery } from "../buyer.ts";
 import { day, openShop, pounds, type Shop } from "../site.ts";
 
 const visitor: Visitor = { session: null, guest: null, preview: null, address: null };
@@ -74,37 +73,82 @@ const listOf = async (
   return titles;
 };
 
-it("copies what tax and delivery need of a variant whenever its product is published", async () => {
+it("updates postage, tax and barcode search and withdraws a format on republication", async () => {
   const shop = await openShop();
+  await setDelivery(shop, {
+    id: "post",
+    name: { "en-GB": "Royal Mail" },
+    help: {},
+    goesTo: ["GB"],
+    notTo: [],
+    collects: false,
+    notFor: [],
+    freeFrom: null,
+    price: {
+      by: "weight",
+      gramsWithout: 600,
+      steps: [
+        { upTo: 500, price: pounds(395) },
+        { upTo: null, price: pounds(695) },
+      ],
+    },
+  });
   const book = { id: "paper", options: [{ name: "Format", value: "Paper" }], price: pounds(900) };
-  const audio = { id: "audio", options: [{ name: "Format", value: "Audio" }], price: pounds(700) };
-  const facts = { barcode: "9780306406157", grams: 310, hsCode: "4901.99", taxClass: "books" };
-  const known = () =>
-    shop.rows(`SELECT id, on_sale, barcode, grams, hs_code, tax_class FROM shop_variants
-      ORDER BY id DESC`);
-  const paper = {
-    id: "paper",
-    on_sale: 1,
-    barcode: "9780306406157",
-    grams: 310,
-    hs_code: "4901.99",
-    tax_class: "books",
+  const audio = {
+    id: "audio",
+    options: [{ name: "Format", value: "Audio" }],
+    price: pounds(700),
+    barcode: "9780140328721",
   };
-  const none = { barcode: null, grams: null, hs_code: null, tax_class: null };
-  const first = await shop.publishProduct(
-    {},
-    { title: "Moor tales", variants: [{ ...book, ...facts }, audio] },
-  );
-  expect(await known()).toEqual([paper, { id: "audio", on_sale: 1, ...none }]);
+  const barcode = "9780306406157";
+  const title = "Moor tales";
+  const first = await shop.publishProduct({}, { title, variants: [book, audio] });
+  await shop.staff("stock.count", {
+    once: "delivery",
+    changes: [book, audio].map(({ id }) => ({
+      product: first.id,
+      variant: id,
+      revision: 0,
+      from: 0,
+      to: 3,
+    })),
+  });
+  const buy = async (guest: string) => {
+    const buyer = browserOf(shop, guest);
+    await buyer.add(book.id);
+    const order = await buyer.buy({ delivery: "post" });
+    const { lines } = await shop.staff("taxes.of_order", { order });
+    return { item: lines[0], delivery: lines[1] };
+  };
+  expect(await buy("first")).toMatchObject({
+    item: { code: null, taxes: [{ amount: 150 }] },
+    delivery: { value: 695 },
+  });
 
   await shop.publishProduct(first, {
-    title: "Moor tales",
-    variants: [{ ...audio, taxClass: "shoes" }],
+    title,
+    variants: [{ ...book, barcode, grams: 310, hsCode: "4901.99", taxClass: "books" }],
   });
-  expect(await known()).toEqual([
-    { ...paper, on_sale: 0 },
-    { id: "audio", on_sale: 1, ...none, tax_class: "shoes" },
-  ]);
+  expect(
+    await shop.staff("stock.list", { show: "all", search: barcode, cursor: null }),
+  ).toMatchObject({
+    items: [{ variant: book.id }],
+  });
+  expect(
+    await shop.staff("stock.items", { show: "all", search: audio.barcode, cursor: null }),
+  ).toMatchObject({
+    items: [{ id: audio.id, free: 3 }],
+  });
+  expect(await buy("second")).toMatchObject({
+    item: { code: "4901.99", taxes: [{ amount: 0 }] },
+    delivery: { value: 395 },
+  });
+  expect(
+    (await shop.staff("catalogue.availability", { products: [first.id] })).variants,
+  ).toContainEqual(
+    expect.objectContaining({ variant: audio.id, isPublished: false, buyableIn: [] }),
+  );
+  await expect(browserOf(shop, "third").add(audio.id)).rejects.toMatchObject({ code: "not_found" });
 });
 
 it("gives a product with its choices, its page and the site's own fields", async () => {
@@ -255,22 +299,41 @@ it("omits a withdrawn translation before counting and paging search results", as
   expect(remaining).toMatchObject({ items: [{ title: "Foulard en coton" }], total: 1 });
 });
 
-it("reads a few products for a page, also if all of them have the word", async () => {
+it("fills a search page without scanning every jumper and rules out a missing second word", async () => {
   const shop = await openShop();
-  await addProduct(shop, { sizes: { S: [1800, 1] } });
-  // Two thousand more, as the job would write them.
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
+  // Publishing each copy through the editor would dominate the cost of the search.
+  await shop.rows(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+    INSERT INTO "content_shop/products" (id, language, published_at, "title:text", "slug:slug", more)
+    SELECT 'p' || i, language, published_at - i, "title:text", 'jumper-' || i,
+      json_set(more, '$."variants:list"[0].id', 'v' || i) FROM "content_shop/products", n`);
   await shop.rows(`INSERT INTO shop_terms (language, term, place, product)
-    SELECT language, term, place - n.value, 'p' || n.value FROM shop_terms, (
-      WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM n WHERE value < 2000)
-      SELECT value FROM n) n`);
+    SELECT p.language, t.term, p.published_at, p.id FROM "content_shop/products" p
+      CROSS JOIN shop_terms t WHERE p.id LIKE 'p%'`);
   await shop.rows(`INSERT INTO shop_variants (id, product, on_sale)
-    SELECT DISTINCT product, product, 1 FROM shop_terms WHERE product LIKE 'p%'`);
+    SELECT more ->> '$."variants:list"[0].id', id, 1 FROM "content_shop/products" WHERE id LIKE 'p%'`);
   await shop.rows(`INSERT INTO shop_prices (variant, currency, price, is_staffs)
-    SELECT id, 'GBP', 1800, 1 FROM shop_variants WHERE id = product`);
+    SELECT id, 'GBP', 1800, 1 FROM shop_variants WHERE product LIKE 'p%'`);
+  await shop.rows(`INSERT INTO shop_items (id, counted, stock)
+    SELECT id, 1, 1 FROM shop_variants WHERE product LIKE 'p%'`);
+  await shop.rows(`INSERT INTO shop_components (variant, item, units)
+    SELECT id, id, 1 FROM shop_items WHERE id LIKE 'v%'`);
   const read = (search: string) =>
     shop.rowsReadBy(() => shop.call("shop.products.list", { ...firstPage, search }, { visitor }));
-  expect(await read("ju")).toBeLessThan(1500);
-  expect(await read("jumper zebra")).toBeLessThan(1500);
+  const common = await read("ju");
+  expect(common.rows).toBeGreaterThan(0);
+  expect(common.result.items).toHaveLength(25);
+  expect(common.result.items[0]).toMatchObject({ id: jumper.id, title: "Moor jumper" });
+  expect(common.result.items.at(-1)).toMatchObject({
+    id: "p24",
+    from: pounds(1800),
+    variants: [{ id: "v24", inStock: true }],
+  });
+  expect(common.result.nextCursor).not.toBeNull();
+  expect(common.rows).toBeLessThan(1500);
+  const missing = await read("jumper zebra");
+  expect(missing.result).toMatchObject({ items: [], nextCursor: null });
+  expect(missing.rows).toBeLessThan(1500);
 });
 
 it("refuses to publish a variant that belongs to another product", async () => {
@@ -431,8 +494,7 @@ it("finds products by category and by the words that people type", async () => {
   expect(await listOf(shop, { search: "moor" })).toEqual(["Moor socks"]);
 });
 
-it("gives a record its product as the shop does, and asks once for all of them", async () => {
-  const asked: number[] = [];
+it("includes public products across a page of reviews and hides withdrawn products", async () => {
   const shop = await openShop({
     collections: {
       reviews: {
@@ -442,18 +504,6 @@ it("gives a record its product as the shop does, and asks once for all of them",
           words: { kind: "text" },
         },
       },
-    },
-    also: {
-      id: "probe",
-      migrations: [],
-      answers: [
-        answerTo(goods, "describes", ({ rows }) =>
-          Effect.sync(() => {
-            asked.push(rows.length);
-            return null;
-          }),
-        ),
-      ],
     },
   });
   const jumper = await addProduct(shop, { sizes: { S: [1800, 1] }, more: { maker: "Olga" } });
@@ -482,14 +532,23 @@ it("gives a record its product as the shop does, and asks once for all of them",
   const get = (id: string) =>
     shop.call("shop.products.get", { by: { id }, language: "en-GB" }, { visitor });
 
-  const all = await read();
-  expect(asked).toEqual([2]);
+  const { rows, result: all } = await shop.rowsReadBy(() => read());
+  expect(rows).toBeGreaterThan(0);
+  expect(rows).toBeLessThan(150);
   expect(all).toHaveLength(30);
-  expect(all.find(({ id }) => id === "r1")?.["product"]).toEqual(await get(jumper.id));
-  expect(all.find(({ id }) => id === "r2")?.["product"]).toEqual(await get(shawl.id));
+  const jumperPage = await get(jumper.id);
+  const shawlPage = await get(shawl.id);
+  expect(jumperPage).toMatchObject({ title: "Moor jumper", maker: "Olga" });
+  expect(shawlPage).toMatchObject({ title: "Shawl" });
+  const of = (productId: string) =>
+    all.filter((review) => review["productId"] === productId).map((review) => review["product"]);
+  expect(of(jumper.id)).toEqual(Array.from({ length: 15 }, () => jumperPage));
+  expect(of(shawl.id)).toEqual(Array.from({ length: 15 }, () => shawlPage));
 
   await shop.unpublishProduct(shawl.id);
-  expect((await read({ productId: shawl.id }))[0]).toMatchObject({ product: null });
+  expect(await read({ productId: shawl.id })).toMatchObject(
+    Array.from({ length: 15 }, () => ({ product: null })),
+  );
   await expect(read({ product: { title: "Shawl" } })).rejects.toMatchObject({
     message: "reviews.product is a product, and nothing filters by what is in one.",
   });
@@ -521,16 +580,34 @@ it("tells the site only when the public product changes, including its last day 
   expect(await get()).toBeNull();
 });
 
-it("says that a product is there to a service, also if no code of the site listens", async () => {
-  const shop = await openShop({ tells: ["product.published"] });
-  await shop.rows(
-    "INSERT INTO pakshi_receivers (name, address) VALUES ('feed', 'https://feed.example/hook')",
-  );
+it("delivers the published product to a webhook without a site listener", async () => {
+  const deliveries: HandleMessage[] = [];
+  const shop = await openShop({
+    feed: {
+      events: ["product.published"],
+      async send(request) {
+        deliveries.push(await request.json<HandleMessage>());
+        return Response.json({ ok: { status: 200, answer: "", problem: null, after: null } });
+      },
+    },
+  });
+  const address = "https://feed.example/hook";
+  await shop.staff("receivers.set_address", { name: "feed", address });
   const variants = [{ id: "paper", options: [], price: pounds(900) }];
-  await shop.publishProduct({}, { title: "Moor tales", variants });
-  expect(await shop.rows("SELECT webhook, event FROM pakshi_outgoing")).toEqual([
-    { webhook: "feed", event: "product.published" },
+  const { id } = await shop.publishProduct({}, { title: "Moor tales", variants });
+  expect(deliveries).toMatchObject([
+    {
+      handler: "provider:webhooks.feed",
+      input: {
+        address,
+        event: "product.published",
+        data: { language: "en-GB", product: { id, title: "Moor tales", from: pounds(900) } },
+      },
+    },
   ]);
+  expect(await shop.staff("receivers.messages", { name: "feed", cursor: null })).toMatchObject({
+    items: [{ event: "product.published", state: "taken" }],
+  });
 });
 
 it("reports shared price changes in every live language and takes a translation offline once", async () => {

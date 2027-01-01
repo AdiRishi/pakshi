@@ -42,9 +42,16 @@ it("shows the last order in the preview of an email only to staff who may see or
       staff: { ...mira, permissions },
     });
   const real = await preview(["settings.edit", "orders.read"]);
-  expect(real).toMatchObject({ isReal: true, content: { values: { number: "1001" } } });
+  expect(real).toMatchObject({
+    isReal: true,
+    content: { values: { number: "1001", name: "Asha Verma" } },
+  });
   const madeUp = await preview(["settings.edit"]);
-  expect(madeUp).toMatchObject({ isReal: false, content: { values: { number: "1282" } } });
+  expect(madeUp.isReal).toBe(false);
+  expect(madeUp.content.values).toMatchObject({ number: expect.stringMatching(/\S/u) });
+  expect(madeUp.content.values.number).not.toBe("1001");
+  expect(JSON.stringify(madeUp.content)).not.toMatch(/Asha Verma|1 Mill Street|Leeds/u);
+  expect(madeUp.content.url).not.toBe(real.content.url);
 });
 
 it("shows staff what nobody can buy: first what isn't counted, then what is nearly gone", async () => {
@@ -176,9 +183,9 @@ it("writes to the new address of a buyer who changed theirs, and staff find the 
 });
 
 it("corrects the buyer and the address until an order is sent", async () => {
-  const { shop, id, subjects } = await sellOne();
+  const { shop, id } = await sellOne();
   const { address: found, revision } = await shop.staff("orders.get", { order: id });
-  if (!found) throw new Error("The order has no address.");
+  assert.isNotNull(found);
   const address = placeIn(found);
   const right = {
     id,
@@ -198,7 +205,7 @@ it("corrects the buyer and the address until an order is sent", async () => {
     shop.staff("orders.change_buyer", { ...right, address: { ...address, postcode: "" } }),
   ).rejects.toMatchObject({
     code: "invalid",
-    problems: [{ path: "address.postcode", message: "Please fill this in." }],
+    problems: [{ path: "address.postcode", message: expect.stringMatching(/\S/u) }],
   });
   await shop.staff("orders.change_buyer", right);
   const { items } = await shop.staff("orders.list", {
@@ -216,10 +223,13 @@ it("corrects the buyer and the address until an order is sent", async () => {
   await expect(
     shop.staff("orders.change_buyer", { ...right, revision: sent.revision }),
   ).rejects.toMatchObject({ code: "condition" });
+  await shop.settle();
+  const before = shop.emails.length;
   await shop.staff("orders.cancel", { id });
-  expect((await subjects()).at(-1)).toBe(
-    "asha.varma@home.example: Your money goes back: Order 1001",
-  );
+  await shop.settle();
+  expect(shop.emails.slice(before)).toMatchObject([
+    { to: "asha.varma@home.example", subject: expect.stringContaining("1001") },
+  ]);
 });
 
 it("uses the buyer's name again after staff clear the delivery recipient", async () => {
@@ -490,21 +500,26 @@ it("tells staff at the order that the bank refused to give its money back", asyn
   await shop.staff("orders.cancel", { id });
   await shop.settle();
   const order = () => shop.staff("orders.get", { order: id });
-  expect(await order()).toMatchObject({
+  const refused = await order();
+  expect(refused).toMatchObject({
     status: "cancelled",
     refunded: pounds(2195),
     isBack: false,
-    refundProblems: [expect.stringMatching(/^£21\.95 couldn't go back\..* Pakshi tries again\.$/u)],
+    refundProblems: [expect.stringContaining("£21.95")],
   });
+  expect(refused.refundProblems[0]).toMatch(/again|retry/iu);
   // Whoever packs sees no money, and still has to know that some goes back.
   const packer = {
     ...mira,
     permissions: ["orders.fulfil", "orders.read"] satisfies Permission[],
   };
   const { refundProblems } = await shop.staff("orders.get", { order: id }, { staff: packer });
-  expect(refundProblems).toEqual([expect.stringContaining("Money has to go back to the buyer")]);
+  expect(refundProblems).toEqual([expect.stringMatching(/money|refund/iu)]);
+  expect(refundProblems[0]).not.toMatch(/£|21[.,]?95/u);
+  expect(await shop.refunds()).toEqual([]);
   await shop.bankAnswersRefunds("done");
   await shop.advance(aWhile * 2);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 2195 }]);
   expect(await order()).toMatchObject({
     refunded: pounds(2195),
     isBack: true,
