@@ -47,16 +47,19 @@ const create = (shop: Invited, name: string) =>
 it("gives only one organization the last installation slot", async () => {
   const a = await invite("boards");
   const b = await invite("cards");
-  await change({ sites: 3 });
+  const sites = (await read()).installation.used + 1;
+  await change({ sites });
   const results = await Promise.all([create(a, "boards-two"), create(b, "cards-two")]);
   expect(results.filter((result) => result.ok)).toHaveLength(1);
+  expect((await read()).installation.used).toBe(sites);
   await change({ kind: "private" });
 });
 
 it("does not charge a start to the site that loses the last preview slot", async () => {
   const a = await invite("bottles");
   const b = await invite("baskets");
-  await change({ previews: 1, previewHour: 1 });
+  const previews = (await read()).previews.used + 1;
+  await change({ previews, previewHour: 1 });
   const result = await Promise.allSettled([showBuild(a, "one"), showBuild(b, "one")]);
   expect(result.filter((answer) => answer.status === "fulfilled")).toHaveLength(1);
   const winner = result[0].status === "fulfilled" ? a : b;

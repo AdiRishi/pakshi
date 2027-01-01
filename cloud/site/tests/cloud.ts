@@ -144,7 +144,10 @@ export const outside = (happens: {
   readonly records?: readonly { readonly name: string; readonly value: string }[];
   readonly hostnames?: "active" | "pending" | "renewing";
   readonly staff?: { readonly project: string; readonly emails: readonly string[] };
-  readonly webhooks?: readonly { provider: string; account: string; url: string }[];
+  readonly webhooks?: {
+    readonly project: string;
+    readonly entries: readonly { provider: string; account: string; url: string }[];
+  };
   readonly history?: Date;
 }) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
 

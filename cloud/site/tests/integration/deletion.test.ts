@@ -42,7 +42,10 @@ it("takes a deleted project offline at once, and its data after a week", async (
   const deadline = await remove();
   expect(deadline.getTime()).toBe(now.getTime() + 7 * day);
   await outside({
-    webhooks: [{ provider: "Stripe", account: "acct_1", url: "https://tom-site.example/hook" }],
+    webhooks: {
+      project: params.project,
+      entries: [{ provider: "Stripe", account: "acct_1", url: "https://tom-site.example/hook" }],
+    },
   });
   clock.mockReturnValue(new Date(deadline.getTime() - 1));
   await visitor.run(deleteForGood);
