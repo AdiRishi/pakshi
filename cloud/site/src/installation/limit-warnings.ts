@@ -9,6 +9,7 @@ import { consoleTitle, site } from "../site";
 type Level = "near" | "spent" | "paused";
 export type Alert = {
   resource?: string;
+  window?: { until: number; id: string; ownership: number; ended: boolean };
   key: string;
   level: Level;
   label: string;
@@ -43,6 +44,7 @@ const thresholds = (alert: Alert): Alert[] =>
 async function recordActivity({ alerts, period, topic }: Digest) {
   const { deeds } = site.system.data;
   for (const alert of Array.from(alerts.values()).flatMap(thresholds)) {
+    if (alert.window?.ended) continue;
     const id = hashOf(period + ":" + keyOf(alert));
     if (await deeds.get({ id })) continue;
     const { level, projectName, organization, organizationName } = alert;
@@ -53,6 +55,10 @@ async function recordActivity({ alerts, period, topic }: Digest) {
           by: consoleTitle,
           what: `limits.${topic}_${level}`,
           about: alert.resource ?? null,
+          ...(alert.window && {
+            warningUntil: new Date(alert.window.until),
+            warningSite: { id: alert.window.id, ownership: alert.window.ownership },
+          }),
           projectName: projectName ?? null,
           organization: organization ?? null,
           organizationName: organizationName ?? null,
@@ -94,11 +100,14 @@ async function sendDigest(
       if ((key.startsWith("previewHour:") || key.startsWith("deployHour:")) && !current.has(key))
         queued.delete(key);
   }
-  const due = alerts.filter((alert) => !queued.has(keyOf(alert)));
+  const pending = new Set(previous?.pending?.map(({ key }) => key));
+  // Only the original recipient can retry a warning after the window closes.
+  const due = alerts.filter(
+    (alert) => !queued.has(keyOf(alert)) && (!alert.window?.ended || pending.has(keyOf(alert))),
+  );
   if (!due.length) return;
 
   // A lost acknowledgement must retry the same queue key, even if more sites are now near the limit.
-  const pending = new Set(previous?.pending?.map(({ key }) => key));
   const retry = due.filter((alert) => pending.has(keyOf(alert)));
   const batch = retry.length ? retry : due;
   const keys = batch.map((alert) => ({ key: keyOf(alert) }));
@@ -119,17 +128,18 @@ async function sendDigest(
     const near = keyOf({ ...alert, level: "near" });
     if (pending.has(near) || pending.has(keyOf(alert))) queued.add(near);
   }
+  const description = (level: Level, ended = false) => {
+    if (ended) return level === "near" ? "reached 80%" : "reached the limit";
+    if (level === "spent" && snapshot.topic === "projects") return "limit reached";
+    return status[level];
+  };
   const lines = batch.map((alert) => {
     const levels = thresholds(alert).filter((level) => !queued.has(keyOf(level)));
     for (const level of levels) queued.add(keyOf(level));
     return (
       alert.label +
       " · " +
-      levels
-        .map(({ level }) =>
-          level === "spent" && snapshot.topic === "projects" ? "limit reached" : status[level],
-        )
-        .join(", ")
+      levels.map(({ level }) => description(level, alert.window?.ended)).join(", ")
     );
   });
 

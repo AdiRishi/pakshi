@@ -45,10 +45,8 @@ export const openProjectCapacity = query({
       );
       // Site capacity follows the project. Only the operator sees previous owners' attempt counts.
       const visible = (key: "previewHour" | "deployMinute" | "deployHour") => {
-        const reading = limits[key];
-        return reading.until !== null && project[key]?.ownership !== project.ownership
-          ? { ...reading, used: null }
-          : reading;
+        const { carried, ...reading } = limits[key];
+        return carried ? { ...reading, used: null } : reading;
       };
       const shared = capacity(total, defaults?.previews ?? null);
       const previewsLeft = Math.min(

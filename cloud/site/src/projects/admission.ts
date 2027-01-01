@@ -48,8 +48,11 @@ export function projectCapacity(
   function window(key: "previewHour" | "deployHour" | "deployMinute") {
     const value = project[key];
     return value && value.until > now
-      ? capacity(value.used, limit(key), value.until)
-      : capacity(0, limit(key));
+      ? {
+          ...capacity(value.used, limit(key), value.until),
+          carried: value.ownership !== project.ownership,
+        }
+      : { ...capacity(0, limit(key)), carried: false };
   }
   return {
     sitePreviews: capacity(previews, limit("sitePreviews")),

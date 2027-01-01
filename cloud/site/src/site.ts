@@ -194,8 +194,13 @@ export const site = defineSite({
         role: field.select({ options: organizationRoles, optional: true }),
         about: field.text({ optional: true }),
         state: field.select({ options: deedStates, default: "done" }),
+        warningUntil: field.datetime({ optional: true }),
+        warningSite: field.group({
+          optional: true,
+          fields: { id: field.text(), ownership: field.number() },
+        }),
       },
-      indexes: ["project", "person", "by", "organization"],
+      indexes: ["project", "person", "by", "organization", "warningUntil"],
     }),
     /** One record: the address in the secret ADMINISTRATOR that has become an administrator. */
     beginnings: records({
