@@ -1,3 +1,5 @@
+import { Database } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, browserOf, setDelivery } from "../buyer.ts";
@@ -292,3 +294,51 @@ it.each([
     });
   },
 );
+
+it("keeps every penny of exchanged goods after a part of them went back", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  // What all pieces of the exchange are worth, how many there were, how many are gone, and what is left.
+  const cases = {
+    A: [9_007_199_254_730_000, 10_000, 5000, 4_503_599_627_365_000],
+    B: [1_000_000_000_000_000, 10_000, 9224, 77_600_000_000_000],
+    C: [Number.MAX_SAFE_INTEGER, 10_000, 9999, 900_719_925_474],
+    D: [Number.MAX_SAFE_INTEGER, 9999, 0, Number.MAX_SAFE_INTEGER],
+    // Half a penny goes with what is gone, so 2 of these 5 are left, and nothing of 1.
+    E: [5, 2, 1, 2],
+    F: [1, 4, 2, 0],
+    G: [100, 3, 2, 33],
+  } as const;
+  const names = Object.keys(cases);
+  const goods = await addProduct(shop, {
+    sizes: Object.fromEntries(names.map((name) => [name, [1000, 2]])),
+  });
+  for (const sizes of [names, ["E"]]) {
+    const buyer = browserOf(shop, `buyer of ${sizes.length}`);
+    for (const size of sizes) await buyer.add(goods.ids[size] ?? "");
+    await buyer.buy({ delivery: "post" });
+  }
+  // An exchange this large can't be paid at the bank of the tests.
+  await shop.during(
+    Effect.gen(function* () {
+      const { sql } = yield* Database;
+      for (const [name, [value, quantity, gone]] of Object.entries(cases))
+        yield* sql`UPDATE shop_order_lines SET exchange_value = ${value}, quantity = ${quantity},
+          cancelled = ${Math.floor(gone / 3)}, returned = ${gone - Math.floor(gone / 3)}
+          WHERE variant = ${goods.ids[name] ?? ""}`;
+    }),
+  );
+  const { things } = await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 });
+  // Size E is in both orders.
+  const orders = (name: string) => (name === "E" ? 2 : 1);
+  expect(
+    Object.fromEntries(things.map(({ variant, quantity, total }) => [variant, [quantity, total]])),
+  ).toEqual(
+    Object.fromEntries(
+      Object.entries(cases).map(([name, [, quantity, gone, left]]) => [
+        goods.ids[name],
+        [(quantity - gone) * orders(name), pounds(left * orders(name))],
+      ]),
+    ),
+  );
+});

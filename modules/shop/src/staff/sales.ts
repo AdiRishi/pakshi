@@ -30,6 +30,15 @@ import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { orderAccess } from "./lines.ts";
 
+/**
+ * What an exchanged line still counts for. The part of the pieces that are gone is rounded half up, and
+ * the rest stays. SQLite makes a fraction of a product that is too large, so it divides before it
+ * multiplies. Then no step is larger than the value of the line, or than the square of its quantity.
+ */
+const leftOfExchange = `l.exchange_value
+  - l.exchange_value / l.quantity * (l.cancelled + l.returned)
+  - (l.exchange_value % l.quantity * (l.cancelled + l.returned) + l.quantity / 2) / l.quantity`;
+
 const mostRows = 10_000;
 const mostThings = 50;
 const recent = 10;
@@ -188,8 +197,7 @@ export const showSales = Effect.fn("shop.sales")(function* (input: SalesInput<"s
   const items = yield* readSoldItems(sql`SELECT l.variant, l.title, l.options, max(o.paid_at),
       sum(l.quantity - l.cancelled - l.returned) AS quantity,
       sum(CASE WHEN l.exchange_value IS NULL THEN l.unbilled_value + l.sent_value
-        ELSE l.exchange_value - (l.exchange_value * (l.cancelled + l.returned) + l.quantity/2) / l.quantity
-        END) AS total
+        ELSE ${sql.literal(leftOfExchange)} END) AS total
     FROM (${sold}) o JOIN shop_order_lines l ON l.order_id = o.id AND l.kind = 'item'
     GROUP BY l.variant HAVING sum(l.quantity - l.cancelled - l.returned) > 0
     ORDER BY 5 DESC, 6 DESC, l.variant LIMIT ${mostThings}`);
