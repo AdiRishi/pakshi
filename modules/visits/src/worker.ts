@@ -10,6 +10,11 @@ import type { VisitsBinding } from "./runtime.ts";
 
 /** A private service. Only its operator has the pipeline binding and the SQL read credential. */
 export default class Visits extends WorkerEntrypoint<Basin, Scope> implements VisitsBinding {
+  // Cloudflare requires an event handler on the default export, even for an RPC-only service.
+  override fetch() {
+    return new Response(null, { status: 404 });
+  }
+
   async collect(view: Observation | null, timeZone: string, occurredAt?: number) {
     const observations: ReportingObservation[] = [];
     try {
