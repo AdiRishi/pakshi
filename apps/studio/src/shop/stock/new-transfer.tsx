@@ -99,7 +99,7 @@ function TransferForm({ back, chosen, locations, from }: TransferFormProps) {
   const navigate = useNavigate();
   /** Names this transfer, so that saving it again after a lost answer sends the pieces once. */
   const [id] = useState(() => crypto.randomUUID());
-  const { decision, settled } = useRecorded(id);
+  const { decision, settled } = useRecorded(refreshShopAndMoney, id);
   const [picked, setPicked] = useState<ReadonlyMap<string, Item>>(new Map());
   const search = useItemSearch((items) =>
     setPicked((now) => new Map([...now, ...items.map((item) => [item.id, item] as const)])),

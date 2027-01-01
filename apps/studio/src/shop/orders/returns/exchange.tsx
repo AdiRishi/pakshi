@@ -83,7 +83,7 @@ function Choices({
   const navigate = useNavigate();
   const settled = useSettled();
   const [connect, setConnect] = useState(false);
-  const [selected, setSelected] = useState(() => deciding.unanswered.at(-1));
+  const [selected, setSelected] = useState(() => deciding.interrupted);
   /** Asks for the terms of now. Whoever may not see them any longer keeps no older ones either. */
   async function review(request: Selection["request"]) {
     try {
@@ -243,7 +243,7 @@ export function Replacement({ order, parcel, address, deciding }: ReplacementPro
   const settled = useSettled();
   const navigate = useNavigate();
   const describe = useThings();
-  const [before] = useState(() => deciding.unanswered.at(-1));
+  const [before] = useState(() => deciding.interrupted);
   const [revision] = useState(before?.revision ?? order.revision);
   const lost = parcel.state === "lost";
   const form = useForm<Replaced["values"]>({

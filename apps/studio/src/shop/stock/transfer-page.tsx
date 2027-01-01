@@ -15,7 +15,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
-import { useRecorded } from "../../mutations/use-recorded.ts";
+import { useRecorded, useRefusalWords } from "../../mutations/use-recorded.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { followsSales } from "../data.ts";
@@ -117,7 +117,8 @@ function useReceipt(transfer: Transfer) {
   const text = useWords(words);
   const { number } = useFormat();
   const client = useQueryClient();
-  const { decision, settled } = useRecorded();
+  const { decision, settled } = useRecorded(refreshShopAndMoney);
+  const explain = useRefusalWords();
   const waiting = waitingIn(transfer);
   const form = useForm<{ receipt: Receipt; isAll: boolean; note: string }>({
     saved: { receipt: nothing, isAll: false, note: "" },
@@ -153,7 +154,7 @@ function useReceipt(transfer: Transfer) {
         });
         if (now && totalsOf(now).remaining !== before) {
           form.change("receipt", nothing);
-          return { problem: text.receivedMeanwhile };
+          return { problem: explain({ ...outcome, message: text.receivedMeanwhile }) };
         }
       }
       return settled(outcome);

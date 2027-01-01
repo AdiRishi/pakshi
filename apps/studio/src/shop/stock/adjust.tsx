@@ -31,7 +31,7 @@ export function Adjust({ item, location, close }: AdjustProps) {
   const locations = useLocations();
   /** What somebody looks at while they count, also when a colleague changes it meanwhile. */
   const [seen, setSeen] = useState(item);
-  const { decision, settled } = useRecorded();
+  const { decision, settled } = useRecorded(refreshShopAndMoney);
   const explain = useRefusalWords();
   const form = useForm<{
     location: string | null;

@@ -70,6 +70,12 @@ interface Values {
   readonly instructions: string;
 }
 
+/** What they saved. `values` are those of the form, if they didn't only open or close it. */
+interface Sent {
+  readonly values: Values | null;
+  readonly revision: number;
+}
+
 /** A place that keeps goods or hands them over. Without `given` it is a new one. */
 function LocationForm({ location: given }: { location?: Location }) {
   const text = useWords(words);
@@ -82,10 +88,13 @@ function LocationForm({ location: given }: { location?: Location }) {
   const location = given ?? all.find((one) => one.id === id);
   const country = shop?.deliverTo.length === 1 ? (shop.deliverTo[0] ?? "") : "";
 
-  const { decision, settled } = useRecorded<Values | null>();
+  const { decision, settled } = useRecorded<Sent>(refreshShopAndMoney);
 
   const store = (wanted: Omit<Saving, "once">, values: Values | null) =>
-    decision.send("stock.save_location", (once) => ({ ...wanted, once }), values);
+    decision.send("stock.save_location", (once) => ({ ...wanted, once }), {
+      values,
+      revision: wanted.revision,
+    });
 
   const form = useForm<Values>({
     saved: {
@@ -111,20 +120,24 @@ function LocationForm({ location: given }: { location?: Location }) {
       const outcome = await store(wanted, values);
       if (outcome.status !== "unanswered") await refreshShopAndMoney(client);
       if (outcome.status !== "saved_earlier") return settled(outcome);
-      if (outcome.typed) form.accept(outcome.typed);
+      if (outcome.typed?.values) form.accept(outcome.typed.values);
       return { problem: outcome.refusal.message };
     },
   });
   const revision = location?.revision;
   // A save without an answer may be what the page shows now. The shop writes an address in its own way,
-  // so only its record can tell that from the save of a colleague. Nothing new is saved here, because
-  // the location is past the revision that the save was for.
+  // so only its record can tell that from the save of a colleague. Sending it again is safe only once the
+  // location is past the revision that it was for, because then it can't be saved any more.
   const settleOwnSave = useEffectEvent(async () => {
-    if (!decision.unanswered.length) return;
+    await decision.whenIdle();
+    const sent = decision.unanswered;
+    if (revision === undefined || !sent.length || sent.some((one) => one.revision >= revision))
+      return;
     const outcome = await decision.settle();
+    if (outcome?.status === "refused" && outcome.refusal.code === "condition") decision.giveUp();
     if (outcome?.status !== "saved" && outcome?.status !== "saved_earlier") return;
     await refreshShopAndMoney(client);
-    if (outcome.typed) form.accept(outcome.typed);
+    if (outcome.typed?.values) form.accept(outcome.typed.values);
   });
   useEffect(() => {
     settleOwnSave().catch(reportError);

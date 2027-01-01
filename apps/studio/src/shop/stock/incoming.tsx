@@ -110,7 +110,7 @@ function Write({ item, action, close }: { item: Item; action: Action; close: () 
   const client = useQueryClient();
   const locations = useLocations();
   const today = dayOf(useNow(), useClock().timeZone);
-  const { decision, settled } = useRecorded();
+  const { decision, settled } = useRecorded(refreshShopAndMoney);
   const row = action.kind === "add" ? null : action.row;
   const adding = action.kind === "add";
   const arriving = action.kind === "arrive";

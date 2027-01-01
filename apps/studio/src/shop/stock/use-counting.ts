@@ -54,8 +54,9 @@ export function useCounting(
         } catch (error) {
           if (error instanceof StaffRefusal) {
             const isStale = error.code === "condition";
-            // Somebody who lost access learns nothing about the try before, so that stays in doubt.
-            if (!isRetry || isStale || error.earlier) inDoubt.current = undefined;
+            // At most one count is saved for the revision that they saw, so after this refusal the next
+            // one needs no answer about the last. Any other refusal leaves that in doubt.
+            if (!isRetry || isStale) inDoubt.current = undefined;
             if (isStale) await askAgain(batch);
           }
           throw error;

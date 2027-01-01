@@ -21,7 +21,7 @@ export function useDuplicate({ name: collection }: Collection, id: string, draft
   const explain = useExplain();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const { decision } = useRecorded<Original>();
+  const { decision } = useRecorded<Original>(refreshLists);
   /** Why it isn't known whether the copy was made. */
   const [failure, setFailure] = useState<Error>();
   const [isCopying, setIsCopying] = useState(false);

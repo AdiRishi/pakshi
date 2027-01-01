@@ -1,10 +1,10 @@
 import { decide, type Decision, type Outcome } from "@repo/staff-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 
 import { api, type Call, type Question } from "../../api.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
-import { useRecorded } from "../../mutations/use-recorded.ts";
+import { isStillOpen, useRecorded, useRefreshOnLeaving } from "../../mutations/use-recorded.ts";
 import type { Order } from "../data.ts";
 
 type OrderCall = Extract<Call, `orders.${string}`>;
@@ -47,7 +47,7 @@ function useSending(id: string) {
     ours.add(id);
     const outcome = await send(decision);
     if (outcome.status === "busy") return outcome;
-    if (!decision.unanswered.length) await refreshShopAndMoney(client);
+    if (!isStillOpen(outcome)) await refreshShopAndMoney(client);
     letGo(id);
     return outcome;
   };
@@ -56,7 +56,7 @@ function useSending(id: string) {
 /** One decision of a dialog about an order. */
 export function useOrderDecision(id: string) {
   const sending = useSending(id);
-  const { decision, settled } = useRecorded();
+  const { decision, settled } = useRecorded(refreshShopAndMoney);
   return {
     settled,
     run: <Value>(send: Sending<Value, void>) => sending(decision, send),
@@ -71,8 +71,10 @@ export interface Place {
 
 /** What a step of the returns page does with the decision about its own target. */
 export interface OrderDecision<Typed> {
-  /** What may have been saved without an answer. A step that opens again goes on from that. */
+  /** What got no answer. It may be saved, or arrive later, also after another try was refused. */
   readonly unanswered: readonly Typed[];
+  /** The last try, while nothing has answered since. A step that opens again goes on from that. */
+  readonly interrupted: Typed | undefined;
   /** Whether staff still look at this step, so that its answer may lead them on or tell them something. */
   readonly isShown: () => boolean;
   /** Sends it, and then does `after` while the step is still there. */
@@ -88,29 +90,22 @@ export interface OrderDecision<Typed> {
  */
 export function useOrderDecisions<Typed>(id: string, shown: RefObject<Place | undefined>) {
   const sending = useSending(id);
-  const client = useQueryClient();
   const [decisions] = useState(() => new Map<string, Decision<Typed>>());
   /**
-   * The order as it was when staff decided something that has no answer yet, by its target. The change
+   * The order as it was when staff sent something that got no answer, by its target. The change
    * may be in the order by now, and then the step would be gone before they can ask what became of it.
    */
   const [held, setHeld] = useState<ReadonlyMap<string, Order>>(new Map());
-  const isOpen = useRef(false);
-  useEffect(() => {
-    isOpen.current = true;
-    return () => {
-      isOpen.current = false;
-      const all = [...decisions.values()];
-      if (all.some(({ unanswered }) => unanswered.length))
-        refreshShopAndMoney(client).catch(reportError);
-    };
-  }, [client, decisions]);
+  useRefreshOnLeaving(refreshShopAndMoney, () => decisions.values());
 
   return {
     held,
     about: (target: string, order: Order, place: Place): OrderDecision<Typed> => ({
       get unanswered() {
         return decisions.get(target)?.unanswered ?? [];
+      },
+      get interrupted() {
+        return held.has(target) ? decisions.get(target)?.unanswered.at(-1) : undefined;
       },
       isShown: () => {
         const now = shown.current;
@@ -124,9 +119,9 @@ export function useOrderDecisions<Typed>(id: string, shown: RefObject<Place | un
         try {
           return await after(outcome);
         } finally {
-          if (outcome.status !== "busy" && !decision.unanswered.length)
+          // Any other refusal is about the order of now, so the step goes on from that. The key stays.
+          if (outcome.status !== "busy" && !isStillOpen(outcome))
             setHeld((now) => new Map([...now].filter(([one]) => one !== target)));
-          else if (!isOpen.current) await refreshShopAndMoney(client);
         }
       },
     }),

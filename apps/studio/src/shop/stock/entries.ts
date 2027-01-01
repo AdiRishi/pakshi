@@ -10,8 +10,6 @@ export interface Entry {
   readonly units: number | null;
   /** The revision of the shelf that they counted. */
   readonly revision: number;
-  /** Names it until the shop has answered, so that trying again never adds it twice. */
-  readonly once: string;
 }
 /** By the ID of the item. */
 export type Entries = Readonly<Record<string, Entry>>;
@@ -20,7 +18,7 @@ export const typeEntry = (
   before: Entry | undefined,
   units: number | null,
   revision: number,
-): Entry => ({ once: crypto.randomUUID(), revision, ...before, units });
+): Entry => ({ revision, ...before, units });
 
 /** An empty field says nothing. A count of zero does, and receiving none doesn't. */
 export const filledIn = (work: Shelved, entries: Entries) =>
@@ -38,7 +36,7 @@ export interface Saved {
     readonly message: string;
     /** An earlier number for this item was saved after all, and this one wasn't. */
     readonly isRecorded: boolean;
-    /** An earlier number may be saved, and the shop couldn't tell. */
+    /** An earlier number for this item got no answer, so it may be saved already or still arrive. */
     readonly isUnsure: boolean;
   }[];
   /** Why it stopped before the end, such as a lost connection. What was left is still there to send. */

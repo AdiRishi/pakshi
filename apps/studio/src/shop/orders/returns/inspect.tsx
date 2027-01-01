@@ -60,7 +60,7 @@ export function Inspect({ order, parcel, from, request, deciding }: Props) {
   const carrier = from === "carrier";
   const report = carrier && can("orders.fulfil");
   const settled = useSettled();
-  const [before] = useState(() => deciding.unanswered.at(-1));
+  const [before] = useState(() => deciding.interrupted);
   const client = useQueryClient();
   const revision = useRef(before?.revision ?? order.revision);
   const [items] = useState(() =>
@@ -112,12 +112,13 @@ export function Inspect({ order, parcel, from, request, deciding }: Props) {
           ({ line, quantity, unfit }) =>
             values.counts[line]?.received === quantity && values.counts[line]?.aside === unfit,
         );
-      const isUnsure = deciding.unanswered.length > 0;
+      const isInterrupted = deciding.interrupted !== undefined;
       // An inspection without an answer may have changed the order, so it goes again as it was. Only a
       // new report can tell what the Runtime makes of another one.
-      const isRetry = isUnsure && next !== "report" && next !== "replace";
-      if (report && !isUnsure && order.revision !== revision.current) return { problem: changed };
-      if (report && !isRetry && (isUnsure || !matches(parcel))) {
+      const isRetry = isInterrupted && next !== "report" && next !== "replace";
+      if (report && !isInterrupted && order.revision !== revision.current)
+        return { problem: changed };
+      if (report && !isRetry && (isInterrupted || !matches(parcel))) {
         const unfit = things
           .filter(({ restock }) => !restock)
           .map(({ line, quantity }) => ({ line, quantity }));

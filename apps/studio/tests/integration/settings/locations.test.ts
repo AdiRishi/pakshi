@@ -31,11 +31,12 @@ const saved: Location = {
   address: { ...warehouse.address, line2: "Unit 13", postcode: "LS6 1AH" },
 };
 
-/** Types an address as staff do and saves it. The shop stores it, but the reply is lost. */
-async function loseSaveReply() {
+/** Types an address as staff do and saves it. The reply is lost, or else the request never arrives. */
+async function loseSaveReply({ arrives = true } = {}) {
   vi.useFakeTimers({ toFake: ["Date"] });
   let stored: Location = warehouse;
   let lostKey: string | undefined;
+  let isInterrupted = false;
   renderStudio("settings/locations/leeds", ({ call, input }) => {
     switch (call) {
       case "staff.me":
@@ -54,13 +55,15 @@ async function loseSaveReply() {
         }
         if (input.revision !== stored.revision)
           return Response.json({
-            refused: { code: "condition", message: "Changed.", earlier: "none" },
+            refused: { code: "condition", message: "Changed." },
           });
-        if (lostKey !== undefined) {
+        if (isInterrupted) {
           const { once: _, ...location } = input;
           stored = { ...location, revision: input.revision + 1 };
           return Response.json({ ok: stored });
         }
+        isInterrupted = true;
+        if (!arrives) throw new TypeError("Failed to fetch");
         lostKey = input.once;
         // The shop trims the unit and writes the postcode as the post does.
         stored = saved;
@@ -121,4 +124,20 @@ it("shows what a colleague saved after the lost reply, and overwrites nothing", 
   await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
   expect(screen.queryByRole("button", { name: "Use saved value" })).toBeNull();
   expect(stored()).toMatchObject({ revision: 3, name: "Leeds mill" });
+});
+
+it("keeps both edits when a save never arrived and a colleague saved something else", async () => {
+  const { unit, stored, colleagueSaves } = await loseSaveReply({ arrives: false });
+  colleagueSaves({ name: "Leeds mill" });
+  reconnect();
+  await screen.findByDisplayValue("Leeds mill");
+  expect(unit).toHaveProperty("value", " Unit 13 ");
+  expect(stored()).toMatchObject({ revision: 2, address: { line2: "Unit 11" } });
+  save();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+  expect(stored()).toMatchObject({
+    revision: 3,
+    name: "Leeds mill",
+    address: { line2: expect.stringContaining("Unit 13") },
+  });
 });

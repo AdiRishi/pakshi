@@ -185,7 +185,7 @@ const countOf = <Key extends string>(
 function StartCounting({ own, close }: { own: Stock; close: () => void }) {
   const text = useWords(words);
   const client = useQueryClient();
-  const { decision, settled } = useRecorded();
+  const { decision, settled } = useRecorded(refreshShopAndMoney);
   const form = useForm<{ units: number | null }>({
     saved: { units: null },
     required: ["units"],

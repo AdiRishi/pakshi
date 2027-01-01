@@ -3,6 +3,7 @@ import { beforeEach, it } from "vitest";
 
 import {
   addJumper,
+  delayRequest,
   holdReply,
   loseReply,
   messagesOn,
@@ -437,7 +438,7 @@ it("doesn't refund goodwill twice when staff review it again after a lost reply"
 
 /** Two parcels came back and were inspected: the shirts for £60, and then the coat for £60. */
 async function twoReturns() {
-  const { id, number, shipShirts } = await paidOrder();
+  const { id, number, balance, shipShirts } = await paidOrder();
   await shipShirts();
   await staff.call("orders.send", { id, tracking: "Coat" });
   const sent = (await staff.call("orders.get", { order: id })).parcels;
@@ -459,7 +460,7 @@ async function twoReturns() {
     (await staff.call("orders.refunds", { id }))
       .map(({ inspection }) => inspection)
       .toSorted((one, other) => String(one).localeCompare(String(other)));
-  return { page, review, approve, refunded };
+  return { page, id, balance: balance.id, review, approve, refunded };
 }
 
 it("refunds a second return while the first approval has no answer, and then settles the first", async () => {
@@ -486,7 +487,7 @@ it("refunds a second return while the first approval has no answer, and then set
   await page.goBack();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`inspection=${first}`, "u"));
-  await expect(page.getByText(/can't tell whether your earlier try was saved/u)).toBeVisible();
+  await expect(page.getByText(/An earlier try got no answer/u)).toBeVisible();
   await page.goForward();
   await page.goForward();
   await approve.click();
@@ -550,6 +551,61 @@ it("settles a lost exchange later, and hides it from somebody who may not exchan
     limit: 10,
   });
   expect(items).toHaveLength(2);
+});
+
+it("reviews a return again after the order changed, and refuses the delayed approval", async () => {
+  const { page, id, balance, review, approve, refunded } = await twoReturns();
+  const arrive = await delayRequest(page, "orders.approve_refund");
+  await review.first().click();
+  await approve.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+
+  const goodwill = {
+    id,
+    for: { kind: "goodwill", payment: balance, amount: { $money: [1000, "GBP"] } },
+  } as const;
+  const { seen } = await staff.call("orders.review_refund", goodwill);
+  await staff.call("orders.approve_refund", { ...goodwill, seen, once: "goodwill" });
+  await settle();
+  await approve.click();
+  await expect(page.getByText(/An earlier try got no answer/u)).toBeVisible();
+  await page.getByRole("button", { name: "Review again" }).click();
+  await expect(page.getByText(/An earlier try got no answer/u)).toBeHidden();
+  await page.getByRole("button", { name: /^Refund £/u }).click();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  expect(await arrive()).toMatchObject({ refused: { code: "condition", earlier: "saved" } });
+  expect(await refunded()).toHaveLength(2);
+});
+
+it("keeps an approval without an answer open when staff close the question for a code", async () => {
+  const { page, review, approve, refunded } = await twoReturns();
+  await loseReply(page, "orders.approve_refund");
+  await review.first().click();
+  await approve.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+
+  // The owner of a local site needs no code, so this stands for the door of a deployed one.
+  await page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes('"call":"orders.approve_refund"')
+      ? route.fulfill({
+          json: {
+            refused: {
+              _tag: "Refusal",
+              code: "second_step",
+              message: "Enter the code from your app.",
+              fields: ["code"],
+            },
+          },
+        })
+      : route.fallback(),
+  );
+  await approve.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText(/An earlier try got no answer/u)).toBeVisible();
+  await page.unrouteAll();
+  await approve.click();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  expect(await refunded()).toHaveLength(1);
 });
 
 it("stays at the return that staff went on to when an earlier approval is answered", async () => {

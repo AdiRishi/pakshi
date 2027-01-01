@@ -147,6 +147,30 @@ export async function loseReply(page: Page, call: string, { before = false, abou
   });
 }
 
+/**
+ * Ends the connection of the next call of this name before the request arrives. Gives a function that
+ * lets it arrive after all, as the same person sent it.
+ */
+export async function delayRequest(page: Page, call: string) {
+  const sent = Promise.withResolvers<string>();
+  let isTaken = false;
+  await page.route("**/staff/call", async (route) => {
+    const body = route.request().postData();
+    if (isTaken || !body?.includes(`"call":"${call}"`)) return route.fallback();
+    isTaken = true;
+    sent.resolve(body);
+    return route.abort("connectionreset");
+  });
+  const { runtime } = school();
+  return async () => {
+    const response = await runtime.askAsStaff("/staff/call", {
+      method: "POST",
+      body: await sent.promise,
+    });
+    return response.json();
+  };
+}
+
 /** Gives a function that lets the answer of the next call of this name go on, once the Runtime has done it. */
 export async function holdReply(page: Page, call: string) {
   const done = Promise.withResolvers<() => Promise<void>>();

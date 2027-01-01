@@ -10,7 +10,7 @@ const box = {
 };
 
 const ok = { ok: null };
-const refused = (earlier?: "saved" | "none") => ({
+const refused = (earlier?: "saved") => ({
   refused: { _tag: "Refusal", code: "condition", message: "No.", ...(earlier && { earlier }) },
 });
 
@@ -25,9 +25,9 @@ function shopThat(reply: (item: string) => object) {
     },
   });
   const decisions = new Map<string, Decision<void>>();
-  return ({ item, units, once: key }: Filled) => {
-    const decision = decisions.get(key) ?? decide(client, key);
-    decisions.set(key, decision);
+  return ({ item, units }: Filled) => {
+    const decision = decisions.get(item) ?? decide<void>(client);
+    decisions.set(item, decision);
     return decision.send("stock.adjust", (once) => ({
       once,
       location: "main",
@@ -58,14 +58,14 @@ it("takes a corrected delivery out of the form when the shop says that the first
   });
   await saveEntries(filledIn("received", { scarf: box.scarf }), send);
   const corrected = filledIn("received", { scarf: typeEntry(box.scarf, 9, 2) });
-  expect(corrected).toEqual([{ item: "scarf", once: box.scarf.once, revision: 1, units: 9 }]);
+  expect(corrected).toEqual([{ item: "scarf", revision: 1, units: 9 }]);
   expect(await saveEntries(corrected, send)).toMatchObject({
     done: [],
     refused: [{ item: "scarf", isRecorded: true, isUnsure: false }],
   });
 });
 
-it("doesn't call a number unsaved when an older shop can't tell after a lost reply", async () => {
+it("says that a number without an answer can still arrive when the shop refuses the next one", async () => {
   let isLost = false;
   const send = shopThat(() => {
     if (isLost) return refused();
@@ -80,7 +80,7 @@ it("doesn't call a number unsaved when an older shop can't tell after a lost rep
 });
 
 it("leaves a stale count for review and saves counts for the other items", async () => {
-  const send = shopThat((item) => (item === "shirt" ? refused("none") : ok));
+  const send = shopThat((item) => (item === "shirt" ? refused() : ok));
   const result = await saveEntries(filledIn("count", box), send);
   expect(result.done).toEqual(["scarf", "hat"]);
   expect(result.refused).toMatchObject([{ item: "shirt", isRecorded: false, isUnsure: false }]);

@@ -3,6 +3,7 @@ import { it } from "vitest";
 
 import {
   addJumper,
+  delayRequest,
   loseReply,
   messagesOn,
   openPage,
@@ -479,6 +480,65 @@ it("shows a delivery that was saved when staff close its dialog without an answe
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Nothing has happened yet")).toBeHidden();
   await expect(page.getByRole("main")).not.toContainText("Not counted");
+});
+
+it("takes off damaged pieces once when a request arrives after its correction was refused", async () => {
+  const { id } = await staff.call("stock.create_item", { name: "Scarf", once: "scarf" });
+  await staff.call("stock.adjust", {
+    once: "start",
+    location: "main",
+    reason: "received",
+    lines: [{ item: id, units: 5 }],
+    note: null,
+  });
+  const onHand = async () => (await staff.call("stock.item", { item: id })).levels[0]?.onShelf;
+  const page = await openStudio();
+  await openCount(page);
+  await choose(page, page, "What happened?", "Some are damaged");
+  const units = page.getByRole("textbox", { name: "Damaged: Scarf" });
+  const save = page.getByRole("button", { name: "Save 1 number" });
+  const arrive = await delayRequest(page, "stock.adjust");
+  await units.fill("2");
+  await save.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+
+  await units.fill("9");
+  await save.click();
+  await expect(page.getByText(/An earlier try got no answer/u)).toBeVisible();
+  expect(await onHand()).toBe(5);
+  expect(await arrive()).toEqual({ ok: null });
+  expect(await onHand()).toBe(3);
+
+  await units.fill("3");
+  await save.click();
+  await expect(page.getByText(/Your earlier number was saved after all/u)).toBeVisible();
+  expect(await onHand()).toBe(3);
+});
+
+it("adds a second delivery of the same size after staff have seen that the first was saved", async () => {
+  const create = (name: string) => staff.call("stock.create_item", { name, once: name });
+  const { id } = await create("Scarf");
+  await create("Woolly hat");
+  const page = await openStudio();
+  await openCount(page);
+  await choose(page, page, "What happened?", "Some came in");
+  const scarf = page.getByRole("textbox", { name: "Came in: Scarf" });
+  const save = page.getByRole("button", { name: "Save 1 number" });
+  await loseReply(page, "stock.adjust");
+  await scarf.fill("5");
+  await save.click();
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+  await expect(page.getByRole("row", { name: /Scarf/u })).toContainText("5");
+  await scarf.fill("");
+  const hat = page.getByRole("textbox", { name: "Came in: Woolly hat" });
+  await hat.fill("1");
+  await save.click();
+  await expect(hat).toHaveValue("");
+
+  await scarf.fill("5");
+  await save.click();
+  await expect(scarf).toHaveValue("");
+  expect(await staff.call("stock.item", { item: id })).toMatchObject({ levels: [{ onShelf: 10 }] });
 });
 
 it("finds the 24th item that fits a search for a set", async () => {

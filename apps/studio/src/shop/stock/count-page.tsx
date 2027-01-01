@@ -224,12 +224,16 @@ function Shelf({
   /** What is wrong with single rows. The form only knows that some are. */
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
 
-  /** One for each number, by its key, so that a retry still knows that an answer is missing. */
+  /**
+   * One for each item. It stays when its number leaves the form, because one without an answer can
+   * still arrive, and the next number for that item must not be added to it. Once all is saved and the
+   * page shows the stock of now, whatever they type is another decision.
+   */
   const decisions = useRef(new Map<string, Decision<void>>());
 
-  async function send({ item, units, revision, once: key }: Filled, note: string | null) {
-    const decision = decisions.current.get(key) ?? decide(api, key);
-    decisions.current.set(key, decision);
+  async function send({ item, units, revision }: Filled, note: string | null) {
+    const decision = decisions.current.get(item) ?? decide(api);
+    decisions.current.set(item, decision);
     return work === "count"
       ? decision.send("stock.count_level", (once) => ({
           once,
@@ -360,7 +364,10 @@ function Shelf({
         submit: text.save(written.length, number(written.length)),
         note: text.saveWhy,
         done: text.saved,
-        onSaved: form.reset,
+        onSaved: () => {
+          decisions.current.clear();
+          form.reset();
+        },
       }}
     >
       <Form form={form}>
