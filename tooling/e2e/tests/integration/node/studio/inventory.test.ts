@@ -149,14 +149,25 @@ it("shows how many sets can be sold across two warehouses after a damaged transf
   await page.getByRole("button", { name: "What it uses" }).click();
   const recipe = page.getByRole("dialog", { name: "What it uses" });
   const add = recipe.getByRole("combobox", { name: "Add an item" });
-  await add.fill("Harbour coat, S");
-  await page.getByRole("option", { name: "Harbour coat, S" }).click();
-  await recipe.getByRole("textbox", { name: "Pieces for one: Harbour coat, S" }).fill("2");
+  await expect(add).toBeVisible();
+  const search = Promise.withResolvers<Route>();
   const created = Promise.withResolvers<void>();
   await page.route("**/staff/call", async (route) => {
-    if (route.request().postData()?.includes("stock.create_item")) await created.promise;
+    const body = route.request().postData();
+    if (body?.includes('"stock.items"') && body.includes('"Harbour coat, S"')) {
+      search.resolve(route);
+      return;
+    }
+    if (body?.includes('"stock.create_item"')) await created.promise;
     await route.continue();
   });
+  await add.fill("Harbour coat, S");
+  const pending = await search.promise;
+  await expect(page.getByText("Searching…", { exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Add “Harbour coat, S”" })).toHaveCount(0);
+  await pending.continue();
+  await page.getByRole("option", { name: "Harbour coat, S", exact: true }).click();
+  await recipe.getByRole("textbox", { name: "Pieces for one: Harbour coat, S" }).fill("2");
   await add.fill("Gift box");
   await page.getByRole("option", { name: "Add “Gift box”" }).click();
   await recipe.getByRole("button", { name: "Leave out Winter set, S" }).click();
@@ -183,7 +194,7 @@ it("shows how many sets can be sold across two warehouses after a damaged transf
   await expect(count).toBeHidden();
   await expect(page.getByRole("list", { name: "Sold as" })).toContainText("2 can be sold");
   expect(await staff.call("stock.of", { products: [set] })).toMatchObject([
-    { variant: kit, sellable: 2 },
+    { variant: kit, components: expect.arrayContaining([{ item: small, units: 2 }]), sellable: 2 },
     { sellable: 0 },
   ]);
 });
