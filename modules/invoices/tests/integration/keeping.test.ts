@@ -1,3 +1,5 @@
+import { inEnglish } from "@repo/definition/texts";
+import { epochMillis } from "@repo/definition/time";
 import { type InputOf, job } from "@repo/module/contract";
 import { Jobs } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -7,6 +9,7 @@ import * as Stream from "effect/Stream";
 import { assert, expect, it } from "vitest";
 
 import type { Document, invoices, Registration } from "../../src/contract/index.ts";
+import { forStaff } from "../../src/texts/staff/index.ts";
 import { filingSite, withRegistry } from "../registry.ts";
 import { businessOrder, creditOf, definition, openSite, orderOf } from "../site.ts";
 
@@ -462,23 +465,25 @@ it("waits for a tax office before the buyer has the document", async () => {
   expect(await site.attach("one")).toMatchObject({ file: { name: "RJ-26-27-I00001.pdf" } });
 });
 
-it("forgets a document once the law allows it", async () => {
+it("expires the buyer link after the configured nine years and removes the files eight days later", async () => {
   const site = await openSite();
-  await site.saveIssuer();
+  await site.saveIssuer({ keepsFor: 9 });
   const invoice = await site.issue(orderOf("one"));
+  assert.isNotNull(invoice);
   await site.settle();
   expect(await site.files()).toHaveLength(2);
-  site.clock.now = Date.parse("2034-12-25T09:00:00Z");
   await site.tick();
-  expect((await site.open(invoice?.url ?? "")).status).toBe(200);
-  site.clock.now = Date.parse("2034-12-26T09:00:00Z");
+  site.clock.now = epochMillis("2035-12-25T09:00:00Z");
   await site.tick();
-  expect((await site.open(invoice?.url ?? "")).status).toBe(404);
+  expect((await site.open(invoice.url)).status).toBe(200);
+  site.clock.now = epochMillis("2035-12-26T09:00:00Z");
+  await site.tick();
+  expect((await site.open(invoice.url)).status).toBe(404);
   expect(await site.files()).toHaveLength(2);
-  site.clock.now = Date.parse("2035-01-02T09:00:00Z");
+  site.clock.now = epochMillis("2036-01-02T09:00:00Z");
   await site.tick();
   expect(await site.files()).toHaveLength(2);
-  site.clock.now = Date.parse("2035-01-03T09:00:00Z");
+  site.clock.now = epochMillis("2036-01-03T09:00:00Z");
   await site.tick();
   expect(await site.files()).toEqual([]);
 });
@@ -581,8 +586,15 @@ it("keeps refusals visible through successive corrections until a replacement is
   const second = await site.correct("twice", first.invoice.number);
   await site.begin(second.invoice.id);
   await site.register(second.invoice.id);
+  const held = await site.ask("invoices.list", { ...all, isReady: false }, site.asStaff);
+  expect(
+    held.items.filter((item) => item.fiscalStatus === "rejected").map((item) => item.id),
+  ).toEqual(expect.arrayContaining([original.id, first.invoice.id]));
   expect(await site.attention()).toMatchObject([
-    { title: expect.stringMatching(/\b2\b/u), opens: { place: "invoices", show: "held" } },
+    {
+      title: inEnglish(forStaff.said("refused.title", { count: 2 })),
+      opens: { place: "invoices", show: "held" },
+    },
   ]);
   await site.settle();
   expect(await site.attention()).toEqual([]);
