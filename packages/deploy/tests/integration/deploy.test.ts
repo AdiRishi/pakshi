@@ -646,15 +646,22 @@ it("leaves unmarked instances alone when listing search indexes for deletion", a
 });
 
 it.each([
-  { problem: "missing success", body: { result: [] } },
   { problem: "malformed errors", body: { success: true, errors: {}, result: [] } },
   { problem: "missing result", body: { success: true } },
   { problem: "invalid result", body: { success: true, result: {} } },
   { problem: "failure without details", body: { success: false, result: [] } },
-])("leaves a site intact when the AI Search list reports $problem", async ({ body }) => {
+])("rejects an AI Search list with $problem", async ({ body }) => {
+  const shop = withSearchList(fakeAccount(), body);
+  await expect(shop.listSearchInstances()).rejects.toMatchObject({
+    _tag: "CloudflareError",
+    status: 200,
+  });
+});
+
+it("leaves the site and index intact when the AI Search list omits success", async () => {
   const account = fakeAccount();
   await openShop(account).deploy(withSearch("one"));
-  const shop = withSearchList(account, body);
+  const shop = withSearchList(account, { result: [] });
   await expect(shop.destroy()).rejects.toMatchObject({ _tag: "CloudflareError", status: 200 });
   expect(await shop.page()).toEqual(online("one", 1));
   expect([...account.indexes.keys()]).toEqual(["shop-search-1"]);

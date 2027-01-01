@@ -4,11 +4,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { newDeployerKey } from "@repo/definition/hosting";
-import type { Json } from "@repo/definition/wire";
+import { epochMillis } from "@repo/definition/time";
 import { fakeAccount, noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { expect, it } from "vitest";
 
+import { stageNight } from "../nightly-backup.ts";
 import { temporaryDirectory } from "../resources.ts";
 import { buildOf, openShop } from "../shop.ts";
 
@@ -969,78 +970,36 @@ it("prevents a regular deploy from publishing a partially restored site", async 
 
 it("restores a chosen night from its immutable object and names files already missing", async () => {
   const shop = await openBusyShop(5);
-  const root = "shop-files/pakshi/backups/2026-12-26";
   const folder = await openFolder();
   const build = buildOf("shop", { handlers });
-  const schema = [
-    {
-      name: "pakshi_releases",
-      sql: "CREATE TABLE pakshi_releases (number INTEGER PRIMARY KEY, definition TEXT, prepared_at INTEGER, live_at INTEGER, name TEXT)",
-    },
-    {
-      name: "pakshi_restores",
-      sql: "CREATE TABLE pakshi_restores (id TEXT PRIMARY KEY, taken_at INTEGER, restored_at INTEGER)",
-    },
-    { name: "pakshi_backups", sql: "CREATE TABLE pakshi_backups (source TEXT NOT NULL)" },
-    { name: "photos", sql: "CREATE TABLE photos (key TEXT PRIMARY KEY, bytes INTEGER)" },
-    {
-      name: "pakshi_migrations",
-      sql: "CREATE TABLE pakshi_migrations (module TEXT, number INTEGER, checksum TEXT)",
-    },
-  ].map((table) => ({ ...table, type: "table" }));
-  const write = (key: string, value: Json) =>
-    shop.account.files.set(root + key, Buffer.from(JSON.stringify(value)));
-  write("/first/database.json", {
-    files: [
-      { key: "files/old", bytes: 4 },
-      { key: "files/lost", bytes: 2 },
-    ],
-    missing: ["files/lost"],
-    version: "nightly",
-    migrations: { shop: 1, backups: 1 },
-    release: 1,
-    takenAt: 12345,
-    schema,
-    rules: {
-      without: [],
-      files: ["SELECT key, bytes FROM photos"],
-      afterwards: [],
-      withoutKey: [],
-    },
-    tables: [
-      {
-        name: "pakshi_releases",
-        columns: ["number", "definition", "prepared_at", "live_at", "name"],
-      },
-      { name: "photos", columns: ["key", "bytes"] },
-      { name: "pakshi_migrations", columns: ["module", "number", "checksum"] },
-      { name: "pakshi_backups", columns: ["source"] },
-    ],
+  const chosen = stageNight(shop.account, build.definition, {
+    day: "2026-12-26",
+    photo: "clay",
   });
-  write("/first/records/0", [0, [1, JSON.stringify(build.definition), 1, 1, null]]);
-  write("/first/records/1", [1, ["files/old", 4]]);
-  write("/first/records/2", [1, ["files/lost", 2]]);
-  write("/first/records/3", [2, ["shop", 1, "shop"]]);
-  write("/first/records/4", [2, ["backups", 1, "backups"]]);
-  write("/first/records/5", [3, ["original"]]);
-  shop.account.files.set("shop-files/files/old", Buffer.from("then"));
+  stageNight(shop.account, build.definition, {
+    day: "2026-12-27",
+    photo: "kiln",
+  }).complete();
   await expect(shop.backUp(folder, "2026-12-26")).rejects.toThrow("no complete backup");
-  write(".json", { id: "first", pages: 6 });
+  chosen.complete();
   expect(await shop.backUp(folder, "2026-12-26")).toMatchObject({
     files: 1,
-    takenAt: 12345,
+    takenAt: epochMillis("2026-12-26T00:00:00Z"),
     missing: ["files/lost"],
     workflows: ["remind"],
   });
-  await openShop(shop.account, "restored").restore(folder, build);
-  expect(shop.account.files.get("restored-files/files/old")).toEqual(
-    new Uint8Array(Buffer.from("then")),
+  expect(await openShop(shop.account, "restored").restore(folder, build)).toMatchObject({
+    missing: ["files/lost"],
+  });
+  expect(shop.account.files.get("restored-files/files/clay")).toEqual(
+    new Uint8Array(Buffer.from("clay")),
   );
   expect(
-    databaseOf(shop.account, "restored")
-      .prepare("SELECT * FROM photos WHERE key='files/old'")
-      .all(),
-  ).toEqual([{ key: "files/old", bytes: 4 }]);
+    databaseOf(shop.account, "restored").prepare("SELECT * FROM photos ORDER BY key").all(),
+  ).toEqual([
+    { key: "files/clay", bytes: 4 },
+    { key: "files/lost", bytes: 2 },
+  ]);
 });
 
 it("rolls back the site code without losing bookings accepted on the newer release", async () => {
