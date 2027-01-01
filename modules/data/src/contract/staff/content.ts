@@ -25,6 +25,20 @@ const revision = Schema.String;
 /** The same. Without it, a colleague's change doesn't matter. */
 const revisionSeen = Schema.optionalKey(revision);
 
+/** What changes where an entry stands. `due` is a plan whose time came, and `over` the end of `offline`. */
+export const StepTaken = Schema.Literals([
+  "publish",
+  "due",
+  "unpublish",
+  "over",
+  "schedule",
+  "unschedule",
+  "replace_picture",
+  "replace_file",
+  "change_picture",
+  "change_file",
+]);
+
 /** Where an entry stands. Every call that changes one answers with it. */
 export const EntryState = Schema.Struct({
   revision,
@@ -91,19 +105,7 @@ export const EntryState = Schema.Struct({
   /** Who last changed where it stands, for somebody who had it open meanwhile. */
   lastStep: Schema.NullOr(
     Schema.Struct({
-      /** `due` for a plan whose time came, and `over` for the end of `offline`. */
-      did: Schema.Literals([
-        "publish",
-        "due",
-        "unpublish",
-        "over",
-        "schedule",
-        "unschedule",
-        "replace_picture",
-        "replace_file",
-        "change_picture",
-        "change_file",
-      ]),
+      did: StepTaken,
       /** The name of a colleague, or `null` if nobody pressed a button. */
       by: Schema.NullOr(Schema.String),
       isYours: Schema.Boolean,
