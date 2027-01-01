@@ -100,7 +100,7 @@ export const words = inLanguages({
       unverified: "Not verified yet",
       refused: "The last email wasn't accepted",
       uncertain: "The last email wasn't confirmed",
-      unused: "Nothing has been sent from this address yet",
+      unused: "Nothing sent with the current sender setting yet",
       missing: "Not connected yet",
       pretend: "Only a trial",
     },
@@ -113,7 +113,7 @@ export const words = inLanguages({
       uncertain: (address: string) =>
         `The email service didn't say whether it took the last email from ${address}. It may have arrived, so check before anybody sends it again.`,
       unused: (address: string) =>
-        `They would come from ${address}. Send yourself one to see whether it arrives.`,
+        `Emails come from ${address}. Send yourself one to check the current sender setting.`,
       missing: (address: string) =>
         `Nobody gets emails from ${address} yet. Ask whoever looks after your website to deploy it again.`,
       pretend: () => "Emails go only to the test inbox.",
@@ -248,7 +248,7 @@ export const words = inLanguages({
       unverified: "Pas encore vérifié",
       refused: "Le dernier e-mail n'a pas été accepté",
       uncertain: "Le dernier e-mail n'a pas été confirmé",
-      unused: "Rien n'a encore été envoyé de cette adresse",
+      unused: "Rien n'a encore été envoyé avec le réglage actuel de l'expéditeur",
       missing: "Pas encore relié",
       pretend: "Seulement un essai",
     },
@@ -261,7 +261,7 @@ export const words = inLanguages({
       uncertain: (address) =>
         `Le service d'e-mail n'a pas dit s'il a pris le dernier e-mail de ${address}. Il est peut-être arrivé : vérifiez avant que quelqu'un ne le renvoie.`,
       unused: (address) =>
-        `Ils partiraient de ${address}. Envoyez-vous-en un pour voir s'il arrive.`,
+        `Les e-mails partent de ${address}. Envoyez-vous-en un pour vérifier le réglage actuel de l'expéditeur.`,
       missing: (address) =>
         `Personne ne reçoit encore d'e-mails de ${address}. Demandez à la personne qui s'occupe de votre site de le déployer à nouveau.`,
       pretend: () => "Les e-mails arrivent uniquement dans la boîte de réception de test.",

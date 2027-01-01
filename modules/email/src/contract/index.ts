@@ -204,7 +204,7 @@ export const email = contract("email", {
         /**
          * `ready` means the service accepted the last email. `uncertain` means it may have accepted it.
          * `unverified` means the sender address was rejected. `refused` covers other refusals.
-         * `unused` means no result yet for this sender. `missing` means no provider is configured.
+         * `unused` means no result yet with the current `email.from`, also if the host sends from the same address as before. `missing` means no provider is configured.
          * `pretend` means all messages stay in the simulator.
          */
         state: Schema.Literals([
@@ -218,7 +218,7 @@ export const email = contract("email", {
         ]),
         /** The address that they come from. `null` for a site that sends none. */
         from: Schema.NullOr(Schema.String),
-        /** In milliseconds since 1970. `null` if none has gone out from this address. */
+        /** In milliseconds since 1970. `null` if none has gone out with the current `email.from`. */
         lastSentAt: Schema.NullOr(Schema.Int),
         /** Why the last one didn't, unless that is about its reader. */
         why: Schema.NullOr(Schema.String),
