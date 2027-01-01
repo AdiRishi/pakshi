@@ -163,3 +163,21 @@ it("asks whose words stay when two people change the same place, and keeps both 
     note: "Sonnez à la porte bleue.",
   });
 });
+
+it("leaves the French email untested after a test of the English one", async () => {
+  const page = await openStudio(desk);
+  const main = page.getByRole("main");
+  await openPage(page, "Emails");
+  await main.getByRole("link", { name: "Invitation to the website" }).click();
+  const outcome = main.getByText("In the test inbox", { exact: true });
+  await main.getByRole("button", { name: "Send a test" }).click();
+  await settle();
+  await expect(outcome).toBeVisible();
+
+  await main.getByRole("link", { name: "French" }).click();
+  await expect(main.getByRole("textbox", { name: "Subject" })).toHaveAttribute("lang", "fr");
+  await expect(outcome).toHaveCount(0);
+  await main.getByRole("button", { name: "Send a test" }).click();
+  await settle();
+  await expect(outcome).toBeVisible();
+});

@@ -133,7 +133,8 @@ function SendTest({ email, language, sentences, example, isPretend }: SendTestPr
   const { email: address, isLooking } = useMe();
   const client = useQueryClient();
   const { data } = useQuery(testsQuery(email.id));
-  const last = data?.[0];
+  // Each language has words of its own, so a test in one says nothing about another.
+  const last = data?.find((one) => one.language === language);
   if (example === latest) return <p className="text-muted-foreground">{text.noRealTest}</p>;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
