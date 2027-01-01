@@ -348,7 +348,8 @@ function RateForm({ place, kind }: RatesPageProps) {
     const rate = { parts, cheaper: { upTo: limit, currency: limitIn, parts: partsOf([less]) } };
     // The limit is without tax, so the next round price above it can still have the lower rate.
     let above = 10 ** String(limit).length;
-    while (taxInPiece(above, rate).isLower) above *= 10;
+    while (Number.isSafeInteger(above) && taxInPiece(above, rate).isLower) above *= 10;
+    if (!Number.isSafeInteger(above)) return [];
     return [write(above / 10, rate, limitIn), write(above, rate, limitIn)];
   };
   const others = currencies.filter((one) => one !== values.limitIn);

@@ -1,4 +1,4 @@
-import { timesFactor } from "@repo/definition/numbers";
+import { timesFactor, mustFit } from "@repo/definition/numbers";
 import { Fields, Form, NumberField, Section, useForm, useUi } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -22,7 +22,7 @@ export function Deposit({ depositRate }: Pick<Answer<"ways_to_pay.get">, "deposi
       try {
         await api.call("ways_to_pay.save_deposit", {
           from: depositRate,
-          rate: rate === null ? null : timesFactor(1, rate, "half-up", 2),
+          rate: rate === null ? null : mustFit(timesFactor(1, rate, "half-up", 2)),
         });
       } finally {
         await client.invalidateQueries({ queryKey: waysQuery.queryKey });

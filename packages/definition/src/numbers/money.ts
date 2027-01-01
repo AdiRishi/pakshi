@@ -1,7 +1,7 @@
 import type { Json } from "../wire/wire.ts";
 import { decimalsOf } from "./currency.ts";
 import { decimalText, plainNumber, shortest, unitsIn } from "./decimal.ts";
-import { divided, type Rounding } from "./rounding.ts";
+import { divided, fitting, mustFit, type Rounding } from "./rounding.ts";
 
 /** Whether an amount can have so many of the smallest unit, such as pence. */
 export const isMinorUnits = (value: Json | undefined): value is number =>
@@ -13,34 +13,44 @@ function digitsIn(value: number) {
   return { digits: BigInt(whole + part), places: part.length };
 }
 
+/** Moves the point of whole digits, and rounds what is behind it. */
+const atPoint = (digits: bigint, places: number, rounding: Rounding) =>
+  fitting(
+    places > 0 ? divided(digits, 10n ** BigInt(places), rounding) : digits * 10n ** BigInt(-places),
+  );
+
+/**
+ * A count of units times a factor, rounded once. The factor counts exactly as it is written, so 0.7 is
+ * seven tenths. `shift` moves the point for units of another size: 2 makes pence of pounds. `undefined`
+ * if the result is too large to be counted, or if one of them is no number.
+ *
+ * It has no library for decimals, because every page of a site loads this file with `money`.
+ */
+export function timesFactor(units: number, factor: number, rounding: Rounding, shift = 0) {
+  if (!Number.isFinite(units) || !Number.isFinite(factor)) return undefined;
+  const [one, other] = [digitsIn(units), digitsIn(factor)];
+  return atPoint(one.digits * other.digits, one.places + other.places - shift, rounding);
+}
+
 const lengthOf = (digits: bigint) => String(digits < 0n ? -digits : digits).length;
 
 /** Every decimal with no more digits than this comes back out of binary as it was. */
 const exactDigits = 15;
 
 /**
- * A count of units times a factor, rounded once. The factor counts as it is written, so 0.7 is seven
- * tenths. One with more digits comes from a division such as 20 / 120, and is a little off what it
- * stands for. Then the product keeps as many digits as are certain, so that a half stays a half. `shift` moves the point for units of another size: 2 makes pence of pounds. The result can
- * be larger than an amount may be, and isn't a number if the factor isn't.
- *
- * It has no library for decimals, because every page of a site loads this file with `money`.
+ * For `money.times` only, where the code of a site works out the factor. One with more than 15 digits
+ * comes from a division such as 20 / 120, and is a little off what it stands for. The product then
+ * keeps as many digits as are certain, so that a half is still one, and goes up.
  */
-export function timesFactor(units: number, factor: number, rounding: Rounding, shift = 0) {
-  if (!Number.isFinite(units) || !Number.isFinite(factor)) return Number.NaN;
+export function timesComputedFactor(units: number, factor: number) {
+  if (!Number.isFinite(units) || !Number.isFinite(factor)) return undefined;
   const [one, other] = [digitsIn(units), digitsIn(factor)];
-  let product = one.digits * other.digits;
-  let places = one.places + other.places - shift;
+  const product = one.digits * other.digits;
+  const places = one.places + other.places;
   const uncertain = lengthOf(product) - exactDigits;
-  if (lengthOf(other.digits) > exactDigits && uncertain > 0 && uncertain <= places) {
-    product = divided(product, 10n ** BigInt(uncertain), "half-up");
-    places -= uncertain;
-  }
-  return Number(
-    places > 0
-      ? divided(product, 10n ** BigInt(places), rounding)
-      : product * 10n ** BigInt(-places),
-  );
+  return lengthOf(other.digits) > exactDigits && uncertain > 0 && uncertain <= places
+    ? atPoint(divided(product, 10n ** BigInt(uncertain), "half-up"), places - uncertain, "half-up")
+    : atPoint(product, places, "half-up");
 }
 
 /**
@@ -54,4 +64,4 @@ export function sameNumberIn(currency: string, units: number, from: string) {
 
 /** The same number in units of another size: 2500 pence are 25 yen. */
 export const rescaled = (units: number, from: number, to: number, rounding: Rounding) =>
-  from === to ? units : timesFactor(units, 1, rounding, to - from);
+  from === to ? units : mustFit(timesFactor(units, 1, rounding, to - from));

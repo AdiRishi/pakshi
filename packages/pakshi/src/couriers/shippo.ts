@@ -1,4 +1,4 @@
-import { decimalsOf, timesFactor } from "@repo/definition/numbers";
+import { decimalsOf, timesFactor, mustFit } from "@repo/definition/numbers";
 import type {
   BookingAnswer,
   CourierAddress,
@@ -203,7 +203,9 @@ export const shippo = () =>
             id: rate.object_id,
             service: [rate.provider, rate.servicelevel.name].filter(Boolean).join(" "),
             price: {
-              minorUnits: timesFactor(1, Number(rate.amount), "half-up", decimalsOf(rate.currency)),
+              minorUnits: mustFit(
+                timesFactor(1, Number(rate.amount), "half-up", decimalsOf(rate.currency)),
+              ),
               currency: rate.currency,
             },
             days: rate.estimated_days,

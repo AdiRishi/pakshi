@@ -108,6 +108,7 @@ export const words = inLanguages({
     fillDone: "The prices are set",
     fillFirst: (most: string) => `These are the first ${most}. Do it again for the rest.`,
     aboveZero: "Write a number above zero.",
+    rateTooHigh: "With this rate, a price is too large to save. Check the rate.",
   },
   fr: {
     title: "Marchés",
@@ -218,5 +219,6 @@ export const words = inLanguages({
     fillDone: "Les prix sont fixés",
     fillFirst: (most) => `Voici les ${most} premiers. Recommencez pour les autres.`,
     aboveZero: "Indiquez un nombre au-dessus de zéro.",
+    rateTooHigh: "Avec ce taux, un prix est trop élevé pour être enregistré. Vérifiez le taux.",
   },
 });

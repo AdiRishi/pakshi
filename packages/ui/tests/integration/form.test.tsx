@@ -953,3 +953,23 @@ test("forgets a text in another currency instead of giving it the new one", asyn
   await press("Sell in yen");
   expect(screen.getByLabelText<HTMLInputElement>("Price").value).toBe("JP¥4800");
 });
+
+test("an arrow key leaves the largest numbers as they are", () => {
+  function Fields() {
+    const [count, setCount] = useState<number | null>(1e300);
+    const [price, setPrice] = useState<number | null>(Number.MAX_SAFE_INTEGER);
+    return (
+      <>
+        <NumberField label="Count" decimals={2} value={count} onChange={setCount} />
+        <MoneyField label="Price" currency="GBP" value={price} onChange={setPrice} />
+      </>
+    );
+  }
+  show(<Fields />);
+  for (const label of ["Count", "Price"]) {
+    const before = valueOf(label);
+    fireEvent.keyDown(screen.getByLabelText(label), { key: "ArrowUp" });
+    fireEvent.keyDown(screen.getByLabelText(label), { key: "PageUp" });
+    expect(valueOf(label)).toBe(before);
+  }
+});

@@ -10,4 +10,5 @@ Read money and decimal numbers in one way everywhere. Before, KWD `1.250` in a C
 - Forms and actions read a typed amount in the language of the page, and no longer in that of the browser. Number inputs work the same in every language. Amounts as text in a webhook's JSON need a point and no other sign, as in `"12.50"`.
 - Account pages show and read amounts in the language of the page.
 - Studio keeps a number that it can't read and says what is wrong. Before, `12,50` in an English Studio became 1,250, and `12.345` was rounded.
+- When staff set prices from an exchange rate, Studio refuses a rate that makes a price too large. A price that Studio can't read stays with its market and shows its mistake until somebody corrects it.
 - `money.times` is exact for large amounts and long factors.

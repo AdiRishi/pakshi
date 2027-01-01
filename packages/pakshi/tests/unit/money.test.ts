@@ -11,7 +11,8 @@ it("takes part of an amount exactly and rounds half a penny up", () => {
   expect(times("10000000000000.01", 1)).toBe(1_000_000_000_000_001);
   expect(() => times("90071992547409.91", 2)).toThrow("this large");
   expect(() => times("1", -1)).toThrow("below zero");
-  expect(() => times("1", Number.NaN)).toThrow(RangeError);
+  expect(() => times("90071992547409.91", -2)).toThrow("below zero");
+  expect(() => times("1", Number.NaN)).toThrow("this large");
 });
 
 it("reads amounts of code in one way, whatever the language of the site", () => {

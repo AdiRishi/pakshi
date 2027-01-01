@@ -6,6 +6,7 @@ import {
   editableNumber,
   moneyFormat,
   moneyText,
+  numberIn,
   numberText,
   plainNumber,
   readAmount,
@@ -186,8 +187,12 @@ export function NumberField({
     step: (digits, direction, isLarge) => {
       // Counted in the last decimal, because 0.1 and 0.2 are more than 0.3 in binary.
       const units = timesFactor(1, Number(digits ?? 0), "half-up", decimals);
-      const next = Number(decimalText(units + direction * (isLarge ? 10 : 1), decimals));
-      return plainNumber(Math.min(max, Math.max(min, next)));
+      const next =
+        units === undefined
+          ? undefined
+          : numberIn(decimalText(units + direction * (isLarge ? 10 : 1), decimals));
+      // A number that can't be counted in its last decimal has no next one.
+      return next === undefined ? (digits ?? "0") : plainNumber(Math.min(max, Math.max(min, next)));
     },
     isAtBound: (digits, direction) =>
       digits !== null && (direction > 0 ? Number(digits) >= max : Number(digits) <= min),
@@ -231,7 +236,7 @@ interface MoneyFieldProps extends FieldProps<number | null> {
 }
 
 /** An amount in the smallest unit of its currency, such as pence. It is never a fraction. */
-export function MoneyField({ currency, max = Infinity, ...field }: MoneyFieldProps) {
+export function MoneyField({ currency, max = Number.MAX_SAFE_INTEGER, ...field }: MoneyFieldProps) {
   const { language } = useUi();
   const { hasLeft, onBlur } = useHasLeft();
   const decimals = decimalsOf(currency);

@@ -5,12 +5,14 @@ import {
   editableAmount,
   editableNumber,
   moneyText,
+  proportion,
   readAmount,
   readDecimal,
   sameNumberIn,
   shares,
   type Source,
   spreadsheetNumbers,
+  timesComputedFactor,
   timesFactor,
   unitsIn,
 } from "../../src/numbers.ts";
@@ -201,6 +203,11 @@ it.each([
   [2000, 1.17, "up", 0, 2340],
   [1, 20.125, "half-up", 4, 201_250],
   [1, 1e-7, "up", 2, 1],
+  // Each digit that somebody wrote counts, however small the part is.
+  [1, 1_000_000_000.000_001, "up", 0, 1_000_000_001],
+  [100, 1.000_000_000_000_000_2, "up", 0, 101],
+  [10, 0.999_999_999_999_999_9, "down", 0, 9],
+  [Number.MAX_SAFE_INTEGER, 0.5, "down", 0, 4_503_599_627_370_495],
   [999, 0.1, "down", 0, 99],
 ] as const)(
   "multiplies %d by %d and rounds %s with %i more places",
@@ -211,10 +218,22 @@ it.each([
 
 it("rounds half up although a computed factor is a little less than what it stands for", () => {
   // A sixth of 1047 is 174.5, and so are these a twelfth of 10050 and 45 hundredths of 1030.
-  expect(timesFactor(1047, 20 / 120, "half-up")).toBe(175);
-  expect(timesFactor(10_050, 1 / 12, "half-up")).toBe(838);
-  expect(timesFactor(1030, 1 - 0.55, "half-up")).toBe(464);
-  expect(timesFactor(1_000_000_000_000_001, 1 / 1, "half-up")).toBe(1_000_000_000_000_001);
+  expect(timesComputedFactor(1047, 20 / 120)).toBe(175);
+  expect(timesComputedFactor(10_050, 1 / 12)).toBe(838);
+  expect(timesComputedFactor(1030, 1 - 0.55)).toBe(464);
+  expect(timesComputedFactor(50_000_001, 0.999_999_99)).toBe(50_000_000);
+  expect(timesComputedFactor(1_000_000_000_000_001, 1)).toBe(1_000_000_000_000_001);
+});
+
+it("gives no result that is too large to be counted, and still counts through a large product", () => {
+  const most = Number.MAX_SAFE_INTEGER;
+  expect(timesFactor(most, 1, "up")).toBe(most);
+  expect(timesFactor(most, 1.000_000_1, "half-up")).toBeUndefined();
+  expect(timesFactor(1, 90_071_992_547_409.92, "up", 2)).toBeUndefined();
+  expect(timesFactor(1, Number.NaN, "up")).toBeUndefined();
+  expect(timesFactor(1, Number.POSITIVE_INFINITY, "up")).toBeUndefined();
+  expect(proportion(most, most - 1, most, "down")).toBe(most - 1);
+  expect(() => proportion(most, 3, 2, "down")).toThrow(RangeError);
 });
 
 it("shares 100 pence as it always has, without losing one", () => {

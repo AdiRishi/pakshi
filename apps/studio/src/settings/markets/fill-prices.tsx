@@ -1,4 +1,4 @@
-import { decimalsOf } from "@repo/definition/numbers";
+import { decimalsOf, mustFit } from "@repo/definition/numbers";
 import { nameOfThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { Facts, FormDialog, Loaded, NumberField, RadioField, useForm, useFormat } from "@repo/ui";
@@ -63,18 +63,33 @@ function Filling({ market, usual, variants, hasMore, onClose }: FillingProps) {
   const form = useForm<{ rate: number | null; round: Round }>({
     saved: { rate: isSame ? 1 : null, round: isSame || !hasDecimals ? "exact" : "whole" },
     required: ["rate"],
-    check: ({ rate }) => ({ rate: rate !== null && rate <= 0 ? text.aboveZero : undefined }),
+    check: ({ rate, round }) => ({
+      rate:
+        rate === null
+          ? undefined
+          : rate <= 0
+            ? text.aboveZero
+            : variants.some((one) => priceOf(one, rate, round) === undefined)
+              ? text.rateTooHigh
+              : undefined,
+    }),
     save: async ({ rate, round }) => {
       const changes = variants.map((one) => ({
         product: one.product,
         variant: one.variant,
-        price: { from: null, to: wireMoney(priceOf(one, rate ?? 0, round), currency) },
+        price: { from: null, to: wireMoney(mustFit(priceOf(one, rate ?? 0, round)), currency) },
       }));
       await saving(client, () => api.call("pricing.set_prices", { market: market.id, changes }));
     },
   });
   const { rate, round } = form.values;
-  const examples = rate && rate > 0 ? variants.slice(0, 3) : [];
+  const examples =
+    rate && rate > 0
+      ? variants.slice(0, 3).flatMap((one) => {
+          const price = priceOf(one, rate, round);
+          return price === undefined ? [] : [{ ...one, price }];
+        })
+      : [];
   const count = number(variants.length);
   return (
     <FormDialog
@@ -103,20 +118,20 @@ function Filling({ market, usual, variants, hasMore, onClose }: FillingProps) {
             value,
             label: text.rounds[value](
               // 23.40 shows what each of them does.
-              money(converted([2340, "EUR"], 1, { currency, round: value }), currency),
+              money(mustFit(converted([2340, "EUR"], 1, { currency, round: value })), currency),
             ),
           }))}
           {...form.field("round")}
           onChange={(next) => form.change("round", next ?? "exact")}
         />
       )}
-      {examples.length > 0 && rate && (
+      {examples.length > 0 && (
         <div className="grid gap-1.5">
           <p className="font-medium">{text.fillExamples}</p>
           <Facts
             items={examples.map((one) => [
               nameOfThing(one),
-              `${money(...one.usual.$money)} → ${money(priceOf(one, rate, round), currency)}`,
+              `${money(...one.usual.$money)} → ${money(one.price, currency)}`,
             ])}
           />
         </div>

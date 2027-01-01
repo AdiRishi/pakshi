@@ -13,3 +13,15 @@ export function divided(amount: bigint, divisor: bigint, rounding: Rounding) {
   if (rounding === "half-up") return floored(amount * 2n + divisor, divisor * 2n);
   return rounding === "up" ? -floored(-amount, divisor) : floored(amount, divisor);
 }
+
+/** The result as a number, or `undefined` if it is past what a number counts exactly. */
+export const fitting = (amount: bigint) =>
+  BigInt(Number.MIN_SAFE_INTEGER) <= amount && amount <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? Number(amount)
+    : undefined;
+
+/** For a result that only broken data can make too large. What somebody typed needs an answer of its own. */
+export function mustFit(units: number | undefined) {
+  if (units === undefined) throw new RangeError("This is too large to count exactly.");
+  return units;
+}

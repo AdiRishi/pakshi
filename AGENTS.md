@@ -13,7 +13,7 @@ Read nested `AGENTS.md` files along the path you edit. Treat the [generator temp
 ## Money and numbers
 
 - Use `@repo/definition/numbers` to read, count, round and write amounts and decimals. Name who wrote a text with `source`, and pass the locale of the page that showed the input. Refuse an ambiguous number. Never choose its meaning from a delimiter, a browser header or the digits.
-- Keep amounts in minor units, and take the number of decimals from `decimalsOf`. Name the rounding with `timesFactor` or `proportion`, and divide an amount with `partOf` or `shares` so that the parts add up. Use BigDecimal for sums of decimals in Runtime code, such as usage costs. Keep it and bigint out of SDK values, messages, storage and JSON.
+- Keep amounts in minor units, and take the number of decimals from `decimalsOf`. Name the rounding with `timesFactor` or `proportion`, and divide an amount with `partOf` or `shares` so that the parts add up. `timesFactor` gives undefined for a result too large to count. Say so where somebody typed the number, and use `mustFit` only where no input can cause it. Use BigDecimal for sums of decimals in Runtime code, such as usage costs. Keep it and bigint out of SDK values, messages, storage and JSON.
 - In Studio, bind an edited price to its market and currency. Never give its units another currency.
 
 ## Dates and times

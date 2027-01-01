@@ -3,7 +3,7 @@ import {
   isMinorUnits,
   moneyText,
   readAmount,
-  timesFactor,
+  timesComputedFactor,
 } from "@repo/definition/numbers";
 
 import type { Problem } from "./advice.ts";
@@ -136,7 +136,11 @@ const make = /* @__PURE__ */ Object.assign(
       return fromMinor(from.minorUnits - amount.minorUnits, from.currency);
     },
     times: ({ minorUnits, currency }: Money, factor: number) =>
-      fromMinor(timesFactor(minorUnits, factor, "half-up"), currency),
+      // What can't be counted is as much too large, or below zero, as the factor makes it.
+      fromMinor(
+        timesComputedFactor(minorUnits, factor) ?? (factor < 0 ? -Infinity : Infinity),
+        currency,
+      ),
     zero: (currency: Currency) => fromMinor(0, currency),
   },
 );

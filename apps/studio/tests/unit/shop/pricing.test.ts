@@ -58,4 +58,16 @@ it("starts prices of another currency without losing any money to the rate or th
   // A dinar has a thousand.
   expect(to(2340, 1, "exact", "KWD")).toBe(23_400);
   expect(to(2340, 1, "under", "KWD")).toBe(23_999);
+  expect(to(1, 1_000_000_000.000_001, "exact")).toBe(1_000_000_001);
+});
+
+it("has no price for a rate that makes one too large, also if only rounding it does", () => {
+  const most = Number.MAX_SAFE_INTEGER;
+  const to = (price: number, rate: number, round: Round) =>
+    converted([price, "GBP"], rate, { currency: "EUR", round });
+  expect(to(most, 1, "exact")).toBe(most);
+  expect(to(most, 1, "whole")).toBeUndefined();
+  expect(to(most, 1, "under")).toBeUndefined();
+  expect(to(most, 1.000_001, "exact")).toBeUndefined();
+  expect(to(most - 191, 1, "whole")).toBe(9_007_199_254_740_800);
 });

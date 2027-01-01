@@ -45,7 +45,9 @@ export function weigh(
 ) {
   // In milligrams, because three things of 0.1 grams aren't heavier than 0.3.
   const sum = things.reduce(
-    (all, { grams, quantity }) => all + timesFactor(quantity, grams ?? without, "half-up", 3),
+    (all, { grams, quantity }) =>
+      // What can't be counted is nine million tonnes, which no limit takes.
+      all + (timesFactor(quantity, grams ?? without, "half-up", 3) ?? Number.MAX_SAFE_INTEGER),
     0,
   );
   return sum / 1000;

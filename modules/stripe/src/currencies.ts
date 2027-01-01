@@ -1,4 +1,4 @@
-import { decimalsOf, timesFactor } from "@repo/definition/numbers";
+import { decimalsOf, timesFactor, mustFit } from "@repo/definition/numbers";
 import { countingIn } from "@repo/payments/provider-tools";
 
 /**
@@ -39,4 +39,4 @@ const leastPayments = new Map([
 ]);
 
 export const least = (currency: string) =>
-  timesFactor(1, leastPayments.get(currency) ?? 0.5, "up", decimalsOf(currency));
+  mustFit(timesFactor(1, leastPayments.get(currency) ?? 0.5, "up", decimalsOf(currency)));
