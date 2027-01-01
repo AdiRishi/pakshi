@@ -188,7 +188,7 @@ function describe(filter: Filter, value: FilterValue, { language, texts }: UiSet
   const write = (number: number) =>
     filter.kind === "amount"
       ? moneyText(number, filter.currency, language)
-      : numberText(number, language, filter.kind === "number" ? filter.decimals : undefined);
+      : numberText(number, language);
   const { from, to } = value;
   if (from === null) return to === null ? "" : texts.table.atMost(write(to));
   return to === null ? texts.table.atLeast(write(from)) : `${write(from)} – ${write(to)}`;

@@ -85,7 +85,7 @@ export function NumberField({
         value={value}
         min={min}
         max={max}
-        write={(limit) => numberText(limit, language, decimals)}
+        write={(limit) => numberText(limit, language)}
         isShown={hasLeft}
       />
     </Field>

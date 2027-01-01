@@ -79,7 +79,7 @@ export function useDescribe() {
     switch (field.kind) {
       case "number": {
         const number = readNumber(value);
-        return number === undefined ? "" : numberText(number, locale, field.decimals);
+        return number === undefined ? "" : numberText(number, locale, field.decimals ?? 0);
       }
       case "money":
       case "amount": {

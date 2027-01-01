@@ -73,6 +73,7 @@ it("shows every decimal place that a coordinate can have", () => {
   expect(asText(field, -20.164722, { ...reading, locale: "fr" })).toBe("-20,164722");
 });
 
-it("names a limit below a thousandth instead of zero", () => {
+it("names a limit exactly, even with more places than the field accepts", () => {
   expect(inEnglish(sayTo({ is: "too small", least: 0.0001 }))).toContain("0.0001");
+  expect(inEnglish(sayTo({ is: "too large", most: 1.23456 }))).toContain("1.23456");
 });

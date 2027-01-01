@@ -120,7 +120,7 @@ function inWords(field: FieldDefinition, value: Json, clock: Clock) {
     case "boolean":
       return forVisitors.in(readerOf(locale, {}))(value === 1 ? "yes" : "no");
     case "number":
-      return numberText(Number(value), locale, field.decimals);
+      return numberText(Number(value), locale, field.decimals ?? 0);
     case "money":
     case "amount":
     case "price":

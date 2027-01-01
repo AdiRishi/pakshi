@@ -87,14 +87,10 @@ export function fillIn(
 /** An English name or an amount keeps its own order between Arabic words. */
 const isolated = (value: string) => `\u2068${value}\u2069`;
 
-/** Enough for the smallest limit that a site sets. */
-const mostDecimals = 20;
-
 /** An amount, a day and the like are objects without a `key`. */
 function writeValue(value: Value, reader: Reader): string {
   const { locale } = reader;
-  if (!(value instanceof Object))
-    return isNumber(value) ? numberText(value, locale, mostDecimals) : value;
+  if (!(value instanceof Object)) return isNumber(value) ? numberText(value, locale) : value;
   if ("minorUnits" in value) return moneyText(value.minorUnits, value.currency, locale);
   if ("day" in value)
     return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: value.timeZone }).format(
