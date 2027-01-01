@@ -14,6 +14,7 @@ import {
   compareNow,
   keepLive,
   openInstallation as overview,
+  readDeeds,
   repairAll,
 } from "../../src/pages/installation";
 import { openOffer, openSite } from "../../src/pages/site";
@@ -275,6 +276,40 @@ it("recovers a missing site and a newer release after an installation restore", 
   expect(await wanda.status()).toMatchObject({ live: { release: 1 } });
   await wanda.deploy("two");
   expect(await wanda.page()).toBe("two");
+});
+
+it("keeps a repair of all records open in the history until every record is right", async () => {
+  const { visitor: ada } = await openInstallation();
+  const olga = await invite("olga");
+  await olga.deploy("one");
+  const old = await recordOf(olga);
+  await olga.deploy("two");
+  await goBackTo(olga, old);
+  const lastRepair = async () =>
+    (await ada.run(() => readDeeds({ search: null, area: "installation" }))).items.find(
+      ({ what, project }) => what === "records.repaired" && project === null,
+    );
+
+  const recover = intercept(({ url }) =>
+    url.includes("/dispatch/namespaces") ? new Response("no", { status: 503 }) : undefined,
+  );
+  await ada.run(() => repairAll()).catch(() => null);
+  expect(await lastRepair()).toMatchObject({ state: "failed" });
+  recover();
+
+  await olga.visitor.run(() =>
+    site.system.data.projects.update(olga.projectId, { run: "busy", progressAt: site.now() }),
+  );
+  expect(await ada.run(() => repairAll())).toMatchObject({
+    ok: true,
+    value: { problems: [{ name: "olga-site" }] },
+  });
+  expect(await lastRepair()).toMatchObject({ state: "failed" });
+  await olga.visitor.run(() =>
+    site.system.data.projects.update(olga.projectId, { run: null, progressAt: null }),
+  );
+  expect(await ada.run(() => repairAll())).toMatchObject({ ok: true, value: { problems: [] } });
+  expect(await lastRepair()).toMatchObject({ state: "done" });
 });
 
 it("repairs a mismatched Runtime, and then a missing one, through the administrator's deployment action", async () => {

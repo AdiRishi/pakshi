@@ -3,7 +3,7 @@ import type { Reconciled } from "@repo/cloud-projects";
 import type { RecordOf } from "pakshi";
 
 import { ignore } from "../data/refusals";
-import { noteIn } from "../deeds/note";
+import { endDeed, noteIn } from "../deeds/note";
 import type { By } from "../people/save";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { registerOwner } from "../projects/ownership";
@@ -154,15 +154,24 @@ export async function markDifferences() {
 
 /** Writes down what visitors get, for every project whose record says something else. */
 export async function writeDownAll({ actor }: By) {
-  await site.system.batch((data) => noteIn(data, actor, { what: "records.repaired" }));
-  const { behind } = await compare("manual");
+  const deed = crypto.randomUUID();
+  await site.system.batch((data) =>
+    noteIn(data, actor, { what: "records.repaired", state: "began", id: deed }),
+  );
   const problems: { readonly name: string; readonly why: string }[] = [];
-  for (const { id, name, seen } of behind)
-    try {
-      await writeDown({ id, name }, seen);
-    } catch (error) {
-      if (!(error instanceof Refused)) throw error;
-      problems.push({ name, why: error.reason });
-    }
-  return { done: behind.length - problems.length, problems };
+  let isDone = false;
+  try {
+    const { behind } = await compare("manual");
+    for (const { id, name, seen } of behind)
+      try {
+        await writeDown({ id, name }, seen);
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        problems.push({ name, why: error.reason });
+      }
+    isDone = !problems.length;
+    return { done: behind.length - problems.length, problems };
+  } finally {
+    await endDeed(deed, isDone ? "done" : "failed");
+  }
 }

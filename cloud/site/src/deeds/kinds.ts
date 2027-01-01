@@ -87,6 +87,8 @@ export const deeds = [
   "limits.projects_paused",
   /** What the records of this website say was brought in line with Cloudflare. */
   "records.repaired",
+  /** The other way round: Cloudflare got what the record of a site says. */
+  "records.applied",
 ] as const;
 
 /** What somebody looks for in the history of everything. Each kind is in one of these. */
@@ -163,6 +165,7 @@ const areaOf: Record<DeedKind, DeedArea> = {
   "limits.search_paused": "installation",
   "limits.projects_paused": "installation",
   "records.repaired": "installation",
+  "records.applied": "installation",
 };
 export const kindsIn = (area: DeedArea) => deeds.filter((kind) => areaOf[kind] === area);
 

@@ -272,7 +272,7 @@ export async function followRecord(asked: Asked) {
       ...(!isStaying && { wantedDeed: deed }),
       ...(isOver && { dataGoesAt: new Date(site.now().getTime() + week) }),
     },
-    { alsoSave: by(asked, "records.repaired", isStaying ? {} : { state: "began", id: deed }) },
+    { alsoSave: by(asked, "records.applied", isStaying ? {} : { state: "began", id: deed }) },
   );
 }
 
