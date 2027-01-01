@@ -197,6 +197,8 @@ export const stageProject = Effect.fnUntraced(function* (site: Project, source: 
 });
 
 const askForProject = Effect.fnUntraced(function* (packageName: string) {
+  // Only a project on Pakshi Cloud has such a key, and a key can't say for which one it is.
+  if (Option.isSome(yield* deployKey)) return yield* chooseProject();
   const login = yield* loginFile.optional;
   if (login?.grant)
     return yield* new Refused({

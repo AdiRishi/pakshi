@@ -57,6 +57,20 @@ it("refuses to bind a site on Pakshi Cloud to another Worker, before it builds a
   });
 });
 
+it("asks for the project, not for a Cloudflare token, when CI has a deploy key and no pakshi.json", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, write } = await openFolder(onTestFinished, {
+    PAKSHI_CLOUD: "https://console.example",
+    PAKSHI_DEPLOY_KEY: "ci",
+  });
+  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  const { code, stderr } = await pakshi("deploy");
+  expect(code).toBe(1);
+  expect(stderr).toContain("pakshi.json");
+  expect(stderr).not.toContain("CLOUDFLARE_API_TOKEN");
+});
+
 it("asks where to sign in before it shares the name of this computer", async ({
   onTestFinished,
 }) => {
