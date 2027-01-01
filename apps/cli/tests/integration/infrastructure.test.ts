@@ -29,6 +29,8 @@ async function install(onFinish: OnFinish, request: Request, scenario: string) {
         ALCHEMY_HOME: folder.path,
         CLOUDFLARE_ACCOUNT_ID: account,
         CLOUDFLARE_API_TOKEN: "fixture",
+        PAKSHI_BASIN_SINK_TOKEN: "writer",
+        PAKSHI_BASIN_READ_TOKEN: scenario === "same" ? "writer" : "reader",
         SCENARIO: scenario,
       },
     },
@@ -61,3 +63,43 @@ it("reuses the host's directory and dispatch namespaces without reconfiguring it
     ),
   ).toEqual(existingStorage);
 });
+
+it.for([
+  {
+    action: "apply",
+    scenario: "same",
+    error: "credentials",
+    reason: "the reader and sink share a token",
+  },
+  {
+    action: "destroy",
+    scenario: "populated",
+    error: "notEmpty",
+    reason: "the bucket contains history",
+  },
+  {
+    action: "destroy",
+    scenario: "reused",
+    error: "unsafe",
+    reason: "another Worker took the reporting name",
+  },
+  {
+    action: "destroy",
+    scenario: "connected",
+    error: "failed",
+    reason: "a Runtime still references the Worker",
+  },
+  {
+    action: "prune",
+    scenario: "empty",
+    error: "unsafe",
+    reason: "the installation owns no catalog",
+  },
+] as const)(
+  "refuses Basin $action when $reason",
+  async ({ action, scenario, error }, { onTestFinished }) => {
+    expect(await install(onTestFinished, { ...host, stack: "basin", action }, scenario)).toEqual({
+      error,
+    });
+  },
+);

@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { HostedInput } from "../hosted-workers.ts";
 
-export const operations = ["plan", "apply", "destroy"] as const;
+export const operations = ["plan", "apply", "destroy", "prune"] as const;
 
 const target = {
   account: Schema.NonEmptyString,
@@ -55,16 +55,33 @@ export const stateWorker = (kind: Request["kind"], name: string) =>
 
 export function basinNames(kind: Basin["kind"], name: string) {
   const bucket = `${installationPrefix(kind, name)}-visits`;
-  return { worker: stateWorker(kind, name), bucket, stream: bucket.replaceAll("-", "_") };
+  const legacy = bucket.replaceAll("-", "_");
+  return {
+    worker: stateWorker(kind, name),
+    bucket,
+    catalog: bucket,
+    legacy,
+    stream: `${legacy}_v2`,
+    sink: `${legacy}_out`,
+    pipeline: `${legacy}_load`,
+    reports: `${installationPrefix(kind, name)}-reports`,
+  };
 }
 
 const Change = Schema.Literals(["create", "noop", "update", "delete"]);
-export type Change = typeof Change.Type;
-export const BasinChanges = Schema.Struct({ bucket: Change, stream: Change });
+export const BasinChanges = Schema.Struct({
+  bucket: Change,
+  stream: Change,
+  catalog: Change,
+  sink: Change,
+  pipeline: Change,
+  reports: Change,
+  legacy: Schema.optionalKey(Change),
+});
 
 export const Applied = Schema.Struct({ applied: Schema.Literal(true) });
 export const Failure = Schema.Struct({
-  error: Schema.Literals(["occupied", "unsafe", "notEmpty", "failed"]),
+  error: Schema.Literals(["occupied", "unsafe", "notEmpty", "credentials", "failed"]),
 });
 export type Outcome =
   | typeof BasinChanges.Type

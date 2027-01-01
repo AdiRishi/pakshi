@@ -124,14 +124,19 @@ const basin = Command.make(
   "basin",
   {
     operation: Argument.Literals("operation", operations).pipe(
-      Argument.withDescription("plan, apply or destroy Basin resources"),
+      Argument.withDescription("plan, apply, prune or destroy Basin resources"),
+    ),
+    retireScope: Flag.String("retire-scope").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription(
+        "With prune, remove the history of one disconnected VISITS_SITE instead of expiring old rows.",
+      ),
     ),
     ...installationFlags,
   },
   answerWith(() => import("./commands/basin.ts").then(({ basin }) => basin)),
-).pipe(
-  Command.withDescription("Manage the Visits stream and bucket for one host or standalone site"),
-);
+).pipe(Command.withDescription("Manage private Basin reporting for one host or standalone site"));
 
 const runtime = Command.make(
   "runtime",

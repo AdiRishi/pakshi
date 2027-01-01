@@ -41,7 +41,7 @@ export const inspectState = Effect.fnUntraced(function* (worker: string) {
   return version < protocol ? ("upgrade" as const) : ("keep" as const);
 });
 
-const { PATH, SystemRoot } = process.env;
+const { PATH, SystemRoot, PAKSHI_BASIN_SINK_TOKEN, PAKSHI_BASIN_READ_TOKEN } = process.env;
 export const runStack = Effect.fnUntraced(function* <A>(
   request: Request,
   response: Schema.Codec<A, A>,
@@ -66,6 +66,11 @@ export const runStack = Effect.fnUntraced(function* <A>(
           CI: "true",
           CLOUDFLARE_ACCOUNT_ID: request.account,
           CLOUDFLARE_API_TOKEN: Redacted.value(token),
+          ...(request.stack === "basin" &&
+            ["plan", "install", "apply"].includes(request.action) && {
+              PAKSHI_BASIN_SINK_TOKEN,
+              PAKSHI_BASIN_READ_TOKEN,
+            }),
         },
       });
       return readFile(join(home, "outcome.json"), "utf8");

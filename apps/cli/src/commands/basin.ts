@@ -7,36 +7,42 @@ import { basinNames, BasinChanges, type operations } from "../infra/contract.ts"
 import { runStack } from "../infra/run.ts";
 import type { Answer } from "../output.ts";
 import { access, installation, type TargetFlags } from "./infrastructure.ts";
+import { pruneVisits } from "./prune-visits.ts";
 
 class BasinError extends Schema.TaggedError<BasinError, { readonly brand: unique symbol }>(
   "@pakshi/cli/BasinError",
 )("BasinError", { message: Schema.String }) {}
 
 const permissions =
-  "Allow Workers Scripts, Secrets Store, Workers R2 Storage and Pipelines editing. Reading state uses a temporary Worker preview.";
+  "Allow Workers Scripts, Secrets Store, Workers R2 Storage, Basin Catalog and Pipelines editing. Reading state uses a temporary Worker preview.";
 const costs =
-  "Requires Workers Paid. Workers, Durable Objects, Secrets Store, R2 and Basin usage can incur charges.";
+  "Requires Workers Paid. Workers, Durable Objects, Secrets Store, R2, ingestion, catalog maintenance and SQL scans can incur charges.";
 const errors = {
+  credentials:
+    "Supply separate PAKSHI_BASIN_SINK_TOKEN and PAKSHI_BASIN_READ_TOKEN credentials. Neither can be the deployment token.",
   occupied:
-    "A bucket or stream with this name already exists. Pakshi cannot verify ownership and will not take it over.",
+    "A resource with this name already exists. Pakshi cannot verify ownership and will not take it over.",
   unsafe:
-    "The plan would replace a resource or touch resources outside this installation. Check its state before continuing.",
+    "Pakshi could not verify the private resources or would have to replace them. Check installation state and Cloudflare settings.",
   notEmpty:
     "The bucket still contains data. Pakshi won't empty it. Preserve the data before retrying.",
   failed: `Pakshi couldn't finish. ${permissions} Check the installation and run the command again to resume.`,
 };
 
 export const basin = Effect.fnUntraced(function* (
-  flags: TargetFlags & { readonly operation: (typeof operations)[number] },
+  flags: TargetFlags & {
+    readonly operation: (typeof operations)[number];
+    readonly retireScope: string | null;
+  },
 ) {
   const { operation } = flags;
-  const { account, kind, name, worker, confirmed, state, target } = yield* installation(
-    flags,
-    operation === "plan",
-  );
-  const { bucket, stream } = basinNames(kind, name);
+  if (flags.retireScope !== null && operation !== "prune")
+    return yield* new BasinError({ message: "Use --retire-scope only with basin prune." });
+  const selected = yield* installation(flags, operation === "plan");
+  const { account, kind, name, worker, confirmed, state, target } = selected;
+  const { bucket, stream, reports, catalog, sink, pipeline, legacy } = basinNames(kind, name);
   if (state === "create") {
-    if (operation === "destroy")
+    if (operation === "destroy" || operation === "prune")
       return yield* new BasinError({
         message: `There is no state Worker ${worker}. Pakshi won't create it or change Basin resources.`,
       });
@@ -50,8 +56,25 @@ export const basin = Effect.fnUntraced(function* (
       message: `Run npx @pakshi/cli infra upgrade ${target} to review the state upgrade for ${worker}.`,
     });
 
+  if (operation === "prune") {
+    const checked = yield* runStack(
+      { stack: "basin", account, kind, name, action: "prune" },
+      BasinChanges,
+    );
+    if ("error" in checked)
+      return yield* new BasinError({ message: `${worker}: ${errors[checked.error]}` });
+    return yield* pruneVisits(selected, bucket, flags.retireScope);
+  }
   let result: typeof BasinChanges.Type;
-  if (state === "create" && !confirmed) result = { bucket: "create", stream: "create" };
+  if (state === "create" && !confirmed)
+    result = {
+      bucket: "create",
+      stream: "create",
+      catalog: "create",
+      sink: "create",
+      pipeline: "create",
+      reports: "create",
+    };
   else {
     const action =
       operation === "destroy" && !confirmed
@@ -69,8 +92,8 @@ export const basin = Effect.fnUntraced(function* (
   const command = `pakshi basin ${operation === "plan" ? "apply" : operation} ${target} --confirm ${worker}`;
   const details =
     operation === "destroy"
-      ? "Deleting a stream discards buffered events. Pakshi keeps the state Worker and its secrets and never empties a bucket."
-      : "Only Worker bindings can ingest events. This does not connect sites or enable reporting.";
+      ? "Disconnect all Runtimes first. Drain the stream and preserve the table before deleting. Deleting a stream discards buffered events. Pakshi keeps the state Worker and its secrets and never empties a bucket."
+      : `Only the private Worker accepts visits. Supply PAKSHI_BASIN_SINK_TOKEN for catalog writes and a separate read-only PAKSHI_BASIN_READ_TOKEN for queries. ${kind === "host" ? `Run pakshi host with --visits-worker ${reports} and redeploy the projects.` : `Set visitsWorker to "${reports}" in pakshi.json and deploy the site.`}`;
   const verbs = confirmed
     ? {
         noop: "No change to",
@@ -91,6 +114,9 @@ export const basin = Effect.fnUntraced(function* (
       `${confirmed ? "Completed for" : "Preview for"} ${kind} ${name} in Cloudflare account ${account}.`,
       `${verbs[state]} state Worker ${worker} with a Durable Object and two named secrets.`,
       `${verbs[result.bucket]} R2 bucket ${bucket}. ${verbs[result.stream]} Basin stream ${stream}.`,
+      `${verbs[result.catalog]} Basin Catalog on ${catalog}. ${verbs[result.sink]} sink ${sink} for default.visits.`,
+      `${verbs[result.pipeline]} pipeline ${pipeline}. ${verbs[result.reports]} private Worker ${reports}.`,
+      ...(result.legacy ? [`${verbs[result.legacy]} earlier stream ${legacy}.`] : []),
       details,
       permissions,
       costs,
@@ -106,6 +132,11 @@ export const basin = Effect.fnUntraced(function* (
       state,
       bucket,
       stream,
+      catalog,
+      sink,
+      pipeline,
+      reports,
+      ...(result.legacy && { legacy }),
       changes: result,
       details,
       permissions,
