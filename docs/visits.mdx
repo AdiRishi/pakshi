@@ -20,6 +20,11 @@ export const site = defineSite({
     home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
   },
   studio: { menu: [{ collection: "home" }, "visits"] },
+  analytics: {
+    targets: ["opening-hours"],
+    campaigns: ["spring"],
+    events: { "appointment.requested": { service: ["clinic", "home"] } },
+  },
 });
 ```
 
@@ -37,7 +42,9 @@ function Home() {
   return (
     <main>
       <h1>{headline}</h1>
-      <a href="/hours">Opening hours</a>
+      <a data-pakshi-target="opening-hours" href="/hours">
+        Opening hours
+      </a>
     </main>
   );
 }
@@ -67,6 +74,26 @@ export const Route = createFileRoute("/hours")({
 A visit counts an arrival. The same person can start another visit. Changing only a query parameter during client navigation adds no view. For a route such as `/invitation/$token` without a published entry, the report groups views under `/invitation/…`.
 
 The report uses the site's time zone. Choose the last 7 days, 30 days, or 12 months to compare complete periods. A zero means no recorded visits on a covered day. A gap means some data is missing. Check **Latest data** and **Refreshed** before drawing conclusions.
+
+## Record interactions
+
+The browser records link and button clicks on pages that run Pakshi's router. It uses the page name and the position among links or buttons. For example, `#2` means the second control of that kind. It ignores link destinations, control text, form values and element IDs. Put `data-pakshi-private` on a control or a containing element to skip its clicks.
+
+Give important controls a stable name in `analytics.targets`. Set `data-pakshi-target` to that name, as on **Opening hours**. Other names still use the position. Only use public labels. Use up to 64 lowercase letters, digits, underscores and hyphens. Start with a letter.
+
+Open `/?utm_campaign=spring` in a new tab. The document view records `spring` because the site lists it in `analytics.campaigns`. Other campaign values stay out of reporting. Arrivals can include a referring host and country.
+
+For a custom event in a server action, call `await site.track("appointment.requested", { service: "clinic" })`. The site's `analytics.events` determines the event names, properties and permitted choices. Keep names, addresses and free text out of the definition. Use `site.emit` separately for work that must run.
+
+A click on **Send** records an attempt. The Runtime records `form.submitted` once it saves a visitor's form. Shop records `order.paid` the first time payment covers the order. A cash order can wait for delivery. The event includes the order ID, currency and total in minor units. Check the order for later corrections and refunds. These events never increase the page or visit totals. **Visits** still shows traffic only.
+
+## Ask before connecting visits
+
+By default, reporting keeps no browser identifier. To offer history across visits, add `identity: "consent"` to `analytics`. Explain what the site connects, including the visitor's account after sign-in. Offer both choices on the site.
+
+Import `setAnalyticsConsent` from `pakshi/react`. When the visitor agrees, call `await setAnalyticsConsent("allow")` in the browser. To withdraw, call `await setAnalyticsConsent("withdraw")`. Wait for the request to succeed before confirming a change. If it fails, offer a retry. Permission for an outside statistics script is separate.
+
+Consent starts a new history with a site cookie that lasts 90 days. A verified sign-in can connect earlier events in that history. Signing out separates future visits on a shared device. Withdrawal clears the cookie and invalidates the history for future events. It leaves earlier rows in reporting. A shared browser cannot prove who used it. Never use reporting to grant access or confirm a sale.
 
 ## Connect production reporting
 
@@ -99,7 +126,7 @@ If setup stops, preview again with the same CLI version and credentials. Confirm
 
 To rotate one credential, change its value and repeat the plan and apply. A sink rotation also updates the pipeline and catalog. After an interruption, resume with the same new value. Check delivery and reads before revoking the old credential.
 
-If you already operate a private reporting Worker, you can keep using its name. Pakshi leaves an earlier installer stream intact on upgrade. A new stream uses the second schema. Drain any existing pipeline separately. For a manually managed table, add nullable `event_id` and `ingested_ms` columns of types string and long and a nullable integer `schema_version` before switching readers. Earlier rows have nulls in all three. Only one pipeline should write each event.
+If you already operate a private reporting Worker, you can keep using its name. Pakshi leaves an earlier installer stream intact on upgrade. Drain any existing pipeline separately. For a manually managed installation, compare the stream and table with `@pakshi/cli/visits/stream.json`. Add the missing nullable fields before switching readers. The third schema adds string columns `event_kind`, `event_name`, `properties`, `campaign`, `anonymous_id`, `account_key`, `order_id` and `currency`, plus a long `amount_minor`. The second schema added `event_id` as a string, `ingested_ms` as a long and `schema_version` as an integer. Older rows can omit later fields. Update the reporting Worker before the Runtime. Only one pipeline should write each event.
 
 ### Resume an interrupted installation
 
