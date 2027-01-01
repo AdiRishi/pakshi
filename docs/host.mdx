@@ -14,7 +14,7 @@ Use Node 26 and an empty folder. Check charges and confirm the account ID with t
 3. Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every host command. Use 1 to 17 lowercase letters or digits. Record the name, account ID, zone and installed package version.
 4. Choose the first administrator. Registration is private by default. Supply the email domains whose users can sign in. Administrators can invite people from other domains. Only administrators can create organizations.
 
-For a **new public installation**, add `--public-registration`. Anyone who verifies an email address can sign in, create organizations and host sites at your expense. This choice is independent of customer domains. Review your limits and costs before you enable it. Repeat installs and upgrades keep the original registration policy. The flag cannot open an existing private installation.
+Keep registration private until you have [tested traffic controls](#test-traffic-controls) on the account and reviewed shared costs. Only on a new installation, `--public-registration` opens registration. Anyone who verifies an email address can sign in, create organizations and host sites at your expense. This choice is independent of customer domains. Review your limits and costs before you enable it. Repeat installs and upgrades keep the original registration policy. The flag cannot open an existing private installation.
 
 Signing in creates no memberships. A person can accept each invitation separately. Creating an organization makes that person its first owner. Neither action grants installation or Studio administration rights.
 
@@ -31,7 +31,7 @@ npx @pakshi/cli host --without-customer-domains
 ```
 
 1. Enter the one-time code in your browser. If the browser doesn't open, visit the printed Cloudflare address. Approve the requested permissions. Pakshi deletes the temporary profile after sign-in. Your saved `cf` profiles and keyring settings stay unchanged.
-2. Enter the hosting domain without `https://`, the console display name, comma-separated sign-in domains and the first administrator's email. Public registration skips the sign-in domains. Pakshi uses the display name on the sign-in page and in the email sender name.
+2. Enter the hosting domain without `https://`, the console display name, comma-separated sign-in domains and the first administrator's email. Public registration skips the sign-in domains. For the traffic default, enter `observe` or `pilot`. The installer skips this question if you pass `--traffic`. Pakshi uses the display name on the sign-in page and in the email sender name.
 3. Check the account ID, zone, console address, registration policy and administrator. Type the installation name from `--name` to confirm. The default is `pakshi`. Save the exact Engine token name printed during installation.
 4. Open the private file the installer names. Follow its single-use link and delete the file. At `https://pakshi.acme-sites.com` with your domain, open **Installation**. Check the first Pakshi version and sender domain. Add a second administrator through **People**.
 5. [Create an organization and a site](./organizations.mdx). Verify that a member can sign in by email and [create a preview](./deploy.mdx). Use host-only cookies with the `__Host-` prefix in site code. Sites share a parent domain.
@@ -45,6 +45,26 @@ The Engine's account token can edit Workers Scripts, Workers R2 Storage, Turnsti
 Supply an account token as `CLOUDFLARE_API_TOKEN` through a secret manager. **On first install, Pakshi saves this token as the Engine secret.** Give it the Engine permissions and the installation permissions above, with SSL and Certificates only for customer domains. Token provisioning isn't required.
 
 Set `CLOUDFLARE_ACCOUNT_ID`. For a new installation, supply the answers in step 2 and the installation name on standard input, one per line. An update of a completed installation with a token can run without confirmation.
+
+## Test traffic controls
+
+Start on a private installation with `npx @pakshi/cli host --traffic observe`. This choice never enables registration. Omit the flag on upgrades to keep the saved default. Older installations start in observation mode with their existing compute limits.
+
+| Traffic default | Live requests per minute | Requests per minute across a site's previews | Site CPU and subrequests per invocation |
+| --------------- | ------------------------ | -------------------------------------------- | --------------------------------------- |
+| `observe`       | Observe above 600        | Observe above 120                            | 5,000 ms and 500                        |
+| `pilot`         | Refuse above 600         | Refuse above 120                             | 100 ms and 50                           |
+
+[Cloudflare counts requests](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) approximately at each location. The thresholds apply separately to each traffic class. All aliases share the site's counters. Each refresh and retry counts again. Internal dispatch uses no extra visitor capacity. It still has [per-invocation limits](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/configuration/custom-limits/). Runtime keeps 30,000 ms and 2,000 subrequests in both modes.
+
+1. In **Installation**, open **Usage**. Check the deployment default and select a site. If Pakshi cannot confirm the Edge bindings, check the installation and repeat the host command. A partial update can leave the previous Edge running. New thresholds require an Edge update.
+2. Choose **Change traffic limits**. Try **Refuse bursts** on one site. Review the effect on the site and its previews. Give a reason and an optional expiry date in UTC. Allow 30 seconds for cached policies to expire. Check the result with **Refresh**. If you lose the reply, check the revision before trying again.
+3. Use a test shop and a payment sandbox. Exercise aliases, two previews and another site in two locations. Old previews without a parent record keep working under an observation default until expiry. Replace them before a pilot. A pilot default returns 503 for an unmapped preview.
+4. During a burst, check Studio, account recovery, backups, checkout, verified payment notifications and refunds. These routes have separate capacity. Anyone can attempt them. The handlers still verify signatures, sessions and access. Custom pages and actions share the visitor pool. **Pause ordinary visits** returns 503 for that pool. It leaves built-in payment routes and staff access open with pilot limits.
+5. At a 429 response, wait for `Retry-After` before retrying. If an invocation stops or a payment reply is lost, check the provider and reconcile the payment first. Never replay a charge on the strength of an error.
+6. Review the live and preview burst samples under **Usage**. Edge records at most one sample per pool and location per minute under normal conditions. A missing sample tells you nothing about the count. Check Cloudflare logs for invocation failures. These controls cannot guarantee an invoice ceiling.
+
+To roll back, use **Undo last change** and review the previous setting. Choose **Use deployment default** to remove an exception. To restore the installation default, rerun `npx @pakshi/cli host --traffic observe` with the same installation name. Site exceptions remain in force. Setting changes do not clear counters.
 
 ## Approve Runtime modules
 
