@@ -1,7 +1,7 @@
 import type { Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { randomFrom } from "../random.ts";
 import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
@@ -109,16 +109,35 @@ const shownBy = (release: Release, values: Values, names: readonly string[]) =>
   );
 
 /** A file by its ID alone, because its address is another one for everybody. */
-const readFile = Schema.decodeUnknownOption(
-  Schema.Struct({ $stored: Schema.Struct({ id: Schema.String }) }),
-);
+const storedFile = Schema.Struct({ $stored: Schema.Struct({ id: Schema.String }) });
+const readFile = Schema.decodeUnknownOption(storedFile);
 const byId = (value: Json) => Option.getOrElse(readFile(value), () => value);
-/** Pakshi gives an ID to each item of a list, and to a file. */
-const given = (release: Release, saved: Values, set: Values) => ({
-  ...("photos" in set && { photos: photosAs(release, saved) }),
-  ...("album" in set && { album: saved["album"] ?? null }),
-  ...("photo" in set && { photo: byId(saved["photo"] ?? null) }),
-});
+
+const isUpload = Schema.is(Schema.Struct({ $file: Schema.Int }));
+const uploadedFile = Schema.decodeUnknownSync(storedFile);
+const submittedItems = Schema.decodeUnknownSync(Schema.Array(Schema.JsonObject));
+
+/** Only new items and uploads need IDs from the write response. */
+function withIds(sent: Values, saved: Values) {
+  const values = { ...sent };
+  if (isUpload(sent["photo"])) values["photo"] = uploadedFile(saved["photo"]);
+  for (const field of lists) {
+    if (!(field in sent)) continue;
+    const items = readPhotos(saved[field]);
+    const submitted = submittedItems(sent[field]);
+    expect(items).toHaveLength(submitted.length);
+    values[field] = submitted.map((item, index) => {
+      const assigned = items[index];
+      assert.isDefined(assigned);
+      return {
+        id: assigned.id,
+        ...item,
+        ...(isUpload(item["file"]) && { file: uploadedFile(assigned.file) }),
+      };
+    });
+  }
+  return values;
+}
 
 /** What should be true of a record, without any table. */
 interface Expected {
@@ -315,7 +334,8 @@ async function walk(seed: number, steps: number) {
       if ("code" in set && isTaken(set["code"] ?? null, record))
         return refused(saving, "duplicate");
       const [saved] = await saving;
-      Object.assign(known.latest, set, given(release, saved ?? {}, set));
+      assert.isOk(saved);
+      Object.assign(known.latest, withIds(set, saved));
       // Whoever saves a record leaves no amount in a currency that is gone.
       known.latest["price"] = priceAs(release, known.latest);
       rules.saved(known);
@@ -329,7 +349,7 @@ async function walk(seed: number, steps: number) {
       if (isTaken(values["code"] ?? null)) await refused(saving, "duplicate");
       else {
         const { id: record, ...saved } = await saving;
-        const latest = { ...values, ...given(release, saved, values) };
+        const latest = withIds(values, saved);
         const made = { owner, latest, online: null, mark: null, isGone: false };
         rules.records.set(record, made);
         rules.saved(made);
