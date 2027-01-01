@@ -1,7 +1,14 @@
 import { createStaffClient } from "@repo/staff-client";
 import { assert, expect, it } from "vitest";
 
-import { openAsColleague, openAsOwner, openSite, signInAgain, siteOf } from "../support/studio.ts";
+import {
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  signInAgain,
+  siteOf,
+  withApp,
+} from "../support/studio.ts";
 import { applyRestoreRules } from "./deployer.ts";
 
 const site = siteOf({
@@ -69,7 +76,8 @@ it("keeps the creator's identity when another editor resumes a former colleague'
   assert.isDefined(olga);
   const expected = await desk.call("email.save_draft", { expected: null, document });
   const key = { id: expected.id };
-  await owner.call("staff.remove", { id: dana.id });
+  const verified = await withApp(owner);
+  await verified.call("staff.remove", { id: dana.id });
   expect(await owner.call("email.open_draft", key)).toMatchObject({
     ...expected,
     createdBy: dana.id,

@@ -161,7 +161,7 @@ it("asks a colleague for an authenticator app first, and then goes on with the r
   await page.getByRole("button", { name: "Connect" }).click();
   await page.getByRole("button", { name: "I've kept them" }).click();
   await refundOf(page).getByRole("button", { name: "Refund £20.00" }).click();
-  const question = page.getByRole("dialog", { name: "A code from your phone" });
+  const question = page.getByRole("dialog", { name: "Verify with a new code" });
   await question.getByLabel("Code").fill("000000");
   await question.getByRole("button", { name: "Go on" }).click();
   await expect(question).toContainText("This code isn't right.");
