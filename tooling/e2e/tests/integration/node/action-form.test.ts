@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { visitorCookieName } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { it, type TestContext } from "vitest";
 
@@ -231,7 +232,7 @@ async function openPots(context: TestContext, options?: { readonly javaScriptEna
       /^\d{4}\s\d{4}/u.exec((await runtime.emails()).at(-1)?.subject ?? "") ?? [];
     await tab.getByLabel("Code", { exact: true }).fill(written);
     await tab.keyboard.press("Enter");
-    await tab.waitForURL(/\/(?:pots|later)/u);
+    await tab.waitForURL(({ pathname }) => pathname === "/pots" || pathname === "/later");
   };
   return { page, address, signIn, second: page.getByRole("region", { name: "Kiln 2" }) };
 }
@@ -242,11 +243,13 @@ async function send(form: Part, glaze: string) {
   await form.getByRole("button", { name: "Fire it" }).click();
 }
 const pots = (page: Page) => page.locator("li span").allTextContents();
-const signOut = (page: Page) => page.context().clearCookies({ name: /session/u });
+const sessionName = (page: Page) => visitorCookieName("session", new URL(page.url()));
+const signOut = (page: Page) => page.context().clearCookies({ name: sessionName(page) });
 /** The browser still has its cookie, and the session is over. */
 async function endSession(page: Page) {
-  const cookies = await page.context().cookies();
-  const session = cookies.filter(({ name }) => name.includes("session"));
+  const cookies = await page.context().cookies(page.url());
+  const session = cookies.filter(({ name }) => name === sessionName(page));
+  expect(session).toHaveLength(1);
   await page.context().addCookies(session.map((one) => ({ ...one, value: "over" })));
   await page.reload({ waitUntil: "networkidle" });
 }
