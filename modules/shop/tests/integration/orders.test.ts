@@ -563,6 +563,47 @@ it("forgets old checkouts and an edited order that turned out to be unpaid", asy
   expect((await ben.get(checkout)).status).toBe(404);
 });
 
+it("keeps an approved refund and its credit note when the cash turned out to be a mistake", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const { ids } = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const variant = ids["S"] ?? "";
+  const asha = browserOf(shop, "asha");
+  await asha.add(variant, 3);
+  await asha.goToPay(post);
+  const { id, payment } = await startedOrder(shop);
+  await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
+  const manager = { staff: { ...mira, passedSecondStep: true } };
+  const goodwill = { id, for: { kind: "goodwill", payment, amount: pounds(500) } } as const;
+  const { seen } = await shop.staff("orders.review_refund", goodwill, manager);
+  await shop.staff("orders.approve_refund", { ...goodwill, seen, once: "late" }, manager);
+  await shop.settle();
+  await shop.staff("money.was_a_mistake", {
+    payment,
+    left: (await shop.staff("money.payment", { id: payment })).left,
+    reason: "Another Asha paid",
+    outcome: "owed",
+    due: "2027-03-20",
+  });
+  await shop.advance(15 * day);
+
+  const ben = browserOf(shop, "ben");
+  await ben.add(variant);
+  const checkout = await ben.checkout();
+  await shop.advance(40 * day);
+  await shop.runJob("shop.tidy", {});
+  expect((await ben.get(checkout)).status).toBe(404);
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({ status: "cancelled" });
+  expect(await shop.staff("orders.refunds", { id })).toMatchObject([
+    { amount: pounds(500), credits: [{ number: "CN-0001", amount: pounds(500) }] },
+  ]);
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+    { number: "INV-0001", gross: pounds(3395) },
+    { number: "CN-0001", corrects: ["INV-0001"], gross: pounds(500) },
+    { number: "CN-0002", corrects: ["INV-0001"], gross: pounds(2895) },
+  ]);
+});
+
 it("asks only for the money of an order that is on its way already", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
