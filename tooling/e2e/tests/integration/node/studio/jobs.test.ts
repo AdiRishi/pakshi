@@ -977,7 +977,7 @@ it("makes a role for a weekend, and invites a colleague to it", async () => {
   await owner.getByLabel("Their email address").fill("sam@millstreet.example");
   await owner.getByRole("radio", { name: /^Weekend help/u }).click();
   await owner.getByRole("button", { name: "Invite", exact: true }).click();
-  await expect(owner.getByText(/on its way to sam@/u)).toBeVisible();
+  await expect(messagesOn(owner).getByText(/on its way to sam@millstreet\.example/u)).toBeVisible();
   await owner.setViewportSize({ width: 320, height: 740 });
   const pending = owner.getByRole("row").filter({ hasText: "sam@millstreet.example" });
   await expect(pending.getByText(/The link works until/u)).toBeInViewport({ ratio: 1 });
