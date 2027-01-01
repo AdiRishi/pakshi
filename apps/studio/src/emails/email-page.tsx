@@ -5,14 +5,12 @@ import {
   Mark,
   Notice,
   PageTabs,
-  Segments,
   TextField,
   TextLink,
   useUi,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import clsx from "clsx";
 import { History, LockKeyhole, Undo2 } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 
@@ -21,6 +19,7 @@ import { usePageNames } from "../shell/menu.tsx";
 import { Page } from "../shell/page.tsx";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { emailQuery, useFormReplies, type OpenedEmail } from "./data.ts";
+import { EmailLayout, type Side } from "./layout.tsx";
 import { EmailPreview } from "./preview.tsx";
 import {
   hasPlainAddress,
@@ -67,7 +66,7 @@ function EmailEditor({ email, shown }: EmailEditorProps) {
   const languageName = useSiteLanguageName();
   const site = useSite();
   const navigate = route.useNavigate();
-  const [side, setSide] = useState<"edit" | "preview">("edit");
+  const [side, setSide] = useState<Side>("edit");
   const { id, title, when, places, values, languages } = email;
   const { language, outdated } = shown;
   const isFixed = places.length === 0;
@@ -191,60 +190,44 @@ function EmailEditor({ email, shown }: EmailEditorProps) {
           {text.fallsBack(names(fallsBack.map(languageName)), languageName(site.languages[0]))}
         </Notice>
       )}
-      {!isFixed && (
-        <div className="bg-canvas sticky top-(--frame-top) z-10 -my-2 grid py-2 xl:hidden">
-          <Segments
-            label={text.sides}
-            choices={[
-              { value: "edit", label: text.edit },
-              { value: "preview", label: text.preview },
-            ]}
-            value={side}
-            onChange={setSide}
-          />
-        </div>
-      )}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        <div className={clsx("grid gap-4", !isFixed && side === "preview" && "max-xl:hidden")}>
-          {isFixed ? (
-            <Notice title={text.fixed}>
-              {isSite
-                ? text.siteFixed
-                : values.some(({ name }) => name === "code")
-                  ? text.fixedWhy
-                  : text.safety}
-            </Notice>
-          ) : (
-            <Form key={language} form={form}>
-              {outdated.length > 0 && (
-                <Notice tone="waiting">
-                  {text.outdated(
-                    names(outdated.map((place) => text.places[place])),
-                    outdated.length,
-                  )}
-                </Notice>
-              )}
-              {order.map((place) =>
-                places.includes(place) ? (
-                  <Fragment key={place}>{fieldOf(place)}</Fragment>
-                ) : (
-                  pakshis[place] && (
-                    <Locked key={place} title={text.places[place]}>
-                      <span lang={language} dir="auto">
-                        {pakshis[place]}
-                      </span>
-                    </Locked>
-                  )
-                ),
-              )}
-              <Locked title={text.facts}>{isSite ? text.siteBelow : text.below}</Locked>
-            </Form>
-          )}
-        </div>
-        <div className={clsx("xl:sticky xl:top-4", !isFixed && side === "edit" && "max-xl:hidden")}>
-          <EmailPreview email={email} language={language} sentences={sentences} />
-        </div>
-      </div>
+      <EmailLayout
+        side={side}
+        onSide={setSide}
+        isFixed={isFixed}
+        preview={<EmailPreview email={email} language={language} sentences={sentences} />}
+      >
+        {isFixed ? (
+          <Notice title={text.fixed}>
+            {isSite
+              ? text.siteFixed
+              : values.some(({ name }) => name === "code")
+                ? text.fixedWhy
+                : text.safety}
+          </Notice>
+        ) : (
+          <Form key={language} form={form}>
+            {outdated.length > 0 && (
+              <Notice tone="waiting">
+                {text.outdated(names(outdated.map((place) => text.places[place])), outdated.length)}
+              </Notice>
+            )}
+            {order.map((place) =>
+              places.includes(place) ? (
+                <Fragment key={place}>{fieldOf(place)}</Fragment>
+              ) : (
+                pakshis[place] && (
+                  <Locked key={place} title={text.places[place]}>
+                    <span lang={language} dir="auto">
+                      {pakshis[place]}
+                    </span>
+                  </Locked>
+                )
+              ),
+            )}
+            <Locked title={text.facts}>{isSite ? text.siteBelow : text.below}</Locked>
+          </Form>
+        )}
+      </EmailLayout>
     </Page>
   );
 }

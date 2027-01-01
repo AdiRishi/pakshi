@@ -25,10 +25,8 @@ import { toneOf } from "./outcome.ts";
 import { draftOf, type Sentences } from "./sentences.ts";
 import { words } from "./words.ts";
 
-type Draft = ReturnType<typeof draftOf>;
-
 /** What it was before somebody began to type, until they stop. Another language counts at once. */
-function useSettled(draft: Draft) {
+export function useSettled<Draft extends { language: string }>(draft: Draft) {
   const [settled, setSettled] = useState(draft);
   const settle = useEffectEvent(() => setSettled(draft));
   const all = JSON.stringify(draft);
@@ -40,7 +38,19 @@ function useSettled(draft: Draft) {
 }
 
 const looks = ["wide", "narrow", "text"] as const;
-type Look = (typeof looks)[number];
+export type Look = (typeof looks)[number];
+
+export function PreviewModes({ look, onChange }: { look: Look; onChange: (value: Look) => void }) {
+  const text = useWords(words);
+  return (
+    <Segments
+      label={text.showAs}
+      choices={looks.map((value) => ({ value, label: text.looks[value] }))}
+      value={look}
+      onChange={onChange}
+    />
+  );
+}
 
 /** What really happened last. It can be looked at, and never goes into a test. */
 const latest = "latest";
@@ -81,12 +91,7 @@ export function EmailPreview({ email, language, sentences }: EmailPreviewProps) 
         ) : (
           <h2 className="text-base">{text.preview}</h2>
         )}
-        <Segments
-          label={text.showAs}
-          choices={looks.map((value) => ({ value, label: text.looks[value] }))}
-          value={look}
-          onChange={setLook}
-        />
+        <PreviewModes look={look} onChange={setLook} />
       </div>
       <p className="text-muted-foreground">{data?.isReal ? text.real : text.madeUp}</p>
       <SendTest
@@ -159,13 +164,13 @@ function SendTest({ email, language, sentences, example, isPretend }: SendTestPr
 }
 
 interface ReceivedProps {
-  preview: Answer<"email.preview">;
+  preview: Answer<"email.preview_draft">;
   from: string | null;
   look: Look;
   language: string;
 }
 
-function Received({ preview, from, look, language }: ReceivedProps) {
+export function Received({ preview, from, look, language }: ReceivedProps) {
   const text = useWords(words);
   const { subject, html, text: plain } = preview;
   return (
