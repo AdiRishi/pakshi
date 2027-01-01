@@ -1,11 +1,11 @@
 import {
   defaultsOf,
   fieldIn,
-  isMinorUnits,
   type FieldDefinition,
   type Fields,
   type SiteDefinition,
 } from "@repo/definition";
+import { isMinorUnits } from "@repo/definition/numbers";
 import {
   fallbackOf,
   forDeveloper,

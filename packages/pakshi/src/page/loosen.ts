@@ -1,12 +1,7 @@
-import { type FieldDefinition, type Fields, isMinorUnits } from "@repo/definition";
+import { type FieldDefinition, type Fields, readTyped } from "@repo/definition";
+import type { Source } from "@repo/definition/numbers";
 import { momentOf } from "@repo/definition/time";
-import { amountReader, readDecimal } from "@repo/definition/values";
 import { fromMinor, type Currency, type Value, type ValueObject } from "@repo/module/site";
-
-import { languagesIn } from "./languages.ts";
-
-/** One with too many decimals goes on, so that the visitor hears how many there can be. */
-const tooExact = /^-?\d+\.\d*[1-9]$/u;
 
 const isText = (value: Value): value is string => typeof value === "string";
 /** Also one without a prototype, as the router's own `params` are. */
@@ -17,8 +12,7 @@ export const isObject = (value: Value): value is ValueObject =>
 
 /** How somebody writes, and where the business is. */
 export interface Writer {
-  /** The languages that the visitor reads, as a browser writes them. */
-  readonly reads: string;
+  readonly source: Source;
   readonly timeZone: string;
 }
 
@@ -43,19 +37,12 @@ function loosenOne(field: FieldDefinition, value: Value, writer: Writer): Value 
     case "boolean":
       return text !== "" && text !== "false";
     case "number":
-      if (!text) return null;
-      return (
-        readDecimal(text, field.decimals ?? 0)?.value ?? (tooExact.test(text) ? Number(text) : text)
-      );
     case "money": {
-      if (!text) return null;
-      const { currency } = field;
-      const [language] = languagesIn(writer.reads);
-      const units = amountReader(currency, language)(text);
-      return units !== undefined && isMinorUnits(units)
-        ? // SAFETY: The definition of the site only takes these currencies.
-          fromMinor(units, currency as Currency)
-        : text;
+      const typed = readTyped(field, text, writer.source);
+      if (!(typed instanceof Object)) return typed;
+      const [units, currency] = typed.$money;
+      // SAFETY: The definition of the site only takes these currencies.
+      return fromMinor(units, currency as Currency);
     }
     case "datetime": {
       if (!text) return null;

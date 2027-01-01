@@ -47,10 +47,6 @@ export function wrongInNumber(
   return wrong;
 }
 
-/** Whether an amount can have so many of the smallest unit, such as pence. */
-export const isMinorUnits = (value: Json | undefined): value is number =>
-  Number.isSafeInteger(value) && Number(value) >= 0;
-
 /**
  * Reads a value of a kind that is a text, a number or a yes, as it is kept. `undefined` means that it is
  * of another kind.

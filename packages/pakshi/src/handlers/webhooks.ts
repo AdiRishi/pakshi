@@ -81,7 +81,7 @@ export async function readFields(
   const fields = fieldDefinitions(input);
   // SAFETY: JSON is a value, and `readInput` checks it by the fields.
   const given = (isObject(body) ? pick(fields, body) : {}) as ValueObject;
-  return readInput({ site: scope, reads: "" }, fields, given);
+  return readInput({ site: scope }, fields, given, { source: "canonical" });
 }
 
 /** `null` if `run` can have it. */

@@ -2,10 +2,10 @@ import {
   defaultSelection,
   type FieldDefinition,
   hasOneText,
-  isMinorUnits,
   readPlain,
   isOptional,
 } from "@repo/definition";
+import { isMinorUnits } from "@repo/definition/numbers";
 import { parseInstant } from "@repo/definition/time";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";

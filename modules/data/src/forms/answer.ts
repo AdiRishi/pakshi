@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { languageOfPage } from "@repo/definition/texts";
+import { languageInAddress, languageOfPage, localeOfPage } from "@repo/definition/texts";
 import { formAnchor } from "@repo/definition/wire";
 import { goOn, html, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
@@ -10,6 +10,8 @@ import { forVisitors } from "../texts/index.ts";
 /** The visitor who sends a form, as far as the answer depends on them. */
 export interface Sender {
   readonly visit: Visit;
+  /** How the page with the form writes its numbers. */
+  readonly locale: string;
   /** `<Form>` with JavaScript shows the answer itself. */
   readonly wantsJson: boolean;
   /** The page that the form is on. */
@@ -28,8 +30,11 @@ export function senderOf(
   const from = headers.get("Referer");
   const page = from ? URL.parse(from) : null;
   const isOwn = page?.origin === url.origin;
-  const language = languageOfPage(isOwn ? page : url, headers.get("Accept-Language"), site);
+  const here = isOwn ? page : url;
+  const reads = headers.get("Accept-Language");
+  const language = languageOfPage(here, reads, site);
   return {
+    locale: localeOfPage(languageInAddress(here, site.languages) ?? reads ?? "", site),
     visit: { url, params: {}, headers, language, remembers: null, framed: false },
     wantsJson: headers.get("Accept")?.includes("application/json") === true,
     page: isOwn ? page.pathname + page.search : "/",

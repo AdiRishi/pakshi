@@ -63,7 +63,9 @@ it("keeps the exact second occurrence of a repeated hour in spreadsheet exports"
   const field = { kind: "datetime" } as const;
   const timeZone = "Europe/London";
   const written = asText(field, time, { timeZone, nameOf: () => undefined });
-  expect(fromText(field, written, timeZone)).toEqual({ $date: "2027-10-31T01:30:55.123Z" });
+  expect(fromText(field, written, { source: "canonical", timeZone })).toEqual({
+    $date: "2027-10-31T01:30:55.123Z",
+  });
 });
 
 it("shows every decimal place that a coordinate can have", () => {
@@ -80,6 +82,7 @@ it("names a limit exactly, even with more places than the field accepts", () => 
 
 it("reads a rupee amount from a form and leaves one in pounds for the check to refuse", () => {
   const field = { kind: "money", currency: "INR" } as const;
-  expect(fromText(field, "₹1,23,456.78", "Asia/Kolkata")).toEqual({ $money: [12_345_678, "INR"] });
-  expect(fromText(field, "£1,250.50", "Asia/Kolkata")).toBe("£1,250.50");
+  const page = { source: "control", locale: "en-IN", timeZone: "Asia/Kolkata" } as const;
+  expect(fromText(field, "₹1,23,456.78", page)).toEqual({ $money: [12_345_678, "INR"] });
+  expect(fromText(field, "£1,250.50", page)).toBe("£1,250.50");
 });

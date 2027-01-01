@@ -1,5 +1,10 @@
-import { isMinorUnits } from "@repo/definition";
-import { decimalsOf, moneyText } from "@repo/definition/values";
+import {
+  decimalsOf,
+  isMinorUnits,
+  moneyText,
+  readAmount,
+  timesFactor,
+} from "@repo/definition/numbers";
 
 import type { Problem } from "./advice.ts";
 import { refuseText } from "./refuse-text.ts";
@@ -97,14 +102,16 @@ class AmountError extends RangeError {
   override readonly name = "AmountError";
 }
 
-function parse(amount: string, currency: Currency) {
-  const decimals = decimalsOf(currency);
-  const [, whole, part = ""] = /^(\d+)(?:\.(\d+))?$/u.exec(amount.trim()) ?? [];
-  if (whole === undefined)
-    throw new AmountError(`"${amount}" isn't an amount. Write it as in money("25.00", "GBP").`);
-  if (part.length > decimals)
-    throw new AmountError(`${amount} has too many decimals. ${currency} has ${decimals}.`);
-  return Number(whole + part.padEnd(decimals, "0"));
+function parse(amount: number | string, currency: Currency) {
+  const read = readAmount(String(amount), { source: "canonical", currency });
+  if (read.state === "valid") return read.units;
+  if (read.state === "invalid" && read.why === "precision")
+    throw new AmountError(
+      `${amount} has too many decimals. ${currency} has ${decimalsOf(currency)}.`,
+    );
+  if (read.state === "invalid" && read.why === "range" && !read.digits?.startsWith("-"))
+    throw new AmountError("An amount can't be this large.");
+  throw new AmountError(`"${amount}" isn't an amount. Write it as in money("25.00", "GBP").`);
 }
 
 function sameCurrency(first: Money, others: readonly Money[]) {
@@ -113,9 +120,8 @@ function sameCurrency(first: Money, others: readonly Money[]) {
   return others;
 }
 
-const make = Object.assign(
-  (amount: number | string, currency: Currency) =>
-    fromMinor(parse(String(amount), currency), currency),
+const make = /* @__PURE__ */ Object.assign(
+  (amount: number | string, currency: Currency) => fromMinor(parse(amount, currency), currency),
   {
     add: (first: Money, ...rest: Money[]) =>
       fromMinor(
@@ -129,9 +135,8 @@ const make = Object.assign(
       sameCurrency(from, [amount]);
       return fromMinor(from.minorUnits - amount.minorUnits, from.currency);
     },
-    // 145 * 0.7 is 101.49999999999999, and 15 digits bring back the 101.5 that rounds up.
     times: ({ minorUnits, currency }: Money, factor: number) =>
-      fromMinor(Math.round(Number((minorUnits * factor).toPrecision(15))), currency),
+      fromMinor(timesFactor(minorUnits, factor, "half-up"), currency),
     zero: (currency: Currency) => fromMinor(0, currency),
   },
 );

@@ -14,7 +14,7 @@ export const mfe = translation<typeof en>()({
   letters: "Servi let ouswa sif.",
   noPicture: "Swazir enn zimaz, ouswa tir sa parti-la.",
   notHere: "Sa pa kapav servi isi.",
-  number: "Ekrir enn nonb.",
+  number: "Ekrir enn nonb san okenn sign ant bann milye, kouma 1250.",
   option: "Swazir enn dan bann opsion.",
   phone: "Ekrir enn nimero telefonn.",
   required: "Ranpli sa, silvouple.",

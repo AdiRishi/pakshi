@@ -1,4 +1,5 @@
 import type { SiteCaller } from "@repo/definition/hosting";
+import { localeOfPage } from "@repo/definition/texts";
 import {
   formInputs,
   formProtected,
@@ -332,7 +333,10 @@ export async function startTestSite<S extends AnySite>(
     },
     async submit(form, values) {
       // SAFETY: `New` describes these values.
-      const body = fillInForm(values as ValueObject, timeZone);
+      const body = fillInForm(values as ValueObject, {
+        timeZone,
+        locale: localeOfPage("", definition),
+      });
       if (formProtected(definition, form))
         body.set(formInputs.turnstile, "local-" + (await turnstileAction("form", form)));
       if (definition.collections[form]?.staffQuestions) {

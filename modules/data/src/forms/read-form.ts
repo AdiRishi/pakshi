@@ -16,7 +16,12 @@ const several = (form: FormData, name: string) =>
  * Turns the texts of a form into values of the wire. A text that doesn't fit goes on as it is, so
  * that the check of the field says what is wrong with it.
  */
-export function readForm(form: FormData, fields: Fields, timeZone: string) {
+export function readForm(
+  form: FormData,
+  fields: Fields,
+  /** Where the business is, and how the page with the form writes its numbers. */
+  { timeZone, locale }: { readonly timeZone: string; readonly locale: string },
+) {
   const files: File[] = [];
   const readParts = (parts: readonly string[], prefix: string) =>
     Object.fromEntries(parts.map((part) => [part, single(form, prefix + part)]));
@@ -30,7 +35,7 @@ export function readForm(form: FormData, fields: Fields, timeZone: string) {
       case "number":
       case "money":
       case "datetime":
-        return fromText(field, text, timeZone);
+        return fromText(field, text, { source: "control", locale, timeZone });
       case "select":
       case "reference":
         return field.many ? several(form, name) : text || null;

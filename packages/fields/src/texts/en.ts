@@ -8,7 +8,7 @@ export const en = {
   letters: "Use letters or numbers.",
   noPicture: "Choose a picture, or take this part out.",
   notHere: "This can't be used here.",
-  number: "Write a number.",
+  number: "Write a number with nothing between the thousands, such as 1250.",
   option: "Choose one of the options.",
   phone: "Write a phone number.",
   required: "Please fill this in.",

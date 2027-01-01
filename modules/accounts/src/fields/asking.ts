@@ -1,7 +1,7 @@
 import { labelOf, isOptional } from "@repo/definition";
+import { editableAmount, editableNumber } from "@repo/definition/numbers";
 import { type Reader, write } from "@repo/definition/texts";
 import { clockTimeOf } from "@repo/definition/time";
-import { decimalsOf } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import { fromText, keyOf, storedOr, sayTo, type Reason, type Stored } from "@repo/fields";
 import { html, type formParts, type Part } from "@repo/pages";
@@ -20,27 +20,33 @@ const inputName = (name: string) => `field.${name}`;
 /** What a visitor typed or chose, as a form sends it. */
 type Written = readonly string[];
 
+/** How the page writes, which is also how somebody reads and changes what stands in it. */
+interface PageFormat {
+  readonly timeZone: string;
+  readonly locale: string;
+}
+
 /** Writes a stored value into its input. */
-function writeStored(field: AccountField, value: Json, timeZone: string): Written {
+function writeStored(field: AccountField, value: Json, { timeZone, locale }: PageFormat): Written {
   if (value === null) return [];
   switch (field.kind) {
-    case "money": {
-      const decimals = decimalsOf(field.currency);
-      return [(Number(value) / 10 ** decimals).toFixed(decimals)];
-    }
+    case "money":
+      return [editableAmount(Number(value), field.currency, locale)];
+    case "number":
+      return [editableNumber(Number(value), locale)];
     case "datetime":
       return [clockTimeOf(Number(value), timeZone)];
     case "boolean":
       return value === 1 ? ["true"] : [];
     default:
       return (Array.isArray(value) ? value : [value]).flatMap((one) =>
-        Predicate.isString(one) || Predicate.isNumber(one) ? [String(one)] : [],
+        Predicate.isString(one) ? [one] : [],
       );
   }
 }
 
 /** Turns what a visitor wrote into a value of the wire, so that one place checks them all. */
-function toWire(field: AccountField, written: Written, timeZone: string): Json {
+function toWire(field: AccountField, written: Written, { timeZone, locale }: PageFormat): Json {
   const [first = ""] = written;
   switch (field.kind) {
     case "boolean":
@@ -48,7 +54,7 @@ function toWire(field: AccountField, written: Written, timeZone: string): Json {
     case "number":
     case "money":
     case "datetime":
-      return fromText(field, first, timeZone);
+      return fromText(field, first, { source: "localized", locale, timeZone });
     case "select":
       return field.many ? written : first || null;
     default:
@@ -63,7 +69,7 @@ function toWire(field: AccountField, written: Written, timeZone: string): Json {
 export function readAnswers(
   fields: AccountFields,
   form: FormData,
-  { timeZone, stored }: { readonly timeZone: string; readonly stored: Stored },
+  { stored, ...page }: PageFormat & { readonly stored: Stored },
 ) {
   const uploads: File[] = [];
   const values = Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
@@ -72,8 +78,8 @@ export function readAnswers(
       const written = parts.filter(Predicate.isString);
       const before = stored[keyOf(name, field)] ?? null;
       const isUntouched =
-        before !== null && writeStored(field, before, timeZone).join("\n") === written.join("\n");
-      return isUntouched ? [] : [[name, toWire(field, written, timeZone)]];
+        before !== null && writeStored(field, before, page).join("\n") === written.join("\n");
+      return isUntouched ? [] : [[name, toWire(field, written, page)]];
     }
     const [file] = parts;
     if (!(file instanceof File) || !file.size) return [];
@@ -119,7 +125,7 @@ export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
   const { parts, language, timeZone, stored, form, faults } = asking;
   return Object.entries(fields).map(([name, field]) => {
     const value = storedOr(name, field, stored);
-    const saved = writeStored(field, value, timeZone);
+    const saved = writeStored(field, value, { timeZone, locale: language.locale });
     const written = form ? form.getAll(inputName(name)).filter(Predicate.isString) : saved;
     const [first = ""] = written;
     const about = {

@@ -1,6 +1,13 @@
 import { expect, it } from "vitest";
 
-import { listing, openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import {
+  listing,
+  onSite,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  siteOf,
+} from "../support/studio.ts";
 
 it("shows no amount of a record to whoever may not see money, by any way", async () => {
   await openSite(
@@ -56,4 +63,74 @@ it("shows no amount of a record to whoever may not see money, by any way", async
     name: "Asha Rao",
     paid: { $money: [4200, "GBP"] },
   });
+});
+
+it("reads a pledge and a staff question as the page with the form writes them", async () => {
+  await openSite(
+    siteOf({
+      languages: ["en-GB", "de"],
+      collections: {
+        pledges: {
+          made: "form",
+          staffQuestions: true,
+          fields: {
+            gift: { kind: "money", currency: "KWD" },
+            terms: {
+              kind: "group",
+              fields: {
+                monthly: { kind: "money", currency: "KWD" },
+                share: { kind: "number", decimals: 3 },
+              },
+            },
+          },
+        },
+      },
+    }),
+  );
+  const olga = await openAsOwner();
+  const { revision } = await olga.call("records.save_questions", {
+    collection: "pledges",
+    questions: [{ id: "people", field: { kind: "number", label: "How many of you?" } }],
+    revision: null,
+  });
+  const send = (page: string, amount: string) =>
+    onSite("/pakshi/forms/pledges", {
+      method: "POST",
+      body: new URLSearchParams({
+        gift: amount,
+        "terms.monthly": amount,
+        // `<input type="number">` sends a point in every language.
+        "terms.share": "1.250",
+        "answers.people": "1250",
+        "pakshi.question-revision": revision ?? "",
+        "pakshi.waited": "60000",
+      }),
+      headers: {
+        Accept: "application/json",
+        "Accept-Language": "fr-FR",
+        Referer: `https://site.example${page}`,
+      },
+    });
+  const saved = async () => {
+    const list = { ...listing, collection: "pledges", show: "all" } as const;
+    return (await olga.call("records.list", list)).items.map(({ values }) => values);
+  };
+  const pledge = (units: number) => ({
+    gift: { $money: [units, "KWD"] },
+    terms: { monthly: { $money: [units, "KWD"] }, share: 1.25 },
+    answers: [{ answer: "1250" }],
+  });
+  const wrong = await send("/de/help", "1.2.50");
+  expect(wrong.status).toBe(422);
+  expect(await wrong.json()).toMatchObject({
+    errors: { gift: expect.any(String), "terms.monthly": expect.any(String) },
+  });
+  expect(await saved()).toEqual([]);
+
+  expect((await send("/de/help", "1.250")).status).toBe(200);
+  expect(await saved()).toMatchObject([pledge(1_250_000)]);
+  expect((await send("/en-GB/help", "1.250")).status).toBe(200);
+  const all = await saved();
+  expect(all).toHaveLength(2);
+  expect(all.map(({ gift }) => gift)).toContainEqual({ $money: [1250, "KWD"] });
 });
