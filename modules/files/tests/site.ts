@@ -1,5 +1,5 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
-import type { OperationsOf } from "@repo/module/contract";
+import type { InputOf, OperationsOf } from "@repo/module/contract";
 import { ask, Database, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -9,7 +9,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-import { files, type Sight } from "../src/contract/index.ts";
+import { files, type Medium, type Sight } from "../src/contract/index.ts";
 import { Files, type Accepts, type FileOwner } from "../src/index.ts";
 import {
   type FileAccounting,
@@ -56,8 +56,18 @@ const callerOf = ({ session, guest, staff }: Person) => ({
 /** Whoever asks here may read all pages. */
 const all = { theirs: ["pages"], others: [] };
 
+interface Before {
+  /** The object of a site that ran before. */
+  readonly inObject?: NonNullable<Parameters<typeof openModules>[0]["inObject"]>;
+  /** Leaves the tables as the Runtime before the last migration made them. */
+  readonly isEarlier?: boolean;
+}
+
 /** Starts the module with a real bucket. */
-export async function openSite(accounting?: FileAccounting) {
+export async function openSite(
+  accounting?: FileAccounting,
+  { inObject, isEarlier = false }: Before = {},
+) {
   const clock = { now: Date.parse("2027-05-01T10:00:00Z") };
   const unavailable = new Set<keyof R2Bucket>();
   const bucket = new Proxy(env.FILES, {
@@ -67,16 +77,19 @@ export async function openSite(accounting?: FileAccounting) {
       return value instanceof Function ? value.bind(real) : value;
     },
   });
-  const { context, during, runJob, serve, asking } = await openModules({
+  const { prepare: _, migrations, ...earlier } = filesModule;
+  const site = await openModules({
     definition,
     clock,
-    modules: [filesModule],
+    ...(inObject && { inObject }),
+    modules: [isEarlier ? { ...earlier, migrations: migrations.slice(0, -1) } : filesModule],
     layer: filesLayer({
       bucket,
       secret: Redacted.make("a secret of this site"),
       accounting,
     }),
   });
+  const { context, during, runJob, serve, asking } = site;
   const web = HttpRouter.toWebHandler(
     Layer.merge(
       fileRoutes,
@@ -106,6 +119,8 @@ export async function openSite(accounting?: FileAccounting) {
   });
 
   return {
+    inObject: site.inObject,
+    backUp: () => site.backUp([]),
     unavailable,
     setTime(when: string) {
       clock.now = Date.parse(when);
@@ -152,11 +167,11 @@ export async function openSite(accounting?: FileAccounting) {
           yield* batch((yield* Files).use(owner, ids, addresses));
         }),
       ),
-    keep: (id: string) =>
-      during(Effect.flatMap(Files, (files) => files.keep([{ id, alt: { en: "An owl" } }]))),
+    keep: (id: string, alt: Medium["alt"] = { en: "An owl" }) =>
+      during(Effect.flatMap(Files, (files) => files.keep([{ id, alt }]))),
     open: (id: string, person: Person = {}) =>
       during(ask(files, "open", { id, sight: all }), callerOf(person)),
-    list: () =>
+    list: (asked: Partial<InputOf<typeof files, "list">> = {}) =>
       during(
         ask(files, "list", {
           sight: all,
@@ -165,9 +180,13 @@ export async function openSite(accounting?: FileAccounting) {
           orderBy: "newest",
           cursor: null,
           search: null,
+          ...asked,
         }),
       ),
-    replace: (id: string, by: string) => during(ask(files, "replace", { id, by, alt: {} })),
+    change: (id: string, name: string, alt: Medium["alt"]) =>
+      during(ask(files, "change", { id, name, alt, focus: { x: 0.5, y: 0.5 } })),
+    replace: (id: string, by: string, alt: Medium["alt"] = {}) =>
+      during(ask(files, "replace", { id, by, alt })),
     bringBack: (id: string, former: string) => during(ask(files, "bring_back", { id, former })),
     delete: (ids: readonly string[], sight: Sight = all) =>
       during(ask(files, "delete", { ids, sight })),
