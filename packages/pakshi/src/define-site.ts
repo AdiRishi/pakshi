@@ -1,6 +1,7 @@
 import type { Needs, SiteLook } from "@repo/definition";
 import { checkDefinition, checkPermissions, checkProviders } from "@repo/definition/check";
 import type { TextFile } from "@repo/definition/texts";
+import { invoiceAuthority } from "@repo/definition/wire";
 import { writeMoneyIn } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
@@ -62,6 +63,8 @@ export function defineSite(written: Written): BuiltSite {
   if (site.payments)
     for (const { id, answer } of ownProviders(site.payments))
       addCompany(registry, `payments.${id}`, answer);
+  const invoice = site.payments?.invoiceProvider;
+  if (invoice) addCompany(registry, invoiceAuthority(invoice.about), invoice.answer);
   for (const { id, answer } of (site.shop?.couriers ?? []).map(partsOfCourier))
     addCompany(registry, `courier.${id}`, answer);
   for (const { id, answer } of site.shop?.taxProviders ?? [])

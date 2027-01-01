@@ -105,6 +105,15 @@ export type Registration = typeof Registration.Type;
 const submission = { authority: Schema.NonEmptyString, submission: Schema.String, at: Schema.Int };
 const acceptance = { status: Schema.Literal("accepted"), registration: Registration };
 const rejection = { status: Schema.Literal("rejected"), reason: Schema.NonEmptyString };
+/** Only a lookup can confirm that a submission never reached the authority. */
+export const InvoiceAnswer = Schema.Union([
+  Schema.Struct(acceptance),
+  Schema.Struct(rejection),
+  Schema.Struct({ status: Schema.Literal("pending") }),
+  Schema.Struct({ status: Schema.Literal("absent") }),
+]);
+export type InvoiceAnswer = typeof InvoiceAnswer.Type;
+
 export const Fiscalisation = Schema.Union([
   Schema.Struct({ ...submission, status: Schema.Literals(["pending", "unknown"]) }),
   Schema.Struct({ ...submission, ...acceptance }),

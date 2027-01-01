@@ -42,6 +42,13 @@ export {
   type SavedMethod,
   type TakenBack,
 } from "./payment-provider.ts";
+export {
+  defineInvoiceProvider,
+  type InvoiceAnswer,
+  type InvoiceDocument,
+  type InvoiceProvider,
+  type NewInvoiceProvider,
+} from "./invoice-provider.ts";
 export { siteModule } from "./site-module.ts";
 export type {
   TaxRequest,

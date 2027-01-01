@@ -5,6 +5,7 @@ import { May, Name, Names, Path, PermissionSchema, structOf } from "../shared-sc
 import type { SiteTexts } from "../texts/said.ts";
 import type { SiteCourier } from "../wire/courier.ts";
 import type { EmailDefaults, SiteEmailMessage } from "../wire/email.ts";
+import type { SiteInvoiceProvider } from "../wire/invoice-provider.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { SiteTaxProvider } from "../wire/tax-provider.ts";
 import type { Json } from "../wire/wire.ts";
@@ -333,6 +334,9 @@ export const SiteDefinitionSchema = Schema.Struct({
       currencyFrom: optional(Name),
       /** Those by other authors. Each runs in the site, as `provider:payments.<name>`. */
       providers: optional(Schema.Record(Name, PaymentProvider)),
+      invoiceProvider: optional(
+        structOf<SiteInvoiceProvider>()({ id: Name, title: Name, secrets: ByName }),
+      ),
       tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite })),
     }),
   ),

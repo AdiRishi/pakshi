@@ -1,5 +1,10 @@
 import type { StudioPage } from "@repo/definition";
-import type { EmailAnswer, SiteEmailMessage } from "@repo/definition/wire";
+import type {
+  EmailAnswer,
+  Json,
+  SiteEmailMessage,
+  SiteInvoiceProvider,
+} from "@repo/definition/wire";
 import type { Collections, Fields, Currency } from "@repo/module/site";
 
 import type { AddedModules } from "./added-module.ts";
@@ -33,6 +38,12 @@ export interface EmailProvider {
 export interface PaymentProvider<C extends Currency = Currency> {
   readonly [collects]?: C;
   readonly id: string;
+}
+
+/** Registers invoices and credit notes before buyers receive them. */
+export interface InvoiceProvider {
+  readonly about: SiteInvoiceProvider;
+  readonly answer: (input: never) => Promise<Json>;
 }
 
 /** A company that takes parcels, by another author. */
@@ -140,6 +151,8 @@ export interface SiteDefinition {
      * price of a page in it, whatever `currency` the read asks for.
      */
     currencyFrom?: string;
+    /** Register every invoice and credit note with the authority connected by defineInvoiceProvider in @pakshi/module. */
+    invoiceProvider?: InvoiceProvider;
     /** Every amount of `site.payments` includes it, and each of these payments gets an invoice. Staff write the legal name and the tax number in Studio, so neither stands here. The shop doesn't use it: staff say in Studio where it collects tax. */
     tax?: { name: string; percent: number };
   };

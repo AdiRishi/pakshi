@@ -30,9 +30,11 @@ export const ownProviders = ({ currencies }: WrittenPayments) =>
 
 /** The same with the names of its providers, and with what the Runtime has to know about them. */
 export function paymentsDefinition(payments: WrittenPayments): NonNullable<Definition["payments"]> {
+  const { invoiceProvider, ...rest } = payments;
   const own = ownProviders(payments);
   return {
-    ...payments,
+    ...rest,
+    ...(invoiceProvider && { invoiceProvider: invoiceProvider.about }),
     currencies: Object.fromEntries(
       Object.entries(payments.currencies).map(([currency, by]) => [
         currency,
