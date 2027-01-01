@@ -117,12 +117,11 @@ const readKinds = rowsOf(Schema.Struct({ kind: Grant.fields.because }));
 const checkGiven = Effect.fnUntraced(function* (
   accountId: string,
   items: readonly Item[],
-  isNamed: Fragment,
+  gifts: Fragment,
+  now: number,
 ) {
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
-  const [given] = yield* sql`SELECT 1 FROM access_grants
-    WHERE account_id = ${accountId} AND kind = 'gift' AND ${isNamed} AND ${openAt(sql, now)} LIMIT 1`;
+  const [given] = yield* sql`SELECT 1 FROM access_grants WHERE ${gifts} LIMIT 1`;
   if (given) return;
   const open = yield* readKinds(sql`SELECT kind FROM access_grants
     WHERE account_id = ${accountId} AND ${openAt(sql, now)} AND EXISTS (
@@ -141,12 +140,13 @@ export const end = Effect.fnUntraced(function* ({ accountId, version, opens }: I
   yield* checkAccount(accountId, version);
   yield* checkSees(items, "end");
   const { sql } = yield* Database;
-  const isNamed = sql`EXISTS (SELECT 1 FROM json_each(${JSON.stringify(items)})
-    WHERE value ->> 'collection' = collection AND value ->> 'entry' IN (entry, ${all}))`;
-  if ((yield* Call).staff) yield* checkGiven(accountId, items, isNamed);
+  const now = yield* Clock.currentTimeMillis;
+  const gifts = sql`account_id = ${accountId} AND kind = 'gift' AND ${openAt(sql, now)}
+    AND EXISTS (SELECT 1 FROM json_each(${JSON.stringify(items)})
+      WHERE value ->> 'collection' = collection AND value ->> 'entry' IN (entry, ${all}))`;
+  if ((yield* Call).staff) yield* checkGiven(accountId, items, gifts, now);
   const change = sql`UPDATE access_grants
-    SET closes_at = ${yield* Clock.currentTimeMillis}, closes_because = 'removed', ended = 1
-    WHERE account_id = ${accountId} AND kind = 'gift' AND ended = 0 AND ${isNamed}`;
+    SET closes_at = ${now}, closes_because = 'removed', ended = 1 WHERE ${gifts}`;
   yield* Effect.all(yield* withNews(accountId, change));
 });
 

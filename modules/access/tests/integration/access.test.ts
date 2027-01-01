@@ -110,6 +110,26 @@ it("removes all course gifts without revoking a purchase", async () => {
   expect(await site.settle()).toEqual([`ended ${asha} courses/chess removed`]);
 });
 
+it("keeps the expiry reason when a later withdrawal ends all remaining gifts", async () => {
+  const site = await openSite();
+  const accountId = await site.addAccount(asha);
+  await site.ask("access.give", {
+    accountId,
+    opens: { courses: "yoga" },
+    until: { $date: inDays(1).toISOString() },
+  });
+  await site.ask("access.give", { accountId, opens: { courses: "chess" }, until: null });
+  await site.settle();
+
+  site.setTime(inDays(2));
+  expect(await site.has(accountId, "courses", "yoga")).toBe(false);
+  await site.ask("access.end", { accountId, opens: { courses: "all" } });
+  expect(await site.settle()).toEqual([
+    `ended ${asha} courses/chess removed`,
+    `ended ${asha} courses/yoga expired`,
+  ]);
+});
+
 it("reports one removal when the last family gift ends after a refund", async () => {
   const site = await openSite({ twice: true });
   const accountId = await site.addAccount(asha, { familyId: "rao" });
