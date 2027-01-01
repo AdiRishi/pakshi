@@ -1,6 +1,7 @@
 /**
  * node tooling/e2e/scripts/host.ts <zone> <Studio owner email>
  * Build the CLI and run its prepack script first.
+ * Besides the permissions in docs/host.mdx, the token must be able to edit SSL and Certificates.
  * Use a test mailbox you control. Paste the emailed invitation into stdin when prompted.
  */
 import assert from "node:assert/strict";
@@ -16,11 +17,13 @@ import * as Dns from "@distilled.cloud/cloudflare/dns";
 import * as Email from "@distilled.cloud/cloudflare/email-sending";
 import * as Kv from "@distilled.cloud/cloudflare/kv";
 import { listBuckets } from "@distilled.cloud/cloudflare/r2";
+import { deleteCertificatePack, listCertificatePacks } from "@distilled.cloud/cloudflare/ssl";
+import { listWidgets } from "@distilled.cloud/cloudflare/turnstile";
 import * as Artifacts from "@distilled.cloud/cloudflare/unstable/artifacts";
 import * as Secrets from "@distilled.cloud/cloudflare/unstable/secrets_store";
 import * as Workers from "@distilled.cloud/cloudflare/workers";
 import * as Platforms from "@distilled.cloud/cloudflare/workers-for-platforms";
-import { deleteWorkflow } from "@distilled.cloud/cloudflare/workflows";
+import { deleteWorkflow, getWorkflow } from "@distilled.cloud/cloudflare/workflows";
 import { listZones } from "@distilled.cloud/cloudflare/zones";
 import { chromium, expect, type Page } from "@playwright/test";
 import { isEmailAddress } from "@repo/definition/values";
@@ -33,7 +36,14 @@ import {
   Hostname,
   listLiveVersions,
 } from "@repo/deploy";
-import { call, CloudflareError, deleteBucket, orNull } from "@repo/deploy/shared";
+import {
+  type ApiCall,
+  call,
+  CloudflareError,
+  deleteBucket,
+  orNull,
+  retireWidget,
+} from "@repo/deploy/shared";
 import { createStaffClient } from "@repo/staff-client";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -78,13 +88,14 @@ const Id = Schema.Struct({ id: Schema.String });
 const list = <A>(
   operation: Effect.Effect<{ readonly result: unknown }, Error, CloudflareOpContext>,
   item: Schema.Codec<A, unknown>,
+  permission: ApiCall<unknown>["permission"] = "Workers Scripts: Edit",
 ) =>
   runtime
     .runPromise(
       orNull(
         call({
           doing: "list trial resources",
-          permission: "Workers Scripts: Edit",
+          permission,
           operation: Effect.map(operation, (page) => page.result),
           answer: Schema.Array(item),
         }),
@@ -102,16 +113,68 @@ const remove = (operation: Effect.Effect<unknown, Error, CloudflareOpContext>) =
       }),
     ),
   );
+const exists = async (operation: Effect.Effect<unknown, Error, CloudflareOpContext>) =>
+  (await runtime.runPromise(
+    orNull(
+      call({
+        operation,
+        doing: "look for trial resources",
+        permission: "Workers Scripts: Edit",
+        answer: Schema.Unknown,
+      }),
+    ),
+  )) !== null;
 const [found] = await list(listZones({ name: zone, account: { id: accountId } }), Id);
 assert(found, "The zone must belong to the account.");
 const zoneId = found.id;
 const edge = `${prefix}-edge`;
 const outbound = `${prefix}-outbound`;
 const web = `${prefix}-website`;
+const stateWorker = `pakshi-host-${prefix}-state`;
+const workers = [web, web + "-runtime", edge, prefix + "-engine"];
+const workflows = [web, prefix].flatMap((name) => [name + "-workflows", name + "-backups"]);
+const spaces = ["sites", "site-candidates", "previews", "runtimes"].map((of) => `${prefix}-${of}`);
+const sources = { accountId, namespace: prefix };
+const isTrial = (host: string) => host.endsWith("." + domain);
+
 const named = Schema.Struct({ id: Schema.String, name: Schema.String });
-const mail = () => list(Email.listSubdomains({ zoneId }), named);
-const dns = () =>
-  list(Dns.listRecords({ zoneId, name: { endswith: domain }, perPage: 1000 }), named);
+const routes = async () =>
+  (
+    await list(
+      Workers.listRoutes({ zoneId }),
+      Schema.Struct({ id: Schema.String, pattern: Schema.String }),
+    )
+  ).filter(({ pattern }) => pattern.endsWith(`.${domain}/*`));
+const workerDomains = async () =>
+  (
+    await list(
+      Workers.listDomains({ accountId, zoneId }),
+      Schema.Struct({
+        id: Schema.String,
+        hostname: Schema.String,
+        service: Schema.String,
+        certId: Schema.optional(Schema.NullOr(Schema.String)),
+      }),
+    )
+  ).filter(({ hostname }) => isTrial(hostname));
+const mail = async () =>
+  (
+    await list(
+      Email.listSubdomains({ zoneId }),
+      Schema.Struct({ tag: Schema.String, name: Schema.String }),
+    )
+  ).filter(({ name }) => isTrial(name));
+const dns = async () =>
+  (
+    await list(Dns.listRecords({ zoneId, name: { endswith: domain }, perPage: 1000 }), named)
+  ).filter(({ name }) => isTrial(name));
+const directories = async () =>
+  (
+    await list(
+      Kv.listNamespaces({ accountId, perPage: 1000 }),
+      Schema.Struct({ id: Schema.String, title: Schema.String }),
+    )
+  ).filter(({ title }) => title === prefix + "-directory");
 const bucketNames = async () =>
   (
     await runtime.runPromise(
@@ -124,7 +187,6 @@ const bucketNames = async () =>
     )
   ).buckets.filter(({ name }) => name.startsWith(prefix + "-"));
 
-const stateWorker = `pakshi-host-${prefix}-state`;
 const secretSuffix = stateWorker.replaceAll("-", "_");
 
 async function stateSecrets() {
@@ -141,75 +203,137 @@ async function stateSecrets() {
         name === `AlchemyStateStoreToken_${secretSuffix}` ||
         name === `AlchemyStateStoreEncryptionKey_${secretSuffix}`,
     )
-    .map(({ id }) => ({ accountId, storeId, secretId: id }));
+    .map(({ id, name }) => ({ name, secret: { accountId, storeId, secretId: id } }));
 }
 
-assert.equal(await runtime.runPromise(findWorker(stateWorker)), null);
-assert.deepEqual(await stateSecrets(), []);
+/** The console has a widget of its own, and its sites share another. */
+async function widgets() {
+  const found = await list(
+    listWidgets({ accountId, filter: `name:${prefix}` }),
+    Schema.Struct({ name: Schema.String, sitekey: Schema.String }),
+    "Turnstile: Edit",
+  );
+  return found.filter(({ name }) => name === `pakshi:${web}` || name === `${prefix}-sites`);
+}
+
+async function certificatePacks() {
+  const perPage = 50;
+  const all = [];
+  for (let page = 1; ; page++) {
+    const found = await list(
+      listCertificatePacks({ zoneId, status: "all", page, perPage }),
+      Schema.Struct({
+        id: Schema.String,
+        hosts: Schema.Array(Schema.String),
+        status: Schema.String,
+      }),
+      "SSL and Certificates: Edit",
+    );
+    all.push(...found);
+    if (found.length < perPage) return all;
+  }
+}
+
+/** Everything that the cleanup would delete. */
+async function findExisting() {
+  const taken: string[] = [];
+  for (const { pattern } of await routes()) taken.push(`route ${pattern}`);
+  for (const { hostname } of await workerDomains()) taken.push(`Worker domain ${hostname}`);
+  for (const { name } of await mail()) taken.push(`sending domain ${name}`);
+  for (const { name } of await dns()) taken.push(`DNS record ${name}`);
+  for (const name of [...workers, outbound, stateWorker])
+    if (await runtime.runPromise(findWorker(name))) taken.push(`Worker ${name}`);
+  for (const workflowName of workflows)
+    if (await exists(getWorkflow({ accountId, workflowName })))
+      taken.push(`workflow ${workflowName}`);
+  for (const { name } of await widgets()) taken.push(`Turnstile widget ${name}`);
+  for (const dispatchNamespace of spaces)
+    if (await exists(Platforms.getDispatchNamespace({ accountId, dispatchNamespace })))
+      taken.push(`dispatch namespace ${dispatchNamespace}`);
+  if (await exists(Artifacts.getNamespace(sources))) taken.push(`source namespace ${prefix}`);
+  for (const { name } of await bucketNames()) taken.push(`bucket ${name}`);
+  for (const { title } of await directories()) taken.push(`KV namespace ${title}`);
+  for (const { name } of await stateSecrets()) taken.push(`secret ${name}`);
+  for (const { id, hosts } of await certificatePacks())
+    if (hosts.some(isTrial)) taken.push(`certificate pack ${id}`);
+  return taken;
+}
+
+const existing = await findExisting();
+assert(!existing.length, `Nothing was changed. The account already has ${existing.join(", ")}.`);
+
+/** The certificate that Cloudflare names for each Worker domain. Kept for a repeated cleanup. */
+const issued = new Map<string, string>();
+
+/**
+ * Cloudflare keeps the pack of a Worker domain after the domain is gone. The pack usually names the
+ * zone's apex too, and then somebody has to decide about it.
+ */
+async function cleanCertificates() {
+  const packs = await certificatePacks();
+  for (const { id, hosts, status } of packs) {
+    if (!hosts.some(isTrial) || ["deleted", "pending_deletion", "pending_cleanup"].includes(status))
+      continue;
+    if (hosts.every(isTrial))
+      await remove(deleteCertificatePack({ zoneId, certificatePackId: id }));
+    else
+      console.warn(
+        `Left certificate pack ${id} in place, because it also covers names outside the trial: ${hosts.join(", ")}.`,
+      );
+  }
+  for (const [hostname, id] of issued)
+    if (!packs.some((pack) => pack.id === id))
+      console.warn(`No certificate pack has the ID ${id}, which ${hostname} had. Check for it.`);
+}
 
 async function clean() {
   console.info("Removing", prefix);
-  for (const { id, pattern } of await list(
-    Workers.listRoutes({ zoneId }),
-    Schema.Struct({ id: Schema.String, pattern: Schema.String }),
-  ))
-    if (pattern.endsWith(`.${domain}/*`))
-      await remove(Workers.deleteRoute({ zoneId, routeId: id }));
-  for (const service of [web, edge])
-    for (const { id, hostname } of await list(
-      Workers.listDomains({ accountId, service }),
-      Schema.Struct({ id: Schema.String, hostname: Schema.String }),
-    ))
-      if (hostname.endsWith(`.${domain}`))
-        await remove(Workers.deleteDomain({ accountId, domainId: id }));
-  for (const { id, name } of await mail())
-    if (name === `mail.${domain}`) await remove(Email.deleteSubdomain({ zoneId, subdomainId: id }));
-  for (const { id, name } of await dns())
-    if (name.endsWith(`.${domain}`)) await remove(Dns.deleteRecord({ zoneId, dnsRecordId: id }));
-  for (const workflowName of [
-    web + "-workflows",
-    web + "-backups",
-    prefix + "-workflows",
-    prefix + "-backups",
-  ])
-    await remove(deleteWorkflow({ accountId, workflowName }));
-  for (const workerId of [web, web + "-runtime", edge, prefix + "-engine"])
+  for (const { id } of await routes()) await remove(Workers.deleteRoute({ zoneId, routeId: id }));
+  for (const { id, hostname, service, certId } of await workerDomains())
+    if (service === web || service === edge) {
+      if (certId) issued.set(hostname, certId);
+      await remove(Workers.deleteDomain({ accountId, domainId: id }));
+    }
+  for (const { tag } of await mail())
+    await remove(Email.deleteSubdomain({ zoneId, subdomainId: tag }));
+  for (const { id } of await dns()) await remove(Dns.deleteRecord({ zoneId, dnsRecordId: id }));
+  for (const workflowName of workflows) await remove(deleteWorkflow({ accountId, workflowName }));
+  for (const workerId of workers)
     await remove(Workers.deleteWorker({ accountId, workerId, force: true }));
-  for (const suffix of ["sites", "site-candidates", "previews", "runtimes"]) {
-    const space = { accountId, dispatchNamespace: prefix + "-" + suffix };
+  for (const { name, sitekey } of await widgets())
+    await runtime.runPromise(retireWidget(name, sitekey));
+  for (const dispatchNamespace of spaces) {
+    const space = { accountId, dispatchNamespace };
     for (const { id } of await list(Platforms.listDispatchNamespaceScripts(space), Id))
       await remove(
         Platforms.deleteDispatchNamespaceScript({ ...space, scriptName: id, force: true }),
       );
     await remove(Platforms.deleteDispatchNamespace(space));
   }
-  const source = { accountId, namespace: prefix };
   for (const { name } of await list(
-    Artifacts.listNamespaceRepos(source),
+    Artifacts.listNamespaceRepos(sources),
     Schema.Struct({ name: Schema.String }),
   ))
-    await remove(Artifacts.deleteNamespaceRepo({ ...source, name }));
-  await remove(Artifacts.deleteNamespace(source));
+    await remove(Artifacts.deleteNamespaceRepo({ ...sources, name }));
+  await remove(Artifacts.deleteNamespace(sources));
   for (const { name } of await bucketNames())
     assert(await runtime.runPromise(deleteBucket(name, "2 minutes")));
-  for (const { id, title } of await list(
-    Kv.listNamespaces({ accountId, perPage: 1000 }),
-    Schema.Struct({ id: Schema.String, title: Schema.String }),
-  ))
-    if (title === prefix + "-directory") {
-      const worker = await runtime.runPromise(findWorker(outbound));
-      if (worker) {
-        assert(worker.tags.includes(`pakshi:outbound:${id}`));
-        await remove(Workers.deleteWorker({ accountId, workerId: outbound }));
-      }
-      await remove(Kv.deleteNamespace({ accountId, namespaceId: id }));
+  for (const { id } of await directories()) {
+    const worker = await runtime.runPromise(findWorker(outbound));
+    if (worker) {
+      assert(worker.tags.includes(`pakshi:outbound:${id}`));
+      await remove(Workers.deleteWorker({ accountId, workerId: outbound }));
     }
+    await remove(Kv.deleteNamespace({ accountId, namespaceId: id }));
+  }
   await remove(Workers.deleteWorker({ accountId, workerId: stateWorker, force: true }));
-  for (const secret of await stateSecrets()) await remove(Secrets.deleteSecret(secret));
+  for (const { secret } of await stateSecrets()) await remove(Secrets.deleteSecret(secret));
+  await cleanCertificates();
   assert.equal(await runtime.runPromise(findWorker(outbound)), null);
-  assert.equal((await bucketNames()).length, 0);
-  assert(!(await mail()).some((record) => record.name.endsWith("." + domain)));
-  assert(!(await dns()).some((record) => record.name.endsWith("." + domain)));
+  assert.deepEqual(await bucketNames(), []);
+  assert.deepEqual(await widgets(), []);
+  assert.deepEqual(await mail(), []);
+  assert.deepEqual(await dns(), []);
 }
 
 await using temp = await mkdtempDisposable(join(tmpdir(), "host-"));
@@ -298,7 +422,7 @@ async function pull(name: string) {
 async function check() {
   console.info("Installing", prefix, "in", accountId);
   const installed = await command(
-    host,
+    [...host, "--traffic", "observe"],
     [domain, organization, `${prefix}.example`, administrator, prefix, ""].join("\n"),
   );
   assert.equal(installed.address, website);
