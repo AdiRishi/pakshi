@@ -1011,6 +1011,37 @@ it("replaces a picture wherever the website shows it, and goes back to the searc
   await expect(page.getByRole("searchbox")).toHaveValue("fair");
 });
 
+it("puts a removed menu entry back without losing what changed since", async () => {
+  await staff.call("menus.save", {
+    name: "main",
+    revision: null,
+    entries: ["Home", "Visit us", "Clubs", "Contact"].map((label) => ({
+      id: label.toLowerCase().replace(" ", "-"),
+      label: { "en-GB": label },
+      to: { address: { "en-GB": "/visit" } },
+      items: [],
+    })),
+  });
+  const page = await openStudio();
+  await openPage(page, "Website", "Menus");
+  const act = async (entry: string, action: string) => {
+    await page.getByRole("button", { name: `Actions for “${entry}”` }).click();
+    await page.getByRole("menuitem", { name: action }).click();
+  };
+  await act("Visit us", "Take out");
+  await act("Contact", "Move below “Clubs”");
+  await messagesOn(page).getByRole("button", { name: "Undo" }).first().click();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(messagesOn(page).getByText("The menu is online")).toBeVisible();
+  const { menus } = await staff.call("menus.list", {});
+  const main = menus.find(({ name }) => name === "main");
+  expect(main?.entries.map(({ id, items }) => [id, items.map((item) => item.id)])).toEqual([
+    ["home", []],
+    ["visit-us", []],
+    ["clubs", ["contact"]],
+  ]);
+});
+
 it("puts a page into the menu of the website, below another entry", async () => {
   await addFair();
   const page = await openStudio();

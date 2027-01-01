@@ -13,6 +13,7 @@ import {
   SortableList,
   toast,
   useForm,
+  useLatest,
   useFormat,
   type Action,
   type Found,
@@ -33,6 +34,7 @@ import {
   movedBelow,
   movedOut,
   parentFor,
+  withBack,
   withEntry,
   withNew,
   type Entry,
@@ -192,10 +194,14 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
     list.current?.querySelector<HTMLElement>(`${row} button`)?.focus();
   }, [entries]);
 
+  // The message can still be open after other changes, and those stay.
+  const putBack = useLatest((id: string, before: readonly Entry[]) =>
+    onChange(withBack(entries, before, id)),
+  );
   function remove(link: Link) {
     onChange(withEntry(entries, link.id, null));
     toast.success(text.removed(nameOf(link)), {
-      action: { label: text.undo, onAction: () => onChange(entries) },
+      action: { label: text.undo, onAction: () => putBack.read()(link.id, entries) },
     });
   }
 
