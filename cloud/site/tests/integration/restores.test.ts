@@ -17,6 +17,7 @@ import {
   repairAll,
 } from "../../src/pages/installation";
 import { openOffer, openSite } from "../../src/pages/site";
+import { openSiteUsage } from "../../src/pages/usage";
 import { words } from "../../src/screens/site/words";
 import { site } from "../../src/site";
 import {
@@ -365,6 +366,7 @@ const restoreEverything = async ({ visitor }: Invited) => {
 
 it("keeps reviewed mail settings when a restored console repeats the import", async () => {
   const digest = await invite("digest");
+  await digest.deploy("one");
   const { visitor: admin } = await openInstallation();
   const read = () => admin.run(() => readAllowances({ meter: "notice" }));
   const current = await read();
@@ -387,6 +389,11 @@ it("keeps reviewed mail settings when a restored console repeats the import", as
     await site.system.data.limits.update("only", { imported: false });
   });
   await restoreEverything(digest);
+  await digest.deploy("two");
+  const report = await digest.visitor.run(() =>
+    openSiteUsage({ name: digest.params.project, days: 1 }),
+  );
+  expect(report?.mail).toContainEqual(expect.objectContaining({ meter: "notice", remaining: 17 }));
   expect((await read()).policy.exceptions).toContainEqual({
     projectId: digest.projectId,
     limit: 17,
