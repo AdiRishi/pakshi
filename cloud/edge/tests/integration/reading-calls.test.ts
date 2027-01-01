@@ -73,6 +73,7 @@ const inputs = (booking: string, account: string) => ({
   "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], ...firstPage },
   "data.preview": {},
   "data.read_input": { fields: { name: { kind: "text" } }, values: { name: "Ana" }, files: {} },
+  "data.restore_id": {},
   "data.tally": {
     ...bookings,
     where: {},
