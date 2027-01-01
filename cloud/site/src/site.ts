@@ -446,6 +446,17 @@ export const site = defineSite({
         ownership: field.number(),
       },
     }),
+    /** A right that ended, until no key that it gave out for a project's data works any more. */
+    accessCleanups: records({
+      staff: "hidden",
+      fields: {
+        organizationId: field.reference({ to: "organizations", whenDeleted: "delete" }),
+        /** Empty for a membership, which reaches all projects of the organization. */
+        projectId: field.reference({ to: "projects", optional: true, whenDeleted: "delete" }),
+        /** The ID of the grant or the membership. Nobody gets the same one again. */
+        holder: field.text(),
+      },
+    }),
     /** A short claim while provisioning, then a week to review the exact build. */
     previews: records({
       staff: "hidden",
