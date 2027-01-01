@@ -115,7 +115,7 @@ export const basin = Effect.fnUntraced(function* (
   const details =
     operation === "destroy"
       ? "Disconnect all Runtimes first. Drain the stream and preserve the table before deleting. Deleting a stream discards buffered events. Pakshi keeps the state Worker and its secrets and never empties a bucket."
-      : `Only the private Worker accepts visits. Supply PAKSHI_BASIN_SINK_TOKEN for catalog writes and a separate read-only PAKSHI_BASIN_READ_TOKEN for queries. ${kind === "host" ? `Run npx @pakshi/cli host with --visits-worker ${reports} and redeploy the projects.` : `Set visitsWorker to "${reports}" in pakshi.json and deploy the site.`}`;
+      : `Only the private Worker accepts visits. Supply PAKSHI_BASIN_SINK_TOKEN for catalog writes and a separate read-only PAKSHI_BASIN_READ_TOKEN for queries. ${kind === "host" ? `Run \`CLOUDFLARE_ACCOUNT_ID=${account} npx @pakshi/cli host --name ${name} --visits-worker ${reports}\` and redeploy the projects.` : `Set visitsWorker to "${reports}" in pakshi.json and deploy the site.`}`;
   const verbs = confirmed
     ? {
         noop: "No change to",
