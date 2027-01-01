@@ -138,6 +138,8 @@ async function prepare(name: string, folder: string, files: Map<string, Sample>)
   const check = checks.get(name);
   if (check) {
     await cp("tests/local.ts", join(tests, "local.ts"));
+    if (name === "existing-app" || name === "worker")
+      await cp("tests/contact.ts", join(tests, "contact.ts"));
     await cp(check, join(folder, check));
   } else if (![...files.keys()].some((file) => /\.test\.tsx?$/u.test(file))) {
     throw new Error(`Missing guide test for ${name}.`);
