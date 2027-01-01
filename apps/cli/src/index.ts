@@ -598,6 +598,14 @@ const domain = Command.make("domain").pipe(
   ]),
 );
 
+function isLocale(tag: string) {
+  try {
+    return Intl.NumberFormat.supportedLocalesOf(tag).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 const importEntries = Command.make(
   "import",
   {
@@ -623,7 +631,17 @@ const importEntries = Command.make(
     ),
     dryRun: Flag.Boolean("dry-run").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("Check everything, say what would change, and change nothing"),
+      Flag.withDescription(
+        "Check everything, say what would change and how numbers were read, and change nothing",
+      ),
+    ),
+    numberLocale: Flag.String("number-locale").pipe(
+      Flag.filter(isLocale, (tag) => `"${tag}" is no locale, such as en, de or fr-CA`),
+      Flag.optional,
+      Flag.map(Option.getOrUndefined),
+      Flag.withDescription(
+        "How a spreadsheet writes its numbers, such as en for 1,250.50 or de for 1.250,50. Use en for a file that Pakshi exported",
+      ),
     ),
   },
   answerWith(() => import("./commands/import.ts").then(({ importEntries }) => importEntries)),

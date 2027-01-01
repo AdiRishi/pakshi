@@ -1,4 +1,5 @@
-import { taxTotal } from "@repo/invoices/rules";
+import { exact } from "@repo/definition/numbers/server";
+import { taxTotal } from "@repo/invoices/amounts";
 import { staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -28,14 +29,20 @@ export const reprice = Effect.fnUntraced(function* (
     return { item, tax: null };
 
   // The original discount belongs to this line. Shipping and other lines are already agreed.
-  const amount = price * before.quantity;
-  const discounted = Math.max(0, amount - before.discount);
-  const rest = before.total - before.value;
-  const value = discounted - ((rest + discounted) % order.cash_unit);
+  const unit = order.cash_unit;
+  const all = exact(price).times(before.quantity);
+  const amount = all.units;
+  const discounted = Math.max(0, all.minus(before.discount).units);
+  const rest = exact(before.total).minus(before.value);
+  const total = rest.plus(discounted).ratio(1, unit, "down").times(unit);
+  const value = total.minus(rest).units;
   if (value < 0) return yield* staffRefusal("condition", forStaff.said("order.replacement"));
   const exchangeValue =
-    before.exchangeValue === null ? null : before.exchangeValue + value - before.value;
-  const revised = { ...item, exchangeValue, value, discount: amount - value, total: rest + value };
+    before.exchangeValue === null
+      ? null
+      : exact(before.exchangeValue).plus(value).minus(before.value).units;
+  const discount = all.minus(value).units;
+  const revised = { ...item, exchangeValue, value, discount, total: total.units };
   const goods = itemsIn(lines).map((line) =>
     line.id === lineId
       ? { ...line, tax_class: taxClass, hs_code: code, amount, value, tax_rate: null }
@@ -122,6 +129,6 @@ export const taxedReplacement = Effect.fnUntraced(function* ({
     ...item,
     ...tax,
     calculator: result.terms.calculator,
-    tax: item.tax - taxTotal(item.taxes) + taxTotal(tax.taxes),
+    tax: exact(item.tax).minus(taxTotal(item.taxes)).plus(taxTotal(tax.taxes)).units,
   };
 });

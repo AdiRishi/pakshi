@@ -7,6 +7,7 @@ import { api, ask, type Answer, type Question } from "../../api.ts";
 import type { Amount } from "../../money/amount-input.tsx";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useSite } from "../../shell/site.ts";
+import { usualMarket } from "../markets.ts";
 import type { Market } from "./availability.ts";
 
 type Saved = Answer<"shop.prices">[number];
@@ -14,14 +15,16 @@ type Name = "price" | "recommended";
 type Change = Question<"shop.set_prices">["changes"][number];
 type Stock = Question<"stock.count">;
 interface Edit {
+  /** Where the price counts. Another market has a price of its own for the same variant. */
+  readonly market: string;
   readonly product: string;
   readonly variant: string;
   readonly name: Name;
   readonly from: WireMoney | null;
   readonly to: Amount;
+  /** What somebody typed, while `to` is undefined. */
+  readonly text?: string | undefined;
 }
-
-const keyOf = (variant: string, name: Name) => `${variant}:${name}`;
 
 interface PricingOptions {
   /** Prices of other variants than these aren't saved. */
@@ -39,13 +42,18 @@ export function usePricing(
   const usual = useSite().shop?.currency ?? "";
   const currency = market?.currency ?? usual;
   const where = market && { market: market.id };
+  const here = market?.id ?? usualMarket;
+  const keyOf = (variant: string, name: Name) => `${here}:${variant}:${name}`;
   const [edits, setEdits] = useState<ReadonlyMap<string, Edit>>(new Map());
   const saved = new Map(rows.map((row) => [row.variant, row]));
   const seen = (variant: string, name: Name): WireMoney | null => {
     const value = saved.get(variant)?.[name];
     return value?.$money ? { $money: value.$money } : null;
   };
-  const waiting = [...edits.values()].filter(({ variant }) => !active || active.has(variant));
+  // A wrong price that nobody can see any more would stop the others from being saved.
+  const isShown = ({ variant, to }: Edit) =>
+    active ? active.has(variant) : to !== undefined || saved.has(variant);
+  const waiting = [...edits.values()].filter((edit) => edit.market === here && isShown(edit));
   const changes = new Map<string, Change>();
   for (const { product, variant, name, from, to } of waiting)
     if (to !== undefined)
@@ -94,7 +102,13 @@ export function usePricing(
       const edit = edits.get(keyOf(variant, name));
       return edit ? edit.to : seen(variant, name);
     },
-    type(product: string, variants: readonly string[], name: Name, to: Amount) {
+    /** What to show in the place of a value that is undefined, and whose it is. */
+    inputOf: (variant: string, name: Name) => ({
+      target: keyOf(variant, name),
+      unread: edits.get(keyOf(variant, name))?.text,
+    }),
+    /** `text` is what stands there if it is no price. */
+    type(product: string, variants: readonly string[], name: Name, to: Amount, text?: string) {
       setEdits((now) => {
         const next = new Map(now);
         for (const variant of variants) {
@@ -102,7 +116,16 @@ export function usePricing(
           const old = now.get(key);
           const from = old ? old.from : seen(variant, name);
           if (to !== undefined && to?.$money[0] === from?.$money[0]) next.delete(key);
-          else next.set(key, { product, variant, name, from, to });
+          else
+            next.set(key, {
+              market: here,
+              product,
+              variant,
+              name,
+              from,
+              to,
+              ...(to === undefined && { text }),
+            });
         }
         return next;
       });

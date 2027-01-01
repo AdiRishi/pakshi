@@ -1,3 +1,4 @@
+import { exact } from "@repo/definition/numbers/server";
 import { isOneOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -122,7 +123,7 @@ const takeAway = Effect.fnUntraced(function* (
   if (rest < amount.minorUnits)
     yield* note(about, {
       _tag: "counted",
-      amount: { ...amount, minorUnits: amount.minorUnits - rest },
+      amount: { ...amount, minorUnits: exact(amount.minorUnits).minus(rest).units },
     });
   if (inDoubt) {
     const held = inDoubt.marked.state !== "done";

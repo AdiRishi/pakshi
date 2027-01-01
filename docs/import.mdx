@@ -137,4 +137,24 @@ Keep filenames and row keys stable. Import referenced entries first. Refer to ea
 
 If another spreadsheet references a row that needs several columns to identify it, add an `id` column before the first import. Give it a stable value such as `room-west`. For a row already imported without an `id`, use its saved record ID. Joining the values with spaces can point to a different row.
 
-For an image, put the file beside the JSON and use a value such as `{ "file": "pier.jpg", "alt": "Boats at the pier" }`. Write local dates as `2027-05-01T10:00`. A money field takes major units, such as `19.50` for £19.50.
+For an image, put the file beside the JSON and use a value such as `{ "file": "pier.jpg", "alt": "Boats at the pier" }`. Write local dates as `2027-05-01T10:00`. A money field takes major units, such as `19.50` for £19.50. In JSON, write numbers with a point and nothing between the thousands.
+
+## Say how a spreadsheet writes numbers
+
+One file has one number format. Pakshi reads `1250`, `12.50`, `12,50`, `1 250,50` and `1,250.50` without help, whatever character separates the columns. It refuses `1,250` and `1.250`, because each can mean 1250 or one and a quarter. It also refuses a file that has both `12.50` and `12,50`. Nothing is saved.
+
+The error names the line, the column and both meanings. Check with whoever made the sheet, then name a locale that writes numbers the same way:
+
+```sh
+npx pakshi import rooms sheets --local --dry-run --number-locale de
+```
+
+| Locale | One thousand two hundred and fifty and a half |
+| ------ | --------------------------------------------- |
+| `en`   | `1,250.5`                                     |
+| `de`   | `1.250,5`                                     |
+| `fr`   | `1 250,5`                                     |
+
+With a locale, every number in the file must have that format. The dry run lists one number of each column with the line it is on, as in `price "1.250" is 1250.00 EUR (line 2)`. Compare it with the sheet before you import.
+
+Use `--number-locale en` for a file exported from Studio. Exports have a point before the decimals, so a price of `1.250 KWD` is one and a quarter dinars.

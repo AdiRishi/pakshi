@@ -1,3 +1,5 @@
+import { math } from "@repo/definition/numbers/site";
+
 import type { Answer } from "../../api.ts";
 
 export type PriceList = Answer<"pricing.lists">[number];
@@ -66,14 +68,12 @@ export const discountOn = (
   subtotal: number,
   takes: { readonly percent: number } | { readonly amount: number },
 ) =>
-  "percent" in takes
-    ? Math.floor((subtotal * takes.percent + 50) / 100)
-    : Math.min(subtotal, takes.amount);
+  "percent" in takes ? math.partOf(subtotal, takes.percent, 100) : Math.min(subtotal, takes.amount);
 
 /** How many percent a price is below another one. */
 export const percentBelow = (price: number, regular: number) =>
-  regular > 0 ? Math.round((1 - price / regular) * 100) : 0;
+  regular > 0 ? math.proportion(100, regular - price, regular, "half-up") : 0;
 
 /** The price that is so many percent below another one. */
 export const reducedBy = (percent: number, regular: number) =>
-  regular - discountOn(regular, { percent });
+  math.exact(regular).minus(discountOn(regular, { percent })).units;

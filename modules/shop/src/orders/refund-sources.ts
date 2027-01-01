@@ -1,5 +1,6 @@
+import { exact, partOf, sumOf } from "@repo/definition/numbers/server";
+import { creditPart, lessCredit } from "@repo/invoices/amounts";
 import { DocumentLine } from "@repo/invoices/contract";
-import { creditPart, lessCredit, partOf } from "@repo/invoices/rules";
 import { Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import { paymentsByOrder } from "@repo/payments";
 import * as Effect from "effect/Effect";
@@ -24,18 +25,20 @@ type FundingUse = {
   readonly amount: number;
 };
 
+const less = (one: number, other: number) => exact(one).minus(other).units;
+
 // One late cash receipt can cover both a recovered item and rounding on the first invoice.
 function lateUses(
   payment: string,
   taken: readonly FundingUse[],
   bySource: ReadonlyMap<string, DocumentLine>,
 ) {
-  const amount = taken.reduce((sum, use) => sum + use.amount, 0);
+  const amount = sumOf(taken.map((use) => use.amount));
   const shares = Array.from(
     Map.groupBy(taken, (use) => use.line),
     ([line, uses]) => ({
       line,
-      remaining: uses.reduce((sum, use) => sum + use.amount, 0),
+      remaining: sumOf(uses.map((use) => use.amount)),
     }),
   );
   const credits = lateCreditParts(payment, shares, bySource, amount);
@@ -46,8 +49,8 @@ function lateUses(
       if (credit.line !== use.line || !credit.amount) continue;
       const amount = Math.min(left, credit.amount);
       portions.push({ ...use, amount, source: credit.source });
-      credit.amount -= amount;
-      left -= amount;
+      credit.amount = less(credit.amount, amount);
+      left = less(left, amount);
       if (!left) break;
     }
     if (left) portions.push({ ...use, amount: left, source: null });
@@ -101,17 +104,17 @@ const cashCoverage = Effect.fnUntraced(function* (id: string, allocated: Allocat
       if (!share.line) continue;
       for (const piece of byLine.get(share.line) ?? []) {
         if (own !== (share.payment === piece.payment)) continue;
-        const amount = Math.min(share.left, piece.value - piece.paid);
+        const amount = Math.min(share.left, less(piece.value, piece.paid));
         if (!amount) continue;
         const ranges = coverage.get(share.id) ?? new Map<number, Range>();
         ranges.set(piece.parcel, {
           start: piece.paid,
-          end: piece.paid + amount,
-          left: own ? amount - piece.used : amount,
+          end: sumOf([piece.paid, amount]),
+          left: own ? less(amount, piece.used) : amount,
         });
         coverage.set(share.id, ranges);
-        piece.paid += amount;
-        share.left -= amount;
+        piece.paid = sumOf([piece.paid, amount]);
+        share.left = less(share.left, amount);
       }
     }
   }
@@ -157,8 +160,8 @@ export function splitCredit(line: DocumentLine, value: number) {
   };
   const left = {
     ...lessCredit(line, taken),
-    discount: line.discount - taken.discount,
-    grossDiscount: (line.grossDiscount ?? 0) - taken.grossDiscount,
+    discount: less(line.discount, taken.discount),
+    grossDiscount: less(line.grossDiscount ?? 0, taken.grossDiscount),
   };
   return { taken, left };
 }
@@ -166,13 +169,13 @@ export function splitCredit(line: DocumentLine, value: number) {
 // Subtract cumulative shares so that rounding follows the parcel, even out of order.
 function sliceCredit(line: DocumentLine, start: number, amount: number) {
   if (start >= line.gross) return null;
-  const end = splitCredit(line, start + amount).taken;
+  const end = splitCredit(line, sumOf([start, amount])).taken;
   if (!start) return end;
   const before = splitCredit(line, start).taken;
   return {
     ...lessCredit(end, before),
-    discount: end.discount - before.discount,
-    grossDiscount: end.grossDiscount - before.grossDiscount,
+    discount: less(end.discount, before.discount),
+    grossDiscount: less(end.grossDiscount, before.grossDiscount),
   };
 }
 
@@ -180,7 +183,7 @@ function ranges() {
   const offsets = new Map<string | null, number>();
   return <T extends { line: string | null; amount: number; remaining: number }>(share: T) => {
     const start = offsets.get(share.line) ?? 0;
-    const end = start + share.amount;
+    const end = sumOf([start, share.amount]);
     offsets.set(share.line, end);
     return { ...share, start, end, left: share.remaining };
   };
@@ -215,13 +218,13 @@ export const refundSources = Effect.fnUntraced(function* (id: string, byCash = f
         }),
       );
       const transfers = byPayment.get(p.id) ?? [];
-      const transferred = parts.reduce((sum, part) => sum + part.transferred, 0);
+      const transferred = parts.map((part) => part.transferred);
       return {
         payment: p.id,
         byLine: Map.groupBy([...transfers, ...shares], (share) => share.line),
         disputed: p.disputed,
         credit,
-        left: p.amount - p.refunded - transferred,
+        left: exact(p.amount).minus(p.refunded, ...transferred).units,
         shares: new Map(shares.map((share) => [share.line, share])),
         refunds: new Array<FundingUse>(),
       };
@@ -233,8 +236,8 @@ export const refundSources = Effect.fnUntraced(function* (id: string, byCash = f
   function spend(receipt: Receipt, share: Share, limit: number, piece?: Portion, start = 0) {
     const amount = Math.min(limit, receipt.left, share.left);
     if (amount <= 0) return 0;
-    receipt.left -= amount;
-    share.left -= amount;
+    receipt.left = less(receipt.left, amount);
+    share.left = less(share.left, amount);
     receipt.refunds.push({
       allocation: share.allocation,
       sale: share.sale,
@@ -264,20 +267,20 @@ export const refundSources = Effect.fnUntraced(function* (id: string, byCash = f
         const coverage = share.inherited === null ? piece.coverage.charge : piece.coverage.carried;
         for (const [from, to] of coverage) {
           const start = Math.max(from, range.start);
-          const overlap = Math.min(to, range.end) - start;
+          const overlap = less(Math.min(to, range.end), start);
           const used = spend(
             receipt,
             share,
             Math.min(left, overlap, range.left),
             piece,
-            start - range.start,
+            less(start, range.start),
           );
-          if (range !== share) range.left -= used;
-          left -= used;
+          if (range !== share) range.left = less(range.left, used);
+          left = less(left, used);
         }
       }
     }
-    return limit - left;
+    return less(limit, left);
   }
   return {
     available,
@@ -297,7 +300,7 @@ export const surrender = Effect.fnUntraced(function* (
   const values = new Map<string, number>();
   for (const piece of pieces) {
     const value = sources.takePiece(piece, pieceValue(piece));
-    values.set(piece.line, (values.get(piece.line) ?? 0) + value);
+    values.set(piece.line, sumOf([values.get(piece.line) ?? 0, value]));
   }
   for (const receipt of sources.available)
     if (receipt.disputed && pieces.some((piece) => receipt.byLine.has(piece.line)))
@@ -311,7 +314,7 @@ export const refundablePieces = Effect.fnUntraced(function* (
   cash = false,
 ) {
   const { takePiece } = yield* refundSources(id, cash);
-  return pieces.reduce((sum, piece) => sum + takePiece(piece, pieceValue(piece)), 0);
+  return sumOf(pieces.map((piece) => takePiece(piece, pieceValue(piece))));
 });
 
 export function usesFor(
@@ -349,7 +352,7 @@ export function usesFor(
     for (const use of selected) {
       if (!due || use.line === null) {
         uses.push(use);
-        amount += use.amount;
+        amount = sumOf([amount, use.amount]);
         continue;
       }
       const remaining = due.get(use.line) ?? 0;
@@ -358,14 +361,14 @@ export function usesFor(
         transfers.push(use);
         continue;
       }
-      due.set(use.line, remaining - back);
-      amount += back;
+      due.set(use.line, less(remaining, back));
+      amount = sumOf([amount, back]);
       const credit = use.credit && creditPart(use.credit, Math.min(use.credit.gross, back));
       uses.push({ ...use, amount: back, credit });
       if (back < use.amount)
         transfers.push({
           ...use,
-          amount: use.amount - back,
+          amount: less(use.amount, back),
           credit:
             use.credit && credit && credit.gross < use.credit.gross
               ? lessCredit(use.credit, credit)

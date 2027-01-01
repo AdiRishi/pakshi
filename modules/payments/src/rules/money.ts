@@ -1,3 +1,5 @@
+import { exact, sumOf } from "@repo/definition/numbers/server";
+
 import type { Refund } from "../books/rows.ts";
 
 /** Money that a payment has now. It lies on the card or account of `source`. */
@@ -8,7 +10,7 @@ export interface Holding {
 }
 
 export const totalOf = (parts: readonly { readonly amount: number }[]) =>
-  parts.reduce((sum, { amount }) => sum + amount, 0);
+  sumOf(parts.map(({ amount }) => amount));
 
 /** Money taken outside Pakshi, less what settled a refund already in the books. */
 export const takenOutside = (refunds: readonly Refund[]) =>
@@ -27,18 +29,18 @@ export const confirmedRefund = ({
   readonly refunded: number;
   readonly disputed: number;
   readonly goingBack: number;
-}) => refunded - disputed - goingBack;
+}) => exact(refunded).minus(disputed, goingBack).units;
 
 /** Reserved refunds still belong to the receipt until the bank confirms them. */
 export const retainedAmount = (amount: number, refunded: number, goingBack: number) =>
-  amount - refunded + goingBack;
+  exact(amount).minus(refunded).plus(goingBack).units;
 
 /** Takes an amount out of these holdings, the first ones first. There must be enough. */
 export function take(holdings: readonly Holding[], amount: number): readonly Holding[] {
   let missing = amount;
   return holdings.flatMap(({ source, amount: there }) => {
     const part = Math.min(there, missing);
-    missing -= part;
+    missing = exact(missing).minus(part).units;
     return part > 0 ? [{ source, amount: part }] : [];
   });
 }

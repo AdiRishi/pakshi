@@ -36,7 +36,7 @@
     "linkDirectory": false
   },
   "scripts": {
-    "compile": "build-package marked parse5",
+    "compile": "build-package marked parse5 big.js",
     "compile:assets": "node scripts/write-blocks.ts && node scripts/write-docs.ts",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p blocks && effect-tsgo tsrs -p tests && effect-tsgo tsrs -p scripts && node tests/types/check.ts"

@@ -1,5 +1,5 @@
+import { moneyText } from "@repo/definition/numbers";
 import type { Reader } from "@repo/definition/texts";
-import { moneyText } from "@repo/definition/values";
 import type { EmailPart, SubscriptionRenewal } from "@repo/definition/wire";
 import { Call, defineEmail, Site } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

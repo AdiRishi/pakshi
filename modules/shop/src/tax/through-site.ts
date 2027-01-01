@@ -1,3 +1,5 @@
+import { million } from "@repo/definition/numbers";
+import { exact, moneyOf, proportion, sumOf, sumOfMoney } from "@repo/definition/numbers/server";
 import { strictly } from "@repo/definition/schema";
 import {
   handlerName,
@@ -7,14 +9,14 @@ import {
   type TaxQuote,
   type TaxRequest,
 } from "@repo/definition/wire";
-import { taxTotal } from "@repo/invoices/rules";
+import { taxTotal } from "@repo/invoices/amounts";
 import { Call, Settings, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 const minor = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-const rate = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }));
+const rate = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: million }));
 const text = Schema.NonEmptyString.check(Schema.isTrimmed());
 const Quote = Schema.Struct({
   reference: text,
@@ -41,18 +43,16 @@ function fits(value: number, { taxes, noTax }: TaxQuote["lines"][number]) {
   let left = value;
   for (const [of, parts] of Map.groupBy(taxes, (part) => part.of)) {
     const base = parts[0]!.base;
-    if (
-      base > left ||
-      taxTotal(parts) > base ||
-      parts.reduce((sum, part) => sum + part.ppm, 0) !== of
-    )
+    if (base > left || taxTotal(parts) > base || sumOf(parts.map((part) => part.ppm)) !== of)
       return false;
-    left -= base;
-    const divisor = BigInt(1_000_000 + of);
+    left = exact(left).minus(base).units;
+    const divisor = million + of;
     for (const part of parts) {
       if (part.base !== base) return false;
-      const difference = BigInt(part.amount) * divisor - BigInt(base) * BigInt(part.ppm);
-      if (difference <= -divisor || difference >= divisor) return false;
+      const [least, most] = (["down", "up"] as const).map((rounding) =>
+        proportion(base, part.ppm, divisor, rounding),
+      );
+      if (part.amount !== least && part.amount !== most) return false;
     }
   }
   return left === 0;
@@ -112,20 +112,20 @@ export const quoteThroughSite = Effect.fnUntraced(
     if (Object.values(secrets).includes(quote.reference)) return null;
     const byId = new Map(quote.lines.map((line) => [line.id, line]));
     const lines = [];
-    let total = 0;
-    let goodsNet = 0;
+    const taxes = [];
+    const net = [];
     for (const { id, value, isGoods } of request.lines) {
       const line = byId.get(id);
       if (!line || !fits(value, line)) return null;
       lines.push({ source: null, taxes: line.taxes, noTax: line.noTax });
-      const tax = taxTotal(line.taxes);
-      total += tax;
-      if (isGoods) goodsNet += value - tax;
+      const tax = moneyOf(taxTotal(line.taxes), request.currency);
+      taxes.push(tax);
+      if (isGoods) net.push(moneyOf(value, request.currency).minus(tax));
     }
-    if (total !== quote.total) return null;
+    if (sumOfMoney(quote.currency, taxes).units !== quote.total) return null;
     return {
       lines,
-      goodsNet,
+      goodsNet: sumOfMoney(request.currency, net).units,
       reference: quote.reference,
       expiresAt: quote.expiresAt ?? null,
       ...(provider.recording && { recording: provider.recording }),

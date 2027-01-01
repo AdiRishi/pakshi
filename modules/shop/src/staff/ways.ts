@@ -1,9 +1,10 @@
+import { wholeOf } from "@repo/definition/numbers";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Database, type ReadThing, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { cashSettings, wholeOf } from "../checkout/cash.ts";
+import { cashSettings } from "../checkout/cash.ts";
 import { depositRate } from "../checkout/deposit.ts";
 import type { waysToPay } from "../contract/staff/ways.ts";
 import { shopOfSite } from "../site.ts";

@@ -1,3 +1,4 @@
+import { sumOf } from "@repo/definition/numbers/server";
 import { dayOf } from "@repo/definition/time";
 import type { InputOf } from "@repo/module/contract";
 import { Database, staffRefusal, transaction } from "@repo/module/runtime";
@@ -46,7 +47,7 @@ export const correct = Effect.fn("invoices.correct")(function* ({
   if (yield* waitsForItsNumber)
     return yield* staffRefusal("condition", forStaff.said("correct.later"));
   const left = linesLeft(wrong, documents);
-  const back = left.reduce((sum, { gross }) => sum + gross, 0);
+  const back = sumOf(left.map(({ gross }) => gross));
   if (back === 0) return yield* staffRefusal("condition", forStaff.said("correct.wentBack"));
   const all = [...(yield* readIssuers), ...(yield* readFormerIssuers)];
   const issuer = all.find(({ id }) => id === wrong.issuer.id) ?? wrong.issuer;

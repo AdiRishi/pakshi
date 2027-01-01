@@ -9,6 +9,9 @@
     "./csv": "./dist/csv.js",
     "./deployment-api": "./dist/deployment-api/index.js",
     "./hosting": "./dist/hosting.js",
+    "./numbers": "./dist/numbers.js",
+    "./numbers/server": "./dist/numbers/server.js",
+    "./numbers/site": "./dist/numbers/site.js",
     "./schema": "./dist/schema.js",
     "./texts": "./dist/texts.js",
     "./time": "./dist/time.js",
@@ -21,10 +24,12 @@
     "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p tests"
   },
   "dependencies": {
+    "big.js": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "@types/big.js": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

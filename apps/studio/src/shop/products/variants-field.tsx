@@ -212,12 +212,13 @@ function OneKind({ fields, only: variant, path, onChange, onStart }: OneKindProp
               label={text.columns[name]}
               currency={pricing.currency}
               value={pricing.value(variant.id, name)}
+              {...pricing.inputOf(variant.id, name)}
               readOnly={!canPrice}
               help={name === "recommended" ? text.recommendedHelp : undefined}
               error={name === "price" && !pricing.value(variant.id, name) ? problem : undefined}
-              onChange={(amount) => {
+              onChange={(amount, text) => {
                 onStart();
-                pricing.type(product, [variant.id], name, amount);
+                pricing.type(product, [variant.id], name, amount, text);
               }}
             />
           </div>
@@ -501,8 +502,16 @@ function PriceForAll({ variants, className }: { variants: readonly Item[]; class
   const ids = variants.map(({ id }) => id);
   const prices = new Map(ids.map((id) => [id, pricing.value(id, "price")]));
   const [before, setBefore] = useState<ReadonlyMap<string, Amount>>(new Map());
-  const [first, ...others] = prices.values();
-  const same = others.every((price) => price?.$money[0] === first?.$money[0]);
+  const [firstId = ""] = ids;
+  // Undefined is a wrong price, and not the same as none.
+  const first = pricing.value(firstId, "price");
+  const { unread, target } = pricing.inputOf(firstId, "price");
+  const same = ids.every(
+    (id) =>
+      prices.get(id)?.$money[0] === first?.$money[0] &&
+      (prices.get(id) === undefined) === (first === undefined) &&
+      pricing.inputOf(id, "price").unread === unread,
+  );
   function offerUndo() {
     if (![...before].some(([id, price]) => price && price.$money[0] !== prices.get(id)?.$money[0]))
       return;
@@ -525,7 +534,9 @@ function PriceForAll({ variants, className }: { variants: readonly Item[]; class
           column="price"
           currency={pricing.currency}
           value={same ? first : null}
-          onChange={(next) => pricing.type(product, ids, "price", next)}
+          unread={unread}
+          target={`all ${target}`}
+          onChange={(next, text) => pricing.type(product, ids, "price", next, text)}
         />
       )}
     </span>
@@ -573,9 +584,10 @@ function VariantRow({
               column="price"
               currency={pricing.currency}
               value={price}
+              {...pricing.inputOf(variant.id, "price")}
               readOnly={!canPrice}
               error={problem}
-              onChange={(next) => pricing.type(product, [variant.id], "price", next)}
+              onChange={(next, text) => pricing.type(product, [variant.id], "price", next, text)}
             />
           </span>
         )}
@@ -611,11 +623,12 @@ function VariantRow({
             label={`${name}, ${text.columns.recommended}`}
             currency={pricing.currency}
             value={recommended}
+            {...pricing.inputOf(variant.id, "recommended")}
             help={text.recommendedHelp}
             readOnly={!canPrice}
-            onChange={(next) => {
+            onChange={(next, text) => {
               setExpanded(true);
-              pricing.type(product, [variant.id], "recommended", next);
+              pricing.type(product, [variant.id], "recommended", next, text);
             }}
           />
         </div>

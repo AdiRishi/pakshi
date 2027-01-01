@@ -1,14 +1,8 @@
+import { million } from "@repo/definition/numbers";
+import { exact, moneyOf, partOf, shares, sumOf, sumOfMoney } from "@repo/definition/numbers/server";
 import { variantLabel } from "@repo/definition/values";
+import { creditFits, creditPart, documentLine, lessCredit, taxTotal } from "@repo/invoices/amounts";
 import { invoices, type DocumentLine } from "@repo/invoices/contract";
-import {
-  creditFits,
-  creditPart,
-  documentLine,
-  lessCredit,
-  partOf,
-  shares,
-  taxTotal,
-} from "@repo/invoices/rules";
 import { ask, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import type { OrderPayment } from "@repo/payments/contract";
 import * as Context from "effect/Context";
@@ -28,8 +22,8 @@ export function sold(line: SaleLine): DocumentLine {
   const { price, quantity, value, taxes, discount } = line;
   const unitNet =
     discount > 0
-      ? price - taxes.reduce((sum, { ppm, of }) => sum + partOf(price, ppm, 1_000_000 + of), 0)
-      : Math.round((value - taxTotal(taxes)) / quantity);
+      ? exact(price).minus(...taxes.map(({ ppm, of }) => partOf(price, ppm, million + of))).units
+      : exact(value).minus(taxTotal(taxes)).ratio(1, quantity, "half-up").units;
   const item = documentLine(
     {
       source: line.id,
@@ -239,19 +233,16 @@ export function lateCreditParts(
     const weights = available.map(({ line, remaining }) =>
       Math.min(remaining, bySource.get(prefix + line)?.gross ?? 0),
     );
-    const total = Math.min(
-      amount,
-      weights.reduce((sum, weight) => sum + weight, 0),
-    );
+    const total = Math.min(amount, sumOf(weights));
     if (!total) continue;
     const amounts = shares(total, weights);
     for (const [index, share] of available.entries()) {
       const used = amounts[index] ?? 0;
       if (!used) continue;
       parts.push({ line: share.line, source: prefix + share.line, amount: used });
-      share.remaining -= used;
+      share.remaining = exact(share.remaining).minus(used).units;
     }
-    amount -= total;
+    amount = exact(amount).minus(total).units;
     if (!amount) break;
   }
   return parts;
@@ -266,8 +257,11 @@ const cancellationLines = Effect.fnUntraced(function* (
   const paid = payments.filter((p) => p.state === "paid" && !p.isMistaken && p.refunded < p.amount);
   if (!paid.length) return remaining;
   if (order.pay_by === "online") {
-    const retained = paid.reduce((sum, p) => sum + p.amount - p.refunded, 0);
-    const amount = remaining.reduce((sum, line) => sum + line.gross, 0) - retained;
+    const retained = paid.map((p) =>
+      moneyOf(p.amount, p.currency).minus(moneyOf(p.refunded, p.currency)),
+    );
+    const invoiced = remaining.map((line) => moneyOf(line.gross, order.currency));
+    const amount = sumOfMoney(order.currency, invoiced).minus(...retained).units;
     if (amount <= 0) return [];
     const amounts = shares(
       amount,
@@ -284,12 +278,13 @@ const cancellationLines = Effect.fnUntraced(function* (
   const kept = new Map<string, number>();
   for (const payment of paid) {
     const available = allocations.get(payment.id) ?? [];
-    const retained = payment.amount - payment.refunded;
+    const retained = exact(payment.amount).minus(payment.refunded).units;
     const parts = lateCreditParts(payment.id, available, bySource, retained);
-    for (const { source, amount } of parts) kept.set(source, (kept.get(source) ?? 0) + amount);
+    for (const { source, amount } of parts)
+      kept.set(source, sumOf([kept.get(source) ?? 0, amount]));
   }
   return remaining.flatMap((line) => {
-    const gross = line.gross - (kept.get(line.source) ?? 0);
+    const gross = exact(line.gross).minus(kept.get(line.source) ?? 0).units;
     return gross > 0 ? [creditPart(line, gross)] : [];
   });
 });

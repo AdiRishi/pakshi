@@ -55,6 +55,10 @@ export const french: UiTexts = {
     showPassword: "Afficher le mot de passe",
     more: (label) => `${label} : un de plus`,
     less: (label) => `${label} : un de moins`,
+    notNumber: (example) =>
+      `Écrivez un nombre sans signe entre les milliers, par exemple ${example}.`,
+    wholeNumber: "Écrivez un nombre entier.",
+    tooPrecise: (most) => `Au plus ${most} ${most === 1 ? "décimale" : "décimales"}.`,
     atLeast: (value) => `Au moins ${value}.`,
     atMost: (value) => `Au plus ${value}.`,
     tooLong: (extra) =>

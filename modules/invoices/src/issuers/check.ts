@@ -1,5 +1,6 @@
 import { readPlace } from "@repo/addresses";
 import { countries, placeForm } from "@repo/addresses/world";
+import { isCurrencyCode } from "@repo/definition/numbers";
 import type { Said } from "@repo/definition/texts";
 import { isTimeZone } from "@repo/definition/time";
 import { Call, Database, staffReader, staffRefusal } from "@repo/module/runtime";
@@ -112,7 +113,7 @@ export const checkIssuer = Effect.fnUntraced(function* (issuer: Issuer, others: 
   for (const { goodsUpTo } of collects) {
     if (!goodsUpTo) continue;
     const [amount, currency] = goodsUpTo.$money;
-    if (amount <= 0 || !Intl.supportedValuesOf("currency").includes(currency))
+    if (amount <= 0 || !isCurrencyCode(currency))
       return yield* wrong("collects", forStaff.said("issuer.goodsUpTo"));
   }
 

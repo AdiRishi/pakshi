@@ -1,4 +1,5 @@
 import { type Fields, inputsOf, type InputsOfForm } from "@repo/definition";
+import { localeOfPage } from "@repo/definition/texts";
 import type { Fields as InputFields, Value, ValueObject } from "@repo/module/site";
 
 import type { Context } from "../calling/context.ts";
@@ -83,6 +84,12 @@ export function pageInput(input: InputFields = {}) {
   }
   return {
     fields,
-    read: (context: Context, given: ValueObject) => readInput(context, fields, given),
+    read: (context: Context, given: ValueObject) => {
+      const { reads, site } = context;
+      return readInput(context, fields, given, {
+        source: "control",
+        locale: localeOfPage(reads, site.definition),
+      });
+    },
   };
 }

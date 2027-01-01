@@ -100,6 +100,13 @@ test("an agent can prepare a refund that only a person can issue", async () => {
   });
   await settle();
   expect(filled.ok).toBe(true);
+  const again = await pageAgent().act({
+    steps: [
+      { ref: "Amount", action: "setValue", args: [500] },
+      { ref: "Amount", action: "expect", args: [500] },
+    ],
+  });
+  expect(again.ok).toBe(true);
   expect((await agentPresses("Refund it")).error?.message).toContain("Rohan gets the money back.");
   expect(refunded).toEqual([]);
 

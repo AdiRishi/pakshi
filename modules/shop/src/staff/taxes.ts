@@ -1,4 +1,5 @@
 import { placeForm, placeInWords } from "@repo/addresses/world";
+import { million, percentOf, ppmIn } from "@repo/definition/numbers";
 import { readerOf, write } from "@repo/definition/texts";
 import { dayOf, isDay } from "@repo/definition/time";
 import { wireMoney } from "@repo/definition/wire";
@@ -20,7 +21,8 @@ import type { ShownRate, taxes } from "../contract/taxes.ts";
 import { calculationOf } from "../orders/revisions.ts";
 import { markets } from "../prices/markets.ts";
 import { placeKey, placeOfKey, taxPlaceOf } from "../rules/tax-area.ts";
-import { deliveryKind, type Rate, rowFor, type TaxPart } from "../rules/tax.ts";
+import type { Rate, TaxPart } from "../rules/tax-rules.ts";
+import { deliveryKind, rowFor } from "../rules/tax.ts";
 import { checkUnused, kindNamed, titleOf } from "../tax/kinds.ts";
 import { always, knownKinds, knownOf } from "../tax/known.ts";
 import { providerCountries } from "../tax/providers.ts";
@@ -111,9 +113,8 @@ export const orderTax = Effect.fn("taxes.ofOrder")(function* ({
   };
 });
 
-const inPercent = 10_000;
 const shownParts = (parts: readonly TaxPart[]) =>
-  parts.map(({ name, ppm }) => ({ name, percent: ppm / inPercent }));
+  parts.map(({ name, ppm }) => ({ name, percent: percentOf(ppm) }));
 const shown = (
   { parts, cheaper }: Rate,
   { id, from }: Pick<ShownRate, "id" | "from">,
@@ -307,10 +308,9 @@ const readParts = Effect.fnUntraced(function* (parts: Input<"save_rate">["parts"
   if (parts.length > mostParts) return yield* wrong("tax.percent", "parts");
   return yield* Effect.forEach(parts, ({ name: typed, percent }) => {
     const name = typed.trim();
-    const ppm = Math.round(percent * inPercent);
+    const ppm = ppmIn(percent);
     if (!name || name.length > longest) return wrong("tax.name", "parts");
-    const isExact = ppm / inPercent === percent;
-    if (!isExact || ppm < 0 || ppm > 100 * inPercent) return wrong("tax.percent", "parts");
+    if (ppm === undefined || ppm < 0 || ppm > million) return wrong("tax.percent", "parts");
     return Effect.succeed({ name, ppm });
   });
 });
@@ -361,7 +361,7 @@ export const deleteRate = Effect.fnUntraced(function* (input: Input<"delete_rate
 
 const inOneLine = (parts: readonly TaxPart[]) =>
   parts.length
-    ? parts.map(({ name, ppm }) => `${name} ${ppm / inPercent}%`).join(" + ")
+    ? parts.map(({ name, ppm }) => `${name} ${percentOf(ppm)}%`).join(" + ")
     : { $says: forStaff.said("tax.exempt") };
 
 /** A rate that staff wrote, for the activity log. */

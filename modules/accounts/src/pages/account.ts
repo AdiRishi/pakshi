@@ -208,6 +208,7 @@ export const accountRoutes = [
       );
       const { values, uploads } = readAnswers(fields, form, {
         timeZone,
+        locale: visit.language.locale,
         stored: account.fields,
       });
       const all = { ...about, ...fields };

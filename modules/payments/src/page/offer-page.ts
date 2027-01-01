@@ -1,4 +1,5 @@
 import { followCountry } from "@repo/addresses";
+import { exact, sumOf } from "@repo/definition/numbers/server";
 import { startOfDay } from "@repo/definition/time";
 import {
   type BillingMistakes,
@@ -155,7 +156,7 @@ export const showOffer = Effect.fnUntraced(function* (
             deposit
               ? html`<div>
                   <dt>${say("balanceLater")}</dt>
-                  <dd>${money(terms.total - charged, payment.currency)}</dd>
+                  <dd>${money(exact(terms.total).minus(charged).units, payment.currency)}</dd>
                 </div>`
               : html`<div>
                   <dt>${say(terms.paid === terms.deposit ? "depositReceived" : "orderPaid")}</dt>
@@ -263,7 +264,7 @@ const describeOffer = Effect.fnUntraced(function* (
   const { say, money, date } = yield* writingFor(visit);
   const { currency, every, dueOn } = payment;
   const { deal, credit, due, after, isAutomatic, isForAnother, stops, asksToStop, goesOn } = offer;
-  const price = credit > 0 && deal && !deal.waits ? due + credit : due;
+  const price = credit > 0 && deal && !deal.waits ? sumOf([due, credit]) : due;
   const first = deal?.waits
     ? say("dueOn", { day: date(deal.starts) })
     : say(deposit ? "depositNow" : "dueNow");

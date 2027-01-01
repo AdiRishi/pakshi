@@ -1,3 +1,4 @@
+import { shares, sumOf } from "@repo/definition/numbers/server";
 import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -6,7 +7,6 @@ import * as Schema from "effect/Schema";
 import type { Document, DocumentLine } from "../contract/index.ts";
 import { findStored, type Stored } from "../keeping/keep.ts";
 import { creditFits, creditPart, lessCredit } from "../rules/documents.ts";
-import { shares } from "../rules/shares.ts";
 import type { Asked } from "./issue.ts";
 import type { Kept } from "./kept.ts";
 import { AskedText } from "./owed.ts";
@@ -72,7 +72,7 @@ const creditParts = Effect.fnUntraced(function* <A extends Balance>(
       ({ invoice }) => !lines.invoice || invoice?.document.number === lines.invoice,
     );
     const weights = eligible.map(({ line }) => line.gross);
-    if (lines.back <= 0 || lines.back > weights.reduce((sum, gross) => sum + gross, 0))
+    if (lines.back <= 0 || lines.back > sumOf(weights))
       return yield* refused("The credit note takes back more than its invoices have.");
     const amounts = shares(lines.back, weights);
     eligible.forEach((match, index) => {

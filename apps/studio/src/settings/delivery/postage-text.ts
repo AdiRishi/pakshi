@@ -1,3 +1,4 @@
+import { math } from "@repo/definition/numbers/site";
 import type { WireMoney } from "@repo/definition/wire";
 import { useFormat } from "@repo/ui";
 
@@ -10,7 +11,7 @@ export function usePostageText() {
   const { money } = useFormat();
   return (courier: string, buyer: WireMoney, quoted: WireMoney) => {
     const [amount, currency] = quoted.$money;
-    const left = buyer.$money[0] - amount;
+    const left = math.fromWire(buyer).minus(math.fromWire(quoted)).units;
     const difference = money(Math.abs(left), currency);
     const asks = postage.asks(courier, money(amount, currency));
     if (left === 0) return `${asks} ${postage.same}`;

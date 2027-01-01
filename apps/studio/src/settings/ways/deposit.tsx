@@ -1,3 +1,4 @@
+import { mustFit, unitsIn } from "@repo/definition/numbers";
 import { Fields, Form, NumberField, Section, useForm, useUi } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -21,7 +22,7 @@ export function Deposit({ depositRate }: Pick<Answer<"ways_to_pay.get">, "deposi
       try {
         await api.call("ways_to_pay.save_deposit", {
           from: depositRate,
-          rate: rate === null ? null : Math.round(rate * 100),
+          rate: rate === null ? null : mustFit(unitsIn(rate, 2)),
         });
       } finally {
         await client.invalidateQueries({ queryKey: waysQuery.queryKey });

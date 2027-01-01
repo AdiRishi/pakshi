@@ -1,4 +1,6 @@
-import type { Rate, TaxPart } from "../rules/tax.ts";
+import { ppmOf } from "@repo/definition/numbers/server";
+
+import type { Rate, TaxPart } from "../rules/tax-rules.ts";
 
 /*
  * The rates that Pakshi knows, so that nobody has to look them up. An accountant confirms each of them,
@@ -46,7 +48,7 @@ type Percent = number | readonly (readonly [from: string, percent: number])[];
 
 const partOf = (name: string, percent: number): TaxPart => ({
   name,
-  ppm: Math.round(percent * 10_000),
+  ppm: ppmOf(percent),
 });
 const since = (rate: Rate): Dated => [{ from: always, rate }];
 const datedOf = (name: string, percent: Percent): Dated =>

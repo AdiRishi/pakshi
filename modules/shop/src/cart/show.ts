@@ -1,3 +1,4 @@
+import { moneyOf } from "@repo/definition/numbers/server";
 import { variantLabel } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { readerFor } from "@repo/module/runtime";
@@ -43,7 +44,7 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
       options: line.options,
       image: line.offered?.image ?? null,
       quantity: line.quantity,
-      total: wireMoney((line.offered?.price ?? 0) * line.quantity, currency),
+      total: moneyOf(line.offered?.price ?? 0, currency).times(line.quantity).wire,
       note: line.note || null,
     })),
     count: lines.reduce((sum, { quantity }) => sum + quantity, 0),

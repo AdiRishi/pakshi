@@ -110,7 +110,10 @@ const receive = Effect.gen(function* () {
     }
     form.value.delete(formInputs.turnstile);
   }
-  return yield* submit(collection, questions, form.value, language.tag).pipe(
+  return yield* submit(collection, questions, form.value, {
+    language: language.tag,
+    locale: sender.locale,
+  }).pipe(
     Effect.andThen(thanksFor({ form: collection.name, language: language.tag })),
     Effect.flatMap((thanks) => sent(sender, collection.name, thanks)),
     Effect.catchTag("Refusal", (refusal) => {

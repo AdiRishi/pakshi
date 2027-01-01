@@ -1,6 +1,7 @@
+import { moneyText } from "@repo/definition/numbers";
 import type { Reader, Value } from "@repo/definition/texts";
 import { epochMillis, momentText, zoned } from "@repo/definition/time";
-import { describeThing, moneyText } from "@repo/definition/values";
+import { describeThing } from "@repo/definition/values";
 import type { WireDate, WireMoney } from "@repo/definition/wire";
 import { Call, readerFor } from "@repo/module/runtime";
 import {

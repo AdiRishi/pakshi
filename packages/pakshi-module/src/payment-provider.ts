@@ -20,7 +20,8 @@ import {
 } from "@repo/definition/wire";
 import { type Currency, type PaymentProvider, paymentProviderFrom } from "pakshi/extension";
 
-export { decimalsOf, isSigned } from "@repo/definition/values";
+export { decimalsOf } from "@repo/definition/numbers";
+export { isSigned } from "@repo/definition/values";
 export type {
   Agreement,
   Amount,

@@ -1,4 +1,5 @@
-import { describeThing, moneyText } from "@repo/definition/values";
+import { moneyText, million } from "@repo/definition/numbers";
+import { describeThing } from "@repo/definition/values";
 import type { EmailPart } from "@repo/definition/wire";
 import { ask, Database, readerFor, Refusal } from "@repo/module/runtime";
 import { type OrderPayment, orderMoney } from "@repo/payments/contract";
@@ -234,7 +235,7 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
     .map(({ name, ppm, amount }) =>
       say("mail.tax", {
         name,
-        percent: percent.format(ppm / 1_000_000),
+        percent: percent.format(ppm / million),
         amount: { minorUnits: amount, currency: order.currency },
       }),
     );

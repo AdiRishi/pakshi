@@ -47,6 +47,5 @@ export function readCsv(file: string) {
     else cell += letter;
   }
   endRow();
-  // Where a semicolon divides the cells, the comma belongs to the numbers.
-  return { rows, hasDecimalComma: separator === ";" };
+  return rows;
 }

@@ -1,7 +1,13 @@
 import { expect, it } from "vitest";
 
-import { converted } from "../../../src/settings/markets/converted.ts";
-import { listsBeside, priceAt, type PriceList } from "../../../src/shop/pricing/rules.ts";
+import { converted, type Round } from "../../../src/settings/markets/converted.ts";
+import {
+  listsBeside,
+  percentBelow,
+  priceAt,
+  type PriceList,
+  reducedBy,
+} from "../../../src/shop/pricing/rules.ts";
 
 const [friday, saturday, monday] = [
   Date.UTC(2027, 0, 1),
@@ -47,12 +53,35 @@ it("warns only about lists that can meet, in the same market and at the same tim
 });
 
 it("starts prices of another currency without losing any money to the rate or the rounding", () => {
-  const to = (price: number, rate: number, round: "exact" | "whole" | "under", decimals = 2) =>
-    converted(price, rate, { from: 2, to: decimals, round });
+  const to = (price: number, rate: number, round: Round, currency = "EUR") =>
+    converted([price, "GBP"], rate, { currency, round });
   expect(to(2000, 1.17, "exact")).toBe(2340);
   expect(to(2000, 1.17, "whole")).toBe(2400);
   expect(to(2000, 1.17, "under")).toBe(2399);
   expect(to(2000, 1.25, "under")).toBe(2599);
   // A yen has no smaller unit.
-  expect(to(2000, 190, "whole", 0)).toBe(3800);
+  expect(to(2000, 190, "whole", "JPY")).toBe(3800);
+  // A dinar has a thousand.
+  expect(to(2340, 1, "exact", "KWD")).toBe(23_400);
+  expect(to(2340, 1, "under", "KWD")).toBe(23_999);
+  expect(to(1, 1_000_000_000.000_001, "exact")).toBe(1_000_000_001);
+});
+
+it("has no price for a rate that makes one too large, also if only rounding it does", () => {
+  const most = Number.MAX_SAFE_INTEGER;
+  const to = (price: number, rate: number, round: Round) =>
+    converted([price, "GBP"], rate, { currency: "EUR", round });
+  expect(to(most, 1, "exact")).toBe(most);
+  expect(to(most, 1, "whole")).toBeUndefined();
+  expect(to(most, 1, "under")).toBeUndefined();
+  expect(to(most, 1.000_001, "exact")).toBeUndefined();
+  expect(to(most - 191, 1, "whole")).toBe(9_007_199_254_740_800);
+});
+
+it("rounds half a percent up, and takes off as much as the shop does", () => {
+  // 45.5 percent, which a fraction of JavaScript makes a little less.
+  expect(percentBelow(109, 200)).toBe(46);
+  expect(percentBelow(200, 300)).toBe(33);
+  expect(percentBelow(0, 0)).toBe(0);
+  expect(reducedBy(15, 333)).toBe(283);
 });

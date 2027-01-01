@@ -1,3 +1,4 @@
+import { math } from "@repo/definition/numbers/site";
 import { useFormat } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
@@ -24,11 +25,11 @@ export function PaymentStrip({
   const text = useWords(progressWords);
   const labels = useWords(words);
   const { money } = useFormat();
-  const [held, currency] = retained.$money;
+  const [, currency] = retained.$money;
   const confirmed = refunded.$money[0];
   const waiting = goingBack.$money[0];
   const contested = disputed.$money[0];
-  const remaining = held - waiting;
+  const remaining = math.fromWire(retained).minus(math.fromWire(goingBack)).units;
   const parts = [
     {
       label: waiting ? text.expected : confirmed || contested ? text.kept : text.paid,
@@ -41,7 +42,7 @@ export function PaymentStrip({
     { label: text.checking, amount: checking.$money[0], color: pending },
     {
       label: text.due,
-      amount: due.$money[0] - checking.$money[0],
+      amount: math.fromWire(due).minus(math.fromWire(checking)).units,
       color: "border border-muted-foreground",
     },
   ].filter((part) => part.amount > 0);

@@ -558,3 +558,32 @@ it("pages through equally recent accounts once each without disclosing private n
   for (const person of people) expect(person).not.toHaveProperty("notes");
   expect((await page("?")).items).toEqual(first.items);
 });
+
+it("shows a dinar budget as a French page writes it, and keeps it when only the name changes", async () => {
+  const fields = {
+    budget: { kind: "money", currency: "KWD", optional: true },
+    ratio: { kind: "number", decimals: 3, optional: true },
+  } as const;
+  const site = await openSite({ accounts: { fields }, languages: ["fr"] });
+  const person = { email: asha, budget: { $money: [1250, "KWD"] }, ratio: 1.25 };
+  const { id } = await site.call("accounts.add", { person, invite: null });
+  const browser = site.browser();
+  await signIn(site, browser, asha);
+  const read = () => site.call("accounts.get", { by: { id } });
+  const page = await browser.open(accountPage);
+  expect(page.forms[0]?.values).toContainEqual(["field.budget", "1,250"]);
+  expect(page.forms[0]?.values).toContainEqual(["field.ratio", "1,25"]);
+  await browser.submit(page, accountPage, { name: "Asha" });
+  expect(await read()).toMatchObject({ ...person, name: "Asha" });
+
+  // On this page it could have a thousand in it, or a part of a dinar.
+  const unclear = await browser.submit(await browser.open(accountPage), accountPage, {
+    "field.budget": "1.250",
+  });
+  expect(unclear.status).toBe(422);
+  expect(await read()).toMatchObject(person);
+  await browser.submit(unclear, accountPage, { "field.budget": "2 500,5", "field.ratio": "0,125" });
+  expect(await read()).toMatchObject({ budget: { $money: [2_500_500, "KWD"] }, ratio: 0.125 });
+  await browser.submit(await browser.open(accountPage), accountPage, { "field.budget": "" });
+  expect(await read()).toMatchObject({ budget: null, ratio: 0.125 });
+});

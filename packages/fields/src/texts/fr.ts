@@ -12,7 +12,7 @@ export const fr = translation<typeof en>()({
   letters: "Utilisez des lettres ou des chiffres.",
   noPicture: "Choisissez une image, ou retirez cette partie.",
   notHere: "Cette valeur ne convient pas.",
-  number: "Écrivez un nombre.",
+  number: "Écrivez un nombre sans signe entre les milliers, par exemple 1250.",
   option: "Choisissez une des options.",
   phone: "Écrivez un numéro de téléphone.",
   required: "Remplissez ce champ.",

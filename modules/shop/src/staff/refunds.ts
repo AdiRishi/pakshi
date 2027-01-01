@@ -1,3 +1,4 @@
+import { fromWire, moneyOf, sumOf, sumOfMoney } from "@repo/definition/numbers/server";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import {
@@ -127,7 +128,7 @@ const reviewOrder = Effect.fnUntraced(function* ({ id, for: target }: Review) {
     kind: "return",
     inspection: row.id,
     pieces,
-    amount: pieces.reduce((sum, piece) => sum + pieceValue(piece), 0),
+    amount: sumOf(pieces.map(pieceValue)),
   } as const;
   return yield* reviewPlan(order, reason, yield* refundPlan(order, reason));
 });
@@ -296,10 +297,10 @@ export const prepareCancellation = Effect.fnUntraced(function* (order: OrderRow)
   const plan = yield* undeliveredTransfers(order, lines);
   const paid = targets.filter((p) => p.state === "paid").map((p) => ({ payment: p.id }));
   const checks = yield* prepare([...paid, ...(plan?.parts ?? [])]);
-  const amount = paid.reduce(
-    (sum, { payment }) => sum + checks.get(payment)!.left.$money[0],
-    plan?.amount ?? 0,
-  );
+  const amount = sumOfMoney(order.currency, [
+    moneyOf(plan?.amount ?? 0, order.currency),
+    ...paid.map(({ payment }) => fromWire(checks.get(payment)!.left)),
+  ]).units;
   return { targets, plan, amount, checks };
 });
 

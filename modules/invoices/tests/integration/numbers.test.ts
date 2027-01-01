@@ -6,7 +6,7 @@ import * as Stream from "effect/Stream";
 import { assert, expect, it } from "vitest";
 
 import { invoices } from "../../src/contract/index.ts";
-import { documentLine } from "../../src/rules/index.ts";
+import { documentLine } from "../../src/rules/documents.ts";
 import {
   businessOrder,
   creditOf,

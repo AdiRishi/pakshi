@@ -20,12 +20,12 @@ const decimals = new Map(
 /** The number of decimals that amounts in this currency can have. */
 export const decimalsOf = (currency: string) => decimals.get(currency) ?? 2;
 
-/** An amount as people read it, such as "£25.00". */
-export const moneyText = (minor: number, currency: string, language: string) =>
-  new Intl.NumberFormat(language, {
-    style: "currency",
-    currency,
-    maximumFractionDigits: decimalsOf(currency),
-    // India writes ₹4,999, and nobody uses paise.
-    trailingZeroDisplay: currency === "INR" ? "stripIfInteger" : "auto",
-  }).format(minor / 10 ** decimalsOf(currency));
+/** So many of the smallest unit are a whole rupee, or pound. */
+export const wholeOf = (currency: string) => 10 ** decimalsOf(currency);
+
+let codes: ReadonlySet<string> | undefined;
+/** Whether these three letters stand for a currency somewhere, also one that no site can take. */
+export function isCurrencyCode(code: string) {
+  codes ??= new Set(Intl.supportedValuesOf("currency"));
+  return codes.has(code);
+}

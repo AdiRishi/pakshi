@@ -1,3 +1,4 @@
+import { moneyOf } from "@repo/definition/numbers/server";
 import { day, hour } from "@repo/definition/time";
 import { rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -194,7 +195,9 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
   const { sql, payments, refunds, alertStaff } = yield* Books;
   const about = { payment: row.source };
   const asked = sumOf(row);
-  const missing = asked.minorUnits - gave.minorUnits;
+  const missing = moneyOf(asked.minorUnits, asked.currency).minus(
+    moneyOf(gave.minorUnits, gave.currency),
+  ).units;
   if (missing < 0) {
     const payment = yield* payments.one(row.source);
     // Otherwise it gives back a second payment for the same thing, and that one has no money here.

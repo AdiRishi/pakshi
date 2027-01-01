@@ -1,6 +1,8 @@
+import { million } from "@repo/definition/numbers";
+import { exact, partOf, ppmOf, sumOf } from "@repo/definition/numbers/server";
 import { Email } from "@repo/email";
+import { documentLine, type TaxEntry } from "@repo/invoices/amounts";
 import { invoices } from "@repo/invoices/contract";
-import { documentLine, type TaxEntry } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
 import { ask, Database, Jobs, readerFor, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -15,7 +17,6 @@ import { personOf } from "../starting/people.ts";
 import { announce } from "./announce.ts";
 import { lateCreditNoteEmail, lateInvoiceEmail } from "./emails.ts";
 
-const million = 1_000_000;
 /** What invoices know a payment by, beside its ID. */
 const source = "payments";
 
@@ -24,19 +25,19 @@ type Ready = NonNullable<(typeof invoices)["hooks"]>["ready"]["input"]["Type"];
 type Tax = NonNullable<Payment["tax"]>;
 
 function taxIn({ name, percent }: Tax, amount: number): TaxEntry {
-  const ppm = Math.round(percent * 10_000);
+  const ppm = ppmOf(percent);
   return {
     name,
     ppm,
     of: ppm,
     base: amount,
-    amount: Math.round((amount * ppm) / (million + ppm)),
+    amount: partOf(amount, ppm, million + ppm),
   };
 }
 
 /** What was sold, at what the buyer paid. What an older plan was still worth is a discount. */
 function lineOf({ title, taxCode, amount, credit }: Payment, tax: Tax) {
-  const price = amount + credit;
+  const price = sumOf([amount, credit]);
   return documentLine(
     {
       source: "all",
@@ -44,7 +45,7 @@ function lineOf({ title, taxCode, amount, credit }: Payment, tax: Tax) {
       detail: "",
       code: taxCode,
       unit: null,
-      unitNet: price - taxIn(tax, price).amount,
+      unitNet: exact(price).minus(taxIn(tax, price).amount).units,
       noTax: null,
       isDiscounted: credit > 0,
     },

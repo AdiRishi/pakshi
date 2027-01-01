@@ -3,44 +3,44 @@ import { useState, type ChangeEvent } from "react";
 import { useWords } from "../i18n/words.ts";
 import { words } from "./words.ts";
 
+/** In the smallest unit, such as pence. `null` if nothing is there, and undefined for what is no number. */
+type Units = number | null | undefined;
+
 interface Decimal {
-  /** In the smallest unit, such as pence, as everything here. */
-  value: number | undefined;
+  value: Units;
+  /** What stands there while the value is undefined. Whoever keeps the value keeps this beside it. */
+  unread: string | undefined;
+  /** What the input is for, and how it reads. A text belongs to that alone. */
+  identity: string;
   decimals: number;
   /** What the text says, or undefined if it is no number. */
   read: (text: string) => number | undefined;
   write: (units: number) => string;
-  /** Gets `null` for an empty text, and undefined for one that is no number. */
-  onRead: (units: number | null | undefined) => void;
+  onRead: (units: Units, text: string) => void;
 }
 
 /**
  * For an input with a number. It keeps what somebody types until they leave it, or until the value is
  * another one, such as from the row for all.
  */
-export function useDecimal({ value, decimals, read, write, onRead }: Decimal) {
+export function useDecimal({ value, unread, identity, decimals, read, write, onRead }: Decimal) {
   const text = useWords(words);
-  const [typed, setTyped] = useState<string>();
-  const [isTyping, setIsTyping] = useState(false);
+  const [typed, setTyped] = useState<{ readonly text: string; readonly identity: string }>();
   const unitsIn = (text: string) => (text.trim() === "" ? null : read(text));
-  const units = typed === undefined ? undefined : unitsIn(typed);
-  const isOwn = typed !== undefined && (units ?? undefined) === value;
-  const isWrong = isOwn && units === undefined && !isTyping;
+  const isTyping = typed?.identity === identity && unitsIn(typed.text) === value;
+  const kept = value === undefined ? (unread ?? "") : value === null ? "" : write(value);
   return {
-    problem: isWrong ? (decimals ? text.notDecimal : text.notWhole) : undefined,
+    problem:
+      value === undefined && !isTyping ? (decimals ? text.notDecimal : text.notWhole) : undefined,
     input: {
       inputMode: decimals ? "decimal" : "numeric",
       autoComplete: "off",
-      value: isOwn ? typed : value === undefined ? "" : write(value),
+      value: isTyping ? typed.text : kept,
       onChange: ({ target }: ChangeEvent<HTMLInputElement>) => {
-        setTyped(target.value);
-        setIsTyping(true);
-        onRead(unitsIn(target.value));
+        setTyped({ text: target.value, identity });
+        onRead(unitsIn(target.value), target.value);
       },
-      onBlur: () => {
-        setIsTyping(false);
-        if (units !== undefined) setTyped(undefined);
-      },
+      onBlur: () => setTyped(undefined),
     } as const,
   };
 }

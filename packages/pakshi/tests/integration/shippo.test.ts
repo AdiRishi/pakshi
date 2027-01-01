@@ -51,7 +51,12 @@ function openPost() {
     label_url: label,
     tracking_url_provider: "https://post.example/track/AB1",
   };
-  const account = { refund: "SUCCESS", status: "TRANSIT", loseReply: false };
+  const account = {
+    refund: "SUCCESS",
+    status: "TRANSIT",
+    loseReply: false,
+    price: { amount: "4.20", currency: "GBP" },
+  };
   const accepted: (typeof transaction)[] = [];
   const receive = async (request: Request) => {
     const { url } = request;
@@ -89,8 +94,7 @@ function openPost() {
             rates: [
               {
                 object_id: "rate-1",
-                amount: "4.20",
-                currency: "GBP",
+                ...account.price,
                 provider: "Royal Mail",
                 servicelevel: { name: "Tracked 48" },
                 estimated_days: 2,
@@ -181,6 +185,24 @@ it("offers only live rates and buys a 4 by 6 label for the quoted parcel", async
     },
   };
   expect(await ask({ ask: "book", about: booking })).toEqual(answer);
+});
+
+it("reads a price in the decimals of its currency, and none from a text that is no number", async () => {
+  const { ask, account } = openPost();
+  const offered = async (amount: string, currency: string) => {
+    account.price = { amount, currency };
+    return await ask({ ask: "offers", about: parcel });
+  };
+  expect(await offered("12.3455", "KWD")).toMatchObject({
+    ok: [{ price: { minorUnits: 12_346, currency: "KWD" } }],
+  });
+  expect(await offered("500.00", "JPY")).toMatchObject({ ok: [{ price: { minorUnits: 500 } }] });
+  // As a number it would be one penny more.
+  expect(await offered("70368744177664.014", "GBP")).toMatchObject({
+    ok: [{ price: { minorUnits: 7_036_874_417_766_401 } }],
+  });
+  for (const wrong of ["", "1,250.00", "1e3", "90071992547409.92"])
+    expect(await offered(wrong, "GBP")).toHaveProperty("failed");
 });
 
 it("recovers a lost booking reply by offer and waits until the label is ready", async () => {

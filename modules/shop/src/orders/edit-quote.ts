@@ -1,4 +1,5 @@
-import { partOf, taxTotal } from "@repo/invoices/rules";
+import { exact, partOf, sumOf } from "@repo/definition/numbers/server";
+import { taxTotal } from "@repo/invoices/amounts";
 import type { InputOf } from "@repo/module/contract";
 import { hash, staffRefusal } from "@repo/module/runtime";
 import { checkOrderAmount } from "@repo/payments";
@@ -11,6 +12,7 @@ import { cashSettings } from "../checkout/cash.ts";
 import type { orders } from "../contract/orders.ts";
 import { listDeliveries, weightsOf } from "../delivery/rows.ts";
 import { parcelTerms } from "../delivery/ways.ts";
+import { amountOf } from "../rules/totals.ts";
 import { orderChanged, placedOrder } from "../staff/refuse.ts";
 import { alternatives, outstanding } from "../staff/revisions.ts";
 import { Part, reviewStock, stockDelta } from "../stock/revision.ts";
@@ -88,7 +90,7 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
       return yield* invalid;
     const replacement = !same && offer;
     const price = replacement ? replacement.price : line.price;
-    const amount = price * quantity;
+    const amount = amountOf({ price, quantity });
     // The original discount covers only the units the buyer keeps.
     const discount = Math.min(
       amount,
@@ -102,7 +104,7 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
       price,
       amount,
       discount,
-      value: amount - discount,
+      value: exact(amount).minus(discount).units,
       ...(replacement && {
         title: replacement.title,
         options: replacement.options,
@@ -120,7 +122,7 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
     const offer = offers.get(variant);
     if (!offer) return yield* invalid;
     const fact = facts.get(variant);
-    const amount = offer.price * quantity;
+    const amount = amountOf({ price: offer.price, quantity });
     const line = `${id}:${revision}:${index}`;
     changed.add(line);
     goods.push({
@@ -153,8 +155,12 @@ export const inputsForEdit = Effect.fnUntraced(function* ({
   for (const [index, line] of goods.entries()) {
     if (!rounding || !changed.has(line.id)) continue;
     const less = Math.min(rounding, line.value);
-    goods[index] = { ...line, value: line.value - less, discount: line.discount + less };
-    rounding -= less;
+    goods[index] = {
+      ...line,
+      value: exact(line.value).minus(less).units,
+      discount: sumOf([line.discount, less]),
+    };
+    rounding = exact(rounding).minus(less).units;
   }
   if (rounding) return yield* invalid;
   const delta = stockDelta(lines, goods);
@@ -256,8 +262,9 @@ export const quoteEdit = Effect.fnUntraced(function* (edit: Edit) {
   lines.push(...dispatchedCharges);
   const before = summary(inputs.before);
   const after = summary(lines);
-  const difference = after.total - before.total;
-  const due = Math.max(0, after.total - paid);
+  const difference = exact(after.total).minus(before.total).units;
+  const balance = exact(after.total).minus(paid).units;
+  const due = Math.max(0, balance);
   if (difference && due && inputs.payBy === "online") yield* checkOrderAmount(currency, due);
   const terms = {
     currency,
@@ -265,7 +272,7 @@ export const quoteEdit = Effect.fnUntraced(function* (edit: Edit) {
     after,
     difference,
     due,
-    credit: Math.max(0, paid - after.total),
+    credit: Math.max(0, -balance),
   };
   const calculator = taxes?.terms.calculator ?? inputs.calculator;
   const reviewed = yield* hash(JSON.stringify([inputs, lines, agreedCalculator(calculator)]));

@@ -41,13 +41,13 @@ export { isGallery } from "./fields/gallery.ts";
 export {
   defaultSelection,
   isBlankText,
-  isMinorUnits,
   readFileType,
   readPlain,
   usualMostMb,
   wrongInNumber,
   wrongInText,
 } from "./fields/plain-rules.ts";
+export { readTyped } from "./fields/typed.ts";
 export { hasParts, isLeftEmpty, selectedValues } from "./fields/left-empty.ts";
 export { blockLabelOf, insertableBlocks, labelOf, withOwnLabels } from "./fields/labels.ts";
 export {

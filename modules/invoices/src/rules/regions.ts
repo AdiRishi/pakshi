@@ -1,8 +1,8 @@
+import { million } from "@repo/definition/numbers";
+import { exact, partOf, sumOf } from "@repo/definition/numbers/server";
+
 import type { DocumentLine, Issuer } from "../contract/index.ts";
 import { rulesOf } from "./countries.ts";
-import { partOf } from "./shares.ts";
-
-const million = 1_000_000;
 
 type Region = Pick<Issuer["place"], "country" | "region">;
 
@@ -30,14 +30,14 @@ export function regionalNames(
 export function asOneTax(line: DocumentLine, country: string): DocumentLine {
   const [tax] = line.taxes;
   if (!tax || !rulesOf(country).byRegion) return line;
-  const rate = line.taxes.reduce((sum, one) => sum + one.rate, 0);
+  const rate = sumOf(line.taxes.map((one) => one.rate));
   const amount = partOf(line.gross, rate, million + rate);
-  const net = line.gross - amount;
+  const net = exact(line.gross).minus(amount).units;
   const isPlain = line.quantity === 1 && line.discount === 0;
   return {
     ...line,
     unitNet: isPlain ? net : line.unitNet,
-    discount: isPlain ? 0 : line.unitNet * line.quantity - net,
+    discount: isPlain ? 0 : exact(line.unitNet).times(line.quantity).minus(net).units,
     net,
     taxes: [{ name: tax.name, rate, taxable: net, amount }],
   };
@@ -56,13 +56,13 @@ export function inRegion(line: DocumentLine, from: Region, to: Region): Document
   if (!second) return { ...line, taxes: [{ ...tax, name: first.name }] };
   const rate = first.ppm;
   const amount = partOf(line.gross, rate, million + tax.rate);
-  const net = line.gross - 2 * amount;
+  const net = exact(line.gross).minus(amount, amount).units;
   const isPiece = line.quantity === 1;
   return {
     ...line,
     // One piece costs what its line says. What came off it is the rest.
     unitNet: isPiece && line.discount === 0 ? net : line.unitNet,
-    discount: isPiece && line.discount > 0 ? line.unitNet - net : line.discount,
+    discount: isPiece && line.discount > 0 ? exact(line.unitNet).minus(net).units : line.discount,
     net,
     taxes: [first, second].map(({ name }) => ({ ...tax, name, rate, taxable: net, amount })),
   };

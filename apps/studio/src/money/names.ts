@@ -1,4 +1,4 @@
-import { moneyText } from "@repo/definition/values";
+import { moneyText } from "@repo/definition/numbers";
 import type { HiddenMoney, WireMoney } from "@repo/definition/wire";
 
 import { useWords } from "../i18n/words.ts";

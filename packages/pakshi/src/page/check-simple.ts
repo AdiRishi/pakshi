@@ -2,7 +2,6 @@ import {
   type FieldDefinition,
   type Fields,
   isBlankText,
-  isMinorUnits,
   readFileType,
   readPlain,
   usualMostMb,
@@ -10,6 +9,7 @@ import {
   wrongInText,
   isOptional,
 } from "@repo/definition";
+import { isMinorUnits } from "@repo/definition/numbers";
 import { type Currency, fromMinor, type Value, type ValueObject } from "@repo/module/site";
 
 import { isObject } from "./loosen.ts";

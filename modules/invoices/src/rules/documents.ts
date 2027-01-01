@@ -1,5 +1,6 @@
+import { exact, partOf, shares, sumOf } from "@repo/definition/numbers/server";
+
 import type { DocumentLine } from "../contract/document.ts";
-import { partOf, shares } from "./shares.ts";
 import { byRate, documentTaxes, taxBases, type TaxEntry, taxTotal } from "./taxes.ts";
 
 /** Pieces of a line with their value and their tax, as the seller's books moved them. */
@@ -9,6 +10,9 @@ export interface Moved {
   readonly value: number;
   readonly taxes: readonly TaxEntry[];
 }
+
+const discountIn = (unitNet: number, pieces: number, net: number) =>
+  Math.max(0, exact(unitNet).times(pieces).minus(net).units);
 
 /** What a document says about pieces that moved in the books of a line. */
 export function documentLine(
@@ -23,27 +27,29 @@ export function documentLine(
 ): DocumentLine {
   const { isDiscounted, ...said } = line;
   const tax = taxTotal(moved.taxes);
-  const net = includesTax ? moved.value - tax : moved.value;
+  const net = exact(moved.value).minus(includesTax ? tax : 0);
   return {
     ...said,
     quantity: moved.units,
     // Without a discount, the rest is what rounding one piece makes of all of them.
-    discount: isDiscounted ? Math.max(0, line.unitNet * moved.units - net) : 0,
-    net,
+    discount: isDiscounted ? discountIn(line.unitNet, moved.units, net.units) : 0,
+    net: net.units,
     taxes: documentTaxes(moved.taxes, includesTax),
-    gross: net + tax,
+    gross: net.plus(tax).units,
   };
 }
 
 export const totalsOf = (lines: readonly DocumentLine[]) => ({
-  net: lines.reduce((total, line) => total + line.net, 0),
+  net: sumOf(lines.map(({ net }) => net)),
   taxes: byRate(lines.flatMap((line) => line.taxes)),
-  gross: lines.reduce((total, line) => total + line.gross, 0),
+  gross: sumOf(lines.map(({ gross }) => gross)),
 });
 
 /** Whether the amounts of a line fit together. */
 export const addsUp = ({ net, taxes, gross, noTax }: DocumentLine) =>
-  net + taxTotal(taxes) === gross && taxes.length > 0 === (noTax === null);
+  exact(net)
+    .plus(...taxes.map(({ amount }) => amount))
+    .compare(gross) === 0 && taxes.length > 0 === (noTax === null);
 
 type Component = DocumentLine["taxes"][number];
 const component =
@@ -72,22 +78,23 @@ export const creditFits = (taken: DocumentLine, left: DocumentLine) =>
 
 export function lessCredit(line: DocumentLine, taken: DocumentLine): DocumentLine {
   const quantity = line.quantity - taken.quantity;
-  const net = line.net - taken.net;
+  const less = (one: number, other = 0) => exact(one).minus(other).units;
+  const net = less(line.net, taken.net);
   return {
     ...line,
     quantity,
     net,
-    discount: quantity > 0 ? Math.max(0, quantity * line.unitNet - net) : 0,
+    discount: quantity > 0 ? discountIn(line.unitNet, quantity, net) : 0,
     ...(line.grossDiscount !== undefined && {
-      grossDiscount: line.grossDiscount - (taken.grossDiscount ?? 0),
+      grossDiscount: less(line.grossDiscount, taken.grossDiscount),
     }),
-    gross: line.gross - taken.gross,
+    gross: less(line.gross, taken.gross),
     taxes: line.taxes.map((tax) => {
       const used = taken.taxes.find(component(tax));
       return {
         ...tax,
-        taxable: tax.taxable - (used?.taxable ?? 0),
-        amount: tax.amount - (used?.amount ?? 0),
+        taxable: less(tax.taxable, used?.taxable),
+        amount: less(tax.amount, used?.amount),
       };
     }),
   };
@@ -97,7 +104,7 @@ export function creditPart(line: DocumentLine, gross: number): DocumentLine {
   if (gross === line.gross) return line;
   const part = (whole: number) => partOf(whole, gross, line.gross);
   const amounts = line.taxes.map(({ amount }) => part(amount));
-  let net = gross - amounts.reduce((sum, amount) => sum + amount, 0);
+  let net = exact(gross).minus(...amounts).units;
   // Rounding each tax separately can leave a cent more than the remaining net.
   if (net > line.net || net < 0) {
     const divided = shares(gross, [line.net, ...line.taxes.map(({ amount }) => amount)]);

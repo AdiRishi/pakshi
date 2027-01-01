@@ -2,6 +2,7 @@ import { Accounts } from "@repo/accounts";
 import { readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { chooseLanguage } from "@repo/data";
+import { exact, moneyOf } from "@repo/definition/numbers/server";
 import { newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
@@ -36,6 +37,7 @@ import { costOf, itemsIn, orderById, writePreviousQuote } from "../orders/rows.t
 import { checkOpen, marketById } from "../prices/markets.ts";
 import { findVariants } from "../prices/variants.ts";
 import { nameOfCode } from "../rules/codes.ts";
+import { amountOf } from "../rules/totals.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { orderChanged, canDraft } from "./refuse.ts";
 
@@ -78,7 +80,7 @@ const totals = (currency: string, total: number, deposit: number | null, payBy: 
   return {
     total: wireMoney(total, currency),
     dueNow: wireMoney(now, currency),
-    dueLater: wireMoney(total - now, currency),
+    dueLater: moneyOf(total, currency).minus(moneyOf(now, currency)).wire,
   };
 };
 
@@ -139,7 +141,7 @@ const readDraft = Effect.fnUntraced(function* (id: string) {
           note,
           quantity,
           price: money(price),
-          gross: money(price * quantity),
+          gross: money(amountOf({ price, quantity })),
           total: money(value),
         }),
       ),
@@ -151,7 +153,7 @@ const readDraft = Effect.fnUntraced(function* (id: string) {
       },
       code: order.code,
       discount: money(order.promotion_discount),
-      rounding: money(discount - order.promotion_discount),
+      rounding: money(exact(discount).minus(order.promotion_discount).units),
       fee: money(fee?.price ?? 0),
       tax: tax === null ? null : money(tax),
       ...totals(currency, total, deposit, payBy),
@@ -254,7 +256,7 @@ const priceDraft = Effect.fnUntraced(function* (input: Input) {
         note,
         quantity,
         price: money(price),
-        gross: money(price * quantity),
+        gross: money(amountOf({ price, quantity })),
         total: money((cash?.lines ?? quote.lines)[index] ?? 0),
       }),
     ),

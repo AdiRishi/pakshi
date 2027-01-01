@@ -5,7 +5,8 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { TaxPlace } from "../rules/tax-area.ts";
-import { deliveryKind, type Rate } from "../rules/tax.ts";
+import type { Rate } from "../rules/tax-rules.ts";
+import { deliveryKind } from "../rules/tax.ts";
 import { always, type KnownKind, knownKinds, knownOf } from "./known.ts";
 
 const PartsText = Schema.fromJsonString(AppliedRate.fields.parts);

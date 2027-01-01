@@ -1,13 +1,12 @@
 import { placeInWords } from "@repo/addresses/world";
+import { percentOf } from "@repo/definition/numbers";
+import { moneyOf, sumOf } from "@repo/definition/numbers/server";
 import type { Reader } from "@repo/definition/texts";
-import { wireMoney } from "@repo/definition/wire";
 import { type Cell, toCsv } from "@repo/module/runtime";
 
 import type { Document } from "../contract/index.ts";
 import { taxBases, taxTotal } from "../rules/taxes.ts";
 import { forStaff } from "../texts/staff/index.ts";
-
-const million = 1_000_000;
 
 /**
  * Documents as a table for the bookkeeper, with a row for each rate of each document. What a credit
@@ -40,10 +39,10 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
   const rows = documents.flatMap((document) => {
     const { kind, number, issuedOn, seller, buyer, place, currency, corrects, lines } = document;
     const sign = kind === "invoice" ? 1 : -1;
-    const money = (amount: number) => wireMoney(sign * amount, currency);
+    const money = (amount: number) => moneyOf(amount, currency).times(sign).wire;
     return [...Map.groupBy(lines.flatMap(taxBases), (base) => base.rate)].map(([rate, same]) => {
       const charged = same.flatMap((line) => line.taxes);
-      const net = same.reduce((sum, base) => sum + base.net, 0);
+      const net = sumOf(same.map((base) => base.net));
       const cells: Record<Extract<(typeof columns)[number], string>, Cell> = {
         number,
         kind: say(`kind.${kind}`),
@@ -54,9 +53,9 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
         taxNumber: buyer.kind === "business" ? (buyer.taxNumber?.number ?? "") : "",
         place: placeInWords(place, reader),
         currency,
-        rate: `${rate / (million / 100)}%`,
+        rate: `${percentOf(rate)}%`,
         net: money(net),
-        total: money(net + taxTotal(charged)),
+        total: money(sumOf([net, taxTotal(charged)])),
         corrects: corrects.map((one) => one.number).join(", "),
       };
       return columns.map((column) =>

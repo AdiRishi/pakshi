@@ -1,3 +1,4 @@
+import { exact, sumOf } from "@repo/definition/numbers/server";
 import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import type { OrderPayment } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
@@ -50,16 +51,15 @@ export function creditOn(payment: OrderPayment, allocations: Allocations) {
   const unused = parts.find((part) => part.line === null)?.remaining ?? 0;
   if (!unused) return 0;
   // Refunds outside Shop use this receipt's unapplied credit first.
-  const allocated = parts.reduce(
-    (sum, part) => sum + part.amount - part.remaining - part.transferred,
-    0,
+  const outside = exact(payment.refunded).minus(
+    ...parts.map((part) => exact(part.amount).minus(part.remaining, part.transferred)),
   );
-  const outside = Math.max(0, payment.refunded - allocated);
-  return Math.max(0, Math.min(unused - outside, payment.amount - payment.refunded));
+  const left = exact(unused).minus(Math.max(0, outside.units));
+  return Math.max(0, Math.min(left.units, exact(payment.amount).minus(payment.refunded).units));
 }
 
 export const outstandingCredit = (payments: readonly OrderPayment[], allocations: Allocations) =>
-  payments.reduce((sum, payment) => sum + creditOn(payment, allocations), 0);
+  sumOf(payments.map((payment) => creditOn(payment, allocations)));
 
 const readPieces = rowsOf(Schema.Struct({ line: Schema.String, value: Schema.Int }));
 
@@ -82,9 +82,9 @@ export const allocatePayments = Effect.fnUntraced(function* (
       const room = unfilled.get(line) ?? 0;
       const used = Math.min(room, left, limit);
       if (!used) return;
-      unfilled.set(line, room - used);
-      parts.set(line, (parts.get(line) ?? 0) + used);
-      left -= used;
+      unfilled.set(line, exact(room).minus(used).units);
+      parts.set(line, sumOf([parts.get(line) ?? 0, used]));
+      left = exact(left).minus(used).units;
     };
     const before = known.get(id) ?? [];
     for (const part of before) if (part.line !== null) take(part.line, part.amount);

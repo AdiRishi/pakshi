@@ -1,3 +1,4 @@
+import { math } from "@repo/definition/numbers/site";
 import { StaffRefusal } from "@repo/staff-client";
 
 import type { Answer } from "../../../api.ts";
@@ -30,7 +31,8 @@ export function toReview<Data, Query extends { data: Data | undefined; error: Er
 export type Inspection = Order["returns"][number];
 export type Funding = NonNullable<Order["funding"]>;
 export type Payment = Funding["payments"][number];
-export const left = (payment: Payment) => payment.amount.$money[0] - payment.refunded.$money[0];
+export const left = (payment: Payment) =>
+  math.fromWire(payment.amount).minus(math.fromWire(payment.refunded)).units;
 
 export const mayNeedManualRefund = ({ wasByHand, byHandAt }: Answer<"orders.prepare_cancel">) =>
   wasByHand || byHandAt !== null;

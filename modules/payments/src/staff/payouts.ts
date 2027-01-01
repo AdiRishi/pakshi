@@ -1,3 +1,4 @@
+import { moneyOf, sumOfMoney } from "@repo/definition/numbers/server";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { inSteps, rowsOf, staffRefusal } from "@repo/module/runtime";
@@ -79,8 +80,11 @@ const lineOf = (one: Payout): PayoutLine => ({
 });
 
 const mostShown = 100;
-const sum = (some: readonly Payout[], which: "received" | "fees") =>
-  some.reduce((total, one) => total + one[which], 0);
+const sum = (currency: string, some: readonly Payout[], which: "received" | "fees") =>
+  sumOfMoney(
+    currency,
+    some.map((one) => moneyOf(one[which], one.currency)),
+  ).wire;
 
 /** The payouts of a time, which a company makes at most a few times a day. */
 export const showPayouts = Effect.fnUntraced(function* ({
@@ -92,18 +96,17 @@ export const showPayouts = Effect.fnUntraced(function* ({
   const payouts = yield* readPayouts(sql`p.paid_out_at >= ${from} AND p.paid_out_at < ${until}
     AND p.account NOT LIKE ${testAccounts}`);
   return [...Map.groupBy(payouts, ({ currency }) => currency)].map(([currency, some]) => {
-    const amount = (minorUnits: number) => wireMoney(minorUnits, currency);
     const { there = [], gone = [] } = Object.groupBy(some, ({ state }) =>
       state === "missing" || state === "failed" ? "gone" : "there",
     );
     return {
       currency,
-      received: amount(sum(there, "received")),
-      fees: amount(sum(some, "fees")),
-      missing: amount(sum(gone, "received")),
+      received: sum(currency, there, "received"),
+      fees: sum(currency, some, "fees"),
+      missing: sum(currency, gone, "received"),
       count: some.length,
       unchecked: some.filter(({ state }) => state === "reported").length,
-      overTime: inSteps(steps, there).map((ofStep) => amount(sum(ofStep, "received"))),
+      overTime: inSteps(steps, there).map((ofStep) => sum(currency, ofStep, "received")),
       latest: some.slice(0, mostShown).map(lineOf),
     };
   });

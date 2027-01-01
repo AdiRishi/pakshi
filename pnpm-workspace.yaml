@@ -7,6 +7,8 @@ packages:
   - tooling/*
 
 catalog:
+  big.js: 7.0.1
+  "@types/big.js": 7.0.0
   "@alchemy.run/cloudflare": 2.0.0-beta.88
   alchemy: 2.0.0-beta.88
   "@distilled.cloud/cloudflare": 1.0.0-rc.25

@@ -141,6 +141,12 @@ a:is([data-slot="button"], [data-slot="menu-item"]) {
   &:not(:has(button)) [data-slot="number-input-control"] {
     padding-inline: 0.625rem;
   }
+
+  /* The theme marks every other kind of input that is wrong. */
+  [data-slot="number-input-control"][data-invalid] {
+    z-index: 1;
+    border-color: var(--ui-destructive);
+  }
 }
 
 [data-slot="combobox-chips"] {

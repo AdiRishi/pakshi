@@ -1,3 +1,5 @@
+import { exact } from "@repo/definition/numbers/server";
+
 import { take, totalOf, type Holding } from "./money.ts";
 import { isSameRecord, type RecordName } from "./taking-over.ts";
 
@@ -130,7 +132,7 @@ function takeParts(parts: readonly ReturnPart[], amount: number): readonly Retur
   let missing = amount;
   return parts.flatMap((part) => {
     const taken = totalOf(take([part], missing));
-    missing -= taken;
+    missing = exact(missing).minus(taken).units;
     return taken > 0 ? [{ ...part, amount: taken }] : [];
   });
 }

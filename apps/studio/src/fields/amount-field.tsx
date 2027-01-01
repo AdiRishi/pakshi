@@ -1,9 +1,9 @@
+import { sameNumberIn } from "@repo/definition/numbers";
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { MoneyField, SelectField, type FieldProps } from "@repo/ui";
 import { useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
-import { sameNumberIn } from "../money/same-number.ts";
 import { words } from "./words.ts";
 
 interface AmountFieldProps extends FieldProps<WireMoney | null> {

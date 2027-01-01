@@ -12,6 +12,7 @@ it("keeps all three decimal places when editing a dinar price in English in Germ
       <AmountInput
         label="Price"
         currency="KWD"
+        target="kettle"
         value={price}
         onChange={(amount) => {
           price = amount;

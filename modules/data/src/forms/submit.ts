@@ -13,12 +13,16 @@ import { answerPrefix, inputsFor, readForm, unknownInputs } from "./read-form.ts
 import { replyLater } from "./reply.ts";
 
 /** Reads the answers to the questions of staff. Each keeps its question as the visitor saw it. */
-const readAnswers = Effect.fnUntraced(function* (form: FormData, questions: readonly Question[]) {
+const readAnswers = Effect.fnUntraced(function* (
+  form: FormData,
+  questions: readonly Question[],
+  locale: string,
+) {
   const { timeZone } = (yield* Call).release.definition;
   const fields: Fields = Object.fromEntries(
     questions.map(({ id, field }) => [`${answerPrefix}${id}`, field]),
   );
-  const { values } = readForm(form, fields, timeZone);
+  const { values } = readForm(form, fields, { timeZone, locale });
   const { stored, problems } = yield* readFields(fields, values);
   const words = { timeZone, nameOf: () => undefined };
   const answers = Object.entries(fields).flatMap(([name, field]): Json[] => {
@@ -33,15 +37,22 @@ export const submit = Effect.fn("forms.submit")(function* (
   collection: Collection,
   questions: readonly Question[],
   form: FormData,
-  /** Of the visitor, for the reply that they get. */
-  language: string,
+  {
+    language,
+    locale,
+  }: {
+    /** Of the visitor, for the reply that they get. */
+    readonly language: string;
+    /** Of the page with the form, for the numbers in it. */
+    readonly locale: string;
+  },
 ) {
   const { name, definition } = collection;
   const call = yield* Call;
   const { timeZone } = call.release.definition;
   const fields = sentByVisitors(definition.fields);
-  const { values, files } = readForm(form, fields, timeZone);
-  const { answers, problems, names } = yield* readAnswers(form, questions);
+  const { values, files } = readForm(form, fields, { timeZone, locale });
+  const { answers, problems, names } = yield* readAnswers(form, questions, locale);
   const wrong = [...unknownInputs(form, [...inputsFor(fields), ...names]), ...problems];
   const id = crypto.randomUUID();
   const all = definition.staffQuestions ? { ...values, answers } : values;

@@ -45,6 +45,12 @@ export function pickLanguage(acceptLanguage: string, offered: readonly [string, 
   return offered[0];
 }
 
+/** How a page of the site writes its numbers, also in a language that Pakshi has no sentences in. */
+export const localeOfPage = (
+  acceptLanguage: string,
+  { languages }: Pick<SiteDefinition, "languages">,
+) => localeOf(pickLanguage(acceptLanguage, languages));
+
 /**
  * The language of the visitor among those of the site that somebody has texts in. If nobody has any,
  * the page follows the site all the same, with its sentences in English.

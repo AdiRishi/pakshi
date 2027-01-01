@@ -1,7 +1,8 @@
 import { type FieldDefinition, type Fields, productsCollection } from "@repo/definition";
+import { plainNumber, readAmount } from "@repo/definition/numbers";
 import { dayOf, startOfDay, isDay, isTimeOfDay, momentOf } from "@repo/definition/time";
-import { decimalsOf, isEmailAddress, readDecimal } from "@repo/definition/values";
-import { type Json } from "@repo/definition/wire";
+import { isEmailAddress } from "@repo/definition/values";
+import { type Json, wireMoney } from "@repo/definition/wire";
 import { readHtml } from "@repo/formatted-text";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -15,19 +16,12 @@ interface Values {
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
 /** A number of a file as an amount, or `undefined` if the currency has no such amount. */
-function readAmount(currency: string, value: Json) {
-  const decimals = decimalsOf(currency);
-  if (Predicate.isString(value) && /^\d+(?:\.\d+)?$/u.test(value)) {
-    const minor = readDecimal(value, decimals)?.units;
-    return minor !== undefined && Number.isSafeInteger(minor)
-      ? { $money: [minor, currency] }
-      : undefined;
-  }
-  const unit = 10 ** decimals;
-  const minor = Predicate.isNumber(value) ? Math.round(value * unit) : -1;
-  return minor >= 0 && Number.isSafeInteger(minor) && minor / unit === value
-    ? { $money: [minor, currency] }
+function amountIn(currency: string, value: Json) {
+  const text = Predicate.isNumber(value) ? plainNumber(value) : value;
+  const read = Predicate.isString(text)
+    ? readAmount(text, { source: "canonical", currency })
     : undefined;
+  return read?.state === "valid" ? wireMoney(read.units, currency) : undefined;
 }
 const readFileName = Schema.decodeUnknownOption(
   Schema.Struct({ file: Schema.String, alt: Schema.optionalKey(Schema.String) }),
@@ -254,7 +248,7 @@ function convertMoney(
 ) {
   if (field.kind === "money")
     return (
-      readAmount(field.currency, value) ??
+      amountIn(field.currency, value) ??
       needs(`an amount in ${field.currency} such as 25 or "96.00"`)
     );
   const { currencies } = field;
@@ -264,14 +258,14 @@ function convertMoney(
     const [one] = entries;
     const isKnown = one && entries.length === 1 && currencies.includes(one[0]);
     return (
-      (isKnown ? readAmount(...one) : undefined) ??
+      (isKnown ? amountIn(...one) : undefined) ??
       needs(
         `an amount under one of ${currencies.join(" and ")}, such as { "${currencies[0] ?? ""}": 25 }, or 25 ${currencies[0] ?? ""} in a spreadsheet`,
       )
     );
   }
   const amounts = currencies.flatMap((currency) => {
-    const amount = readAmount(currency, written[currency] ?? null);
+    const amount = amountIn(currency, written[currency] ?? null);
     return amount ? [[currency, amount] as const] : [];
   });
   const isWhole = amounts.length === currencies.length && entries.length === amounts.length;

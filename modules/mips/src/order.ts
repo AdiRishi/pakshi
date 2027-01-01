@@ -1,23 +1,29 @@
-import { decimalsOf } from "@repo/definition/values";
+import {
+  decimalsOf,
+  decimalText,
+  isCurrencyCode,
+  mustFit,
+  numberIn,
+  unitsIn,
+} from "@repo/definition/numbers";
 import { type Amount, Currency, ProviderUnclear } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { MipsApi } from "./api.ts";
 
-const currencies = new Set(Intl.supportedValuesOf("currency"));
+/** mIPS counts every amount in major units with two decimals. */
+const decimals = 2;
+
 export const OrderCurrency = Currency.check(
-  Schema.makeFilter((code) => currencies.has(code) && decimalsOf(code) === 2),
+  Schema.makeFilter((code) => isCurrencyCode(code) && decimalsOf(code) === decimals),
 );
 
 export const Order = Schema.Struct({
   id_order: Schema.String,
   order_status: Schema.String,
   amount: Schema.Finite.check(
-    Schema.makeFilter((value) => {
-      const cents = Math.round(value * 100);
-      return cents >= 0 && Number.isSafeInteger(cents) && cents / 100 === value;
-    }),
+    Schema.makeFilter((value) => value >= 0 && unitsIn(value, decimals) !== undefined),
   ),
   currency: OrderCurrency,
   order_link: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -29,11 +35,12 @@ const Orders = Schema.Struct({ orders: Schema.Array(Order) });
 export const orderFor = (reference: string, { minorUnits, currency }: Amount) => ({
   id_order: reference,
   currency,
-  amount: minorUnits / 100,
+  amount: mustFit(numberIn(decimalText(minorUnits, decimals))),
 });
 
 export const amountIn = ({ amount, currency }: typeof Order.Type): Amount => ({
-  minorUnits: Math.round(amount * 100),
+  // The schema has refused an amount that isn't a whole number of cents.
+  minorUnits: unitsIn(amount, decimals) ?? 0,
   currency,
 });
 

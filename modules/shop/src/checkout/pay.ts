@@ -1,4 +1,5 @@
 import type { Place } from "@repo/addresses";
+import { exact } from "@repo/definition/numbers/server";
 import { ask, Database, measure, readerFor, Refusal, transaction } from "@repo/module/runtime";
 import { closeUnpaid, holdFor, isSettled } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
@@ -25,6 +26,7 @@ import {
 import { placeOrder } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
+import { amountOf } from "../rules/totals.ts";
 import { forVisitors } from "../texts/index.ts";
 import { type Quote, stillOffered } from "./quote.ts";
 import { checkoutPath } from "./start.ts";
@@ -104,7 +106,7 @@ export const linesFor = Effect.fnUntraced(function* (
         { product, variant, title, options, sku, note, quantity, price, list, waiting, comesOn },
         position,
       ) => {
-        const amount = price * quantity;
+        const amount = amountOf({ price, quantity });
         const value = lines[position] ?? 0;
         return {
           ...line(position, value),
@@ -123,7 +125,7 @@ export const linesFor = Effect.fnUntraced(function* (
           quantity,
           price,
           amount,
-          discount: amount - value,
+          discount: exact(amount).minus(value).units,
         };
       },
     ),

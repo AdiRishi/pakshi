@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { Revision } from "../contract/revisions.ts";
 import { TaxTerms } from "../contract/taxes.ts";
+import { amountOf } from "../rules/totals.ts";
 import { linesOfOrder, OrderRow, SaleLine } from "./rows.ts";
 
 export const EditedSale = Schema.Struct({
@@ -55,7 +56,7 @@ export const saleFields = (sold: Revision["before"]) => ({
   sku: sold.sku,
   list_id: sold.list,
   price: sold.price,
-  amount: sold.price * sold.quantity,
+  amount: amountOf(sold),
   discount: sold.discount,
   value: sold.value,
   exchange_value: sold.exchangeValue,

@@ -1,6 +1,7 @@
 import { autoComplete, isNumber, type PlaceForm } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { chooseLanguage } from "@repo/data";
+import { exact } from "@repo/definition/numbers/server";
 import { inEnglish, type Said, write } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { readBusinessBuyer, rulesOf } from "@repo/invoices/rules";
@@ -10,6 +11,7 @@ import * as Struct from "effect/Struct";
 
 import { explainCode } from "../cart/explain-code.ts";
 import type { OpenedCheckout, ShopInput } from "../contract/index.ts";
+import { amountOf } from "../rules/totals.ts";
 import { forVisitors } from "../texts/index.ts";
 import { fields, type Mistakes } from "./answers.ts";
 import { tellDifference } from "./differences.ts";
@@ -100,7 +102,7 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
       waiting,
       comesOn,
       note: note || null,
-      total: money(price * quantity),
+      total: money(amountOf({ price, quantity })),
     })),
     requiresAcceptance: quote.requiresAcceptance,
     changes: quote.differences.map((one) => tellDifference(one, forVisitors.in(reader), currency)),
@@ -132,7 +134,7 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
       price: money(way.price),
       total: money(way.total),
       deposit: way.deposit === null ? null : money(way.deposit),
-      balance: way.deposit === null ? null : money(way.total - way.deposit),
+      balance: way.deposit === null ? null : money(exact(way.total).minus(way.deposit).units),
       ...included(way),
       cash: way.cash && {
         fee: money(way.cash.fee),

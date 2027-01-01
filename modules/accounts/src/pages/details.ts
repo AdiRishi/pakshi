@@ -99,7 +99,11 @@ export const detailsRoutes = [
       const unfinished = yield* findUnfinished;
       if (!unfinished) return yield* startAgain(visit, href);
       const { person, fields, timeZone } = unfinished;
-      const { values, uploads } = readAnswers(fields, form, { timeZone, stored: {} });
+      const { values, uploads } = readAnswers(fields, form, {
+        timeZone,
+        locale: visit.language.locale,
+        stored: {},
+      });
       const { stored, faults } = yield* readAnswered(fields, values, uploads);
       const left = Object.keys(missingFields(fields, stored)).map((name): [string, Reason] => [
         name,

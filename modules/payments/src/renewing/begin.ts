@@ -1,3 +1,4 @@
+import { sumOf } from "@repo/definition/numbers/server";
 import { newSecret } from "@repo/definition/values";
 import { isOneOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -115,7 +116,7 @@ export const beginPlan = Effect.fnUntraced(function* (
   );
 
   const { waits } = deal;
-  const paid = deal.due + deal.stops.reduce((sum, { credit }) => sum + credit, 0);
+  const paid = sumOf([deal.due, ...deal.stops.map(({ credit }) => credit)]);
   const renews = yield* mayRenew(payment, collector);
   const scheduleZone = renews ? providerZone : null;
   const subscription: Subscription = {

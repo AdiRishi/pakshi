@@ -4,6 +4,7 @@
   "description": "Makes invoices and credit notes with consecutive numbers, for the shop and for payments.",
   "type": "module",
   "exports": {
+    "./amounts": "./dist/rules/amounts.js",
     "./checkout": "./dist/checkout/index.js",
     "./contract": "./dist/contract/index.js",
     "./rules": "./dist/rules/index.js",

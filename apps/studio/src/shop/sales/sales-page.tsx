@@ -1,3 +1,4 @@
+import { math } from "@repo/definition/numbers/site";
 import { dayOf, addDays } from "@repo/definition/time";
 import { nameOfThing } from "@repo/definition/values";
 import {
@@ -229,7 +230,7 @@ function Breakdown({ sold }: { sold: Interval }) {
   const { number, money: format } = useFormat();
   const { total, pending, refunded, disputed, retained, tax, invoiced, credited, goodwill } = sold;
   const currency = total.$money[1];
-  const billed = invoiced.$money[0] - credited.$money[0];
+  const billed = math.fromWire(invoiced).minus(math.fromWire(credited));
   const line = (label: string, value: string) => (
     <div className="flex justify-between gap-2">
       <dt>{label}</dt>
@@ -254,9 +255,11 @@ function Breakdown({ sold }: { sold: Interval }) {
             {line(text.invoiced, money(invoiced))}
             {line(text.credited, money(credited))}
             {line(text.tax, money(tax))}
-            {line(text.beforeTax, format(billed - tax.$money[0], currency))}
+            {line(text.beforeTax, money(billed.minus(math.fromWire(tax)).wire))}
           </dl>
-          {billed !== retained.$money[0] && <p className="text-muted-foreground">{text.issued}</p>}
+          {billed.units !== retained.$money[0] && (
+            <p className="text-muted-foreground">{text.issued}</p>
+          )}
         </>
       )}
     </>

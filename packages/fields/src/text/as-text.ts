@@ -1,5 +1,12 @@
 import { addressLines } from "@repo/addresses/world";
 import { type FieldDefinition, labelOf } from "@repo/definition";
+import {
+  decimalsOf,
+  decimalText,
+  moneyText,
+  numberText,
+  plainNumber,
+} from "@repo/definition/numbers";
 import { readerOf } from "@repo/definition/texts";
 import {
   momentOf,
@@ -9,7 +16,6 @@ import {
   type Clock,
   clockTimeOf,
 } from "@repo/definition/time";
-import { decimalsOf, moneyText, numberText } from "@repo/definition/values";
 import { linkedPage, type Json, type WireMoney } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -37,7 +43,7 @@ interface Reading {
 
 /** An amount as every spreadsheet reads it: "25.00 GBP". */
 const plainAmount = ({ $money: [minor, currency] }: WireMoney) =>
-  `${(minor / 10 ** decimalsOf(currency)).toFixed(decimalsOf(currency))} ${currency}`;
+  `${decimalText(minor, decimalsOf(currency))} ${currency}`;
 
 /** A stored value as people write it, for titles, emails and spreadsheets. */
 export function asText(field: FieldDefinition, value: StoredValue, reading: Reading): string {
@@ -109,7 +115,7 @@ export function asText(field: FieldDefinition, value: StoredValue, reading: Read
     case "privateLink":
       return "";
     default:
-      return Predicate.isNumber(value) ? String(value) : textOf(value);
+      return Predicate.isNumber(value) ? plainNumber(value) : textOf(value);
   }
 }
 

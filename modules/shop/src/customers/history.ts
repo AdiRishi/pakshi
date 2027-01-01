@@ -1,3 +1,4 @@
+import { moneyOf } from "@repo/definition/numbers/server";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { checkPerson, Database, isOneOf, rowsOf, transaction } from "@repo/module/runtime";
@@ -75,7 +76,10 @@ export const customerHistory = Effect.fn("orders.history")(function* ({
       refunded: wireMoney(refunded, currency),
       disputed: wireMoney(disputed, currency),
       goingBack: wireMoney(goingBack, currency),
-      retained: wireMoney(paid - refunded - disputed, currency),
+      retained: moneyOf(paid, currency).minus(
+        moneyOf(refunded, currency),
+        moneyOf(disputed, currency),
+      ).wire,
     })),
     hasMore: found.length > recent,
     orders: latest.map((order) => {

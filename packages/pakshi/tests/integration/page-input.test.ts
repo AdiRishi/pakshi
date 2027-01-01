@@ -101,3 +101,77 @@ test("takes a donation in rupees and refuses one that the visitor wrote in pound
     answer: { ok: false, code: "invalid", fields: { amount: expect.any(String) } },
   });
 });
+
+const dinars = defineSite({
+  name: "Souk",
+  timeZone: "Asia/Kuwait",
+  languages: ["en-GB", "de"],
+  data: {},
+});
+const offer = action({
+  input: {
+    price: field.money({ currency: "KWD", optional: true }),
+    size: field.group({
+      optional: true,
+      fields: { extra: field.money({ currency: "KWD" }), metres: field.number({ decimals: 3 }) },
+    }),
+  },
+  run: ({ input }) => [
+    input.price?.minorUnits ?? null,
+    input.size?.extra.minorUnits ?? null,
+    input.size?.metres ?? null,
+  ],
+});
+
+test("reads an amount as its page writes it, for any browser and with or without JavaScript", async ({
+  local,
+}) => {
+  const { visit } = await local.site(dinars);
+  const reads = { "Accept-Language": "fr-FR,en-US;q=0.5" };
+  for (const [page, text, units] of [
+    ["/en-GB/sell", "1,250", 1_250_000],
+    ["/en-GB/sell", "1.250", 1250],
+    ["/de/sell", "1.250", 1_250_000],
+    ["/de/sell", "1,250", 1250],
+  ] as const) {
+    // Without JavaScript the browser sends a form, and otherwise the values of its inputs.
+    const form = new FormData();
+    form.set(formInputs.trap, "");
+    form.set(formInputs.waited, "60000");
+    form.set("price", text);
+    form.set("size.extra", text);
+    // What `<input type="number">` sends, also in German.
+    form.set("size.metres", "1.250");
+    const answer = { ok: true, value: [units, units, 1.25] };
+    // SAFETY: It is an action of this site.
+    const sent = await visit(() => serve(offer as never, form), "", page, reads);
+    expect(sent.result).toMatchObject({ answer });
+    const values = { price: text, size: { extra: text, metres: "1.250" } };
+    // SAFETY: A page can send texts for all of them.
+    const called = await visit(() => offer(values as never), "", page, reads);
+    expect(called.result).toMatchObject(answer);
+  }
+});
+
+test("says that an empty amount is none, and refuses one that it can't read", async ({ local }) => {
+  const { visit } = await local.site(dinars);
+  // SAFETY: A page can send texts for all of them.
+  const send = async (price: string) => (await visit(() => offer({ price } as never))).result;
+  expect(await send(" ")).toMatchObject({ ok: true, value: [null, null, null] });
+  for (const price of ["1,2,5,0", "1 2.50", "1.2505", "£1.250"])
+    expect(await send(price)).toMatchObject({
+      ok: false,
+      code: "invalid",
+      fields: { price: expect.any(String) },
+    });
+  // No page makes these, and anybody can send them.
+  for (const minorUnits of [-1, 0.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    const price = { minorUnits, currency: "KWD" };
+    // SAFETY: An amount that the types of the action refuse.
+    expect((await visit(() => offer({ price } as never))).result).toMatchObject({
+      ok: false,
+      code: "invalid",
+      fields: { price: "This isn't an amount in KWD." },
+    });
+  }
+});

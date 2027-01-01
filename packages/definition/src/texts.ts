@@ -5,6 +5,7 @@ export {
   chooseLanguage,
   inEnglish,
   languageOfPage,
+  localeOfPage,
   ours,
   pickLanguage,
   readerOf,

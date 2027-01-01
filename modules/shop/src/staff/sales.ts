@@ -1,4 +1,5 @@
 import { addressLines } from "@repo/addresses/world";
+import { moneyOf } from "@repo/definition/numbers/server";
 import { dayOf } from "@repo/definition/time";
 import { describeThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
@@ -28,6 +29,15 @@ import { salesActivity, testPurchase } from "../orders/sales.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { orderAccess } from "./lines.ts";
+
+/**
+ * What an exchanged line still counts for. The part of the pieces that are gone is rounded half up, and
+ * the rest stays. SQLite makes a fraction of a product that is too large, so it divides before it
+ * multiplies. Then no step is larger than the value of the line, or than the square of its quantity.
+ */
+const leftOfExchange = `l.exchange_value
+  - l.exchange_value / l.quantity * (l.cancelled + l.returned)
+  - (l.exchange_value % l.quantity * (l.cancelled + l.returned) + l.quantity / 2) / l.quantity`;
 
 const mostRows = 10_000;
 const mostThings = 50;
@@ -111,7 +121,10 @@ function amounts(row: typeof Totals.Type, currency: string) {
     refunded: money(row.refunded),
     pending: money(row.pending),
     disputed: money(row.disputed),
-    retained: money(row.total - row.refunded - row.disputed),
+    retained: moneyOf(row.total, currency).minus(
+      moneyOf(row.refunded, currency),
+      moneyOf(row.disputed, currency),
+    ).wire,
     invoiced: money(row.invoiced),
     credited: money(row.credited),
     tax: money(row.tax),
@@ -184,8 +197,7 @@ export const showSales = Effect.fn("shop.sales")(function* (input: SalesInput<"s
   const items = yield* readSoldItems(sql`SELECT l.variant, l.title, l.options, max(o.paid_at),
       sum(l.quantity - l.cancelled - l.returned) AS quantity,
       sum(CASE WHEN l.exchange_value IS NULL THEN l.unbilled_value + l.sent_value
-        ELSE l.exchange_value - (l.exchange_value * (l.cancelled + l.returned) + l.quantity/2) / l.quantity
-        END) AS total
+        ELSE ${sql.literal(leftOfExchange)} END) AS total
     FROM (${sold}) o JOIN shop_order_lines l ON l.order_id = o.id AND l.kind = 'item'
     GROUP BY l.variant HAVING sum(l.quantity - l.cancelled - l.returned) > 0
     ORDER BY 5 DESC, 6 DESC, l.variant LIMIT ${mostThings}`);

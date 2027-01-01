@@ -1,4 +1,4 @@
-import { decimalsOf } from "@repo/definition/values";
+import { decimalsOf, decimalText, plainNumber } from "@repo/definition/numbers";
 import { type WireMoney } from "@repo/definition/wire";
 
 /** Money keeps all of its decimals, so that 12.50 is the same in every file. */
@@ -10,15 +10,13 @@ export type Cell = string | number | WireMoney;
  */
 const harmless = (text: string) => (/^[=+\-@\t\r\n＝＋－＠]/u.test(text) ? `'${text}` : text);
 
-const plainAmount = ({ $money: [minor, currency] }: WireMoney) => {
-  const decimals = decimalsOf(currency);
-  return (minor / 10 ** decimals).toFixed(decimals);
-};
+const plainAmount = ({ $money: [minor, currency] }: WireMoney) =>
+  decimalText(minor, decimalsOf(currency));
 
 const write = (cell: Cell) => {
   if (cell instanceof Object) return plainAmount(cell);
-  if (Number.isFinite(cell)) return String(cell);
-  const text = harmless(String(cell));
+  if (typeof cell === "number") return plainNumber(cell);
+  const text = harmless(cell);
   return /[",\r\n;]/u.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 

@@ -1,5 +1,6 @@
+import { isCurrencyCode, readAmount } from "@repo/definition/numbers";
+import { exact } from "@repo/definition/numbers/server";
 import { write } from "@repo/definition/texts";
-import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { chooseIn, inOrderOf, pageOfIds } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
@@ -31,20 +32,17 @@ export const paymentOf = Effect.fnUntraced(function* (id: string) {
   return (yield* (yield* Books).payments.one(id)) ?? (yield* missing());
 });
 
-const currencyCodes = new Set(Intl.supportedValuesOf("currency"));
-
 /** Finds "£12.50" in each currency of the site, and "12,50 EUR" only in euros. */
 const costs = Effect.fnUntraced(function* (typed: string) {
   const { sql } = yield* Books;
   const { payments } = (yield* Call).release.definition;
+  const { locale } = yield* staffReader;
   const number = typed.replaceAll(/\p{Sc}|\p{L}/gu, "").trim();
-  const named = (typed.toUpperCase().match(/\p{L}+/gu) ?? []).filter((code) =>
-    currencyCodes.has(code),
-  );
+  const named = (typed.toUpperCase().match(/\p{L}+/gu) ?? []).filter(isCurrencyCode);
   const currencies = named.length ? named : Object.keys(payments?.currencies ?? {});
   return currencies.flatMap((currency) => {
-    const amount = readDecimal(number, decimalsOf(currency))?.units;
-    return amount === undefined ? [] : [sql`(currency = ${currency} AND amount = ${amount})`];
+    const read = readAmount(number, { source: "localized", locale, currency });
+    return read.state === "valid" ? [sql`(currency = ${currency} AND amount = ${read.units})`] : [];
   });
 });
 
@@ -157,7 +155,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     besides: paid.map((one) => ({
       id: one.id,
       buyer: { name: one.buyerName, email: one.buyerEmail },
-      amount: wireMoney(one.amount - one.refunded, one.currency),
+      amount: wireMoney(exact(one.amount).minus(one.refunded).units, one.currency),
     })),
     approvals: approvals.map(({ cause, ...one }) => ({
       ...one,

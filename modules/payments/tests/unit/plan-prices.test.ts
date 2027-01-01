@@ -75,6 +75,20 @@ it("turns more unused time than the new price into days of the new plan", () => 
   expect(begins.calendar).toEqual({ from: begins.until, periods: 0 });
 });
 
+it("keeps the last millisecond that an unused amount pays for", () => {
+  const old = {
+    ...running("silver", { opens: silver, every: "year", amount: 113 }),
+    paid: paid("2027-03-11T09:00Z", "2028-03-11T09:00Z", 113),
+  };
+  const begins = begin(newPlan({ opens: gold, amount: 100 }), [old], {
+    ...moment,
+    timeZone: "UTC",
+  });
+  // 113 hundredths of 31 days.
+  expect(begins).toMatchObject({ due: 0, credit: 113 });
+  expect(begins.until - now).toBe(3_026_592_000);
+});
+
 it("gives no credit for time that was refunded", () => {
   const refunded = running("silver", { opens: silver });
   const nothing = { ...refunded, paid: { ...refunded.paid, worth: 0 } };

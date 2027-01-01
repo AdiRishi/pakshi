@@ -1,4 +1,5 @@
 import type { Fields } from "@repo/definition";
+import type { Source } from "@repo/definition/numbers";
 import type { Value, ValueObject } from "@repo/module/site";
 
 import type { Context } from "../calling/context.ts";
@@ -47,16 +48,18 @@ function encode(fields: Fields, values: ValueObject) {
  * a field is left out.
  */
 export async function readInput(
-  { site, reads }: Pick<Context, "site" | "reads">,
+  { site }: Pick<Context, "site">,
   fields: Fields,
   sent: ValueObject | null | undefined,
+  /** Who wrote the numbers that come as texts. */
+  source: Source,
 ): Promise<ValueObject> {
   const given = isObject(sent) ? sent : {};
   const known = Object.keys(fields).flatMap((name) =>
     Object.hasOwn(given, name) && given[name] !== undefined ? [[name, given[name]] as const] : [],
   );
   const values = loosen(fields, Object.fromEntries(known), {
-    reads,
+    source,
     timeZone: site.definition.timeZone,
   });
   const checked = checkSimple(fields, values);

@@ -1,3 +1,4 @@
+import { exact, moneyOf, sumOfMoney } from "@repo/definition/numbers/server";
 import { wireMoney } from "@repo/definition/wire";
 import { ask, checkPerson, Database, readerFor, Refusal } from "@repo/module/runtime";
 import {
@@ -57,7 +58,7 @@ export const checkDeposit = Effect.fnUntraced(function* (
       code: "invalid",
       message: "A deposit must leave a balance to pay.",
     });
-  yield* checkOrderAmount(currency, total - deposit);
+  yield* checkOrderAmount(currency, exact(total).minus(deposit).units);
   yield* checkOrderAmount(currency, deposit);
 });
 
@@ -86,18 +87,24 @@ const paymentState = ({ state, url, isMistaken }: OrderPayment) => {
 export function funding(order: OrderRow, total: number, payments: readonly OrderPayment[]) {
   const real = payments.filter((payment) => !payment.isMistaken);
   const receipts = real.filter((payment) => payment.state === "paid");
-  const paid = receipts.reduce((sum, p) => sum + p.amount, 0);
-  const refunded = receipts.reduce((sum, p) => sum + p.refunded, 0);
-  const disputed = receipts.reduce((sum, p) => sum + p.disputed, 0);
-  const goingBack = receipts.reduce((sum, p) => sum + p.goingBack, 0);
-  const returned = receipts.reduce((sum, p) => sum + confirmedRefund(p), 0);
+  const inAll = (some: readonly OrderPayment[], of: (payment: OrderPayment) => number) =>
+    sumOfMoney(
+      order.currency,
+      some.map((payment) => moneyOf(of(payment), payment.currency)),
+    ).units;
+  const paid = inAll(receipts, (p) => p.amount);
+  const refunded = inAll(receipts, (p) => p.refunded);
+  const disputed = inAll(receipts, (p) => p.disputed);
+  const goingBack = inAll(receipts, (p) => p.goingBack);
+  const returned = inAll(receipts, confirmedRefund);
   const held = holdsOrder(order, disputed);
   const pending = real.filter((payment) => paymentState(payment) === "checking");
-  const checking = pending.reduce((sum, p) => sum + p.amount, 0);
+  const checking = inAll(pending, (p) => p.amount);
   const open = real.find((p) => p.state === "open");
   // A correction after dispatch keeps the original payment date but can leave a new bill.
   const settled = order.paid_at !== null && !open && !checking;
-  const due = order.status === "cancelled" || settled ? 0 : Math.max(0, total - paid);
+  const due =
+    order.status === "cancelled" || settled ? 0 : Math.max(0, exact(total).minus(paid).units);
   const url = held || checking || !due ? null : (open?.url ?? null);
   return {
     receipts,
@@ -156,7 +163,7 @@ export const reviseFunding = Effect.fnUntraced(function* (id: string, difference
   if (held || checking) return yield* unresolved;
   yield* allocatePayments(order, lines, payments);
   if (!difference) return;
-  const due = total - paid;
+  const due = exact(total).minus(paid).units;
   // Closing the only unpaid bill cancels the order. Its successor must already exist.
   if (due > 0) {
     yield* checkOrderAmount(order.currency, due);

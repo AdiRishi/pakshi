@@ -1,5 +1,4 @@
-import { numberText } from "../values/amounts.ts";
-import { moneyText } from "../values/currencies.ts";
+import { moneyText, numberText } from "../numbers.ts";
 import { languageName } from "../values/languages.ts";
 import type { Reader, Said, Sentence, Value } from "./said.ts";
 import { sentenceFor, type Text, type TextFile } from "./text.ts";

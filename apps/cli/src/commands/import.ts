@@ -7,6 +7,7 @@ import * as Schedule from "effect/Schedule";
 import { renewed } from "../cloud/runtime.ts";
 import { ImportRefused } from "../importing/ask.ts";
 import { importFolder, type ImportOptions } from "../importing/import-folder.ts";
+import { sayNumbers } from "../importing/numbers.ts";
 import { checkRunning, type Door, localDoor } from "../local-site.ts";
 import type { Answer } from "../output.ts";
 import { withSiteOrProject } from "../with-site.ts";
@@ -77,6 +78,8 @@ export const importEntries = Effect.fnUntraced(function* ({
   const sentences = [
     `${dryRun ? "Nothing was changed. This would come into" : "Imported into"} ${collection}: ${known.join(", ") || "nothing"}.`,
   ];
+  if (dryRun && done.numbers.length)
+    sentences.push(`Numbers were read like this: ${sayNumbers(done.numbers)}.`);
   const isTable = done.made === "records" || done.made === "people";
   if (done.left.length)
     sentences.push(

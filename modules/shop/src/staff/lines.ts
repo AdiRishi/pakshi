@@ -1,3 +1,4 @@
+import { fromWire } from "@repo/definition/numbers/server";
 import { wireMoney } from "@repo/definition/wire";
 import { Call, mayDo, seesAmounts, Database, findNoted, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -62,7 +63,7 @@ export const orderLine = (
 ): ListedOrder => {
   const { total, delivery } = costOf(lines);
   const waiting = toSendOf(order, lines);
-  const refunded = funding ? funding.refunded.$money[0] + funding.goingBack.$money[0] : 0;
+  const refunded = funding ? fromWire(funding.refunded).plus(fromWire(funding.goingBack)).units : 0;
   return {
     id: order.id,
     revision: order.revision,

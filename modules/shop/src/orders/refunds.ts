@@ -1,6 +1,7 @@
+import { exact, partOf, sumOf } from "@repo/definition/numbers/server";
 import { wireMoney } from "@repo/definition/wire";
+import { creditFits, creditPart, lessCredit, taxTotal } from "@repo/invoices/amounts";
 import { DocumentLine, invoices } from "@repo/invoices/contract";
-import { creditFits, creditPart, lessCredit, partOf, taxTotal } from "@repo/invoices/rules";
 import { ask, Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -102,15 +103,15 @@ export function refundTotals(
   lines: readonly DocumentLine[],
 ) {
   return {
-    amount: parts.reduce((sum, part) => sum + part.amount, 0),
+    amount: sumOf(parts.map((part) => part.amount)),
     ...creditTotals(lines),
   };
 }
 
 function creditTotals(lines: readonly DocumentLine[]) {
   return {
-    creditAmount: lines.reduce((sum, line) => sum + line.gross, 0),
-    tax: lines.reduce((sum, line) => sum + taxTotal(line.taxes), 0),
+    creditAmount: sumOf(lines.map((line) => line.gross)),
+    tax: sumOf(lines.map((line) => taxTotal(line.taxes))),
   };
 }
 
@@ -126,15 +127,15 @@ const notesFor = Effect.fnUntraced(function* (sourceId: string, lines: readonly 
 function addCredit(line: DocumentLine, more: DocumentLine): DocumentLine {
   return {
     ...line,
-    gross: line.gross + more.gross,
-    net: line.net + more.net,
+    gross: sumOf([line.gross, more.gross]),
+    net: sumOf([line.net, more.net]),
     quantity: line.quantity + more.quantity,
-    discount: line.discount + more.discount,
-    grossDiscount: (line.grossDiscount ?? 0) + (more.grossDiscount ?? 0),
+    discount: sumOf([line.discount, more.discount]),
+    grossDiscount: sumOf([line.grossDiscount ?? 0, more.grossDiscount ?? 0]),
     taxes: line.taxes.map((tax, index) => ({
       ...tax,
-      amount: tax.amount + more.taxes[index]!.amount,
-      taxable: tax.taxable + more.taxes[index]!.taxable,
+      amount: sumOf([tax.amount, more.taxes[index]!.amount]),
+      taxable: sumOf([tax.taxable, more.taxes[index]!.taxable]),
     })),
   };
 }
@@ -277,7 +278,7 @@ function creditLines(
   return current.flatMap((line) => {
     const amounts = Map.groupBy(byLine.get(line.id) ?? [], (part) => part.source);
     return Array.from(amounts, ([source, portions]) => {
-      const gross = portions.reduce((sum, part) => sum + part.amount, 0);
+      const gross = sumOf(portions.map((part) => part.amount));
       const before = previous.flatMap((row) => row.lines).filter((part) => part.source === source);
       const { invoice: _, ...left } = bySource.get(source) ?? before.reduce(lessCredit, sold(line));
       const pools = returned.flatMap<Pool>((piece) => {
@@ -353,22 +354,27 @@ export const refundPlan = Effect.fnUntraced(function* (
       ? yield* refundablePieces(id, reason.pieces, order.pay_by === "cash")
       : reason.amount;
   const shippingDeduction = Math.min(fee, gross);
-  const requested =
-    gross - shippingDeduction + (close ? outstandingCredit(receipts, allocated) : 0);
+  const requested = exact(gross)
+    .minus(shippingDeduction)
+    .plus(close ? outstandingCredit(receipts, allocated) : 0).units;
   if (requested <= 0 && !shippingDeduction && reason.kind !== "exchange")
     return yield* staffRefusal("invalid", forStaff.said("return.amount", { currency }));
   let remaining = requested;
+  const took = (amount: number) => {
+    remaining = exact(remaining).minus(amount).units;
+  };
   if (close) {
-    for (const receipt of available)
-      remaining -= take(receipt, null, Math.min(remaining, receipt.credit));
+    for (const receipt of available) took(take(receipt, null, Math.min(remaining, receipt.credit)));
   }
   if (reason.kind === "return" || reason.kind === "combined") {
     for (const piece of reason.pieces) {
       // A payment-page refund after cancellation can have credited both goods and postage.
       const value = pieceValue(piece);
       const credited =
-        close && sale ? Math.max(0, piece.value - (bySource.get(piece.line)?.gross ?? 0)) : 0;
-      remaining -= takePiece(piece, Math.min(remaining, value - credited));
+        close && sale
+          ? Math.max(0, exact(piece.value).minus(bySource.get(piece.line)?.gross ?? 0).units)
+          : 0;
+      took(takePiece(piece, Math.min(remaining, exact(value).minus(credited).units)));
     }
   }
   // The combined operation allows an explicit adjustment on top of the price of the goods.
@@ -376,21 +382,21 @@ export const refundPlan = Effect.fnUntraced(function* (
     reason.kind === "goodwill" ||
     (reason.kind === "combined" &&
       order.pay_by === "online" &&
-      reason.amount > reason.pieces.reduce((sum, piece) => sum + pieceValue(piece), 0))
+      reason.amount > sumOf(reason.pieces.map(pieceValue)))
   ) {
     const targets = available
       .toReversed()
       .filter((receipt) => reason.kind !== "goodwill" || reason.payment === receipt.payment);
     // A price reduction already credited the sale. Only the unapplied money still needs to move.
-    for (const receipt of targets) remaining -= take(receipt, null, remaining);
+    for (const receipt of targets) took(take(receipt, null, remaining));
     for (const receipt of targets) {
       if (late.has(receipt.payment)) {
         const shares = allocated.get(receipt.payment) ?? [];
         for (const part of lateCreditParts(receipt.payment, shares, bySource, remaining))
-          remaining -= take(receipt, part.line, Math.min(remaining, part.amount));
+          took(take(receipt, part.line, Math.min(remaining, part.amount)));
       }
       for (const share of [...receipt.shares.values()].reverse())
-        if (share.line !== null) remaining -= take(receipt, share.line, remaining);
+        if (share.line !== null) took(take(receipt, share.line, remaining));
     }
   }
   if (
@@ -406,7 +412,7 @@ export const refundPlan = Effect.fnUntraced(function* (
     order.issuer_id,
     reason.kind === "exchange" ? reason.limits : null,
   );
-  if (reason.kind === "exchange" && parts.reduce((sum, part) => sum + part.amount, 0) !== requested)
+  if (reason.kind === "exchange" && sumOf(parts.map((part) => part.amount)) !== requested)
     return yield* orderChanged;
   const lines = creditLines(parts, {
     order,

@@ -24,6 +24,8 @@ export interface ImportOptions {
   readonly folder: string;
   readonly publish: boolean;
   readonly dryRun: boolean;
+  /** Whose format the numbers of a spreadsheet have. */
+  readonly numberLocale?: string | undefined;
 }
 
 /** `left` is what staff have changed, planned, published, withdrawn or deleted since the last import. */
@@ -143,9 +145,13 @@ const uploader = (staff: StaffClient, target: Target, files: Found) => {
 const count = (entries: number) => (entries === 1 ? "1 entry" : `${entries} entries`);
 
 /** What the folder has for this collection: one file for each entry, or a spreadsheet of records. */
-const readEntries = Effect.fnUntraced(function* (folder: string, target: Target) {
+const readEntries = Effect.fnUntraced(function* (
+  folder: string,
+  target: Target,
+  numberLocale?: string,
+) {
   if (target.made === "records" || target.made === "people")
-    return yield* readTable(folder, target);
+    return yield* readTable(folder, target, numberLocale);
   const { entries, mistakes } = yield* readFolder(folder);
   const [, second] = entries;
   if (target.made !== "single" || !second) return { entries, mistakes };
@@ -242,7 +248,8 @@ export const importFolder = Effect.fn("importFolder")(function* (
   const spreadsheet = collection === productsCollection && (yield* readProducts(folder));
   if (spreadsheet && currency)
     return yield* importProducts(spreadsheet, { ...options, staff, target, currency, report });
-  const { entries: written, mistakes } = yield* readEntries(folder, target);
+  const read = yield* readEntries(folder, target, options.numberLocale);
+  const { entries: written, mistakes } = read;
   const { entries, leftOut } = withoutTwins(written);
   yield* report(`Checking ${count(entries.length)}`);
   const files = yield* lookAtFiles(folder, target, entries);
@@ -316,5 +323,6 @@ export const importFolder = Effect.fn("importFolder")(function* (
     left: [...left],
     published: namesOf(toPublish),
     remarks: [...leftOut, ...checked.remarks],
+    numbers: "numbers" in read ? read.numbers : [],
   };
 });

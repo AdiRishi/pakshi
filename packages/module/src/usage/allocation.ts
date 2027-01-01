@@ -1,4 +1,4 @@
-import { decimalsOf } from "@repo/definition/values";
+import { decimalsOf } from "@repo/definition/numbers";
 import * as Array from "effect/Array";
 import * as BigDecimal from "effect/BigDecimal";
 import * as Effect from "effect/Effect";

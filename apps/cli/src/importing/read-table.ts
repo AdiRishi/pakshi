@@ -1,6 +1,13 @@
 import type { FieldDefinition } from "@repo/definition";
 import { hasExtraCells, readCsv, type CsvRow } from "@repo/definition/csv";
-import { decimalsOf } from "@repo/definition/values";
+import {
+  type AmountReading,
+  type DecimalReading,
+  decimalsOf,
+  decimalText,
+  numberIn,
+  spreadsheetNumbers,
+} from "@repo/definition/numbers";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
@@ -8,6 +15,7 @@ import * as Schema from "effect/Schema";
 
 import type { Target } from "./convert.ts";
 import { entryIdOf, isPrivateName } from "./entry-id.ts";
+import { formatAdvice, wrongFormat } from "./numbers.ts";
 import type { Mistake, NamedEntry } from "./read-folder.ts";
 import { readText } from "./read-text.ts";
 
@@ -51,39 +59,47 @@ const ticks = new Map<string, boolean>([
   ...["false", "no", "0", "faux", "non"].map((word) => [word, false] as const),
 ]);
 
-/**
- * An amount as people write it in a cell, or `undefined`. With more decimals than the currency has,
- * the dot or the comma stands between thousands, and 1.250 EUR would become 1.25 EUR.
- */
-function readAmount(text: string, currency: string, hasDecimalComma: boolean) {
-  const written = hasDecimalComma
-    ? /^(\d+|\d{1,3}(?:\s\d{3})+)(?:[.,](\d+))?$/u
-    : /^(\d+|\d{1,3}(?:\s\d{3})+)(?:\.(\d+))?$/u;
-  const [, whole, decimals = ""] = written.exec(text.trim()) ?? [];
-  return whole === undefined || decimals.length > decimalsOf(currency)
-    ? undefined
-    : Number(`${whole.replaceAll(/\s/gu, "")}.${decimals}`);
+/** As a file of an entry would have it. Only an amount that no number of JSON can say is a text. */
+const plainAmount = (units: number, currency: string) => {
+  const digits = decimalText(units, decimalsOf(currency));
+  return numberIn(digits) ?? digits;
+};
+
+interface Reading {
+  readonly numbers: ReturnType<typeof spreadsheetNumbers>;
+  readonly place: { readonly line: number; readonly column: string };
+  /** For a number that the format of the file leaves open. */
+  readonly report: (read: AmountReading | DecimalReading) => void;
 }
 
 /** What a file of an entry would say for this cell. One that doesn't fit stays a text, and is reported as that. */
-function readCell(field: FieldDefinition, cell: string, hasDecimalComma: boolean): Json {
+function readCell(field: FieldDefinition, cell: string, { numbers, place, report }: Reading): Json {
   switch (field.kind) {
     case "number": {
-      const digits = cell.replaceAll(/\s/gu, "");
-      const value = Number(hasDecimalComma ? digits.replace(",", ".") : digits);
-      return digits && Number.isFinite(value) ? value : cell;
+      const read = numbers.decimal(cell, field.decimals ?? 0, place);
+      if (read.state === "valid") return read.value;
+      report(read);
+      // With too many decimals it stays a number, and the site says how many there can be.
+      const isTooPrecise = read.state === "invalid" && read.why === "precision";
+      return (isTooPrecise ? numberIn(read.digits ?? "") : undefined) ?? cell;
     }
-    case "money":
-      return readAmount(cell.replace(field.currency, ""), field.currency, hasDecimalComma) ?? cell;
+    case "money": {
+      const read = numbers.amount(cell, field.currency, place);
+      if (read.state === "valid") return plainAmount(read.units, field.currency);
+      report(read);
+      return cell;
+    }
     // Such as "4999 INR, 60 GBP". All of the cell has to be that, or a part of it would be lost.
     case "amount":
     case "price": {
-      const amounts = new Map<string, number>();
+      const amounts = new Map<string, number | string>();
       const parts = cell.split(/(?<=[A-Z]{3})\s*[,;]\s*/u);
       for (const part of parts) {
         const [, text = "", currency = ""] = /^(.+?)\s*([A-Z]{3})$/u.exec(part) ?? [];
-        const amount = readAmount(text, currency, hasDecimalComma);
-        if (amount !== undefined) amounts.set(currency, amount);
+        if (!currency) continue;
+        const read = numbers.amount(text, currency, place);
+        if (read.state === "valid") amounts.set(currency, plainAmount(read.units, currency));
+        else report(read);
       }
       return amounts.size === parts.length ? Object.fromEntries(amounts) : cell;
     }
@@ -111,7 +127,12 @@ function readCell(field: FieldDefinition, cell: string, hasDecimalComma: boolean
 }
 
 /** The records of `<collection>.csv` in the folder, one for each row, and what is wrong in it. */
-export const readTable = Effect.fnUntraced(function* (folder: string, target: Target) {
+export const readTable = Effect.fnUntraced(function* (
+  folder: string,
+  target: Target,
+  /** Whose format the numbers have, if somebody has said it. */
+  numberLocale?: string,
+) {
   const { collection, fields, owner } = target;
   const file = `${collection}.csv`;
   const text = yield* readText((yield* Path.Path).join(folder, file)).pipe(
@@ -125,8 +146,8 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
         }),
     ),
   );
-  const { rows, hasDecimalComma } = readCsv(text);
-  const [heading, ...others] = rows;
+  const [heading, ...others] = readCsv(text);
+  const numbers = spreadsheetNumbers(numberLocale);
   const names = heading?.cells ?? [];
   const key = yield* keyOf(target, names);
 
@@ -146,6 +167,7 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
       : field?.kind === "account" || (field?.kind === "text" && field.format === "email");
   };
 
+  let hasUnclear = false;
   const previous = key.length > 1 ? new Set(target.entries.map(({ id }) => id)) : null;
   const lines = new Map<string, number>();
   const emailColumns = key.filter(isAddress);
@@ -201,14 +223,26 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
       return [];
     }
     lines.set(identity, line);
+    const unclear: Mistake[] = [];
     const values = names.flatMap((column): [string, Json][] => {
       const field = Object.hasOwn(fields, column) ? fields[column] : undefined;
       if (!field) return [];
       const cell = cellOf(column);
-      if (cell) return [[column, readCell(field, cell, hasDecimalComma)]];
+      if (cell) {
+        const report: Reading["report"] = (read) => {
+          const why = wrongFormat(read, numberLocale);
+          if (why) unclear.push({ file: place, text: `${column} "${cell}" ${why}` });
+        };
+        return [[column, readCell(field, cell, { numbers, place: { line, column }, report })]];
+      }
       // Without a value, a required field is reported or gets its default.
       return "optional" in field && field.optional ? [[column, null]] : [];
     });
+    if (unclear.length) {
+      mistakes.push(...unclear);
+      hasUnclear = true;
+      return [];
+    }
     const account = cleanAddress(cellOf(ownerColumn)) || null;
     return [
       {
@@ -220,5 +254,6 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
       },
     ];
   });
-  return { entries, mistakes };
+  if (hasUnclear && numberLocale === undefined) mistakes.push(formatAdvice(file));
+  return { entries, mistakes, numbers: numbers.samples() };
 });

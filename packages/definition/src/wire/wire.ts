@@ -23,9 +23,12 @@ export type HiddenMoney = { readonly $money: null };
 export type WireFile = { readonly $file: number };
 
 export const wireDate = (date: Date): WireDate => ({ $date: date.toISOString() });
-export const wireMoney = (minor: number, currency: string): WireMoney => ({
-  $money: [minor, currency],
-});
+/** It throws for what JSON or the other side would change: NaN becomes null, and a fraction is no penny. */
+export function wireMoney(minor: number, currency: string): WireMoney {
+  if (!Number.isSafeInteger(minor))
+    throw new RangeError("An amount is a whole number of the smallest unit that counts exactly.");
+  return { $money: [minor, currency] };
+}
 
 /** Takes every amount out of an answer, at any depth. */
 export function withoutAmounts(value: Json): Json {

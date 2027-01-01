@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { theirs } from "../../src/currencies.ts";
+import { least, ours, theirs } from "../../src/currencies.ts";
 
 /**
  * From https://docs.stripe.com/currencies, for all countries together. An account can take most of
@@ -19,4 +19,16 @@ it("scales only ISK and UGX by 100 for Stripe charges", () => {
     .map((currency) => [currency, theirs({ minorUnits: 1, currency })] as const)
     .filter(([, units]) => units !== 1);
   expect(Object.fromEntries(others)).toEqual({ ISK: 100, UGX: 100 });
+});
+
+it("brings Stripe's units back to the same amount, and asks for no less than it takes", () => {
+  for (const [minorUnits, currency] of [
+    [2599, "GBP"],
+    [1250, "KWD"],
+    [4999, "JPY"],
+    [700, "ISK"],
+  ] as const)
+    expect(ours(theirs({ minorUnits, currency }), currency)).toEqual({ minorUnits, currency });
+  expect(ours(12_350, "ISK").minorUnits).toBe(124);
+  expect(["GBP", "DKK", "JPY", "KWD"].map(least)).toEqual([30, 250, 50, 500]);
 });

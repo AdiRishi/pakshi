@@ -1,5 +1,5 @@
+import { moneyText } from "@repo/definition/numbers";
 import { readerOf } from "@repo/definition/texts";
-import { moneyText } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
 import { ask, Database, isOneOf, staffReader } from "@repo/module/runtime";
 import { refundsOf } from "@repo/payments";
