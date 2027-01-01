@@ -2,6 +2,7 @@ function newSite() {
   return {
     definitions: [],
     audience: {},
+    replies: new Map(),
     asked: 0,
     older: 0,
     failed: false,
@@ -102,11 +103,15 @@ export default {
         site.audience.received = Promise.withResolvers();
         await site.audience.received.promise;
       }
-      return Response.json(site.audience.pressedBy);
+      const { pressedBy, reply } = site.audience;
+      site.replies.set(pressedBy.press, reply);
+      site.audience = {};
+      return Response.json(pressedBy);
     }
     if (pathname === "/answer-audience") {
-      site.audience.reply.resolve(await request.json());
-      site.audience = {};
+      const { press, reply } = await request.json();
+      site.replies.get(press).resolve(reply);
+      site.replies.delete(press);
       return new Response();
     }
     if (pathname === "/seen") return Response.json(site.seen);

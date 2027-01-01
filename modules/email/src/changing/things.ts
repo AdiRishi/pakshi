@@ -62,17 +62,15 @@ export const logoThing: ReadThing<Database | Files> = Effect.fnUntraced(function
   };
 });
 
+export const draftActivity = (id: string) => ({
+  kind: "email_draft",
+  id,
+  name: forStaff.said("log.draft"),
+  needs: "settings.edit" as const,
+  fields: {},
+});
+
 export const draftThing: ReadThing<never> = (input, done) => {
   const id = idIn(done === undefined ? (input.expected ?? input) : done);
-  return Effect.succeed(
-    id
-      ? {
-          kind: "email_draft",
-          id,
-          name: forStaff.said("log.draft"),
-          needs: "settings.edit",
-          fields: {},
-        }
-      : null,
-  );
+  return Effect.succeed(id ? draftActivity(id) : null);
 };

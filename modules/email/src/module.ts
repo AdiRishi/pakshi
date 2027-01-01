@@ -16,13 +16,12 @@ import {
   Refusal,
   type ShownEmail as ShownKind,
   type Site,
-  transaction,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
-import { discardDraft, drafts, openDraft, saveDraft, savedDocument } from "./changing/drafts.ts";
+import { discardDraft, drafts, openDraft, saveDraft } from "./changing/drafts.ts";
 import { previewDraft } from "./changing/draw.ts";
 import { readLogo, setLogo } from "./changing/logo.ts";
 import { changing } from "./changing/operations.ts";
@@ -44,6 +43,7 @@ import { standing } from "./delivery/standing.ts";
 import { tidy, tidyJob } from "./delivery/tidy.ts";
 import { Email } from "./email.ts";
 import { namedLetter } from "./named.ts";
+import { previewAudience, type ReviewAudience, sendDraft } from "./sending/approval.ts";
 import { approvalPictures, dispatch, dispatchJob } from "./sending/dispatch.ts";
 import { countVisitorEmail } from "./sending/limits.ts";
 import { siteParts } from "./sending/parts.ts";
@@ -120,16 +120,6 @@ const send = Effect.fnUntraced(function* (
   });
 });
 
-type ReviewAudience<Services> = (
-  request: InputOf<typeof email, "preview_audience">,
-) => Effect.Effect<
-  typeof email.operations.preview_audience.output.Type & {
-    readonly check: Effect.Effect<void, Refusal, Database>;
-  },
-  Refusal,
-  Services | Call
->;
-
 type Needed = Bucket | Database | Delivery | Email | Files | Jobs | Limits | Site | StaffAddresses;
 
 /** `emails` are those of all modules, for the page on which staff change their words. */
@@ -173,14 +163,8 @@ export const emailModule = <Services>(
       save_draft: saveDraft(readMedia),
       discard_draft: discardDraft,
       preview_draft: previewDraft(readMedia),
-      preview_audience: Effect.fn("email.previewAudience")(function* (
-        request: InputOf<typeof email, "preview_audience">,
-      ) {
-        yield* savedDocument(request);
-        const { counts, comparison, check } = yield* reviewAudience(request);
-        yield* transaction(Effect.andThen(savedDocument(request), check));
-        return { counts, comparison };
-      }),
+      preview_audience: previewAudience(reviewAudience),
+      send_draft: sendDraft(reviewAudience, readMedia),
       logo: () => readLogo,
       set_logo: setLogo,
     },

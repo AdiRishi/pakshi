@@ -11,6 +11,7 @@ import {
   openSite,
   readEmails,
   settle,
+  signInAgain,
   siteOf,
   type Studio,
   withApp,
@@ -83,15 +84,18 @@ it("previews only eligible unique guests without saving the selection or sending
 it("requires settings, the audience grant and source access outside role preview", async () => {
   const { owner, guests } = await rehearsal();
   const role = createStaffClient({ send: owner.send, asRole: () => "desk" });
+  const { comparison } = await owner.call("email.preview_audience", guests);
   for (const caller of [
     role,
     await openAsColleague(owner, "Hal", "helper"),
     await openAsColleague(owner, "Wendy", "writer"),
     await openAsColleague(owner, "Max", "manager"),
-  ])
-    await expect(caller.call("email.preview_audience", guests)).rejects.toMatchObject({
-      code: "not_allowed",
-    });
+  ]) {
+    await expect(caller.call("email.preview_audience", guests)).rejects.toMatchObject(denied);
+    await expect(caller.call("email.send_draft", { ...guests, comparison })).rejects.toMatchObject(
+      denied,
+    );
+  }
 });
 
 const place = { day: "Saturday", hall: "B" };
@@ -105,20 +109,29 @@ async function friends(
   respond: (pressedBy: PressedBy) => Promise<Json>,
   input: Record<string, string> = place,
 ) {
-  const preview = studio.call("email.preview_audience", { ...saved, audience: "friends", input });
+  return answerFriends(
+    studio.call("email.preview_audience", { ...saved, audience: "friends", input }),
+    respond,
+  );
+}
+
+async function answerFriends<A>(
+  pending: Promise<A>,
+  respond: (pressedBy: PressedBy) => Promise<Json>,
+) {
   const started = env.SITE.fetch("https://site/audience").then((res) => res.json<PressedBy>());
-  const press = await Promise.race([started, preview]);
-  if (!("press" in press)) throw new Error("The site did not select the audience.");
+  const press = await Promise.race([started, pending.then(() => null)]);
+  if (!press) throw new Error("The site did not select the audience.");
   let reply: Json = { failed: "Selection interrupted" };
   try {
     reply = await respond(press);
   } finally {
     await env.SITE.fetch("https://site/answer-audience", {
       method: "POST",
-      body: JSON.stringify(reply),
+      body: JSON.stringify({ press: press.press, reply }),
     });
   }
-  return preview;
+  return pending;
 }
 
 it("allows a live callback to read guests, refuses sends and discards a failed selection", async () => {
@@ -152,44 +165,74 @@ it("allows a live callback to read guests, refuses sends and discards a failed s
   expect(await owner.call("email.history", {})).toEqual(before);
 });
 
-it("compares the exact recipients and input independently of object and result order", async () => {
+it("requires the exact recipients and input but ignores object and result order", async () => {
   const { owner, saved } = await rehearsal();
   const other = { email: "other@home.example" };
-  const preview = (recipients: Json[], input = place) =>
-    friends(owner, saved, async () => ({ ok: { recipients } }), input);
-  const first = await preview([guest, other]);
-  expect(first.counts.eligible).toBe(2);
-  expect(await preview([other, guest], { hall: "B", day: "Saturday" })).toEqual(first);
-  const changed = await preview([guest, { email: "new@home.example" }]);
-  expect(changed.counts).toEqual(first.counts);
-  expect(changed.comparison).not.toBe(first.comparison);
-  const moved = await preview([guest, other], { ...place, hall: "C" });
-  expect(moved.comparison).not.toBe(first.comparison);
+  const { comparison } = await friends(owner, saved, async () => ({
+    ok: { recipients: [guest, other] },
+  }));
+  const send = (recipients: Json[], input = place) =>
+    answerFriends(
+      owner.call("email.send_draft", { ...saved, audience: "friends", input, comparison }),
+      async () => ({ ok: { recipients } }),
+    );
+  await expect(send([guest, { email: "new@home.example" }])).rejects.toMatchObject({
+    code: "condition",
+    message: expect.not.stringContaining("@"),
+  });
+  await expect(send([guest, other], { ...place, hall: "C" })).rejects.toMatchObject({
+    code: "condition",
+  });
+  const receipt = await send([other, guest], { hall: "B", day: "Saturday" });
+  expect(receipt).toEqual({ communication: expect.any(String) });
+  await settle();
+  expect((await readEmails()).map(({ to }) => to).sort()).toEqual([guest.email, other.email]);
 });
 
-it("requires a fresh comparison for another reviewer, revision, source record or release", async () => {
-  const { owner, saved, guests } = await rehearsal();
-  const desk = await openAsColleague(owner, "Ana", "desk");
+it("refuses an empty audience and a replacement source for the same address", async () => {
+  const { owner, guests } = await rehearsal();
+  const review = async () => ({
+    ...guests,
+    comparison: (await owner.call("email.preview_audience", guests)).comparison,
+  });
+  const stale = { code: "condition" };
+  await expect(owner.call("email.send_draft", await review())).rejects.toMatchObject(stale);
   const add = (id: string) =>
     owner.call("records.create", { collection: "guests", id, values: guest });
   await add("one");
-  const first = await owner.call("email.preview_audience", guests);
-  const colleague = await desk.call("email.preview_audience", guests);
-  expect(colleague.comparison).not.toBe(first.comparison);
+  const original = await review();
   await owner.call("records.delete", { collection: "guests", id: "one", forever: false });
   await add("two");
-  const moved = await owner.call("email.preview_audience", guests);
-  expect(moved.counts).toEqual(first.counts);
-  expect(moved.comparison).not.toBe(first.comparison);
+  await expect(owner.call("email.send_draft", original)).rejects.toMatchObject(stale);
+  await settle();
+  expect(await readEmails()).toEqual([]);
+});
+
+it("binds both acceptance and receipt lookup to the reviewer, session, revision and release", async () => {
+  const { owner, saved, guests } = await rehearsal();
+  const desk = await openAsColleague(owner, "Ana", "desk");
+  await owner.call("records.create", { collection: "guests", id: "one", values: guest });
+  const { comparison } = await owner.call("email.preview_audience", guests);
+  const request = { ...guests, comparison };
+  const stale = { code: "condition" };
+  await expect(desk.call("email.send_draft", request)).rejects.toMatchObject(stale);
+  await owner.call("email.send_draft", request);
+  await expect(desk.call("email.send_draft", request)).rejects.toMatchObject(stale);
   const next = await owner.call("email.save_draft", { expected: saved, document });
-  await expect(owner.call("email.preview_audience", guests)).rejects.toMatchObject({
-    code: "condition",
-  });
-  const review = () => owner.call("email.preview_audience", { ...guests, ...next });
-  const changed = await review();
-  expect(changed.comparison).not.toBe(moved.comparison);
+  await expect(owner.call("email.send_draft", { ...request, ...next })).rejects.toMatchObject(
+    stale,
+  );
+  const current = { ...guests, ...next };
+  const preview = await owner.call("email.preview_audience", current);
+  const send = () => owner.call("email.send_draft", { ...current, comparison: preview.comparison });
+  await owner.call("staff.sign_out", {});
+  await signInAgain(owner);
+  await expect(send()).rejects.toMatchObject(stale);
+  const latest = await owner.call("email.preview_audience", current);
   await openSite(site);
-  expect((await review()).comparison).not.toBe(changed.comparison);
+  await expect(
+    owner.call("email.send_draft", { ...current, comparison: latest.comparison }),
+  ).rejects.toMatchObject(stale);
 });
 
 it("refuses a draft replaced while the selector is running", async () => {
@@ -237,11 +280,17 @@ it("distinguishes a verified account from the same address supplied directly", a
   );
   const { ok } = await response.json<{ ok: { id: string } }>();
   const direct = await friends(owner, saved, async () => one);
-  const account = await friends(owner, saved, async () => ({
-    ok: { recipients: [{ accountId: ok.id }] },
-  }));
-  expect(account.counts).toEqual(direct.counts);
-  expect(account.comparison).not.toBe(direct.comparison);
+  const attempt = owner.call("email.send_draft", {
+    ...saved,
+    audience: "friends",
+    input: place,
+    comparison: direct.comparison,
+  });
+  await expect(
+    answerFriends(attempt, async () => ({
+      ok: { recipients: [{ accountId: ok.id }] },
+    })),
+  ).rejects.toMatchObject({ code: "condition" });
 });
 
 it("withholds a moved input before opening the audience and reports no partial result", async () => {
@@ -304,3 +353,82 @@ it("withholds a moved input before opening the audience and reports no partial r
     message: expect.not.stringContaining("@"),
   });
 });
+
+it("accepts one send per preview, including overlapping retries and a lost reply after discard", async () => {
+  const { owner, guests, saved } = await rehearsal();
+  await owner.call("records.create", { collection: "guests", id: "one", values: guest });
+  const review = async () => ({
+    ...guests,
+    comparison: (await owner.call("email.preview_audience", guests)).comparison,
+  });
+  const request = await review();
+  const send = () => owner.call("email.send_draft", request);
+  const [receipt, retry] = await Promise.all([send(), send()]);
+  expect(receipt).toEqual({ communication: expect.any(String) });
+  expect(retry).toEqual(receipt);
+  const next = await owner.call("email.send_draft", await review());
+  expect(next.communication).not.toBe(receipt.communication);
+  await owner.call("email.discard_draft", saved);
+  expect(await send()).toEqual(receipt);
+  await settle();
+  for (const approved of [receipt, next])
+    expect(await owner.call("email.summary", approved)).toEqual([{ state: "captured", count: 1 }]);
+  expect(await readEmails()).toMatchObject([
+    { to: guest.email, subject: document.subject },
+    { to: guest.email, subject: document.subject },
+  ]);
+  const activity = await owner.call("activity.list", {
+    search: null,
+    cursor: null,
+    kinds: ["email_draft"],
+  });
+  const approvals = activity.items.filter(({ operation }) => operation === "email.send_draft");
+  expect(approvals).toMatchObject([{ thing: { id: saved.id } }, { thing: { id: saved.id } }]);
+  expect(JSON.stringify(approvals)).not.toMatch(/Rehearsal|Hall B|guest@home|guests/u);
+  expect(JSON.stringify(approvals)).not.toContain(request.comparison);
+});
+
+it("recovers the winning receipt if another selection fails after the send commits", async () => {
+  const { owner, saved } = await rehearsal();
+  const { comparison } = await friends(owner, saved, async () => one);
+  const send = () =>
+    owner.call("email.send_draft", { ...saved, audience: "friends", input: place, comparison });
+  let accepted: { communication: string } | undefined;
+  const retry = await answerFriends(send(), async () => {
+    accepted = await answerFriends(send(), async () => one);
+    await owner.call("email.discard_draft", saved);
+    return { failed: "The selector is offline" };
+  });
+  expect(retry).toEqual(accepted);
+  await settle();
+  expect(await readEmails()).toMatchObject([{ to: guest.email }]);
+});
+
+it.each(["sign out", "replace draft", "change role"] as const)(
+  "refuses a send if staff %s while the selector runs",
+  async (change) => {
+    const { owner, saved } = await rehearsal();
+    const desk = await openAsColleague(owner, "Ana", "desk");
+    const { id } = await desk.call("staff.me", {});
+    const admin = await withApp(owner);
+    const { comparison } = await friends(desk, saved, async () => one);
+    const pending = desk.call("email.send_draft", {
+      ...saved,
+      audience: "friends",
+      input: place,
+      comparison,
+    });
+    const send = answerFriends(pending, async () => {
+      if (change === "sign out") await desk.call("staff.sign_out", {});
+      if (change === "replace draft")
+        await owner.call("email.save_draft", { expected: saved, document });
+      if (change === "change role") await admin.call("staff.change_role", { id, role: "helper" });
+      return one;
+    });
+    await expect(send).rejects.toMatchObject(
+      change === "replace draft" ? { code: "condition" } : denied,
+    );
+    await settle();
+    expect(await readEmails()).not.toContainEqual(expect.objectContaining({ to: guest.email }));
+  },
+);

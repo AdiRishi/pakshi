@@ -9,6 +9,10 @@ export const fr = translation<typeof en>()({
   "did.email.save_draft": "A enregistré {thing}",
   "did.email.discard_draft": "A supprimé {thing}",
   "did.email.test_draft": "A demandé à recevoir un test de {thing}",
+  "did.email.send_draft": "A approuvé {thing} pour envoi",
+  "audience.changed":
+    "L’aperçu ne correspond plus. Vérifiez à nouveau le brouillon et les destinataires.",
+  "audience.empty": "Aucun destinataire de cette audience ne peut recevoir cet e-mail.",
   "log.draft": "le brouillon d'e-mail",
   "log.logo": "le logo des e-mails",
   "log.file": "Fichier",

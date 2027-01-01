@@ -134,7 +134,7 @@ const readFilter = decodeInput(Schema.Struct({ where: Schema.JsonObject }));
 const readRecipients = decodeInput(Schema.Struct({ recipients: Schema.Array(Schema.Json) }));
 
 /** The caller checks send rights and resolves the selected values before approval. */
-export const selectAudience = Effect.fnUntraced(function* (
+export const prepareAudience = Effect.fnUntraced(function* (
   name: string,
   given: Json,
   checkSession: Selection["checkSession"],
@@ -148,7 +148,6 @@ export const selectAudience = Effect.fnUntraced(function* (
   if (live?.number !== release.number) return yield* denied();
   const accessRevision = yield* currentAccess(staff);
   const { input, references, source } = yield* audienceInput(staff, audience, given);
-  const selections = yield* AudienceSelections;
   const id = crypto.randomUUID();
   const pressedBy: PressedBy = {
     id: staff.id,
@@ -160,7 +159,6 @@ export const selectAudience = Effect.fnUntraced(function* (
     press: id,
     selection: id,
   };
-  const site = yield* Site;
   const selection = {
     checkSession,
     staff,
@@ -171,11 +169,28 @@ export const selectAudience = Effect.fnUntraced(function* (
     release: live,
     accessRevision,
   };
+  return {
+    staff,
+    live,
+    check: checkCurrent(selection).pipe(onlyRefusals),
+    select: selectAudience(selection, source),
+  };
+});
+
+const selectAudience = Effect.fnUntraced(function* (
+  selection: Selection,
+  source: Effect.Success<ReturnType<typeof audienceInput>>["source"],
+) {
+  const { audience, pressedBy } = selection;
+  const id = pressedBy.press;
+  const selections = yield* AudienceSelections;
+  const site = yield* Site;
+  const call = yield* Call;
   yield* checkCurrent(selection);
   const answer = yield* Effect.acquireUseRelease(
     Effect.sync(() => selections.set(id, selection)),
     () =>
-      site.run(handlerName("audience", name), {}).pipe(
+      site.run(handlerName("audience", audience.name), {}).pipe(
         Effect.tap(() => resumeAudience),
         Effect.provideService(Call, { ...call, pressedBy, onlyReads: true }),
       ),

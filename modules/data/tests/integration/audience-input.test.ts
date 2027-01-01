@@ -2,12 +2,11 @@ import type { Handlers } from "@repo/definition";
 import { PressedBySchema } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
 import { watched } from "@repo/testing/watched-storage";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { assert, expect, it } from "vitest";
 
-import { answerSelection, selectAudience } from "../../src/runtime.ts";
-import { business, openDesk, perth, sydney } from "../desk.ts";
+import { answerSelection } from "../../src/runtime.ts";
+import { business, openDesk, selectAudience, perth, sydney } from "../desk.ts";
 import { collection, creating } from "../site.ts";
 
 type Audience = NonNullable<Handlers["audiences"]>[number];
@@ -67,7 +66,7 @@ async function school(audience: Audience, storage?: Parameters<typeof openDesk>[
   });
   const ana = await signInAs("ana");
   const select = (input: Json = {}, caller = ana) =>
-    desk.during(selectAudience(audience.name, input, Effect.void), caller);
+    desk.during(selectAudience(audience.name, input), caller);
   return {
     ...session,
     ana,
@@ -303,7 +302,7 @@ it("withholds a reference that has left the member's branch before the site open
 it("does not save a new file while reading an audience input", async () => {
   const { desk, ana, opened } = await school({ ...readers, input: { document: { kind: "file" } } });
   await expect(
-    desk.during(selectAudience("readers", { document: { $file: 0 } }, Effect.void), {
+    desk.during(selectAudience("readers", { document: { $file: 0 } }), {
       ...ana,
       files: [new File(["example"], "example.txt", { type: "text/plain" })],
     }),

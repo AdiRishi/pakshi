@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
-import { answerSelection, resumeAudience, selectAudience } from "../../src/runtime.ts";
-import { business, openDesk, perth } from "../desk.ts";
+import { answerSelection, resumeAudience } from "../../src/runtime.ts";
+import { business, openDesk, selectAudience, perth } from "../desk.ts";
 
 const read = Schema.decodeUnknownSync(
   Schema.Struct({ handler: Schema.String, pressedBy: PressedBySchema }),
@@ -41,7 +41,7 @@ async function school(
   } as const;
   await desk.release(site);
   const ana = await session.signInAs("ana");
-  const select = () => desk.during(selectAudience(name, input, Effect.void), ana);
+  const select = () => desk.during(selectAudience(name, input), ana);
   return { ...session, site, ana, select };
 }
 
@@ -139,7 +139,7 @@ it("never runs a selector for a role preview", async () => {
     throw new Error("The site ran in role preview");
   });
   await expect(
-    desk.during(selectAudience(name, input, Effect.void), {
+    desk.during(selectAudience(name, input), {
       staff: { ...ana.staff, isLooking: true },
     }),
   ).rejects.toMatchObject(denied);

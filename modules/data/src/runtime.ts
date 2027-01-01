@@ -3,7 +3,7 @@ export {
   AudienceSelections,
   type AudienceSelection,
   resumeAudience,
-  selectAudience,
+  prepareAudience,
 } from "./actions/audience.ts";
 export { reviewAudience } from "./actions/review-audience.ts";
 export { actionCaller } from "./actions/resume.ts";
