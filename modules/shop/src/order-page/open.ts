@@ -18,6 +18,7 @@ import { placeOf } from "../orders/emails.ts";
 import { funding } from "../orders/funding.ts";
 import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { presentOrder } from "../orders/present.ts";
+import { latestProposal } from "../orders/proposals.ts";
 import { creditsOn } from "../orders/refunds.ts";
 import { costOf, findOrders, linesOf, type OrderRow } from "../orders/rows.ts";
 import { paymentPurpose } from "../rules/settlement.ts";
@@ -136,8 +137,12 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const { tax, delivery } = costOf(lines);
   const receipts = funds.receipts.filter((p) => p.amount > 0);
   const privateDetails = !isShort && order.person_id !== null;
+  const edit = privateDetails ? yield* latestProposal(order.id) : null;
   const known = {
     ...shown,
+    edit,
+    editUrl:
+      edit?.status === "pending" ? new URL(`/pakshi/order/${order.link}`, shown.url).href : null,
     tax: tax === null ? null : money(tax),
     retained: money(funds.retained),
     disputed: money(funds.disputed),

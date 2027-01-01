@@ -1,12 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import {
-  checkPerson,
-  Database,
-  hash,
-  rightsBehind,
-  staffRefusal,
-  transaction,
-} from "@repo/module/runtime";
+import { Database, hash, rightsBehind, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -19,6 +12,7 @@ import { waitingLabels } from "../couriers/rows.ts";
 import { fundingOf, prepareRevisionFunding, reviseFunding } from "../orders/funding.ts";
 import { adjustInvoice, replacementInvoice } from "../orders/invoice.ts";
 import { parcelsOf } from "../orders/parcels.ts";
+import { proposals } from "../orders/proposals.ts";
 import { refundsFor } from "../orders/refunds.ts";
 import { reprice, taxedReplacement } from "../orders/reprice.ts";
 import { changesOf, saleFields, writeRevision } from "../orders/revisions.ts";
@@ -35,17 +29,19 @@ import {
 } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { marketById } from "../prices/markets.ts";
-import { reviewStock, swapStock } from "../stock/revision.ts";
+import { reviewStock, stockDelta, swapStock } from "../stock/revision.ts";
 import { agreedCalculator, unexpired } from "../tax/at-checkout.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { placedOrder } from "./refuse.ts";
+import { canDraft, placedOrder } from "./refuse.ts";
 
 type Change = InputOf<typeof orders, "review_revision">;
-const canRevise = checkPerson(["orders.edit", "payments.read"]);
 const changed = staffRefusal("condition", forStaff.said("order.changed"));
 const unavailable = staffRefusal("condition", forStaff.said("order.replacement"));
 
-const outstanding = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
+export const outstanding = Effect.fnUntraced(function* (
+  order: OrderRow,
+  lines: readonly LineRow[],
+) {
   const { id } = order;
   if (order.status !== "placed" || (yield* waitingLabels([id])).has(id)) return [];
   const parcels = (yield* parcelsOf([id])).get(id) ?? [];
@@ -56,7 +52,7 @@ const outstanding = Effect.fnUntraced(function* (order: OrderRow, lines: readonl
 
 export const alternatives = Effect.fnUntraced(function* (
   order: OrderRow,
-  lines: readonly LineRow[],
+  lines: readonly Pick<LineRow, "product">[],
 ) {
   const market = yield* marketById(order.market);
   if (market.currency !== order.currency) return yield* changed;
@@ -70,12 +66,13 @@ export const alternatives = Effect.fnUntraced(function* (
 
 // A refund for shipped goods cannot fund a different replacement or turn into new credit.
 function unpaidUpgrade(
-  history: readonly Revision[],
+  history: Effect.Success<ReturnType<typeof changesOf>>,
   funding: Effect.Success<ReturnType<typeof fundingOf>>,
 ) {
-  const last = history.findLast((entry) => entry.requiresApproval);
+  const last = history.findLast((entry) => "lines" in entry || entry.requiresApproval);
   if (
     last &&
+    "line" in last &&
     last.difference > 0 &&
     funding.toPay?.amount === last.difference &&
     funding.due === last.difference &&
@@ -88,7 +85,7 @@ function unpaidUpgrade(
 export const revisions = Effect.fn("orders.revisions")(function* ({
   id,
 }: InputOf<typeof orders, "revisions">) {
-  yield* canRevise;
+  yield* canDraft;
   const order = yield* placedOrder(id);
   const history = yield* changesOf(id);
   const lines = yield* outstanding(order, (yield* linesOf([id])).get(id) ?? []);
@@ -108,11 +105,19 @@ export const revisions = Effect.fn("orders.revisions")(function* ({
     });
     return variants.length ? [{ line: line.id, variants }] : [];
   });
-  return { revision: order.revision, history, editable };
+  return {
+    revision: order.revision,
+    proposals: yield* proposals(id),
+    outstanding: lines.map((line) => line.id),
+    market: order.market,
+    language: order.language,
+    history: history.filter((entry) => "line" in entry),
+    editable,
+  };
 });
 
 const revisionTerms = Effect.fnUntraced(function* ({ id, revision, line, variant }: Change) {
-  yield* canRevise;
+  yield* canDraft;
   const order = yield* placedOrder(id);
   if (order.revision !== revision) return yield* changed;
   const lines = (yield* linesOf([id])).get(id) ?? [];
@@ -126,7 +131,10 @@ const revisionTerms = Effect.fnUntraced(function* ({ id, revision, line, variant
   const funding = yield* fundingOf(id);
   if (funding.held || funding.checking)
     return yield* staffRefusal("condition", forStaff.said("order.checking"));
-  const { stock, reserve } = yield* reviewStock(id, replace.variant, variant, replace.quantity);
+  const { stock, reserve } = yield* reviewStock(
+    id,
+    stockDelta([replace], [{ variant, quantity: replace.quantity }]),
+  );
   const terms = order.tax_terms!;
   const before = {
     variant: replace.variant,
@@ -263,11 +271,11 @@ const save = Effect.fnUntraced(function* (
     sent_taxes: writeTaxes(after.taxes.map((tax) => ({ ...tax, amount: 0, base: 0 }))),
   })},
     on_slip = iif(on_slip IS NULL, NULL, -1) WHERE id=${line}`;
-  yield* swapStock(saved);
+  yield* swapStock(id, stockDelta([saved.before], [saved.after]));
   yield* sql`UPDATE shop_orders SET revision=revision+1, updated_at=${at},
     tax_terms=${writeTaxTerms(terms)} WHERE id=${id}`;
-  if (invoice) yield* adjustInvoice(order, saved, invoice);
-  if (current.difference) yield* reviseFunding(id);
+  if (invoice) yield* adjustInvoice(order, saved, [line], [invoice]);
+  if (current.difference) yield* reviseFunding(id, current.difference);
   if (current.notifyBuyer) yield* yield* emailBuyer(id, { about: "revised", parcel: null });
   return saved;
 });

@@ -1,4 +1,20 @@
 export const en = {
+  "mail.proposal": "Review a change to order {number}",
+  "mail.proposalText":
+    "Hello {name}, please review the proposed change. Your order stays as it is unless you agree.",
+  "edit.review": "Review order change",
+  "edit.before": "Current order",
+  "edit.after": "Proposed order",
+  "edit.until": "Stock held until",
+  "edit.accept": "Accept change",
+  "edit.decline": "Decline change",
+  "edit.accepted": "You agreed to the order change.",
+  "edit.declined": "You declined the order change.",
+  "edit.withdrawn": "The shop withdrew the proposed change.",
+  "edit.stale": "Your order changed. This offer is no longer available.",
+  "edit.expired": "The proposed change expired.",
+  "edit.discount": "Discount included",
+  "edit.failed": "We couldn't save your decision. Check the latest order or contact the shop.",
   "account.order":
     "An order isn't paid yet, or is still on its way. Once it has arrived or is cancelled, this can be deleted.",
   stockLate: "This delivery is late.",

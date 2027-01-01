@@ -3,6 +3,21 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const hi = translation<typeof en>()({
+  "mail.proposal": "ऑर्डर {number} में बदलाव देखें",
+  "mail.proposalText": "नमस्ते {name}, कृपया प्रस्तावित बदलाव देखें। आपकी सहमति के बिना ऑर्डर नहीं बदलेगा।",
+  "edit.review": "ऑर्डर में बदलाव देखें",
+  "edit.before": "मौजूदा ऑर्डर",
+  "edit.after": "प्रस्तावित ऑर्डर",
+  "edit.until": "सामान आरक्षित रहने की समय सीमा",
+  "edit.accept": "बदलाव स्वीकार करें",
+  "edit.decline": "बदलाव अस्वीकार करें",
+  "edit.accepted": "आपने बदलाव स्वीकार किया।",
+  "edit.declined": "आपने बदलाव अस्वीकार किया।",
+  "edit.withdrawn": "दुकान ने प्रस्ताव वापस ले लिया।",
+  "edit.stale": "ऑर्डर बदल गया है। यह प्रस्ताव अब उपलब्ध नहीं है।",
+  "edit.expired": "प्रस्ताव की समय सीमा समाप्त हो गई।",
+  "edit.discount": "शामिल छूट",
+  "edit.failed": "आपका निर्णय सहेजा नहीं जा सका। ऑर्डर देखें या दुकान से संपर्क करें।",
   "account.order":
     "एक ऑर्डर का भुगतान अभी नहीं हुआ है या वह अभी रास्ते में है। उसके पहुँचने या रद्द होने के बाद इसे हटाया जा सकता है।",
   stockLate: "इस डिलीवरी में देर हो रही है।",

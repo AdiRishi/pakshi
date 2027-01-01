@@ -3,6 +3,23 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
+  "mail.proposal": "Verifie sanzman pou komann {number}",
+  "mail.proposalText":
+    "Bonzur {name}, verifie sanzman ki nou propoze. Ou komann res parey si ou pa aksepte.",
+  "edit.review": "Verifie sanzman komann",
+  "edit.before": "Komann aktiel",
+  "edit.after": "Komann propoze",
+  "edit.until": "Stok rezerve ziska",
+  "edit.accept": "Aksepte sanzman",
+  "edit.decline": "Refiz sanzman",
+  "edit.accepted": "Ou finn aksepte sanzman-la.",
+  "edit.declined": "Ou finn refiz sanzman-la.",
+  "edit.withdrawn": "Boutik-la finn retir propozision-la.",
+  "edit.stale": "Ou komann finn sanze. Sa lof-la nepli disponib.",
+  "edit.expired": "Propozision-la finn expire.",
+  "edit.discount": "Rediksion inklir",
+  "edit.failed":
+    "Nou pa finn kapav anrezistre ou desizion. Verifie komann-la ou kontakte boutik-la.",
   "account.order":
     "Ena enn komann ki pankor peye oubien ki ankor lor sime. Kan li finn arive oubien finn anile, kapav efase.",
   stockLate: "Sa livrezon-la an retar.",

@@ -15,6 +15,7 @@ import {
   orderPlaced,
   orderReady,
   orderRevised,
+  orderProposal,
   revisedNews,
   orderSent,
   orderUnpaid,
@@ -23,10 +24,16 @@ import {
   sentNews,
 } from "./emails.ts";
 import { parcelById } from "./parcels.ts";
+import { latestProposal } from "./proposals.ts";
 import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
 
 /** What happened, and the parcel that it happened to, if it is about one. */
 const About = Schema.Union([
+  Schema.Struct({
+    about: Schema.Literal("proposal"),
+    parcel: Schema.Null,
+    proposal: Schema.String,
+  }),
   Schema.Struct({ about: Schema.Literal("draft"), parcel: Schema.Null, payment: Schema.String }),
   Schema.Struct({ about: Schema.Literal("expected"), parcel: Schema.Null, variant: Schema.String }),
   Schema.Struct({ about: Schema.Literals(["sent", "ready"]), parcel: Schema.String }),
@@ -89,6 +96,11 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     secret: false,
   } as const;
   const send = Effect.gen(function* () {
+    if (what.about === "proposal") {
+      const edit = yield* latestProposal(id);
+      if (edit?.status !== "pending" || edit.proposal !== what.proposal) return;
+      return yield* tell(orderProposal, yield* orderNews(order), sending);
+    }
     if (what.about === "revised")
       return yield* tell(orderRevised, yield* revisedNews(order), sending);
     if (what.about === "draft") {

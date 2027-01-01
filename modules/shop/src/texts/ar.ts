@@ -3,6 +3,21 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const ar = translation<typeof en>()({
+  "mail.proposal": "راجع تغيير الطلب {number}",
+  "mail.proposalText": "مرحبًا {name}، يرجى مراجعة التغيير المقترح. لن يتغير طلبك دون موافقتك.",
+  "edit.review": "مراجعة تغيير الطلب",
+  "edit.before": "الطلب الحالي",
+  "edit.after": "الطلب المقترح",
+  "edit.until": "المنتجات محجوزة حتى",
+  "edit.accept": "قبول التغيير",
+  "edit.decline": "رفض التغيير",
+  "edit.accepted": "وافقت على تغيير الطلب.",
+  "edit.declined": "رفضت تغيير الطلب.",
+  "edit.withdrawn": "سحب المتجر التغيير المقترح.",
+  "edit.stale": "تغير طلبك ولم يعد العرض متاحًا.",
+  "edit.expired": "انتهت صلاحية العرض.",
+  "edit.discount": "الخصم المشمول",
+  "edit.failed": "تعذر حفظ قرارك. راجع الطلب أو تواصل مع المتجر.",
   "account.order": "هناك طلب لم يُدفع بعد أو ما زال في الطريق. يمكن الحذف بعد وصوله أو إلغائه.",
   stockLate: "تأخرت هذه الشحنة.",
   stockUndated: "لم يتحدد الموعد بعد.",

@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
 import { reports } from "../rules/order.ts";
+import { Proposal } from "./edits.ts";
 
 export { pricing } from "./pricing.ts";
 
@@ -149,6 +150,8 @@ export const sharedOrderFields = [
 
 /** An order as its own page shows it, to whoever has the address. */
 const OpenedOrder = Schema.Struct({
+  edit: Schema.NullOr(Proposal),
+  editUrl: Text,
   /** Do not offer payment or handover while the order is on hold. */
   held: Schema.Boolean,
   paid: WireMoney,
@@ -529,6 +532,15 @@ export const ShopCalls = calls(
     input: { link: Schema.String },
     output: Schema.NullOr(OpenedOrder),
     reads: true,
+  }),
+  call("shop.orders.respond", {
+    input: {
+      link: Schema.String,
+      proposal: Schema.String,
+      decision: Schema.Literals(["accept", "decline"]),
+    },
+    output: Proposal,
+    log: "never",
   }),
   call("shop.orders.mine", { input: {}, output: Schema.Array(Order), reads: true }),
 );

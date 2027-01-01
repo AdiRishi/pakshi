@@ -2,6 +2,7 @@ import { AppliedRate, WhyNoTax } from "@repo/invoices/contract";
 import { operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
+import { StaffProposal } from "./edits.ts";
 import { Options } from "./index.ts";
 import { Components, TaxTerms } from "./taxes.ts";
 
@@ -71,11 +72,15 @@ const who = { business: true, staff: { can: "orders.edit" } } as const;
 
 export const revisionOperations = {
   revisions: operation({
-    says: "Read the current order revision and the changes staff saved, oldest first.",
+    says: "Read editable items, single replacements oldest first and proposals newest first.",
     input: { id: Schema.String },
     output: Schema.Struct({
       revision: Schema.Int,
       history: Schema.Array(Revision),
+      proposals: Schema.Array(StaffProposal),
+      market: Schema.String,
+      language: Schema.String,
+      outstanding: Schema.Array(Schema.String),
       editable: Schema.Array(
         Schema.Struct({
           line: Schema.String,

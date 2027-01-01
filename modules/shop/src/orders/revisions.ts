@@ -6,7 +6,13 @@ import { Revision } from "../contract/revisions.ts";
 import { TaxTerms } from "../contract/taxes.ts";
 import { linesOf, OrderRow, SaleLine } from "./rows.ts";
 
-const change = Schema.fromJsonString(Revision);
+export const EditedSale = Schema.Struct({
+  reviewed: Schema.String,
+  number: Schema.Int,
+  lines: Schema.Array(Schema.toType(SaleLine)),
+  calculator: TaxTerms.fields.calculator,
+});
+const change = Schema.fromJsonString(Schema.Union([Revision, EditedSale]));
 export const writeRevision = Schema.encodeSync(change);
 const readChanges = rowsOf(Schema.Struct({ change }));
 
@@ -60,7 +66,7 @@ export const saleFields = (sold: Revision["before"]) => ({
   no_tax: sold.noTax,
 });
 
-/** Each revision replaces one line. Stop at the accepted review, even if staff edited it again. */
+/** Stop at the accepted review, even if staff edited it again. */
 export const calculationOf = Effect.fnUntraced(function* (order: OrderRow, calculation?: string) {
   if (order.placed_at === null) {
     if (calculation !== undefined && calculation !== order.quote_id) return null;
@@ -68,17 +74,22 @@ export const calculationOf = Effect.fnUntraced(function* (order: OrderRow, calcu
   }
   const sale = yield* originalSale(order.id);
   if (!sale || calculation === undefined || calculation === sale.quote_id) return sale;
-  const replacements = new Map<string, Revision["after"]>();
-  for (const { line, after, reviewed } of yield* changesOf(order.id)) {
-    replacements.set(line, after);
-    if (reviewed === calculation) {
+  let current = sale.lines;
+  for (const edit of yield* changesOf(order.id)) {
+    current =
+      "lines" in edit
+        ? edit.lines
+        : current.map((original) =>
+            original.id === edit.line ? { ...original, ...saleFields(edit.after) } : original,
+          );
+    if (edit.reviewed === calculation) {
       return {
         ...sale,
-        tax_terms: { ...sale.tax_terms, calculator: after.calculator },
-        lines: sale.lines.map((original) => {
-          const sold = replacements.get(original.id);
-          return sold ? { ...original, ...saleFields(sold) } : original;
-        }),
+        tax_terms: {
+          ...sale.tax_terms,
+          calculator: "lines" in edit ? edit.calculator : edit.after.calculator,
+        },
+        lines: current,
       };
     }
   }

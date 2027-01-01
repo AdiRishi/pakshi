@@ -231,3 +231,37 @@ it("shows only complete kits lost to a hold or gained from incoming stock", asyn
     },
   ]);
 });
+
+it("holds only the two extra socks when a buyer upgrades the last shirt to a kit", async () => {
+  const { shop, asha, shirt, bundle, stock } = await kit();
+  await asha.add(shirt);
+  const id = await asha.buy({ delivery: "post" });
+  const { revision, lines } = await shop.staff("orders.get", { order: id });
+  const edit = {
+    id,
+    revision,
+    changes: [{ line: lines[0]!.id, variant: bundle, quantity: 1 }],
+    additions: [],
+  };
+  const { reviewed } = await shop.staff("orders.review_edit", edit);
+  const { proposal } = await shop.staff("orders.submit_edit", {
+    ...edit,
+    reviewed,
+    action: { kind: "send", minutes: 20 },
+  });
+  expect(await stock()).toMatchObject([
+    { held: 0, promised: 1, free: 0 },
+    { held: 2, promised: 0, free: 5 },
+    {},
+  ]);
+  await shop.staff("orders.decide_edit", {
+    id,
+    proposal,
+    action: { kind: "confirm", buyerApproved: true },
+  });
+  expect(await stock()).toMatchObject([
+    { held: 0, promised: 1, free: 0 },
+    { held: 0, promised: 2, free: 3 },
+    {},
+  ]);
+});

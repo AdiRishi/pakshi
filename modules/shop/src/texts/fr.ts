@@ -3,6 +3,23 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "mail.proposal": "Modification de la commande {number}",
+  "mail.proposalText":
+    "Bonjour {name}, vérifiez la modification proposée. Votre commande reste inchangée sans votre accord.",
+  "edit.review": "Vérifier la modification",
+  "edit.before": "Commande actuelle",
+  "edit.after": "Commande proposée",
+  "edit.until": "Articles réservés jusqu’au",
+  "edit.accept": "Accepter la modification",
+  "edit.decline": "Refuser la modification",
+  "edit.accepted": "Vous avez accepté la modification.",
+  "edit.declined": "Vous avez refusé la modification.",
+  "edit.withdrawn": "La boutique a retiré sa proposition.",
+  "edit.stale": "La commande a changé. Cette offre n’est plus disponible.",
+  "edit.expired": "La proposition a expiré.",
+  "edit.discount": "Remise incluse",
+  "edit.failed":
+    "Impossible d’enregistrer votre décision. Vérifiez la commande ou contactez la boutique.",
   "account.order":
     "Une commande n'est pas encore payée ou est encore en route. Une fois qu'elle est arrivée ou annulée, la suppression sera possible.",
   stockLate: "Cette livraison est en retard.",

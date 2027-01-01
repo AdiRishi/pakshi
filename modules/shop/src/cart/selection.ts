@@ -17,18 +17,22 @@ export type Selection = Pick<
 
 const products = rowsOf(Schema.Struct({ product: Schema.String }));
 
+export const productsOf = Effect.fnUntraced(function* (ids: readonly string[]) {
+  const { sql } = yield* Database;
+  return yield* products(
+    sql`SELECT DISTINCT product FROM shop_variants WHERE ${isOneOf(sql, "id", ids)}`,
+  );
+});
+
 /** The buyer's own cart stays untouched. A staff selection must be available in full. */
 export const readSelection = Effect.fnUntraced(function* (
   { items, code, market: id, order, accountId }: Selection,
   language: string,
 ) {
-  const { sql } = yield* Database;
   yield* checkOpen(id);
   const market = yield* marketById(id);
   const ids = items.map(({ variant }) => variant);
-  const rows = yield* products(
-    sql`SELECT DISTINCT product FROM shop_variants WHERE ${isOneOf(sql, "id", ids)}`,
-  );
+  const rows = yield* productsOf(ids);
   const offers = yield* offeredBy(
     rows.map(({ product }) => product),
     language,

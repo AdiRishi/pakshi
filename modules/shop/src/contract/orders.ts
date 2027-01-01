@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import { fulfilmentStates, parcelStates, reports } from "../rules/order.ts";
 import { claimOperations } from "./claims.ts";
 import { draftOperations, DraftState } from "./drafts.ts";
+import { editOperations } from "./edits.ts";
 import { Options, Order, PaymentPurpose } from "./index.ts";
 import { Origin, RefundCredits, Resolution, returnOperations, Things } from "./returns.ts";
 import { revisionOperations } from "./revisions.ts";
@@ -607,6 +608,7 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     ...revisionOperations,
+    ...editOperations,
     correct_invoice: operation({
       says: "Credit the remaining lines of the selected invoice and reissue them to a business. Keep the original supply place, tax and order details. No money moves.",
       input: {

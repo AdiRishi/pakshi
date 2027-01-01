@@ -41,3 +41,18 @@ await orders.exchange({ ...selection, seen: exchange.seen, once: crypto.randomUU
 await orders.exchange({ ...selection, once: crypto.randomUUID() });
 // @ts-expect-error Claim history belongs to the business, even for a signed-in buyer.
 await site.shop.orders.claims({ id });
+
+const edit = { id, revision, changes: [], additions: [{ variant: "belt", quantity: 1 }] };
+const { reviewed } = await orders.reviewEdit(edit);
+const sent = await orders.submitEdit({ ...edit, reviewed, action: { kind: "send", minutes: 20 } });
+await orders.decideEdit({ id, proposal: sent.proposal, action: { kind: "withdraw" } });
+if (receipt?.edit?.status === "pending") {
+  await site.shop.orders.respond({
+    link: "receipt-link",
+    proposal: receipt.edit.proposal,
+    decision: "accept",
+  });
+  expectTypeOf(receipt.edit).not.toHaveProperty("decidedBy");
+}
+// @ts-expect-error A visitor cannot propose their own order terms.
+await site.shop.orders.reviewEdit(edit);

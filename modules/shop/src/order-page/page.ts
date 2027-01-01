@@ -7,6 +7,7 @@ import {
   button,
   form,
   goOn,
+  hidden,
   html,
   notice,
   pageRoutes,
@@ -22,6 +23,7 @@ import type { OpenedOrder } from "../contract/index.ts";
 import { fundingOf } from "../orders/funding.ts";
 import { isStranded } from "../orders/parcels.ts";
 import { stockNotices } from "../orders/stock-notice.ts";
+import { respondToEdit } from "../staff/edits.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { describeOrder, orderOfLink } from "./open.ts";
 import { orderUrl } from "./url.ts";
@@ -125,6 +127,43 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
       <dt>${name}</dt>
       <dd>${amount}</dd>
     </div>`;
+  const proposal = () => {
+    const edit = order.edit;
+    if (!edit) return null;
+    if (edit.status !== "pending") return notice(say(`edit.${edit.status}`));
+    const amount = (value: number) => moneyText(value, edit.currency, language.locale);
+    const terms = (label: string, details: typeof edit.before) =>
+      html` <h3>${label}</h3>
+        <dl class="sums">
+          ${details.items.map((item) => row(describeThing(item), amount(item.value)))}
+          ${row(details.method, amount(details.delivery))}
+          ${details.fee > 0 && row(say("cash"), amount(details.fee))}
+          ${row(say("edit.discount"), amount(details.discount))}
+          ${details.tax !== null && row(say("includedTax"), amount(details.tax))}
+          ${row(say("total"), amount(details.total))}
+        </dl>`;
+    const to = order.editUrl + "/edit";
+    const action = (decision: "accept" | "decline") =>
+      form(
+        { to },
+        hidden("proposal", edit.proposal),
+        hidden("decision", decision),
+        button(say(`edit.${decision}`), decision === "accept" ? "main" : "second"),
+      );
+    return html`<section class="proposal">
+      <h2>${say("edit.review")}</h2>
+      <p>
+        ${say("edit.until")} <strong>${stamp.format(new Date(edit.until))} (${timeZone})</strong>
+      </p>
+      ${terms(say("edit.before"), edit.before)} ${terms(say("edit.after"), edit.after)}
+      <dl class="sums">
+        ${row(say("receipt.difference"), amount(edit.difference))}
+        ${row(say("balance"), amount(edit.due))}
+        ${edit.credit > 0 && row(say("page.creditDue"), amount(edit.credit))}
+      </dl>
+      <div class="options">${action("accept")}${action("decline")}</div>
+    </section>`;
+  };
   const named = (thing: string) =>
     discount ? say("withCode", { thing, code: discount.code }) : thing;
   const place = (lines: readonly string[]) =>
@@ -157,6 +196,8 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     styles:
       buyerStyles +
       `
+.proposal:first-child{margin-top:0;padding-top:0;border:0}
+.proposal .sums+.sums{font-weight:600;border-top:1px solid var(--rule)}
 .place bdi,.receipt .help,.summary .item dt{display:block}
 .summary .item br{display:none}
 .receipt .help{font-weight:400}
@@ -174,7 +215,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     ...(checkingPayment && { refreshAfter: 60 }),
     body: html`<div class="purchase">
         <div>
-          ${why !== undefined && html`<p class="lead">${why}</p>`}
+          ${proposal()} ${why !== undefined && html`<p class="lead">${why}</p>`}
           ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
           ${
             panel &&
@@ -347,6 +388,25 @@ const showOrder = Effect.fnUntraced(function* (asked: Visit, check = false) {
   );
 });
 
+const decide = Effect.fnUntraced(function* (visit: Visit, body: FormData) {
+  const link = visit.params["link"] ?? "";
+  const proposal = body.get("proposal");
+  const decision = body.get("decision");
+  const say = forVisitors.in(visit.language);
+  const failed = show(visit, {
+    status: 409,
+    title: say("edit.review"),
+    body: html` ${notice(say("edit.failed"), true)}
+      <a href="${`/pakshi/order/${link}`}">${say("page.see")}</a>`,
+  });
+  if (typeof proposal !== "string" || (decision !== "accept" && decision !== "decline"))
+    return yield* failed;
+  return yield* respondToEdit({ link, proposal, decision }).pipe(
+    Effect.andThen(goOn(visit, new URL(`/pakshi/order/${link}`, visit.url).href)),
+    Effect.catchTag("Refusal", () => failed),
+  );
+});
+
 /** Pakshi's own page of an order, for the thanks and for everything that comes later. */
 export const orderRoutes = pageRoutes([
   {
@@ -359,4 +419,9 @@ export const orderRoutes = pageRoutes([
     path: "/pakshi/order/:link/check",
     answer: (visit) => Effect.orDie(showOrder(visit, true)),
   },
-] satisfies readonly PageRoute<Effect.Services<ReturnType<typeof showOrder>>>[]);
+  {
+    method: "POST",
+    path: "/pakshi/order/:link/edit",
+    answer: (visit, body) => Effect.orDie(decide(visit, body)),
+  },
+] satisfies readonly PageRoute<Effect.Services<ReturnType<typeof showOrder | typeof decide>>>[]);
