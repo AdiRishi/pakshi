@@ -22,6 +22,7 @@ import {
   commandOf,
   give,
   grant,
+  intercept,
   invite,
   readSecrets,
   showBuild,
@@ -446,6 +447,29 @@ it("ends the previews from before a removal whose request was lost, and keeps la
   expect(await read(earlier.address)).toBeNull();
   expect(await read(later.address)).toBe("two");
   expect(await read(elsewhere.address)).toBe("one");
+});
+
+it("ends a removed member's earlier previews once the host responds, and keeps later ones", async () => {
+  const bakery = await invite("bakery");
+  const { visitor, organizationId: organization } = bakery;
+  const baker = await join(bakery, "baker@example.com", "member");
+  const { members } = await visitor.run(() => openOrganization({ id: organization }));
+  const id = members.find(({ accountId }) => accountId === baker.id)?.id ?? "";
+  const earlier = await showBuild(bakery, "one");
+
+  const recover = intercept(({ url }) =>
+    decodeURIComponent(url).includes("preview-claims/")
+      ? new Response("Unavailable", { status: 503 })
+      : undefined,
+  );
+  expect(await visitor.run(() => takeOut({ organization, id }))).toMatchObject({ ok: true });
+  expect(await read(earlier.address)).toBe("one");
+  recover();
+
+  const later = await showBuild(bakery, "two");
+  await local.advance("6 minutes");
+  expect(await read(earlier.address)).toBeNull();
+  expect(await read(later.address)).toBe("two");
 });
 
 it("leaves a review running on its original Runtime through a production upgrade and rewind", async () => {
