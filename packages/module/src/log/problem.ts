@@ -17,15 +17,13 @@ const frame = /^\s*at (?:[\w$.<>[\] -]+ \(.*:\d+:\d+\)|\S+:\d+:\d+)$/u;
 
 function framesOf({ stack = "", message }: Error) {
   const from = stack.indexOf(message);
-  return (
-    stack
-      // A message can have several lines, and one of them could look like a place.
-      .slice(from < 0 ? 0 : from + message.length)
-      .split("\n")
-      .filter((line) => frame.test(line))
-      .slice(0, mostFrames)
-      .map((line) => line.trim().slice("at ".length))
-  );
+  return stack
+    // A message can have several lines, and one of them could look like a place.
+    .slice(from < 0 ? 0 : from + message.length)
+    .split("\n")
+    .filter((line) => frame.test(line))
+    .slice(0, mostFrames)
+    .map((line) => line.trim().slice("at ".length));
 }
 
 /** JavaScript can throw anything, and what it says may be what somebody typed. */

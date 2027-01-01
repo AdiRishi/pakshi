@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@example/booking": "workspace:*",
-    "@fontsource-variable/anek-tamil": "^5.3.1",
-    "@fontsource-variable/arima": "^5.3.1",
+    "@fontsource-variable/anek-tamil": "^6.0.0",
+    "@fontsource-variable/arima": "^6.0.2",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "pakshi": "workspace:*",

@@ -35,7 +35,7 @@
     "cloudflare-vite-plugin-1": "npm:@cloudflare/vite-plugin@1.72.4",
     "create-pakshi": "workspace:*",
     "effect": "catalog:",
-    "hono": "5.0.5",
+    "hono": "5.0.7",
     "miniflare": "catalog:",
     "pakshi": "workspace:*",
     "react": "catalog:",

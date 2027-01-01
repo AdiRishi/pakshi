@@ -1,8 +1,8 @@
 diff --git a/dist/esm/start-compiler/compiler.js b/dist/esm/start-compiler/compiler.js
-index d847dec7793c98eac252989a7741a1eea19046b9..0d007f3b1ed19ee92b31c0ce6d928106f07a9085 100644
+index a180677..9445223 100644
 --- a/dist/esm/start-compiler/compiler.js
 +++ b/dist/esm/start-compiler/compiler.js
-@@ -530,7 +530,16 @@ var StartCompiler = class {
+@@ -529,7 +529,16 @@ var StartCompiler = class {
  		}
  		return discoveredImporters;
  	}
