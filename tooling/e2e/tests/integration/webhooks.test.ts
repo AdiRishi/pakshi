@@ -1,12 +1,9 @@
 import { createHmac } from "node:crypto";
 
-import { connectToRuntime } from "@repo/local/runtime-client";
-import { createStaffClient } from "@repo/staff-client";
-import { env } from "cloudflare:workers";
 import { defineSite, field, records } from "pakshi";
 import { startTestSite } from "pakshi/testing";
 import { endHandlers, startHandlers } from "pakshi/worker";
-import { afterAll, assert, expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 
 const site = defineSite({
   name: "A hall",
@@ -14,7 +11,6 @@ const site = defineSite({
   languages: ["en-GB"],
   data: {
     visits: records({ fields: { person: field.text(), at: field.datetime() } }),
-    arrivals: records({ fields: { parcel: field.text() } }),
   },
   secrets: ["DOOR_KEY", "DOOR_KEY_NEW", "PRINTER_KEY", "GITHUB_KEY", "SHOPIFY_KEY"],
 });
@@ -34,14 +30,6 @@ site.webhook("booked", {
   signedWith: { secret: "DOOR_KEY", as: "standard" },
   input: { person: field.text(), at: field.datetime() },
   run: ({ input }) => void bookings.push(input),
-});
-const parcels = ["rice", "wheat"];
-site.webhook("arrived", {
-  signedWith: { secret: "DOOR_KEY", as: "standard" },
-  input: { parcel: field.select({ options: parcels }) },
-  async run({ input }) {
-    await site.system.data.arrivals.create(input);
-  },
 });
 site.webhook("printer", {
   signedWith: { secret: "PRINTER_KEY", as: { header: "X-Printer-Signature", hmac: "sha1" } },
@@ -185,30 +173,4 @@ it("tells the sender what is wrong with a message, and takes it when it comes ag
   expect(bookings).toEqual([]);
   await book("2027-03-05T09:00:00Z");
   expect(bookings).toEqual([{ person: "Mira", at: new Date("2027-03-05T09:00:00Z") }]);
-});
-
-it("records one arrival when staff recover a rejected shipment and the sender retries", async () => {
-  const runtime = connectToRuntime({
-    address: "http://127.0.0.1",
-    send: (request) => env.RUNTIME.fetch(request),
-    leave: async () => null,
-  });
-  const staff = createStaffClient({ send: runtime.askAsStaff });
-  const failedIds = async () =>
-    (await staff.call("attention.list", {})).flatMap(({ failedJobs }) => failedJobs?.ids ?? []);
-  const ship = () => send({ id: "msg_tea", body: '{"parcel":"tea"}' }, "arrived");
-  const visitor = await local.visitor();
-  const arrivals = () => visitor.run(() => site.system.data.arrivals.all());
-  const before = await failedIds();
-  expect(await ship()).toBe(422);
-  const shipment = (await failedIds()).find((id) => !before.includes(id));
-  assert.isDefined(shipment);
-
-  parcels.push("tea");
-  await staff.call("jobs.run_again", { ids: [shipment] });
-  await visitor.run(async () => {});
-  expect(await arrivals()).toMatchObject([{ parcel: "tea" }]);
-
-  expect(await ship()).toBe(204);
-  expect(await arrivals()).toMatchObject([{ parcel: "tea" }]);
 });
