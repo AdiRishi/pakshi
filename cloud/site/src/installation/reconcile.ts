@@ -161,10 +161,11 @@ export async function writeDownAll({ actor }: By) {
   const problems: { readonly name: string; readonly why: string }[] = [];
   let isDone = false;
   try {
-    const { behind } = await compare("manual");
+    const { behind, records } = await compare("manual");
     for (const { id, name, seen } of behind)
       try {
-        await writeDown({ id, name }, seen);
+        const before = records.get(id);
+        if (before) await writeDown(before, seen);
       } catch (error) {
         if (!(error instanceof Refused)) throw error;
         problems.push({ name, why: error.reason });

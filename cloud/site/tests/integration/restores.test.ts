@@ -17,7 +17,7 @@ import {
   readDeeds,
   repairAll,
 } from "../../src/pages/installation";
-import { openOffer, openSite } from "../../src/pages/site";
+import { openOffer, openSite, readReleases } from "../../src/pages/site";
 import { openSiteUsage } from "../../src/pages/usage";
 import { words } from "../../src/screens/site/words";
 import { site } from "../../src/site";
@@ -310,6 +310,42 @@ it("keeps a repair of all records open in the history until every record is righ
   );
   expect(await ada.run(() => repairAll())).toMatchObject({ ok: true, value: { problems: [] } });
   expect(await lastRepair()).toMatchObject({ state: "done" });
+});
+
+it("leaves a release alone that came online while all records were being compared", async () => {
+  const { visitor: ada } = await openInstallation();
+  const piet = await invite("piet");
+  await piet.deploy("one");
+  const old = await recordOf(piet);
+  await piet.deploy("two");
+  await goBackTo(piet, old);
+  const hotfix = piet.saved(await piet.upload("mail"));
+  const { reconcile } = env.ENGINE;
+  using comparing = vi.spyOn(env.ENGINE, "reconcile");
+  comparing.mockImplementationOnce(async (projects) => {
+    const found = await reconcile(projects);
+    // Somebody repairs this record and deploys before the repair of all of them gets to it.
+    await piet.keepLive();
+    await piet.ask((cloud) => cloud.project.deploy({ params: piet.params, payload: hotfix }));
+    await local.advance("0 minutes");
+    return found;
+  });
+  const repaired = await ada.run(() => repairAll());
+  expect(repaired).toMatchObject({ ok: true, value: { problems: [{ name: "piet-site" }] } });
+  expect(await piet.page()).toBe("mail");
+  expect(await piet.status()).toMatchObject({ live: { build: hotfix.build }, working: null });
+  const { items } = await piet.visitor.run(() =>
+    readReleases({ name: piet.params.project, cursor: null }),
+  );
+  expect(items.map(({ number, build }) => [number, build === hotfix.build])).toEqual([
+    [3, true],
+    [2, false],
+    [1, false],
+  ]);
+  const { items: lines } = await ada.run(() => readDeeds({ search: null, area: "installation" }));
+  expect(
+    lines.find(({ what, project }) => what === "records.repaired" && project === null),
+  ).toMatchObject({ state: "failed" });
 });
 
 it("repairs a mismatched Runtime, and then a missing one, through the administrator's deployment action", async () => {

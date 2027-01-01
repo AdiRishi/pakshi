@@ -1,5 +1,6 @@
 import { Refused } from "@repo/cloud-contract";
 import type { Seen } from "@repo/cloud-projects";
+import type { RecordOf } from "pakshi";
 
 import { failWith } from "../data/refusals";
 import { noteIn } from "../deeds/note";
@@ -15,16 +16,26 @@ import { site } from "../site";
 // After a restore of this site from a backup, its records are older than Cloudflare. This brings
 // them up to date. It changes nothing for visitors.
 
-/** Writes down what a project is now. It is refused while something happens to the project. */
+type Before = Pick<RecordOf<typeof site.system.data.projects>, "id" | "version" | "wantedBuildId">;
+
+const isChanging = () =>
+  new Refused({ reason: "Something happens to it now. Try again in a minute." });
+
+/**
+ * Writes down what a project is now. `before` is its record from before the look at Cloudflare. It is
+ * refused if something happens to the project, or has happened since.
+ */
 export async function writeDown(
-  { id }: Pick<Project, "id" | "name">,
+  { id, version, wantedBuildId }: Before,
   { live, known, goesAt }: Seen,
 ) {
+  const isUnchanged = { version, run: null };
   const project = await site.system.data.projects.get({ id });
-  if (!project) return;
+  // `noteLive` adds to the history of releases, and an old look would put an old release on top.
+  if (project?.version !== version || project.run !== null) throw isChanging();
   const online = live && (await noteLive(id, live));
   // It has been offline since, and only whoever did that knows why.
-  const wasTakenOffline = !live && goesAt === null && project.wantedBuildId !== null;
+  const wasTakenOffline = !live && goesAt === null && wantedBuildId !== null;
   await site.system.data.projects
     .update(
       id,
@@ -42,15 +53,16 @@ export async function writeDown(
           restoring: null,
         }),
       },
-      { if: { run: null } },
+      { if: isUnchanged },
     )
-    .catch(failWith("Something happens to it now. Try again in a minute.", "condition"));
+    .catch(failWith(isChanging, "condition", "not_found"));
 }
 
 /** The same after a look at Cloudflare. It gives what it found. */
 export async function lookAndWriteDown({ id, name }: Pick<Project, "id" | "name">) {
+  const before = await site.system.data.projects.get({ id });
   const seen = foundIn(await openPlatform().findLive({ id, name }));
-  await writeDown({ id, name }, seen);
+  if (before) await writeDown(before, seen);
   return seen;
 }
 
@@ -72,5 +84,6 @@ export async function addFromCloudflare(
     })
     .catch(failWith("There is a record with this name or this ID already.", "duplicate"));
   await tryRegisterOwner({ id, name, ...owner }, "check");
-  await writeDown({ id, name }, seen);
+  const made = await site.system.data.projects.get({ id });
+  if (made) await writeDown(made, seen);
 }

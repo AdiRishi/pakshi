@@ -121,10 +121,11 @@ export const keepLive = action({
   refusals: { ...refusals, runtime_differs: "The Runtime doesn't match the live release." },
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
-      const { id, name } = await openForMaintenance(account, input.name);
+      const project = await openForMaintenance(account, input.name);
+      const { id, name } = project;
       const seen = foundIn(await openPlatform().findLive({ id, name }));
       if (seen.mismatched) return refuse("runtime_differs");
-      await writeDown({ id, name }, seen);
+      await writeDown(project, seen);
     }),
 });
 
