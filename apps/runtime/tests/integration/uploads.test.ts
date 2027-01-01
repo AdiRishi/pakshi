@@ -1,5 +1,5 @@
-import { createStaffClient } from "@repo/staff-client";
-import { expect, it } from "vitest";
+import { createStaffClient, UploadCanceled } from "@repo/staff-client";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { guides } from "../support/guide.ts";
 import { openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
@@ -121,4 +121,98 @@ it("lets staff cancel a video while the connection is down and send it again", a
 
   isDown = false;
   expect(await studio.upload(video, { accepts: anything })).toMatchObject({ bytes: video.size });
+});
+
+type Send = NonNullable<NonNullable<Parameters<typeof createStaffClient>[0]>["send"]>;
+
+/** A request that gets no answer. Like `fetch`, it ends when somebody stops it. */
+const noAnswer = ({ signal }: RequestInit) =>
+  new Promise<Response>((_, reject) => {
+    signal?.addEventListener("abort", () => reject(signal.reason));
+  });
+const asks = (call: string, { body }: RequestInit) =>
+  typeof body === "string" && body.includes(`"files.${call}"`);
+
+it("sends a canceled video again even if the cancellation arrives late", async () => {
+  await openSite(siteOf({}));
+  const olga = await openAsOwner();
+  const video = videoOf(17 * mebibyte);
+  const sent = Promise.withResolvers<void>();
+  const send: Send = async (path, init) => {
+    if (asks("cancel_upload", init)) await scheduler.wait(50);
+    const response = await olga.send(path, init);
+    if (init.method === "PUT") sent.resolve();
+    return response;
+  };
+  const studio = createStaffClient({ send });
+  const cancel = new AbortController();
+  const canceled = studio.upload(video, { accepts: anything, signal: cancel.signal });
+  const again = studio.upload(video, { accepts: anything });
+  await sent.promise;
+  cancel.abort(new UploadCanceled());
+  await expect(canceled).rejects.toThrow("The upload was canceled.");
+  const { url } = await again;
+  const saved = await olga.get(url);
+  expect(await digest(await saved.arrayBuffer())).toBe(await digest(await video.arrayBuffer()));
+});
+
+it.each(["start_upload", "finish_upload"])(
+  "lets go of a video at once when %s gets no answer, and goes on with it later",
+  async (call) => {
+    await openSite(siteOf({}));
+    const olga = await openAsOwner();
+    const video = videoOf(17 * mebibyte);
+    const stalled = Promise.withResolvers<void>();
+    let isStalled = true;
+    const studio = createStaffClient({
+      send: (path, init) => {
+        if (!isStalled || !asks(call, init)) return olga.send(path, init);
+        stalled.resolve();
+        return noAnswer(init);
+      },
+    });
+    const stop = new AbortController();
+    const stopped = studio.upload(video, { accepts: anything, signal: stop.signal });
+    await stalled.promise;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    stop.abort();
+    await expect(stopped).rejects.toBe(stop.signal.reason);
+
+    isStalled = false;
+    const again = studio.upload(video, { accepts: anything });
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+    expect(await again).toMatchObject({ bytes: video.size });
+  },
+);
+
+it("sends a canceled video again when nobody answers the cancellation", async () => {
+  await openSite(siteOf({}));
+  const olga = await openAsOwner();
+  const video = videoOf(17 * mebibyte);
+  const [sent, asked] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const studio = createStaffClient({
+    send: async (path, init) => {
+      if (asks("cancel_upload", init)) {
+        asked.resolve();
+        return noAnswer(init);
+      }
+      const response = await olga.send(path, init);
+      if (init.method === "PUT") sent.resolve();
+      return response;
+    },
+  });
+  const cancel = new AbortController();
+  const canceled = studio.upload(video, { accepts: anything, signal: cancel.signal });
+  await sent.promise;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
+  cancel.abort(new UploadCanceled());
+  await expect(canceled).rejects.toThrow("The upload was canceled.");
+  await asked.promise;
+  const again = studio.upload(video, { accepts: anything });
+  await vi.advanceTimersByTimeAsync(10_000);
+  vi.useRealTimers();
+  expect(await again).toMatchObject({ bytes: video.size });
 });

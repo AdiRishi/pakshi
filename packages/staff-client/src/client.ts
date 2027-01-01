@@ -231,14 +231,15 @@ export function createStaffClient(options: BrowserOptions & TransportOptions = {
           [whole],
           signal,
         ),
-      start: (input) => call("files.start_upload", input),
+      start: (input, signal) => call("files.start_upload", input, { signal }),
       sendPart: (id, number, part, signal) =>
         ask(staffUploadPath.replace(":id", id).replace(":number", String(number)), {
           method: "PUT",
           body: part,
           ...(signal && { signal }),
         }),
-      finish: (id) => call("files.finish_upload", { id }),
+      finish: (id, signal) => call("files.finish_upload", { id }, signal && { signal }),
+      cancel: (id, signal) => call("files.cancel_upload", { id }, { signal }),
     }),
   };
 }

@@ -40,3 +40,12 @@ export class StaffCallFailed extends Error {
     this.request = request;
   }
 }
+
+/** The reason to abort an upload with, to also throw away what has arrived of it. */
+export class UploadCanceled extends Error {
+  override readonly name = "UploadCanceled";
+
+  constructor() {
+    super("The upload was canceled.");
+  }
+}

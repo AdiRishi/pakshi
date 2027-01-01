@@ -1,4 +1,4 @@
-import type { UploadOptions } from "@repo/staff-client";
+import { UploadCanceled, type UploadOptions } from "@repo/staff-client";
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api.ts";
@@ -12,8 +12,6 @@ type Uploaded = Awaited<ReturnType<typeof api.upload>>;
 interface Running {
   readonly name: string;
   readonly control: AbortController;
-  /** The Runtime's own, once it knows about it. */
-  id?: string;
 }
 
 /** Sends one file at a time. Leaving the page stops it, and the same file goes on later. */
@@ -51,7 +49,6 @@ export function useUpload(accepts: UploadOptions["accepts"], onDone: (file: Uplo
     try {
       const uploaded = await api.upload(file, {
         accepts,
-        onStart: (id) => (own.id = id),
         onProgress: setShare,
         signal,
       });
@@ -67,11 +64,9 @@ export function useUpload(accepts: UploadOptions["accepts"], onDone: (file: Uplo
   }
 
   function cancel() {
-    const { control, id } = running.current ?? {};
+    running.current?.control.abort(new UploadCanceled());
     running.current = null;
-    control?.abort();
     setShare(undefined);
-    if (id) api.call("files.cancel_upload", { id }).catch(reportError);
   }
 
   return {
