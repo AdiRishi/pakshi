@@ -2,6 +2,20 @@ import { inLanguages } from "../../words";
 
 export const words = inLanguages({
   en: {
+    allowance: "Monthly remote search allowance",
+    warnings: "Remote search warnings",
+    site: "Site limit",
+    organization: "Organization limit",
+    installation: "Installation limit",
+    near: "At least 80% used",
+    spent: "Exhausted",
+    paused: "Paused by the administrator",
+    local: "Visitors now get local word matches only.",
+    remedy: "Ask the installation administrator to review the limits if you need more requests.",
+    review:
+      "Review the limits under Installation. Sites with no requests left still offer local word matches.",
+    after: (time: string, limit: string) => `Site default from ${time} · ${limit}`,
+    ongoing: "No expiry",
     live: "Live usage",
     compare: "Compare periods of",
     days: (n: number) => (n === 1 ? "1 day" : `${n} days`),
@@ -49,6 +63,21 @@ export const words = inLanguages({
       "Estimates use list prices before allowances. Partial readings and readings without a matching price stay unpriced. Provider charges are unavailable.",
   },
   fr: {
+    allowance: "Quota mensuel de recherche à distance",
+    warnings: "Alertes de recherche à distance",
+    site: "Limite du site",
+    organization: "Limite de l’organisation",
+    installation: "Limite de l’installation",
+    near: "Au moins 80 % utilisés",
+    spent: "Quota épuisé",
+    paused: "Suspension par l’administrateur",
+    local: "Les visiteurs ont uniquement accès à la recherche locale par mots.",
+    remedy:
+      "Pour obtenir plus de requêtes, demandez à l’administrateur de l’installation de revoir les limites.",
+    review:
+      "Vérifiez les limites dans Installation. La recherche locale par mots reste disponible pour les sites sans requêtes restantes.",
+    after: (time, limit) => `Limite par défaut du site à partir du ${time} · ${limit}`,
+    ongoing: "Sans expiration",
     live: "Utilisation en production",
     compare: "Comparer des périodes de",
     days: (n) => (n === 1 ? "1 jour" : `${n} jours`),
